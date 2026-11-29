@@ -34,6 +34,7 @@ import si.plaan.repository.StockMovementRepository;
 import si.plaan.repository.WarehouseRepository;
 import si.plaan.service.SalesOrderService;
 import si.plaan.service.StockAvailabilityService;
+import si.plaan.util.LinearPdfBuilder;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -513,5 +514,89 @@ public class SalesOrderServiceImpl implements SalesOrderService {
                 o.getCreatedAt(),
                 o.getUpdatedAt()
         );
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public byte[] generateSalesOrderPdf(Long orgId, Long id) {
+        if (orgId == null) {
+            throw new AccessDeniedException("Organization context required");
+        }
+        SalesOrder o = salesOrderRepository.findByIdAndOrganizationId(id, orgId)
+                .orElseThrow(() -> new ResourceNotFoundException("Sales order not found with id: " + id));
+
+        Organization org = o.getOrganization();
+        Customer c = o.getCustomer();
+        Warehouse w = o.getDispatchWarehouse();
+        String currencyStr = o.getCurrency() != null && !o.getCurrency().isBlank()
+                ? o.getCurrency()
+                : (org.getBaseCurrency() != null ? org.getBaseCurrency() : "INR");
+        String billAddress = o.getBillingAddress() != null && !o.getBillingAddress().isBlank()
+                ? o.getBillingAddress() : c.getBillingAddress();
+        String shipAddress = o.getShippingAddress() != null && !o.getShippingAddress().isBlank()
+                ? o.getShippingAddress() : c.getShippingAddress();
+
+        return LinearPdfBuilder.create("Sales Order", o.getOrderNumber(), org.getName())
+                .subtitle("Order Confirmation & Commercial Terms")
+                .orgMeta(org.getCountry())
+                .status(o.getStatus().name())
+                .metaStrip(
+                        LinearPdfBuilder.MetaField.mono("Order Date", LinearPdfBuilder.formatDate(o.getOrderDate())),
+                        LinearPdfBuilder.MetaField.mono("Expected Delivery", LinearPdfBuilder.formatDate(o.getExpectedDeliveryDate())),
+                        LinearPdfBuilder.MetaField.mono("Customer PO", o.getCustomerPoReference() != null && !o.getCustomerPoReference().isBlank() ? o.getCustomerPoReference() : "—"),
+                        LinearPdfBuilder.MetaField.mono("Currency", currencyStr)
+                )
+                .parties(
+                        LinearPdfBuilder.PartyBlock.of(
+                                "Customer / Bill To",
+                                c.getName() + " (" + c.getCustomerCode() + ")",
+                                c.getTaxId() != null && !c.getTaxId().isBlank() ? "Tax ID: " + c.getTaxId() : null,
+                                c.getContactPerson() != null && !c.getContactPerson().isBlank() ? "Attn: " + c.getContactPerson() : null,
+                                c.getEmail(),
+                                c.getPhone(),
+                                billAddress
+                        ),
+                        LinearPdfBuilder.PartyBlock.of(
+                                "Ship To & Fulfillment",
+                                shipAddress != null && !shipAddress.isBlank() ? shipAddress : "Same as billing address",
+                                "Dispatch Warehouse: " + w.getName() + " (" + w.getWarehouseCode() + ")",
+                                "Line Items: " + o.getItems().size()
+                        )
+                )
+                .heroCallout(
+                        LinearPdfBuilder.formatMoney(o.getTotalAmount(), currencyStr) + " " + currencyStr
+                                + (o.getExpectedDeliveryDate() != null ? " scheduled " + LinearPdfBuilder.formatDate(o.getExpectedDeliveryDate()) : " order total")
+                )
+                .table(
+                        List.of(
+                                new LinearPdfBuilder.ColumnSpec("#", 6f, LinearPdfBuilder.Align.CENTER),
+                                new LinearPdfBuilder.ColumnSpec("ITEM", 42f, LinearPdfBuilder.Align.LEFT),
+                                new LinearPdfBuilder.ColumnSpec("UOM", 10f, LinearPdfBuilder.Align.CENTER),
+                                new LinearPdfBuilder.ColumnSpec("QTY", 12f, LinearPdfBuilder.Align.RIGHT),
+                                new LinearPdfBuilder.ColumnSpec("UNIT PRICE", 15f, LinearPdfBuilder.Align.RIGHT),
+                                new LinearPdfBuilder.ColumnSpec("AMOUNT", 15f, LinearPdfBuilder.Align.RIGHT)
+                        ),
+                        writer -> {
+                            int idx = 1;
+                            for (SalesOrderItem item : o.getItems()) {
+                                writer.addRow(
+                                        LinearPdfBuilder.muted(String.valueOf(idx++)),
+                                        LinearPdfBuilder.item(item.getItem().getName(), item.getItem().getItemCode()),
+                                        LinearPdfBuilder.mono(item.getUnitOfMeasure()),
+                                        LinearPdfBuilder.num(LinearPdfBuilder.formatQty(item.getOrderedQuantity())),
+                                        LinearPdfBuilder.num(LinearPdfBuilder.formatMoney(item.getUnitPrice(), currencyStr)),
+                                        LinearPdfBuilder.numBold(LinearPdfBuilder.formatMoney(item.getLineAmount(), currencyStr))
+                                );
+                            }
+                        }
+                )
+                .notesAndTotals(
+                        "Order Notes & Terms",
+                        o.getNotes(),
+                        LinearPdfBuilder.TotalLine.row("Line Items", String.valueOf(o.getItems().size())),
+                        LinearPdfBuilder.TotalLine.grandTotal("Order Total (" + currencyStr + ")", LinearPdfBuilder.formatMoney(o.getTotalAmount(), currencyStr))
+                )
+                .signatures("Prepared By", "Customer Acknowledgment")
+                .build();
     }
 }

@@ -32,9 +32,12 @@ import si.plaan.repository.DispatchOrderRepository;
 import si.plaan.repository.OrganizationRepository;
 import si.plaan.repository.SalesOrderRepository;
 import si.plaan.repository.StockMovementRepository;
+import si.plaan.entity.Customer;
+import si.plaan.entity.Warehouse;
 import si.plaan.service.DispatchOrderService;
 import si.plaan.service.StockAvailabilityService;
 import si.plaan.service.StockLockService;
+import si.plaan.util.LinearPdfBuilder;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -539,5 +542,80 @@ public class DispatchOrderServiceImpl implements DispatchOrderService {
                 d.getCreatedAt(),
                 d.getUpdatedAt()
         );
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public byte[] generateDispatchOrderPdf(Long orgId, Long id) {
+        if (orgId == null) {
+            throw new AccessDeniedException("Organization context required");
+        }
+        DispatchOrder d = dispatchOrderRepository.findByIdAndOrganizationId(id, orgId)
+                .orElseThrow(() -> new ResourceNotFoundException("Dispatch order not found with id: " + id));
+
+        Organization org = d.getOrganization();
+        Customer c = d.getCustomer();
+        SalesOrder so = d.getSalesOrder();
+        Warehouse w = d.getDispatchWarehouse();
+        String shipAddress = d.getShippingAddress() != null && !d.getShippingAddress().isBlank()
+                ? d.getShippingAddress() : c.getShippingAddress();
+
+        return LinearPdfBuilder.create("Delivery Challan / Packing Slip", d.getDispatchNumber(), org.getName())
+                .subtitle("Logistics & Outbound Dispatch")
+                .orgMeta(org.getCountry())
+                .status(d.getStatus().name())
+                .metaStrip(
+                        LinearPdfBuilder.MetaField.mono("Dispatch Date", LinearPdfBuilder.formatDate(d.getDispatchDate())),
+                        LinearPdfBuilder.MetaField.mono("Sales Order", so.getOrderNumber()),
+                        LinearPdfBuilder.MetaField.mono("Customer PO", so.getCustomerPoReference() != null && !so.getCustomerPoReference().isBlank() ? so.getCustomerPoReference() : "—"),
+                        LinearPdfBuilder.MetaField.mono("Packages / Lines", String.valueOf(d.getItems().size()))
+                )
+                .parties(
+                        LinearPdfBuilder.PartyBlock.of(
+                                "Consignee / Ship To",
+                                c.getName() + " (" + c.getCustomerCode() + ")",
+                                c.getContactPerson() != null && !c.getContactPerson().isBlank() ? "Attn: " + c.getContactPerson() : null,
+                                c.getTaxId() != null && !c.getTaxId().isBlank() ? "Tax ID: " + c.getTaxId() : null,
+                                c.getPhone(),
+                                c.getEmail(),
+                                shipAddress
+                        ),
+                        LinearPdfBuilder.PartyBlock.of(
+                                "Dispatch & Carrier",
+                                w.getName() + " (" + w.getWarehouseCode() + ")",
+                                w.getAddress(),
+                                d.getTransporterName() != null && !d.getTransporterName().isBlank() ? "Transporter: " + d.getTransporterName() : null,
+                                d.getVehicleNumber() != null && !d.getVehicleNumber().isBlank() ? "Vehicle #: " + d.getVehicleNumber() : null,
+                                d.getTransportReference() != null && !d.getTransportReference().isBlank() ? "Transport Ref: " + d.getTransportReference() : null
+                        )
+                )
+                .table(
+                        List.of(
+                                new LinearPdfBuilder.ColumnSpec("#", 5f, LinearPdfBuilder.Align.CENTER),
+                                new LinearPdfBuilder.ColumnSpec("ITEM", 39f, LinearPdfBuilder.Align.LEFT),
+                                new LinearPdfBuilder.ColumnSpec("UOM", 9f, LinearPdfBuilder.Align.CENTER),
+                                new LinearPdfBuilder.ColumnSpec("ORDERED", 12f, LinearPdfBuilder.Align.RIGHT),
+                                new LinearPdfBuilder.ColumnSpec("PREV DISP.", 12f, LinearPdfBuilder.Align.RIGHT),
+                                new LinearPdfBuilder.ColumnSpec("DISPATCHED", 12f, LinearPdfBuilder.Align.RIGHT),
+                                new LinearPdfBuilder.ColumnSpec("REMAINING", 11f, LinearPdfBuilder.Align.RIGHT)
+                        ),
+                        writer -> {
+                            int idx = 1;
+                            for (DispatchOrderItem item : d.getItems()) {
+                                writer.addRow(
+                                        LinearPdfBuilder.muted(String.valueOf(idx++)),
+                                        LinearPdfBuilder.item(item.getItem().getName(), item.getItem().getItemCode()),
+                                        LinearPdfBuilder.mono(item.getUnitOfMeasure()),
+                                        LinearPdfBuilder.num(LinearPdfBuilder.formatQty(item.getOrderedQuantity())),
+                                        LinearPdfBuilder.num(LinearPdfBuilder.formatQty(item.getPreviouslyDispatchedQuantity())),
+                                        LinearPdfBuilder.numBold(LinearPdfBuilder.formatQty(item.getDispatchQuantity())),
+                                        LinearPdfBuilder.num(LinearPdfBuilder.formatQty(item.getRemainingQuantity()))
+                                );
+                            }
+                        }
+                )
+                .notes("Dispatch Instructions", d.getNotes())
+                .signatures("Dispatched By", "Carrier / Driver", "Received In Good Condition")
+                .build();
     }
 }

@@ -60,7 +60,7 @@ public interface StockMovementRepository extends JpaRepository<StockMovement, Lo
            "         sm.item.itemType.id, sm.item.itemType.name, " +
            "         sm.warehouse.id, sm.warehouse.warehouseCode, sm.warehouse.name, " +
            "         sm.item.unitOfMeasure " +
-           "ORDER BY sm.item.itemCode ASC, sm.warehouse.warehouseCode ASC")
+           "ORDER BY MAX(sm.createdAt) DESC, MAX(sm.id) DESC")
     List<StockOverviewItemResponse> aggregateStockOverview(@Param("orgId") Long orgId);
 
     @Query("SELECT sm FROM StockMovement sm " +

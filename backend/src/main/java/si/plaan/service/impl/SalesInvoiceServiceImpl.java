@@ -1,16 +1,5 @@
 package si.plaan.service.impl;
 
-import com.lowagie.text.Document;
-import com.lowagie.text.Element;
-import com.lowagie.text.Font;
-import com.lowagie.text.FontFactory;
-import com.lowagie.text.PageSize;
-import com.lowagie.text.Paragraph;
-import com.lowagie.text.Phrase;
-import com.lowagie.text.Rectangle;
-import com.lowagie.text.pdf.PdfPCell;
-import com.lowagie.text.pdf.PdfPTable;
-import com.lowagie.text.pdf.PdfWriter;
 import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -31,9 +20,8 @@ import si.plaan.repository.DispatchOrderRepository;
 import si.plaan.repository.OrganizationRepository;
 import si.plaan.repository.SalesInvoiceRepository;
 import si.plaan.service.SalesInvoiceService;
+import si.plaan.util.LinearPdfBuilder;
 
-import java.awt.Color;
-import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
@@ -522,157 +510,88 @@ public class SalesInvoiceServiceImpl implements SalesInvoiceService {
         SalesInvoice invoice = salesInvoiceRepository.findByIdAndOrganizationId(id, orgId)
                 .orElseThrow(() -> new ResourceNotFoundException("Sales invoice not found with id: " + id));
 
-        try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            Document document = new Document(PageSize.A4, 36, 36, 40, 40);
-            PdfWriter.getInstance(document, out);
-            document.open();
+        Organization org = invoice.getOrganization();
+        Customer c = invoice.getCustomer();
+        SalesOrder so = invoice.getSalesOrder();
+        String currencyStr = so.getCurrency() != null && !so.getCurrency().isBlank()
+                ? so.getCurrency()
+                : (org.getBaseCurrency() != null ? org.getBaseCurrency() : "INR");
+        InvoicePaymentStatus paymentStatus = derivePaymentStatus(invoice);
+        String badgeStatus = invoice.getStatus() == SalesInvoiceStatus.POSTED
+                ? paymentStatus.name()
+                : invoice.getStatus().name();
+        String billAddress = invoice.getBillingAddress() != null && !invoice.getBillingAddress().isBlank()
+                ? invoice.getBillingAddress() : c.getBillingAddress();
+        String shipAddress = invoice.getShippingAddress() != null && !invoice.getShippingAddress().isBlank()
+                ? invoice.getShippingAddress() : c.getShippingAddress();
 
-            Font headerTitleFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 18, new Color(17, 24, 39));
-            Font regularFont = FontFactory.getFont(FontFactory.HELVETICA, 10, new Color(55, 65, 81));
-            Font boldFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 10, new Color(17, 24, 39));
-            Font tableHeaderFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 9, new Color(31, 41, 55));
-            Font metaLabelFont = FontFactory.getFont(FontFactory.HELVETICA, 9, new Color(107, 114, 128));
-
-            PdfPTable headerTable = new PdfPTable(2);
-            headerTable.setWidthPercentage(100);
-            headerTable.setWidths(new float[]{60f, 40f});
-            headerTable.setSpacingAfter(16f);
-
-            PdfPCell leftHeader = new PdfPCell();
-            leftHeader.setBorder(Rectangle.NO_BORDER);
-            leftHeader.addElement(new Paragraph("SALES INVOICE", headerTitleFont));
-            leftHeader.addElement(new Paragraph("Invoice #: " + invoice.getInvoiceNumber(), boldFont));
-            leftHeader.addElement(new Paragraph("Status: " + invoice.getStatus().name(), regularFont));
-            headerTable.addCell(leftHeader);
-
-            PdfPCell rightHeader = new PdfPCell();
-            rightHeader.setBorder(Rectangle.NO_BORDER);
-            rightHeader.setHorizontalAlignment(Element.ALIGN_RIGHT);
-            Paragraph orgP = new Paragraph(invoice.getOrganization().getName(), boldFont);
-            orgP.setAlignment(Element.ALIGN_RIGHT);
-            rightHeader.addElement(orgP);
-            headerTable.addCell(rightHeader);
-
-            document.add(headerTable);
-
-            PdfPTable infoTable = new PdfPTable(2);
-            infoTable.setWidthPercentage(100);
-            infoTable.setWidths(new float[]{50f, 50f});
-            infoTable.setSpacingAfter(18f);
-
-            PdfPCell customerCell = new PdfPCell();
-            customerCell.setBorder(Rectangle.BOX);
-            customerCell.setBorderColor(new Color(229, 231, 235));
-            customerCell.setPadding(8f);
-            customerCell.addElement(new Paragraph("Bill To:", metaLabelFont));
-            customerCell.addElement(new Paragraph(
-                    invoice.getCustomer().getName() + " (" + invoice.getCustomer().getCustomerCode() + ")",
-                    boldFont));
-            if (invoice.getBillingAddress() != null && !invoice.getBillingAddress().isBlank()) {
-                customerCell.addElement(new Paragraph(invoice.getBillingAddress(), regularFont));
-            }
-            if (invoice.getShippingAddress() != null && !invoice.getShippingAddress().isBlank()) {
-                customerCell.addElement(new Paragraph("Ship To: " + invoice.getShippingAddress(), regularFont));
-            }
-            infoTable.addCell(customerCell);
-
-            PdfPCell metaCell = new PdfPCell();
-            metaCell.setBorder(Rectangle.BOX);
-            metaCell.setBorderColor(new Color(229, 231, 235));
-            metaCell.setPadding(8f);
-            metaCell.addElement(new Paragraph("Invoice Date: " + invoice.getInvoiceDate(), regularFont));
-            metaCell.addElement(new Paragraph(
-                    "Payment Due: " + (invoice.getPaymentDueDate() != null
-                            ? invoice.getPaymentDueDate().toString()
-                            : "Not Specified"),
-                    regularFont));
-            metaCell.addElement(new Paragraph(
-                    "Dispatch: " + invoice.getDispatchOrder().getDispatchNumber(), regularFont));
-            metaCell.addElement(new Paragraph(
-                    "Sales Order: " + invoice.getSalesOrder().getOrderNumber(), regularFont));
-            infoTable.addCell(metaCell);
-
-            document.add(infoTable);
-
-            PdfPTable itemsTable = new PdfPTable(5);
-            itemsTable.setWidthPercentage(100);
-            itemsTable.setWidths(new float[]{40f, 15f, 15f, 15f, 15f});
-            itemsTable.setSpacingAfter(14f);
-
-            String[] headers = {"Item", "Qty", "UOM", "Unit Price", "Amount"};
-            for (String header : headers) {
-                PdfPCell th = new PdfPCell(new Phrase(header, tableHeaderFont));
-                th.setBackgroundColor(new Color(243, 244, 246));
-                th.setBorderColor(new Color(229, 231, 235));
-                th.setPadding(6f);
-                itemsTable.addCell(th);
-            }
-
-            for (SalesInvoiceItem item : invoice.getItems()) {
-                PdfPCell cName = new PdfPCell(new Phrase(
-                        item.getItem().getName() + " (" + item.getItem().getItemCode() + ")", regularFont));
-                cName.setPadding(6f);
-                itemsTable.addCell(cName);
-
-                PdfPCell cQty = new PdfPCell(new Phrase(
-                        item.getQuantity().stripTrailingZeros().toPlainString(), regularFont));
-                cQty.setPadding(6f);
-                itemsTable.addCell(cQty);
-
-                PdfPCell cUom = new PdfPCell(new Phrase(item.getUnitOfMeasure(), regularFont));
-                cUom.setPadding(6f);
-                itemsTable.addCell(cUom);
-
-                PdfPCell cPrice = new PdfPCell(new Phrase("₹" + item.getUnitPrice().toPlainString(), regularFont));
-                cPrice.setPadding(6f);
-                itemsTable.addCell(cPrice);
-
-                PdfPCell cAmt = new PdfPCell(new Phrase("₹" + item.getLineAmount().toPlainString(), regularFont));
-                cAmt.setPadding(6f);
-                itemsTable.addCell(cAmt);
-            }
-
-            document.add(itemsTable);
-
-            PdfPTable totalsTable = new PdfPTable(2);
-            totalsTable.setWidthPercentage(40);
-            totalsTable.setHorizontalAlignment(Element.ALIGN_RIGHT);
-            totalsTable.setWidths(new float[]{50f, 50f});
-            totalsTable.setSpacingAfter(14f);
-
-            addTotalRow(totalsTable, "Subtotal:", "₹" + invoice.getSubtotal().toPlainString(), regularFont);
-            addTotalRow(totalsTable, "Tax Amount:", "₹" + invoice.getTaxAmount().toPlainString(), regularFont);
-            addTotalRow(totalsTable, "Invoice Total:", "₹" + invoice.getTotalAmount().toPlainString(), boldFont);
-            addTotalRow(totalsTable, "Amount Received:", "₹" + invoice.getReceivedAmount().toPlainString(), regularFont);
-            addTotalRow(totalsTable, "Outstanding Receivable:",
-                    "₹" + invoice.getOutstandingAmount().toPlainString(), boldFont);
-
-            document.add(totalsTable);
-
-            if (invoice.getNotes() != null && !invoice.getNotes().isBlank()) {
-                document.add(new Paragraph("Notes:", boldFont));
-                document.add(new Paragraph(invoice.getNotes(), regularFont));
-            }
-
-            document.close();
-            return out.toByteArray();
-        } catch (Exception e) {
-            log.error("Failed to generate PDF for sales invoice {}", id, e);
-            throw new RuntimeException("Error generating invoice PDF", e);
-        }
-    }
-
-    private void addTotalRow(PdfPTable table, String label, String value, Font font) {
-        PdfPCell lCell = new PdfPCell(new Phrase(label, font));
-        lCell.setBorder(Rectangle.NO_BORDER);
-        lCell.setPadding(4f);
-        table.addCell(lCell);
-
-        PdfPCell vCell = new PdfPCell(new Phrase(value, font));
-        vCell.setBorder(Rectangle.NO_BORDER);
-        vCell.setHorizontalAlignment(Element.ALIGN_RIGHT);
-        vCell.setPadding(4f);
-        table.addCell(vCell);
+        return LinearPdfBuilder.create("Sales Invoice", invoice.getInvoiceNumber(), org.getName())
+                .subtitle("Accounts Receivable & Tax Invoice")
+                .orgMeta(org.getCountry())
+                .status(badgeStatus)
+                .metaStrip(
+                        LinearPdfBuilder.MetaField.mono("Invoice Date", LinearPdfBuilder.formatDate(invoice.getInvoiceDate())),
+                        LinearPdfBuilder.MetaField.mono("Payment Due", LinearPdfBuilder.formatDate(invoice.getPaymentDueDate())),
+                        LinearPdfBuilder.MetaField.mono("Sales Order", so.getOrderNumber()),
+                        LinearPdfBuilder.MetaField.mono("Dispatch Ref", invoice.getDispatchOrder().getDispatchNumber())
+                )
+                .parties(
+                        LinearPdfBuilder.PartyBlock.of(
+                                "Bill To",
+                                c.getName() + " (" + c.getCustomerCode() + ")",
+                                c.getTaxId() != null && !c.getTaxId().isBlank() ? "Tax ID: " + c.getTaxId() : null,
+                                c.getContactPerson() != null && !c.getContactPerson().isBlank() ? "Attn: " + c.getContactPerson() : null,
+                                c.getEmail(),
+                                c.getPhone(),
+                                billAddress
+                        ),
+                        LinearPdfBuilder.PartyBlock.of(
+                                "Ship To & Terms",
+                                shipAddress != null && !shipAddress.isBlank() ? shipAddress : "Same as billing address",
+                                so.getCustomerPoReference() != null && !so.getCustomerPoReference().isBlank()
+                                        ? "Customer PO: " + so.getCustomerPoReference() : null,
+                                "Document Status: " + LinearPdfBuilder.humanizeStatus(invoice.getStatus().name()),
+                                "Payment Status: " + LinearPdfBuilder.humanizeStatus(paymentStatus.name())
+                        )
+                )
+                .heroCallout(
+                        LinearPdfBuilder.formatMoney(invoice.getOutstandingAmount(), currencyStr) + " " + currencyStr
+                                + (invoice.getPaymentDueDate() != null ? " due " + LinearPdfBuilder.formatDate(invoice.getPaymentDueDate()) : " balance due")
+                )
+                .table(
+                        List.of(
+                                new LinearPdfBuilder.ColumnSpec("#", 6f, LinearPdfBuilder.Align.CENTER),
+                                new LinearPdfBuilder.ColumnSpec("ITEM", 42f, LinearPdfBuilder.Align.LEFT),
+                                new LinearPdfBuilder.ColumnSpec("UOM", 10f, LinearPdfBuilder.Align.CENTER),
+                                new LinearPdfBuilder.ColumnSpec("QTY", 12f, LinearPdfBuilder.Align.RIGHT),
+                                new LinearPdfBuilder.ColumnSpec("UNIT PRICE", 15f, LinearPdfBuilder.Align.RIGHT),
+                                new LinearPdfBuilder.ColumnSpec("AMOUNT", 15f, LinearPdfBuilder.Align.RIGHT)
+                        ),
+                        writer -> {
+                            int idx = 1;
+                            for (SalesInvoiceItem item : invoice.getItems()) {
+                                writer.addRow(
+                                        LinearPdfBuilder.muted(String.valueOf(idx++)),
+                                        LinearPdfBuilder.item(item.getItem().getName(), item.getItem().getItemCode()),
+                                        LinearPdfBuilder.mono(item.getUnitOfMeasure()),
+                                        LinearPdfBuilder.num(LinearPdfBuilder.formatQty(item.getQuantity())),
+                                        LinearPdfBuilder.num(LinearPdfBuilder.formatMoney(item.getUnitPrice(), currencyStr)),
+                                        LinearPdfBuilder.numBold(LinearPdfBuilder.formatMoney(item.getLineAmount(), currencyStr))
+                                );
+                            }
+                        }
+                )
+                .notesAndTotals(
+                        "Invoice Notes",
+                        invoice.getNotes(),
+                        LinearPdfBuilder.TotalLine.row("Subtotal", LinearPdfBuilder.formatMoney(invoice.getSubtotal(), currencyStr)),
+                        LinearPdfBuilder.TotalLine.row("Tax Amount", LinearPdfBuilder.formatMoney(invoice.getTaxAmount(), currencyStr)),
+                        LinearPdfBuilder.TotalLine.bold("Invoice Total", LinearPdfBuilder.formatMoney(invoice.getTotalAmount(), currencyStr)),
+                        LinearPdfBuilder.TotalLine.row("Amount Received", LinearPdfBuilder.formatMoney(invoice.getReceivedAmount(), currencyStr)),
+                        LinearPdfBuilder.TotalLine.grandTotal("Balance Due (" + currencyStr + ")", LinearPdfBuilder.formatMoney(invoice.getOutstandingAmount(), currencyStr))
+                )
+                .signatures("Prepared By", "Authorized Signatory")
+                .build();
     }
 
     private void requireOrg(Long orgId) {

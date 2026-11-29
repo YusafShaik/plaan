@@ -37,10 +37,12 @@ public class MaintenancePlanController {
             @RequestParam(required = false) Long equipmentId,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size,
-            @RequestParam(defaultValue = "nextDueDate") String sortBy,
-            @RequestParam(defaultValue = "asc") String direction) {
+            @RequestParam(defaultValue = "createdAt") String sortBy,
+            @RequestParam(defaultValue = "desc") String direction) {
 
-        Sort sort = "desc".equalsIgnoreCase(direction) ? Sort.by(sortBy).descending() : Sort.by(sortBy).ascending();
+        Sort sort = "asc".equalsIgnoreCase(direction)
+                ? Sort.by(sortBy).ascending().and(Sort.by("id").ascending())
+                : Sort.by(sortBy).descending().and(Sort.by("id").descending());
         Pageable pageable = PageRequest.of(Math.max(0, page), Math.max(1, size), sort);
 
         return ResponseEntity.ok(ApiResponse.success(maintenancePlanService.getPlans(

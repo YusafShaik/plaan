@@ -36,6 +36,7 @@ public class InspectionSummaryReportController {
             @RequestParam(required = false) Long itemId,
             @RequestParam(required = false) Long warehouseId,
             @RequestParam(required = false) String status,
+            @RequestParam(defaultValue = "false") boolean rejectedOnly,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
 
@@ -48,6 +49,7 @@ public class InspectionSummaryReportController {
                 itemId,
                 warehouseId,
                 status,
+                rejectedOnly,
                 pageable)));
     }
 
@@ -59,7 +61,8 @@ public class InspectionSummaryReportController {
             @RequestParam(required = false) InspectionType inspectionType,
             @RequestParam(required = false) Long itemId,
             @RequestParam(required = false) Long warehouseId,
-            @RequestParam(required = false) String status) {
+            @RequestParam(required = false) String status,
+            @RequestParam(defaultValue = "false") boolean rejectedOnly) {
 
         byte[] csv = inspectionSummaryReportService.exportCsv(
                 userDetails.getOrganizationId(),
@@ -68,7 +71,8 @@ public class InspectionSummaryReportController {
                 inspectionType,
                 itemId,
                 warehouseId,
-                status);
+                status,
+                rejectedOnly);
 
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION,

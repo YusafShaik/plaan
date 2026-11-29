@@ -31,4 +31,6 @@ public interface DispatchOrderService {
     DispatchOrderResponse postDispatchOrder(Long orgId, Long id);
 
     void deleteDispatchOrder(Long orgId, Long id);
+
+    byte[] generateDispatchOrderPdf(Long orgId, Long id);
 }

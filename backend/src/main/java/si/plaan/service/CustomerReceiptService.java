@@ -28,4 +28,6 @@ public interface CustomerReceiptService {
     CustomerReceiptResponse postReceipt(Long orgId, Long id);
 
     void deleteReceipt(Long orgId, Long id);
+
+    byte[] generateReceiptPdf(Long orgId, Long id);
 }

@@ -36,4 +36,6 @@ public interface FinishedGoodsInspectionService {
 
     /** [pending, accepted, rejected] for a production order. */
     BigDecimal[] getQualityTotals(Long orgId, Long productionOrderId);
+
+    byte[] generateInspectionPdf(Long orgId, Long id);
 }

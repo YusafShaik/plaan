@@ -21,12 +21,8 @@ import si.plaan.exception.ResourceNotFoundException;
 import si.plaan.repository.*;
 import si.plaan.service.PurchaseOrderService;
 
-import com.lowagie.text.*;
-import com.lowagie.text.pdf.PdfPCell;
-import com.lowagie.text.pdf.PdfPTable;
-import com.lowagie.text.pdf.PdfWriter;
-import java.awt.Color;
-import java.io.ByteArrayOutputStream;
+import si.plaan.util.LinearPdfBuilder;
+
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
@@ -336,236 +332,72 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
         PurchaseOrder po = purchaseOrderRepository.findByIdAndOrganizationId(id, orgId)
                 .orElseThrow(() -> new ResourceNotFoundException("Purchase order not found with id: " + id));
 
-        try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            Document document = new Document(PageSize.A4, 36, 36, 36, 36);
-            PdfWriter.getInstance(document, out);
-            document.open();
+        Organization org = po.getOrganization();
+        Supplier s = po.getSupplier();
+        Warehouse w = po.getReceivingWarehouse();
+        String currencyStr = po.getCurrency() != null ? po.getCurrency() : "INR";
 
-            // Fonts
-            Font titleFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 18, new Color(23, 23, 23));
-            Font subTitleFont = FontFactory.getFont(FontFactory.HELVETICA, 10, new Color(115, 115, 115));
-            Font sectionHeaderFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 9, new Color(70, 70, 70));
-            Font boldFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 9, new Color(23, 23, 23));
-            Font regularFont = FontFactory.getFont(FontFactory.HELVETICA, 9, new Color(50, 50, 50));
-            Font smallFont = FontFactory.getFont(FontFactory.HELVETICA, 8, new Color(115, 115, 115));
-            Font tableHeaderFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 9, new Color(23, 23, 23));
-            Font totalFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 12, new Color(23, 23, 23));
-
-            // Top Header: Organization Name on Left, PURCHASE ORDER on Right
-            PdfPTable headerTable = new PdfPTable(2);
-            headerTable.setWidthPercentage(100);
-            headerTable.setWidths(new float[]{60f, 40f});
-            headerTable.setSpacingAfter(12f);
-
-            // Left: Company
-            PdfPCell leftHeader = new PdfPCell();
-            leftHeader.setBorder(Rectangle.NO_BORDER);
-            leftHeader.addElement(new Paragraph(po.getOrganization().getName(), titleFont));
-            leftHeader.addElement(new Paragraph("Procurement & Supply Chain Management", subTitleFont));
-            headerTable.addCell(leftHeader);
-
-            // Right: PO title & meta
-            PdfPCell rightHeader = new PdfPCell();
-            rightHeader.setBorder(Rectangle.NO_BORDER);
-            rightHeader.setHorizontalAlignment(Element.ALIGN_RIGHT);
-            Paragraph poTitle = new Paragraph("PURCHASE ORDER", FontFactory.getFont(FontFactory.HELVETICA_BOLD, 16, new Color(23, 23, 23)));
-            poTitle.setAlignment(Element.ALIGN_RIGHT);
-            rightHeader.addElement(poTitle);
-
-            Paragraph poNum = new Paragraph(po.getPoNumber(), FontFactory.getFont(FontFactory.HELVETICA_BOLD, 11, new Color(4, 129, 64)));
-            poNum.setAlignment(Element.ALIGN_RIGHT);
-            rightHeader.addElement(poNum);
-
-            Paragraph poStatus = new Paragraph("Status: " + po.getStatus().name() + "   Date: " + po.getOrderDate(), smallFont);
-            poStatus.setAlignment(Element.ALIGN_RIGHT);
-            rightHeader.addElement(poStatus);
-
-            headerTable.addCell(rightHeader);
-            document.add(headerTable);
-
-            // Subtle divider line
-            PdfPTable divider = new PdfPTable(1);
-            divider.setWidthPercentage(100);
-            PdfPCell divCell = new PdfPCell();
-            divCell.setBorder(Rectangle.BOTTOM);
-            divCell.setBorderColor(new Color(229, 231, 235));
-            divCell.setBorderWidth(1f);
-            divCell.setPadding(0);
-            divCell.setFixedHeight(2f);
-            divider.addCell(divCell);
-            divider.setSpacingAfter(14f);
-            document.add(divider);
-
-            // Two-column Info Box: Supplier / Vendor vs Warehouse / Deliver To
-            PdfPTable infoTable = new PdfPTable(2);
-            infoTable.setWidthPercentage(100);
-            infoTable.setWidths(new float[]{50f, 50f});
-            infoTable.setSpacingAfter(16f);
-
-            // Supplier Box
-            PdfPCell vendorCell = new PdfPCell();
-            vendorCell.setBorderColor(new Color(229, 231, 235));
-            vendorCell.setBackgroundColor(new Color(250, 250, 250));
-            vendorCell.setPadding(10f);
-
-            Paragraph vTitle = new Paragraph("VENDOR / SUPPLIER", sectionHeaderFont);
-            vTitle.setSpacingAfter(3f);
-            vendorCell.addElement(vTitle);
-
-            Supplier s = po.getSupplier();
-            vendorCell.addElement(new Paragraph(s.getName() + " (" + s.getSupplierCode() + ")", boldFont));
-            if (s.getContactPerson() != null && !s.getContactPerson().isBlank()) {
-                vendorCell.addElement(new Paragraph("Attn: " + s.getContactPerson(), regularFont));
-            }
-            if (s.getEmail() != null && !s.getEmail().isBlank()) {
-                vendorCell.addElement(new Paragraph("Email: " + s.getEmail(), regularFont));
-            }
-            if (s.getPhone() != null && !s.getPhone().isBlank()) {
-                vendorCell.addElement(new Paragraph("Phone: " + s.getPhone(), regularFont));
-            }
-            if (s.getAddress() != null && !s.getAddress().isBlank()) {
-                vendorCell.addElement(new Paragraph("Address: " + s.getAddress(), regularFont));
-            }
-            infoTable.addCell(vendorCell);
-
-            // Warehouse Box
-            PdfPCell whCell = new PdfPCell();
-            whCell.setBorderColor(new Color(229, 231, 235));
-            whCell.setBackgroundColor(new Color(250, 250, 250));
-            whCell.setPadding(10f);
-
-            Paragraph whTitle = new Paragraph("DELIVER TO / WAREHOUSE", sectionHeaderFont);
-            whTitle.setSpacingAfter(3f);
-            whCell.addElement(whTitle);
-
-            Warehouse w = po.getReceivingWarehouse();
-            whCell.addElement(new Paragraph(w.getName() + " (" + w.getWarehouseCode() + ")", boldFont));
-            if (w.getAddress() != null && !w.getAddress().isBlank()) {
-                whCell.addElement(new Paragraph("Location: " + w.getAddress(), regularFont));
-            }
-            if (po.getExpectedDeliveryDate() != null) {
-                whCell.addElement(new Paragraph("Expected Delivery: " + po.getExpectedDeliveryDate(), boldFont));
-            }
-            infoTable.addCell(whCell);
-
-            document.add(infoTable);
-
-            // Line Items Table
-            PdfPTable itemsTable = new PdfPTable(6);
-            itemsTable.setWidthPercentage(100);
-            itemsTable.setWidths(new float[]{6f, 42f, 12f, 12f, 14f, 14f});
-            itemsTable.setSpacingAfter(14f);
-
-            // Headers
-            String currencyStr = po.getCurrency() != null ? po.getCurrency() : "INR";
-            String[] headers = {"#", "Item & Description", "UOM", "Qty", "Rate (" + currencyStr + ")", "Amount (" + currencyStr + ")"};
-            for (int i = 0; i < headers.length; i++) {
-                PdfPCell th = new PdfPCell(new Phrase(headers[i], tableHeaderFont));
-                th.setBackgroundColor(new Color(243, 244, 246));
-                th.setBorderColor(new Color(229, 231, 235));
-                th.setPaddingTop(7f);
-                th.setPaddingBottom(7f);
-                th.setPaddingLeft(5f);
-                th.setPaddingRight(5f);
-                if (i >= 3) {
-                    th.setHorizontalAlignment(Element.ALIGN_RIGHT);
-                } else if (i == 0 || i == 2) {
-                    th.setHorizontalAlignment(Element.ALIGN_CENTER);
-                }
-                itemsTable.addCell(th);
-            }
-
-            // Rows
-            int index = 1;
-            for (PurchaseOrderItem item : po.getItems()) {
-                Color rowBg = (index % 2 == 0) ? new Color(250, 250, 250) : Color.WHITE;
-
-                // 1. #
-                PdfPCell cNum = new PdfPCell(new Phrase(String.valueOf(index), regularFont));
-                cNum.setHorizontalAlignment(Element.ALIGN_CENTER);
-                stylePdfCell(cNum, rowBg);
-                itemsTable.addCell(cNum);
-
-                // 2. Item name & code
-                String itemText = item.getItem().getName() + " (" + item.getItem().getItemCode() + ")";
-                PdfPCell cName = new PdfPCell(new Phrase(itemText, boldFont));
-                stylePdfCell(cName, rowBg);
-                itemsTable.addCell(cName);
-
-                // 3. UOM
-                PdfPCell cUom = new PdfPCell(new Phrase(item.getUnitOfMeasure(), regularFont));
-                cUom.setHorizontalAlignment(Element.ALIGN_CENTER);
-                stylePdfCell(cUom, rowBg);
-                itemsTable.addCell(cUom);
-
-                // 4. Qty
-                PdfPCell cQty = new PdfPCell(new Phrase(item.getQuantity().stripTrailingZeros().toPlainString(), regularFont));
-                cQty.setHorizontalAlignment(Element.ALIGN_RIGHT);
-                stylePdfCell(cQty, rowBg);
-                itemsTable.addCell(cQty);
-
-                // 5. Rate
-                PdfPCell cRate = new PdfPCell(new Phrase(String.format("%.2f", item.getUnitPrice()), regularFont));
-                cRate.setHorizontalAlignment(Element.ALIGN_RIGHT);
-                stylePdfCell(cRate, rowBg);
-                itemsTable.addCell(cRate);
-
-                // 6. Amount
-                PdfPCell cAmount = new PdfPCell(new Phrase(String.format("%.2f", item.getLineAmount()), boldFont));
-                cAmount.setHorizontalAlignment(Element.ALIGN_RIGHT);
-                stylePdfCell(cAmount, rowBg);
-                itemsTable.addCell(cAmount);
-
-                index++;
-            }
-
-            document.add(itemsTable);
-
-            // Summary Table: Notes on Left, Totals on Right
-            PdfPTable footerTable = new PdfPTable(2);
-            footerTable.setWidthPercentage(100);
-            footerTable.setWidths(new float[]{60f, 40f});
-
-            // Notes
-            PdfPCell notesCell = new PdfPCell();
-            notesCell.setBorder(Rectangle.NO_BORDER);
-            if (po.getNotes() != null && !po.getNotes().isBlank()) {
-                notesCell.addElement(new Paragraph("Notes & Instructions:", boldFont));
-                notesCell.addElement(new Paragraph(po.getNotes(), regularFont));
-            }
-            footerTable.addCell(notesCell);
-
-            // Totals Box
-            PdfPCell totalsCell = new PdfPCell();
-            totalsCell.setBorderColor(new Color(229, 231, 235));
-            totalsCell.setBackgroundColor(new Color(248, 250, 252));
-            totalsCell.setPadding(10f);
-
-            Paragraph totalLabel = new Paragraph("TOTAL AMOUNT (" + currencyStr + ")", sectionHeaderFont);
-            totalLabel.setAlignment(Element.ALIGN_RIGHT);
-            totalsCell.addElement(totalLabel);
-
-            Paragraph totalVal = new Paragraph(String.format("%.2f", po.getTotalAmount()), totalFont);
-            totalVal.setAlignment(Element.ALIGN_RIGHT);
-            totalsCell.addElement(totalVal);
-
-            footerTable.addCell(totalsCell);
-            document.add(footerTable);
-
-            document.close();
-            return out.toByteArray();
-        } catch (Exception e) {
-            log.error("Failed to generate PDF for purchase order: {}", id, e);
-            throw new RuntimeException("Failed to generate purchase order PDF: " + e.getMessage(), e);
-        }
-    }
-
-    private void stylePdfCell(PdfPCell cell, Color bg) {
-        cell.setBackgroundColor(bg);
-        cell.setBorderColor(new Color(229, 231, 235));
-        cell.setPaddingTop(6f);
-        cell.setPaddingBottom(6f);
-        cell.setPaddingLeft(5f);
-        cell.setPaddingRight(5f);
+        return LinearPdfBuilder.create("Purchase Order", po.getPoNumber(), org.getName())
+                .subtitle("Procurement & Supply Chain")
+                .orgMeta(org.getCountry())
+                .status(po.getStatus().name())
+                .metaStrip(
+                        LinearPdfBuilder.MetaField.mono("Order Date", LinearPdfBuilder.formatDate(po.getOrderDate())),
+                        LinearPdfBuilder.MetaField.mono("Expected Delivery", LinearPdfBuilder.formatDate(po.getExpectedDeliveryDate())),
+                        LinearPdfBuilder.MetaField.mono("Currency", currencyStr),
+                        LinearPdfBuilder.MetaField.mono("Line Items", String.valueOf(po.getItems().size()))
+                )
+                .parties(
+                        LinearPdfBuilder.PartyBlock.of(
+                                "Supplier",
+                                s.getName() + " (" + s.getSupplierCode() + ")",
+                                s.getContactPerson() != null && !s.getContactPerson().isBlank() ? "Attn: " + s.getContactPerson() : null,
+                                s.getTaxId() != null && !s.getTaxId().isBlank() ? "Tax ID: " + s.getTaxId() : null,
+                                s.getEmail(),
+                                s.getPhone(),
+                                s.getAddress()
+                        ),
+                        LinearPdfBuilder.PartyBlock.of(
+                                "Deliver To / Warehouse",
+                                w.getName() + " (" + w.getWarehouseCode() + ")",
+                                w.getAddress(),
+                                po.getExpectedDeliveryDate() != null ? "Target Delivery: " + LinearPdfBuilder.formatDate(po.getExpectedDeliveryDate()) : null
+                        )
+                )
+                .heroCallout(
+                        LinearPdfBuilder.formatMoney(po.getTotalAmount(), currencyStr) + " " + currencyStr
+                                + (po.getExpectedDeliveryDate() != null ? " expected " + LinearPdfBuilder.formatDate(po.getExpectedDeliveryDate()) : " order total")
+                )
+                .table(
+                        List.of(
+                                new LinearPdfBuilder.ColumnSpec("#", 6f, LinearPdfBuilder.Align.CENTER),
+                                new LinearPdfBuilder.ColumnSpec("ITEM", 42f, LinearPdfBuilder.Align.LEFT),
+                                new LinearPdfBuilder.ColumnSpec("UOM", 10f, LinearPdfBuilder.Align.CENTER),
+                                new LinearPdfBuilder.ColumnSpec("QTY", 12f, LinearPdfBuilder.Align.RIGHT),
+                                new LinearPdfBuilder.ColumnSpec("RATE", 15f, LinearPdfBuilder.Align.RIGHT),
+                                new LinearPdfBuilder.ColumnSpec("AMOUNT", 15f, LinearPdfBuilder.Align.RIGHT)
+                        ),
+                        writer -> {
+                            int index = 1;
+                            for (PurchaseOrderItem item : po.getItems()) {
+                                writer.addRow(
+                                        LinearPdfBuilder.muted(String.valueOf(index++)),
+                                        LinearPdfBuilder.item(item.getItem().getName(), item.getItem().getItemCode()),
+                                        LinearPdfBuilder.mono(item.getUnitOfMeasure()),
+                                        LinearPdfBuilder.num(LinearPdfBuilder.formatQty(item.getQuantity())),
+                                        LinearPdfBuilder.num(LinearPdfBuilder.formatMoney(item.getUnitPrice(), currencyStr)),
+                                        LinearPdfBuilder.numBold(LinearPdfBuilder.formatMoney(item.getLineAmount(), currencyStr))
+                                );
+                            }
+                        }
+                )
+                .notesAndTotals(
+                        "Notes & Instructions",
+                        po.getNotes(),
+                        LinearPdfBuilder.TotalLine.row("Line Items", String.valueOf(po.getItems().size())),
+                        LinearPdfBuilder.TotalLine.grandTotal("Total (" + currencyStr + ")", LinearPdfBuilder.formatMoney(po.getTotalAmount(), currencyStr))
+                )
+                .signatures("Prepared By", "Authorized Signatory")
+                .build();
     }
 }

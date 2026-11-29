@@ -25,4 +25,6 @@ public interface IncomingInspectionService {
 
     /** Called atomically from GRN post for lines that require Incoming inspection. */
     void createPendingFromPostedGrn(Long orgId, GoodsReceipt grn, PurchaseOrder po);
+
+    byte[] generateInspectionPdf(Long orgId, Long id);
 }

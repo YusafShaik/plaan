@@ -5,7 +5,10 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import si.plaan.util.DownloadHeaders;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import si.plaan.dto.request.CreateSupplierPaymentRequest;
@@ -107,5 +110,19 @@ public class SupplierPaymentController {
             @PathVariable Long id) {
         supplierPaymentService.deletePayment(userDetails.getOrganizationId(), id);
         return ResponseEntity.ok(ApiResponse.success("Supplier payment deleted successfully", null));
+    }
+
+    @GetMapping("/{id}/pdf")
+    public ResponseEntity<byte[]> downloadPaymentPdf(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @PathVariable Long id) {
+        byte[] pdfBytes = supplierPaymentService.generatePaymentPdf(userDetails.getOrganizationId(), id);
+        SupplierPaymentResponse payment = supplierPaymentService.getPaymentById(userDetails.getOrganizationId(), id);
+        String filename = (payment.paymentNumber() != null ? payment.paymentNumber() : ("payment-" + id)) + ".pdf";
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, DownloadHeaders.contentDisposition(filename))
+                .contentType(MediaType.APPLICATION_PDF)
+                .contentLength(pdfBytes.length)
+                .body(pdfBytes);
     }
 }

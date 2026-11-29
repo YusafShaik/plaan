@@ -5,7 +5,10 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import si.plaan.util.DownloadHeaders;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import si.plaan.dto.request.UpdateFinishedGoodsInspectionRequest;
@@ -68,5 +71,19 @@ public class FinishedGoodsInspectionController {
                 "Finished goods inspection completed",
                 finishedGoodsInspectionService.complete(
                         userDetails.getOrganizationId(), id, userDetails.getId(), request)));
+    }
+
+    @GetMapping("/{id}/pdf")
+    public ResponseEntity<byte[]> downloadInspectionPdf(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @PathVariable Long id) {
+        byte[] pdfBytes = finishedGoodsInspectionService.generateInspectionPdf(userDetails.getOrganizationId(), id);
+        FinishedGoodsInspectionResponse inspection = finishedGoodsInspectionService.getById(userDetails.getOrganizationId(), id);
+        String filename = (inspection.inspectionNumber() != null ? inspection.inspectionNumber() : ("fg-qc-" + id)) + ".pdf";
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, DownloadHeaders.contentDisposition(filename))
+                .contentType(MediaType.APPLICATION_PDF)
+                .contentLength(pdfBytes.length)
+                .body(pdfBytes);
     }
 }

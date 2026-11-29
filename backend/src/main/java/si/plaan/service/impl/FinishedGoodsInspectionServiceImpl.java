@@ -20,6 +20,7 @@ import si.plaan.repository.FinishedGoodsInspectionRepository;
 import si.plaan.repository.InspectionTemplateRepository;
 import si.plaan.repository.UserRepository;
 import si.plaan.service.FinishedGoodsInspectionService;
+import si.plaan.util.LinearPdfBuilder;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -341,5 +342,79 @@ public class FinishedGoodsInspectionServiceImpl implements FinishedGoodsInspecti
 
     private void requireOrg(Long orgId) {
         if (orgId == null) throw new AccessDeniedException("Organization context required");
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public byte[] generateInspectionPdf(Long orgId, Long id) {
+        requireOrg(orgId);
+        FinishedGoodsInspection i = finishedGoodsInspectionRepository.findByIdAndOrganizationId(id, orgId)
+                .orElseThrow(() -> new ResourceNotFoundException("Finished goods inspection not found with id: " + id));
+
+        Organization org = i.getOrganization();
+        Item item = i.getItem();
+        Warehouse w = i.getWarehouse();
+        String uom = i.getUnitOfMeasure() != null ? i.getUnitOfMeasure() : "";
+        String inspector = i.getInspectedBy() != null ? i.getInspectedBy().getFullName() : "Pending Assignment";
+
+        return LinearPdfBuilder.create("Final QC & Certificate of Analysis", i.getInspectionNumber(), org.getName())
+                .subtitle("Finished Goods Quality Release")
+                .orgMeta(org.getCountry())
+                .status(i.getStatus().name())
+                .metaStrip(
+                        LinearPdfBuilder.MetaField.mono("Inspection Date", LinearPdfBuilder.formatDate(i.getInspectionDate())),
+                        LinearPdfBuilder.MetaField.mono("Production Order", i.getProductionOrder().getOrderNumber()),
+                        LinearPdfBuilder.MetaField.mono("Prod. Receipt", i.getProductionReceipt().getReceiptNumber()),
+                        LinearPdfBuilder.MetaField.of("QC Inspector", inspector)
+                )
+                .parties(
+                        LinearPdfBuilder.PartyBlock.of(
+                                "Finished Product & Batch",
+                                item.getName() + " (" + item.getItemCode() + ")",
+                                "Warehouse: " + w.getName() + " (" + w.getWarehouseCode() + ")",
+                                "Template: " + (i.getTemplateName() != null ? i.getTemplateName() : "Standard")
+                                        + (i.getTemplateCode() != null ? " (" + i.getTemplateCode() + ")" : "")
+                        ),
+                        LinearPdfBuilder.PartyBlock.of(
+                                "Lot Disposition Summary",
+                                "Release Status: " + LinearPdfBuilder.humanizeStatus(i.getStatus().name()),
+                                "Batch / Received Qty: " + LinearPdfBuilder.formatQty(i.getReceivedQuantity()) + " " + uom,
+                                "Accepted Qty: " + LinearPdfBuilder.formatQty(i.getAcceptedQuantity()) + " " + uom,
+                                "Rejected Qty: " + LinearPdfBuilder.formatQty(i.getRejectedQuantity()) + " " + uom
+                        )
+                )
+                .table(
+                        List.of(
+                                new LinearPdfBuilder.ColumnSpec("#", 6f, LinearPdfBuilder.Align.CENTER),
+                                new LinearPdfBuilder.ColumnSpec("QC PARAMETER", 32f, LinearPdfBuilder.Align.LEFT),
+                                new LinearPdfBuilder.ColumnSpec("SPECIFICATION / CRITERIA", 44f, LinearPdfBuilder.Align.LEFT),
+                                new LinearPdfBuilder.ColumnSpec("RESULT", 18f, LinearPdfBuilder.Align.CENTER)
+                        ),
+                        writer -> {
+                            int idx = 1;
+                            if (i.getParameters().isEmpty()) {
+                                writer.addRow(
+                                        LinearPdfBuilder.muted("—"),
+                                        LinearPdfBuilder.muted("No checklist parameters defined"),
+                                        LinearPdfBuilder.muted("Quantity-level quality clearance only"),
+                                        LinearPdfBuilder.pill(i.getStatus().name())
+                                );
+                            } else {
+                                for (FinishedGoodsInspectionParameter p : i.getParameters()) {
+                                    writer.addRow(
+                                            LinearPdfBuilder.muted(String.valueOf(idx++)),
+                                            LinearPdfBuilder.bold(p.getParameterName()),
+                                            LinearPdfBuilder.text(p.getAcceptanceCriteria() != null ? p.getAcceptanceCriteria() : "—"),
+                                            p.getResult() != null
+                                                    ? LinearPdfBuilder.pill(p.getResult().name())
+                                                    : LinearPdfBuilder.muted("Pending")
+                                    );
+                                }
+                            }
+                        }
+                )
+                .notes("QC Remarks & Release Notes", i.getRemarks())
+                .signatures("QC Inspector", "QA Head Sign-off")
+                .build();
     }
 }

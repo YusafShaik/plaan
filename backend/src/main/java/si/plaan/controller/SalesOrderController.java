@@ -5,7 +5,10 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import si.plaan.util.DownloadHeaders;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -129,5 +132,19 @@ public class SalesOrderController {
             @PathVariable Long id) {
         salesOrderService.deleteSalesOrder(userDetails.getOrganizationId(), id);
         return ResponseEntity.ok(ApiResponse.success("Sales order deleted successfully", null));
+    }
+
+    @GetMapping("/{id}/pdf")
+    public ResponseEntity<byte[]> downloadSalesOrderPdf(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @PathVariable Long id) {
+        byte[] pdfBytes = salesOrderService.generateSalesOrderPdf(userDetails.getOrganizationId(), id);
+        SalesOrderResponse order = salesOrderService.getSalesOrderById(userDetails.getOrganizationId(), id);
+        String filename = (order.orderNumber() != null ? order.orderNumber() : ("sales-order-" + id)) + ".pdf";
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, DownloadHeaders.contentDisposition(filename))
+                .contentType(MediaType.APPLICATION_PDF)
+                .contentLength(pdfBytes.length)
+                .body(pdfBytes);
     }
 }

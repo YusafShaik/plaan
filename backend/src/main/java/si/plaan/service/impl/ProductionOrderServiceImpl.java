@@ -54,6 +54,7 @@ import si.plaan.repository.WarehouseRepository;
 import si.plaan.service.FinishedGoodsInspectionService;
 import si.plaan.service.ProductionOrderService;
 import si.plaan.service.StockAvailabilityService;
+import si.plaan.util.LinearPdfBuilder;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -924,6 +925,76 @@ public class ProductionOrderServiceImpl implements ProductionOrderService {
                 .createdAt(order.getCreatedAt())
                 .updatedAt(order.getUpdatedAt())
                 .items(itemResponses)
+                .build();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public byte[] generateProductionOrderPdf(Long orgId, Long id) {
+        if (orgId == null) {
+            throw new AccessDeniedException("Organization context required");
+        }
+        ProductionOrder order = productionOrderRepository.findByIdAndOrganizationId(id, orgId)
+                .orElseThrow(() -> new ResourceNotFoundException("Production order not found with id: " + id));
+
+        Organization org = order.getOrganization();
+        Item product = order.getProduct();
+        Warehouse srcWh = order.getSourceWarehouse();
+        Warehouse fgWh = order.getFinishedGoodsWarehouse();
+        String uom = order.getUnitOfMeasure() != null ? order.getUnitOfMeasure() : "";
+
+        return LinearPdfBuilder.create("Production Job Traveler", order.getOrderNumber(), org.getName())
+                .subtitle("Shop-Floor Work Order & BOM Pick List")
+                .orgMeta(org.getCountry())
+                .status(order.getStatus().name())
+                .metaStrip(
+                        LinearPdfBuilder.MetaField.mono("Order Date", LinearPdfBuilder.formatDate(order.getOrderDate())),
+                        LinearPdfBuilder.MetaField.mono("BOM Ref", order.getBomCodeSnapshot() != null ? order.getBomCodeSnapshot() : "—"),
+                        LinearPdfBuilder.MetaField.mono("Target Output", LinearPdfBuilder.formatQty(order.getProductionQuantity()) + " " + uom),
+                        LinearPdfBuilder.MetaField.mono("Planned Window", LinearPdfBuilder.formatDate(order.getPlannedStartDate()) + " -> " + LinearPdfBuilder.formatDate(order.getPlannedEndDate()))
+                )
+                .parties(
+                        LinearPdfBuilder.PartyBlock.of(
+                                "Finished Product",
+                                product.getName() + " (" + product.getItemCode() + ")",
+                                "Planned Qty: " + LinearPdfBuilder.formatQty(order.getProductionQuantity()) + " " + uom,
+                                "Produced / Received: " + LinearPdfBuilder.formatQty(order.getReceivedQuantity()) + " " + uom,
+                                "FG Store: " + fgWh.getName() + " (" + fgWh.getWarehouseCode() + ")"
+                        ),
+                        LinearPdfBuilder.PartyBlock.of(
+                                "Source Stores & Materials",
+                                srcWh.getName() + " (" + srcWh.getWarehouseCode() + ")",
+                                srcWh.getAddress(),
+                                "BOM Components: " + order.getItems().size()
+                        )
+                )
+                .table(
+                        List.of(
+                                new LinearPdfBuilder.ColumnSpec("#", 5f, LinearPdfBuilder.Align.CENTER),
+                                new LinearPdfBuilder.ColumnSpec("COMPONENT MATERIAL", 39f, LinearPdfBuilder.Align.LEFT),
+                                new LinearPdfBuilder.ColumnSpec("UOM", 9f, LinearPdfBuilder.Align.CENTER),
+                                new LinearPdfBuilder.ColumnSpec("REQUIRED", 12f, LinearPdfBuilder.Align.RIGHT),
+                                new LinearPdfBuilder.ColumnSpec("ISSUED", 12f, LinearPdfBuilder.Align.RIGHT),
+                                new LinearPdfBuilder.ColumnSpec("CONSUMED", 12f, LinearPdfBuilder.Align.RIGHT),
+                                new LinearPdfBuilder.ColumnSpec("PENDING", 11f, LinearPdfBuilder.Align.RIGHT)
+                        ),
+                        writer -> {
+                            int idx = 1;
+                            for (ProductionOrderItem item : order.getItems()) {
+                                writer.addRow(
+                                        LinearPdfBuilder.muted(String.valueOf(idx++)),
+                                        LinearPdfBuilder.item(item.getMaterial().getName(), item.getMaterial().getItemCode()),
+                                        LinearPdfBuilder.mono(item.getUnitOfMeasure()),
+                                        LinearPdfBuilder.num(LinearPdfBuilder.formatQty(item.getRequiredQuantity())),
+                                        LinearPdfBuilder.num(LinearPdfBuilder.formatQty(item.getIssuedQuantity())),
+                                        LinearPdfBuilder.num(LinearPdfBuilder.formatQty(item.getConsumedQuantity())),
+                                        LinearPdfBuilder.numBold(LinearPdfBuilder.formatQty(item.getPendingQuantity()))
+                                );
+                            }
+                        }
+                )
+                .notes("Shop-Floor Instructions", order.getNotes())
+                .signatures("Stores Issue", "Production Supervisor", "QC Release")
                 .build();
     }
 }

@@ -3,6 +3,7 @@ package si.plaan.service.impl;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,7 +35,9 @@ public class PlatformOrganizationServiceImpl implements PlatformOrganizationServ
     @Override
     @Transactional(readOnly = true)
     public List<OrganizationResponse> getAllOrganizations() {
-        List<Organization> orgs = organizationRepository.findAll().stream()
+        List<Organization> orgs = organizationRepository
+                .findAll(Sort.by(Sort.Direction.DESC, "createdAt", "id"))
+                .stream()
                 .filter(org -> !"plaan-platform".equals(org.getSlug()))
                 .toList();
 

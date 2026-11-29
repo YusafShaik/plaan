@@ -20,6 +20,7 @@ import si.plaan.repository.IncomingInspectionRepository;
 import si.plaan.repository.InspectionTemplateRepository;
 import si.plaan.repository.UserRepository;
 import si.plaan.service.IncomingInspectionService;
+import si.plaan.util.LinearPdfBuilder;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -312,5 +313,80 @@ public class IncomingInspectionServiceImpl implements IncomingInspectionService 
 
     private void requireOrg(Long orgId) {
         if (orgId == null) throw new AccessDeniedException("Organization context required");
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public byte[] generateInspectionPdf(Long orgId, Long id) {
+        requireOrg(orgId);
+        IncomingInspection i = incomingInspectionRepository.findByIdAndOrganizationId(id, orgId)
+                .orElseThrow(() -> new ResourceNotFoundException("Incoming inspection not found with id: " + id));
+
+        Organization org = i.getOrganization();
+        Item item = i.getItem();
+        Supplier s = i.getSupplier();
+        Warehouse w = i.getWarehouse();
+        String uom = i.getUnitOfMeasure() != null ? i.getUnitOfMeasure() : "";
+        String inspector = i.getInspectedBy() != null ? i.getInspectedBy().getFullName() : "Pending Assignment";
+
+        return LinearPdfBuilder.create("Incoming Inspection Report", i.getInspectionNumber(), org.getName())
+                .subtitle("Inbound Quality Gate & Material Disposition")
+                .orgMeta(org.getCountry())
+                .status(i.getStatus().name())
+                .metaStrip(
+                        LinearPdfBuilder.MetaField.mono("Inspection Date", LinearPdfBuilder.formatDate(i.getInspectionDate())),
+                        LinearPdfBuilder.MetaField.mono("GRN Reference", i.getGoodsReceipt().getGrnNumber()),
+                        LinearPdfBuilder.MetaField.mono("Template", i.getTemplateCode() != null ? i.getTemplateCode() : "Standard"),
+                        LinearPdfBuilder.MetaField.of("Inspector", inspector)
+                )
+                .parties(
+                        LinearPdfBuilder.PartyBlock.of(
+                                "Inspected Material & Supplier",
+                                item.getName() + " (" + item.getItemCode() + ")",
+                                "Supplier: " + s.getName() + " (" + s.getSupplierCode() + ")",
+                                s.getTaxId() != null && !s.getTaxId().isBlank() ? "Supplier Tax ID: " + s.getTaxId() : null,
+                                "Warehouse: " + w.getName() + " (" + w.getWarehouseCode() + ")"
+                        ),
+                        LinearPdfBuilder.PartyBlock.of(
+                                "Lot Disposition Summary",
+                                "Decision: " + LinearPdfBuilder.humanizeStatus(i.getStatus().name()),
+                                "Received Qty: " + LinearPdfBuilder.formatQty(i.getReceivedQuantity()) + " " + uom,
+                                "Accepted Qty: " + LinearPdfBuilder.formatQty(i.getAcceptedQuantity()) + " " + uom,
+                                "Rejected Qty: " + LinearPdfBuilder.formatQty(i.getRejectedQuantity()) + " " + uom
+                        )
+                )
+                .table(
+                        List.of(
+                                new LinearPdfBuilder.ColumnSpec("#", 6f, LinearPdfBuilder.Align.CENTER),
+                                new LinearPdfBuilder.ColumnSpec("PARAMETER", 32f, LinearPdfBuilder.Align.LEFT),
+                                new LinearPdfBuilder.ColumnSpec("ACCEPTANCE CRITERIA", 44f, LinearPdfBuilder.Align.LEFT),
+                                new LinearPdfBuilder.ColumnSpec("RESULT", 18f, LinearPdfBuilder.Align.CENTER)
+                        ),
+                        writer -> {
+                            int idx = 1;
+                            if (i.getParameters().isEmpty()) {
+                                writer.addRow(
+                                        LinearPdfBuilder.muted("—"),
+                                        LinearPdfBuilder.muted("No inspection parameters defined"),
+                                        LinearPdfBuilder.muted("Quantity-level disposition only"),
+                                        LinearPdfBuilder.pill(i.getStatus().name())
+                                );
+                            } else {
+                                for (IncomingInspectionParameter p : i.getParameters()) {
+                                    writer.addRow(
+                                            LinearPdfBuilder.muted(String.valueOf(idx++)),
+                                            LinearPdfBuilder.bold(p.getParameterName()),
+                                            LinearPdfBuilder.text(p.getAcceptanceCriteria() != null ? p.getAcceptanceCriteria() : "—"),
+                                            p.getResult() != null
+                                                    ? LinearPdfBuilder.pill(p.getResult().name())
+                                                    : LinearPdfBuilder.muted("Pending")
+                                    );
+                                }
+                            }
+                        }
+                )
+                .notes("Inspection Remarks & Non-Conformance", i.getRemarks())
+                .signatures("QC Inspector", "Quality Manager Approval")
+                .build();
     }
 }

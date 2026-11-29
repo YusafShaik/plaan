@@ -30,4 +30,6 @@ public interface SalesOrderService {
     SalesOrderStockAvailabilityResponse checkStockAvailability(Long orgId, Long id);
 
     void deleteSalesOrder(Long orgId, Long id);
+
+    byte[] generateSalesOrderPdf(Long orgId, Long id);
 }

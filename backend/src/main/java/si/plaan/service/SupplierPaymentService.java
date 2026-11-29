@@ -32,4 +32,6 @@ public interface SupplierPaymentService {
     SupplierPaymentResponse postPayment(Long orgId, Long id);
 
     void deletePayment(Long orgId, Long id);
+
+    byte[] generatePaymentPdf(Long orgId, Long id);
 }

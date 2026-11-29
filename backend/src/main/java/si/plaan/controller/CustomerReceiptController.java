@@ -5,7 +5,10 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import si.plaan.util.DownloadHeaders;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import si.plaan.dto.request.CreateCustomerReceiptRequest;
@@ -103,5 +106,19 @@ public class CustomerReceiptController {
             @PathVariable Long id) {
         customerReceiptService.deleteReceipt(userDetails.getOrganizationId(), id);
         return ResponseEntity.ok(ApiResponse.success("Customer receipt deleted successfully", null));
+    }
+
+    @GetMapping("/{id}/pdf")
+    public ResponseEntity<byte[]> downloadReceiptPdf(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @PathVariable Long id) {
+        byte[] pdfBytes = customerReceiptService.generateReceiptPdf(userDetails.getOrganizationId(), id);
+        CustomerReceiptResponse receipt = customerReceiptService.getReceiptById(userDetails.getOrganizationId(), id);
+        String filename = (receipt.receiptNumber() != null ? receipt.receiptNumber() : ("receipt-" + id)) + ".pdf";
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, DownloadHeaders.contentDisposition(filename))
+                .contentType(MediaType.APPLICATION_PDF)
+                .contentLength(pdfBytes.length)
+                .body(pdfBytes);
     }
 }

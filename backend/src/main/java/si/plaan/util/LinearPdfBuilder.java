@@ -1,0 +1,824 @@
+package si.plaan.util;
+
+import com.lowagie.text.Document;
+import com.lowagie.text.Element;
+import com.lowagie.text.Font;
+import com.lowagie.text.FontFactory;
+import com.lowagie.text.PageSize;
+import com.lowagie.text.Paragraph;
+import com.lowagie.text.Phrase;
+import com.lowagie.text.Rectangle;
+import com.lowagie.text.pdf.BaseFont;
+import com.lowagie.text.pdf.ColumnText;
+import com.lowagie.text.pdf.PdfContentByte;
+import com.lowagie.text.pdf.PdfPCell;
+import com.lowagie.text.pdf.PdfPCellEvent;
+import com.lowagie.text.pdf.PdfPTable;
+import com.lowagie.text.pdf.PdfPageEventHelper;
+import com.lowagie.text.pdf.PdfTemplate;
+import com.lowagie.text.pdf.PdfWriter;
+
+import java.awt.Color;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.math.BigDecimal;
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.function.Consumer;
+
+/**
+ * Shared Swiss-technical Linear Print/PDF builder for all Plaan external, floor,
+ * and audit documents (light-surface tokens, hairline rules, single #5e6ad2 accent).
+ */
+public final class LinearPdfBuilder {
+
+    public enum Align {
+        LEFT(Element.ALIGN_LEFT),
+        CENTER(Element.ALIGN_CENTER),
+        RIGHT(Element.ALIGN_RIGHT);
+
+        final int pdfAlign;
+
+        Align(int pdfAlign) {
+            this.pdfAlign = pdfAlign;
+        }
+    }
+
+    public enum StatusTone {
+        NEUTRAL(new Color(242, 244, 247), new Color(62, 68, 80), new Color(208, 212, 220)),
+        BRAND(new Color(238, 240, 251), new Color(71, 82, 184), new Color(201, 205, 242)),
+        SUCCESS(new Color(234, 246, 237), new Color(27, 122, 50), new Color(184, 226, 194)),
+        WARNING(new Color(254, 246, 230), new Color(161, 98, 7), new Color(245, 216, 154)),
+        DESTRUCTIVE(new Color(253, 236, 236), new Color(185, 28, 28), new Color(245, 194, 194));
+
+        final Color bg;
+        final Color fg;
+        final Color border;
+
+        StatusTone(Color bg, Color fg, Color border) {
+            this.bg = bg;
+            this.fg = fg;
+            this.border = border;
+        }
+    }
+
+    public record MetaField(String label, String value, boolean mono) {
+        public static MetaField of(String label, String value) {
+            return new MetaField(label, value != null && !value.isBlank() ? value : "—", false);
+        }
+
+        public static MetaField mono(String label, String value) {
+            return new MetaField(label, value != null && !value.isBlank() ? value : "—", true);
+        }
+    }
+
+    public record PartyBlock(String eyebrow, String title, List<String> lines) {
+        public static PartyBlock of(String eyebrow, String title, String... rawLines) {
+            List<String> clean = new ArrayList<>();
+            if (rawLines != null) {
+                for (String line : rawLines) {
+                    if (line != null && !line.isBlank()) {
+                        clean.add(line.trim());
+                    }
+                }
+            }
+            return new PartyBlock(eyebrow, title != null ? title : "—", clean);
+        }
+    }
+
+    public record ColumnSpec(String header, float widthPercent, Align align) {}
+
+    public record TotalLine(String label, String value, boolean emphasis, boolean dividerAbove) {
+        public static TotalLine row(String label, String value) {
+            return new TotalLine(label, value, false, false);
+        }
+
+        public static TotalLine bold(String label, String value) {
+            return new TotalLine(label, value, true, false);
+        }
+
+        public static TotalLine grandTotal(String label, String value) {
+            return new TotalLine(label, value, true, true);
+        }
+    }
+
+    public interface TableWriter {
+        void addRow(Cell... cells);
+    }
+
+    public sealed interface Cell permits TextCell, ItemCell, StatusCell {}
+
+    private record TextCell(String text, boolean bold, boolean mono, Color customColor, Align alignOverride) implements Cell {}
+
+    private record ItemCell(String name, String code) implements Cell {}
+
+    private record StatusCell(String label, StatusTone tone) implements Cell {}
+
+    public static Cell text(String value) {
+        return new TextCell(value != null && !value.isBlank() ? value : "—", false, false, null, null);
+    }
+
+    public static Cell bold(String value) {
+        return new TextCell(value != null && !value.isBlank() ? value : "—", true, false, null, null);
+    }
+
+    public static Cell mono(String value) {
+        return new TextCell(value != null && !value.isBlank() ? value : "—", false, true, null, null);
+    }
+
+    public static Cell num(String value) {
+        return new TextCell(value != null && !value.isBlank() ? value : "0", false, true, null, Align.RIGHT);
+    }
+
+    public static Cell numBold(String value) {
+        return new TextCell(value != null && !value.isBlank() ? value : "0", true, true, null, Align.RIGHT);
+    }
+
+    public static Cell muted(String value) {
+        return new TextCell(value != null && !value.isBlank() ? value : "—", false, false, INK_SUBTLE, null);
+    }
+
+    public static Cell item(String name, String code) {
+        return new ItemCell(name != null ? name : "—", code);
+    }
+
+    public static Cell pill(String rawStatus) {
+        return new StatusCell(humanizeStatus(rawStatus), toneForStatus(rawStatus));
+    }
+
+    // Light-Surface Linear Tokens (#ffffff canvas, #fafafa surface-1, #e4e6eb hairline, #5e6ad2 primary)
+    private static final Color SURFACE_1 = new Color(250, 250, 250);
+    private static final Color HAIRLINE = new Color(228, 230, 235);
+    private static final Color HAIRLINE_STRONG = new Color(208, 212, 220);
+    private static final Color INK = new Color(0, 0, 0);
+    private static final Color INK_MUTED = new Color(62, 68, 80);
+    private static final Color INK_SUBTLE = new Color(98, 102, 109);
+    private static final Color INK_TERTIARY = new Color(138, 143, 152);
+    private static final Color PRIMARY = new Color(94, 106, 210);
+
+    private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.ENGLISH);
+
+    private static volatile FontPair cachedFonts;
+
+    private record FontPair(
+            BaseFont sansRegular,
+            BaseFont sansBold,
+            BaseFont monoRegular,
+            boolean supportsRupeeGlyph
+    ) {}
+
+    private static FontPair fonts() {
+        FontPair existing = cachedFonts;
+        if (existing != null) {
+            return existing;
+        }
+        synchronized (LinearPdfBuilder.class) {
+            if (cachedFonts != null) {
+                return cachedFonts;
+            }
+            BaseFont reg = loadFont("/fonts/Inter-Regular.ttf", BaseFont.HELVETICA);
+            BaseFont bold = loadFont("/fonts/Inter-SemiBold.ttf", BaseFont.HELVETICA_BOLD);
+            BaseFont mono = loadFont("/fonts/JetBrainsMonoNL-Regular.ttf", BaseFont.COURIER);
+            boolean hasRupee = reg.charExists('\u20B9') && bold.charExists('\u20B9');
+            cachedFonts = new FontPair(reg, bold, mono, hasRupee);
+            return cachedFonts;
+        }
+    }
+
+    private static BaseFont loadFont(String resourcePath, String fallbackName) {
+        try (InputStream is = LinearPdfBuilder.class.getResourceAsStream(resourcePath)) {
+            if (is != null) {
+                byte[] bytes = is.readAllBytes();
+                return BaseFont.createFont(resourcePath, BaseFont.IDENTITY_H, BaseFont.EMBEDDED, true, bytes, null);
+            }
+        } catch (Exception ignored) {
+            // Fall through to standard PostScript built-in font
+        }
+        try {
+            return BaseFont.createFont(fallbackName, BaseFont.CP1252, BaseFont.NOT_EMBEDDED);
+        } catch (Exception ex) {
+            return FontFactory.getFont(fallbackName, 9).getBaseFont();
+        }
+    }
+
+    private final String docType;
+    private final String docNumber;
+    private final String orgName;
+    private String subtitle;
+    private String orgMeta;
+    private String rawStatus;
+    private final List<Consumer<Document>> sections = new ArrayList<>();
+
+    private final Font fDocTitle;
+    private final Font fDocNum;
+    private final Font fOrg;
+    private final Font fEyebrow;
+    private final Font fBody;
+    private final Font fBodyBold;
+    private final Font fSmall;
+    private final Font fMono;
+    private final Font fMonoSmall;
+    private final Font fTotal;
+
+    private LinearPdfBuilder(String docType, String docNumber, String orgName) {
+        this.docType = docType;
+        this.docNumber = docNumber != null ? docNumber : "";
+        this.orgName = orgName != null ? orgName : "Plaan Workspace";
+
+        FontPair fp = fonts();
+        this.fDocTitle = new Font(fp.sansBold(), 15.5f, Font.NORMAL, INK);
+        this.fDocNum = new Font(fp.monoRegular(), 10.5f, Font.NORMAL, PRIMARY);
+        this.fOrg = new Font(fp.sansBold(), 12f, Font.NORMAL, INK);
+        this.fEyebrow = new Font(fp.sansBold(), 7.5f, Font.NORMAL, INK_SUBTLE);
+        this.fBody = new Font(fp.sansRegular(), 8.5f, Font.NORMAL, INK_MUTED);
+        this.fBodyBold = new Font(fp.sansBold(), 8.5f, Font.NORMAL, INK);
+        this.fSmall = new Font(fp.sansRegular(), 7.5f, Font.NORMAL, INK_SUBTLE);
+        this.fMono = new Font(fp.monoRegular(), 8.5f, Font.NORMAL, INK_MUTED);
+        this.fMonoSmall = new Font(fp.monoRegular(), 7.5f, Font.NORMAL, INK_SUBTLE);
+        this.fTotal = new Font(fp.sansBold(), 11.5f, Font.NORMAL, INK);
+    }
+
+    public static LinearPdfBuilder create(String docType, String docNumber, String orgName) {
+        return new LinearPdfBuilder(docType, docNumber, orgName);
+    }
+
+    public LinearPdfBuilder subtitle(String subtitle) {
+        this.subtitle = subtitle;
+        return this;
+    }
+
+    public LinearPdfBuilder orgMeta(String orgMeta) {
+        this.orgMeta = orgMeta;
+        return this;
+    }
+
+    public LinearPdfBuilder status(String rawStatus) {
+        this.rawStatus = rawStatus;
+        return this;
+    }
+
+    public LinearPdfBuilder metaStrip(MetaField... fields) {
+        if (fields == null || fields.length == 0) {
+            return this;
+        }
+        sections.add(doc -> {
+            PdfPTable strip = new PdfPTable(fields.length);
+            strip.setWidthPercentage(100);
+            strip.setSpacingAfter(14f);
+            for (int i = 0; i < fields.length; i++) {
+                MetaField field = fields[i];
+                PdfPCell cell = new PdfPCell();
+                cell.setBorder(Rectangle.NO_BORDER);
+                cell.setPaddingTop(2f);
+                cell.setPaddingBottom(2f);
+                cell.setPaddingLeft(i == 0 ? 0f : 8f);
+                cell.setPaddingRight(i == fields.length - 1 ? 0f : 8f);
+
+                Paragraph lbl = new Paragraph(field.label().toUpperCase(Locale.ENGLISH), fEyebrow);
+                lbl.setSpacingAfter(2f);
+                cell.addElement(lbl);
+
+                Paragraph val = new Paragraph(field.value(), field.mono() ? fMono : fBodyBold);
+                cell.addElement(val);
+                strip.addCell(cell);
+            }
+            doc.add(strip);
+        });
+        return this;
+    }
+
+    public LinearPdfBuilder heroCallout(String headline) {
+        if (headline == null || headline.isBlank()) {
+            return this;
+        }
+        sections.add(doc -> {
+            Paragraph p = new Paragraph(
+                    phraseWithFallback(headline.trim(), new Font(fonts().sansBold(), 12.5f, Font.NORMAL, INK), fBodyBold)
+            );
+            p.setSpacingBefore(2f);
+            p.setSpacingAfter(8f);
+            doc.add(p);
+        });
+        return this;
+    }
+
+    public LinearPdfBuilder parties(PartyBlock left, PartyBlock right) {
+        sections.add(doc -> {
+            PdfPTable grid = new PdfPTable(3);
+            grid.setWidthPercentage(100);
+            grid.setWidths(new float[]{48f, 4f, 48f});
+            grid.setSpacingAfter(14f);
+
+            grid.addCell(buildPartyCell(left));
+
+            PdfPCell spacer = new PdfPCell();
+            spacer.setBorder(Rectangle.NO_BORDER);
+            grid.addCell(spacer);
+
+            grid.addCell(buildPartyCell(right));
+            doc.add(grid);
+        });
+        return this;
+    }
+
+    private PdfPCell buildPartyCell(PartyBlock block) {
+        PdfPCell cell = new PdfPCell();
+        cell.setBorder(Rectangle.NO_BORDER);
+        cell.setPaddingTop(2f);
+        cell.setPaddingBottom(2f);
+        cell.setPaddingLeft(0f);
+        cell.setPaddingRight(4f);
+
+        Paragraph eye = new Paragraph(block.eyebrow(), fSmall);
+        eye.setSpacingAfter(3f);
+        cell.addElement(eye);
+
+        Paragraph name = new Paragraph(block.title(), new Font(fonts().sansBold(), 9.5f, Font.NORMAL, INK));
+        name.setSpacingAfter(2f);
+        cell.addElement(name);
+
+        for (String line : block.lines()) {
+            Paragraph p = new Paragraph(line, fBody);
+            p.setLeading(12f);
+            cell.addElement(p);
+        }
+        return cell;
+    }
+
+    public LinearPdfBuilder table(List<ColumnSpec> columns, Consumer<TableWriter> writerConsumer) {
+        sections.add(doc -> {
+            PdfPTable table = new PdfPTable(columns.size());
+            table.setWidthPercentage(100);
+            float[] widths = new float[columns.size()];
+            for (int i = 0; i < columns.size(); i++) {
+                widths[i] = columns.get(i).widthPercent();
+            }
+            table.setWidths(widths);
+            table.setHeaderRows(1);
+            table.setSpacingAfter(14f);
+
+            for (ColumnSpec col : columns) {
+                PdfPCell th = new PdfPCell(new Phrase(col.header(), fEyebrow));
+                th.setHorizontalAlignment(col.align().pdfAlign);
+                th.setVerticalAlignment(Element.ALIGN_MIDDLE);
+                th.setBorder(Rectangle.TOP | Rectangle.BOTTOM);
+                th.setBorderColorTop(INK);
+                th.setBorderWidthTop(0.9f);
+                th.setBorderColorBottom(HAIRLINE);
+                th.setBorderWidthBottom(0.5f);
+                th.setPaddingTop(7f);
+                th.setPaddingBottom(7f);
+                th.setPaddingLeft(5f);
+                th.setPaddingRight(5f);
+                table.addCell(th);
+            }
+
+            TableWriter writer = cells -> {
+                for (int i = 0; i < columns.size(); i++) {
+                    Cell cellModel = i < cells.length ? cells[i] : text("—");
+                    Align colAlign = columns.get(i).align();
+                    table.addCell(renderCell(cellModel, colAlign));
+                }
+            };
+            writerConsumer.accept(writer);
+            doc.add(table);
+        });
+        return this;
+    }
+
+    private PdfPCell renderCell(Cell cellModel, Align defaultAlign) {
+        PdfPCell td = new PdfPCell();
+        td.setBorder(Rectangle.BOTTOM);
+        td.setBorderColor(HAIRLINE);
+        td.setBorderWidth(0.5f);
+        td.setVerticalAlignment(Element.ALIGN_MIDDLE);
+        td.setPaddingTop(6.5f);
+        td.setPaddingBottom(6.5f);
+        td.setPaddingLeft(5f);
+        td.setPaddingRight(5f);
+
+        if (cellModel instanceof ItemCell ic) {
+            td.setHorizontalAlignment(defaultAlign.pdfAlign);
+            Paragraph pName = new Paragraph(ic.name(), fBodyBold);
+            pName.setLeading(11f);
+            td.addElement(pName);
+            if (ic.code() != null && !ic.code().isBlank()) {
+                Paragraph pCode = new Paragraph(ic.code(), fMonoSmall);
+                pCode.setLeading(10f);
+                td.addElement(pCode);
+            }
+            return td;
+        }
+
+        if (cellModel instanceof StatusCell sc) {
+            Font pillFont = new Font(fonts().sansBold(), 7f, Font.NORMAL, sc.tone().fg);
+            Paragraph p = new Paragraph(sc.label(), pillFont);
+            p.setAlignment(defaultAlign.pdfAlign);
+            td.setHorizontalAlignment(defaultAlign.pdfAlign);
+            td.addElement(p);
+            return td;
+        }
+
+        TextCell tc = (TextCell) cellModel;
+        Align effectiveAlign = tc.alignOverride() != null ? tc.alignOverride() : defaultAlign;
+        Font font;
+        if (tc.mono()) {
+            font = new Font(fonts().monoRegular(), 8.5f, Font.NORMAL, tc.customColor() != null ? tc.customColor() : (tc.bold() ? INK : INK_MUTED));
+        } else if (tc.bold()) {
+            font = new Font(fonts().sansBold(), 8.5f, Font.NORMAL, tc.customColor() != null ? tc.customColor() : INK);
+        } else {
+            font = new Font(fonts().sansRegular(), 8.5f, Font.NORMAL, tc.customColor() != null ? tc.customColor() : INK_MUTED);
+        }
+        td.setHorizontalAlignment(effectiveAlign.pdfAlign);
+        Font sansFallback = tc.bold() ? fBodyBold : fBody;
+        td.setPhrase(phraseWithFallback(tc.text(), font, sansFallback));
+        return td;
+    }
+
+    private Phrase phraseWithFallback(String text, Font primary, Font sansFallback) {
+        if (text == null || text.isEmpty()) {
+            return new Phrase("", primary);
+        }
+        if (text.indexOf('\u20B9') < 0 || primary.getBaseFont() == null || primary.getBaseFont().charExists('\u20B9')) {
+            return new Phrase(text, primary);
+        }
+        Font symFont = new Font(
+                sansFallback.getBaseFont(),
+                primary.getSize(),
+                primary.getStyle(),
+                primary.getColor()
+        );
+        Phrase phrase = new Phrase();
+        int idx = 0;
+        for (int i = 0; i < text.length(); i++) {
+            if (text.charAt(i) == '\u20B9') {
+                if (i > idx) {
+                    phrase.add(new com.lowagie.text.Chunk(text.substring(idx, i), primary));
+                }
+                phrase.add(new com.lowagie.text.Chunk("\u20B9", symFont));
+                idx = i + 1;
+            }
+        }
+        if (idx < text.length()) {
+            phrase.add(new com.lowagie.text.Chunk(text.substring(idx), primary));
+        }
+        return phrase;
+    }
+
+    public LinearPdfBuilder notesAndTotals(String notesTitle, String notes, TotalLine... totals) {
+        sections.add(doc -> {
+            PdfPTable row = new PdfPTable(3);
+            row.setWidthPercentage(100);
+            row.setWidths(new float[]{54f, 6f, 40f});
+            row.setSpacingAfter(18f);
+
+            PdfPCell left = new PdfPCell();
+            left.setBorder(Rectangle.NO_BORDER);
+            left.setPadding(0);
+            if (notes != null && !notes.isBlank()) {
+                Paragraph nt = new Paragraph((notesTitle != null ? notesTitle : "Notes"), fSmall);
+                nt.setSpacingAfter(3f);
+                left.addElement(nt);
+                Paragraph nb = new Paragraph(notes.trim(), fBody);
+                nb.setLeading(12f);
+                left.addElement(nb);
+            }
+            row.addCell(left);
+
+            PdfPCell gap = new PdfPCell();
+            gap.setBorder(Rectangle.NO_BORDER);
+            row.addCell(gap);
+
+            PdfPCell right = new PdfPCell();
+            right.setBorder(Rectangle.NO_BORDER);
+            right.setPadding(0);
+
+            if (totals != null && totals.length > 0) {
+                PdfPTable totTable = new PdfPTable(2);
+                totTable.setWidthPercentage(100);
+                totTable.setWidths(new float[]{52f, 48f});
+                for (TotalLine tl : totals) {
+                    Font lFont = tl.emphasis() ? fBodyBold : fSmall;
+                    Font vFont = tl.dividerAbove() ? fTotal : (tl.emphasis() ? fBodyBold : fMono);
+
+                    PdfPCell lCell = new PdfPCell(new Phrase(tl.label(), lFont));
+                    PdfPCell vCell = new PdfPCell(phraseWithFallback(tl.value(), vFont, tl.emphasis() ? fBodyBold : fBody));
+                    lCell.setBorder(tl.dividerAbove() ? Rectangle.TOP : Rectangle.NO_BORDER);
+                    vCell.setBorder(tl.dividerAbove() ? Rectangle.TOP : Rectangle.NO_BORDER);
+                    if (tl.dividerAbove()) {
+                        lCell.setBorderColor(HAIRLINE_STRONG);
+                        vCell.setBorderColor(HAIRLINE_STRONG);
+                        lCell.setBorderWidth(0.75f);
+                        vCell.setBorderWidth(0.75f);
+                        lCell.setPaddingTop(7f);
+                        vCell.setPaddingTop(7f);
+                    } else {
+                        lCell.setPaddingTop(3f);
+                        vCell.setPaddingTop(3f);
+                    }
+                    lCell.setPaddingLeft(0);
+                    vCell.setPaddingRight(0);
+                    lCell.setPaddingBottom(3f);
+                    vCell.setPaddingBottom(3f);
+                    vCell.setHorizontalAlignment(Element.ALIGN_RIGHT);
+                    totTable.addCell(lCell);
+                    totTable.addCell(vCell);
+                }
+                right.addElement(totTable);
+            }
+            row.addCell(right);
+            doc.add(row);
+        });
+        return this;
+    }
+
+    public LinearPdfBuilder notes(String notesTitle, String notes) {
+        if (notes == null || notes.isBlank()) {
+            return this;
+        }
+        sections.add(doc -> {
+            PdfPTable box = new PdfPTable(1);
+            box.setWidthPercentage(100);
+            box.setSpacingAfter(14f);
+            PdfPCell nc = new PdfPCell();
+            nc.setBorder(Rectangle.TOP);
+            nc.setBorderColor(HAIRLINE);
+            nc.setBorderWidth(0.5f);
+            nc.setPaddingTop(8f);
+            nc.setPaddingBottom(2f);
+            nc.setPaddingLeft(0);
+            nc.setPaddingRight(0);
+            Paragraph nt = new Paragraph((notesTitle != null ? notesTitle : "Notes"), fSmall);
+            nt.setSpacingAfter(3f);
+            nc.addElement(nt);
+            Paragraph nb = new Paragraph(notes.trim(), fBody);
+            nb.setLeading(12f);
+            nc.addElement(nb);
+            box.addCell(nc);
+            doc.add(box);
+        });
+        return this;
+    }
+
+    public LinearPdfBuilder signatures(String... roles) {
+        if (roles == null || roles.length == 0) {
+            return this;
+        }
+        sections.add(doc -> {
+            PdfPTable sig = new PdfPTable(roles.length);
+            sig.setWidthPercentage(100);
+            sig.setSpacingBefore(10f);
+            for (int i = 0; i < roles.length; i++) {
+                PdfPCell outer = new PdfPCell();
+                outer.setBorder(Rectangle.NO_BORDER);
+                outer.setPaddingTop(16f);
+                outer.setPaddingBottom(2f);
+                outer.setPaddingLeft(i == 0 ? 0f : 12f);
+                outer.setPaddingRight(i == roles.length - 1 ? 0f : 12f);
+
+                PdfPTable inner = new PdfPTable(1);
+                inner.setWidthPercentage(100);
+                PdfPCell line = new PdfPCell(new Phrase(roles[i], fSmall));
+                line.setBorder(Rectangle.TOP);
+                line.setBorderColor(HAIRLINE_STRONG);
+                line.setBorderWidth(0.6f);
+                line.setPaddingTop(4f);
+                line.setPaddingLeft(0);
+                line.setPaddingRight(0);
+                line.setPaddingBottom(0);
+                inner.addCell(line);
+                outer.addElement(inner);
+                sig.addCell(outer);
+            }
+            doc.add(sig);
+        });
+        return this;
+    }
+
+    public byte[] build() {
+        try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            Document document = new Document(PageSize.A4, 40, 40, 36, 48);
+            PdfWriter writer = PdfWriter.getInstance(document, out);
+            writer.setPageEvent(new LinearChromePageEvent(orgName, docNumber, fonts().sansRegular()));
+            document.open();
+
+            // Header Block
+            PdfPTable header = new PdfPTable(2);
+            header.setWidthPercentage(100);
+            header.setWidths(new float[]{46f, 54f});
+            header.setSpacingAfter(10f);
+
+            PdfPCell left = new PdfPCell();
+            left.setBorder(Rectangle.NO_BORDER);
+            left.setPadding(0);
+            left.addElement(new Paragraph(orgName, fOrg));
+            if (subtitle != null && !subtitle.isBlank()) {
+                Paragraph sub = new Paragraph(subtitle, fSmall);
+                sub.setSpacingBefore(2f);
+                left.addElement(sub);
+            }
+            if (orgMeta != null && !orgMeta.isBlank()) {
+                Paragraph om = new Paragraph(orgMeta, fSmall);
+                om.setSpacingBefore(1f);
+                left.addElement(om);
+            }
+            header.addCell(left);
+
+            PdfPCell right = new PdfPCell();
+            right.setBorder(Rectangle.NO_BORDER);
+            right.setPadding(0);
+            right.setHorizontalAlignment(Element.ALIGN_RIGHT);
+
+            Paragraph dt = new Paragraph(docType, fDocTitle);
+            dt.setAlignment(Element.ALIGN_RIGHT);
+            right.addElement(dt);
+
+            Paragraph dn = new Paragraph(docNumber, fDocNum);
+            dn.setAlignment(Element.ALIGN_RIGHT);
+            dn.setSpacingBefore(1f);
+            right.addElement(dn);
+
+            if (rawStatus != null && !rawStatus.isBlank()) {
+                StatusTone tone = toneForStatus(rawStatus);
+                String statusLabel = humanizeStatus(rawStatus);
+                PdfPTable pillWrap = new PdfPTable(1);
+                pillWrap.setHorizontalAlignment(Element.ALIGN_RIGHT);
+                pillWrap.setSpacingBefore(5f);
+                float pillWidth = fonts().sansBold().getWidthPoint(statusLabel, 7.5f) + 18f;
+                pillWrap.setTotalWidth(pillWidth);
+                pillWrap.setLockedWidth(true);
+                Font pillFont = new Font(fonts().sansBold(), 7.5f, Font.NORMAL, tone.fg);
+                PdfPCell pc = new PdfPCell(new Phrase(statusLabel, pillFont));
+                pc.setBorder(Rectangle.NO_BORDER);
+                pc.setHorizontalAlignment(Element.ALIGN_CENTER);
+                pc.setVerticalAlignment(Element.ALIGN_MIDDLE);
+                pc.setPaddingTop(3f);
+                pc.setPaddingBottom(3.5f);
+                pc.setPaddingLeft(8f);
+                pc.setPaddingRight(8f);
+                pc.setCellEvent(new RoundedBadgeEvent(tone.bg, tone.border));
+                pillWrap.addCell(pc);
+                right.addElement(pillWrap);
+            }
+            header.addCell(right);
+            document.add(header);
+
+            PdfPTable divider = new PdfPTable(1);
+            divider.setWidthPercentage(100);
+            PdfPCell dc = new PdfPCell();
+            dc.setBorder(Rectangle.BOTTOM);
+            dc.setBorderColor(HAIRLINE_STRONG);
+            dc.setBorderWidth(0.75f);
+            dc.setFixedHeight(2f);
+            dc.setPadding(0);
+            divider.addCell(dc);
+            divider.setSpacingAfter(12f);
+            document.add(divider);
+
+            for (Consumer<Document> section : sections) {
+                section.accept(document);
+            }
+
+            document.close();
+            return out.toByteArray();
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to generate PDF for " + docType + " " + docNumber + ": " + e.getMessage(), e);
+        }
+    }
+
+    public static String formatDate(LocalDate date) {
+        return date != null ? date.format(DATE_FMT) : "—";
+    }
+
+    public static String formatQty(BigDecimal value) {
+        if (value == null) return "0";
+        return value.stripTrailingZeros().toPlainString();
+    }
+
+    public static String formatMoney(BigDecimal value, String currencyCode) {
+        BigDecimal safe = value != null ? value : BigDecimal.ZERO;
+        String code = (currencyCode != null && !currencyCode.isBlank())
+                ? currencyCode.trim().toUpperCase(Locale.ENGLISH)
+                : "INR";
+        DecimalFormat df = new DecimalFormat("#,##0.00", DecimalFormatSymbols.getInstance(Locale.ENGLISH));
+        String formatted = df.format(safe);
+
+        boolean canUseRupee = fonts().supportsRupeeGlyph();
+        return switch (code) {
+            case "INR" -> canUseRupee ? "\u20B9" + formatted : "INR " + formatted;
+            case "USD" -> "$" + formatted;
+            case "EUR" -> "\u20AC" + formatted;
+            case "GBP" -> "\u00A3" + formatted;
+            default -> code + " " + formatted;
+        };
+    }
+
+    public static String humanizeStatus(String raw) {
+        if (raw == null || raw.isBlank()) return "";
+        String[] parts = raw.trim().split("_");
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < parts.length; i++) {
+            String p = parts[i];
+            if (p.isEmpty()) continue;
+            if (sb.length() > 0) sb.append(' ');
+            sb.append(Character.toUpperCase(p.charAt(0)));
+            if (p.length() > 1) {
+                sb.append(p.substring(1).toLowerCase(Locale.ENGLISH));
+            }
+        }
+        return sb.toString();
+    }
+
+    public static StatusTone toneForStatus(String raw) {
+        if (raw == null) return StatusTone.NEUTRAL;
+        return switch (raw.toUpperCase(Locale.ENGLISH)) {
+            case "COMPLETED", "POSTED", "PAID", "CLOSED", "FULLY_DISPATCHED", "PASSED" -> StatusTone.SUCCESS;
+            case "ISSUED", "RELEASED", "CONFIRMED", "IN_PROGRESS", "PARTIALLY_RECEIVED",
+                 "PARTIALLY_DISPATCHED", "PARTIALLY_PAID" -> StatusTone.BRAND;
+            case "PENDING", "ON_HOLD", "DUE_TODAY" -> StatusTone.WARNING;
+            case "CANCELLED", "OVERDUE", "REJECTED", "FAILED" -> StatusTone.DESTRUCTIVE;
+            default -> StatusTone.NEUTRAL;
+        };
+    }
+
+    private record RoundedBadgeEvent(Color bg, Color border) implements PdfPCellEvent {
+        @Override
+        public void cellLayout(PdfPCell cell, Rectangle pos, PdfContentByte[] canvases) {
+            PdfContentByte cb = canvases[PdfPTable.BACKGROUNDCANVAS];
+            cb.saveState();
+            cb.setColorFill(bg);
+            cb.setColorStroke(border);
+            cb.setLineWidth(0.5f);
+            cb.roundRectangle(pos.getLeft(), pos.getBottom(), pos.getWidth(), pos.getHeight(), 3.5f);
+            cb.fillStroke();
+            cb.restoreState();
+        }
+    }
+
+    private static final class LinearChromePageEvent extends PdfPageEventHelper {
+        private final String orgName;
+        private final String docNumber;
+        private final BaseFont baseFont;
+        private PdfTemplate totalTemplate;
+
+        LinearChromePageEvent(String orgName, String docNumber, BaseFont baseFont) {
+            this.orgName = orgName;
+            this.docNumber = docNumber;
+            this.baseFont = baseFont;
+        }
+
+        @Override
+        public void onOpenDocument(PdfWriter writer, Document document) {
+            totalTemplate = writer.getDirectContent().createTemplate(30, 12);
+        }
+
+        @Override
+        public void onEndPage(PdfWriter writer, Document document) {
+            PdfContentByte cb = writer.getDirectContent();
+            float left = document.left();
+            float right = document.right();
+            float pageTop = document.getPageSize().getTop();
+
+            // Top 2pt #5e6ad2 accent strip
+            cb.saveState();
+            cb.setColorFill(PRIMARY);
+            cb.rectangle(0, pageTop - 2.5f, document.getPageSize().getWidth(), 2.5f);
+            cb.fill();
+
+            // Bottom hairline + footer
+            float footerRuleY = 36f;
+            cb.setColorStroke(HAIRLINE);
+            cb.setLineWidth(0.5f);
+            cb.moveTo(left, footerRuleY);
+            cb.lineTo(right, footerRuleY);
+            cb.stroke();
+            cb.restoreState();
+
+            Font footerFont = new Font(baseFont, 7.5f, Font.NORMAL, INK_TERTIARY);
+            String leftText = docNumber.isBlank() ? orgName : orgName + " · " + docNumber;
+            ColumnText.showTextAligned(cb, Element.ALIGN_LEFT, new Phrase(leftText, footerFont), left, 24f, 0);
+
+            String pageText = "Page " + writer.getPageNumber() + " of ";
+            float textWidth = baseFont.getWidthPoint(pageText, 7.5f);
+            ColumnText.showTextAligned(cb, Element.ALIGN_RIGHT, new Phrase(pageText, footerFont), right - 12f, 24f, 0);
+            cb.addTemplate(totalTemplate, right - 12f + 2f, 24f);
+            if (textWidth < 0) {
+                cb.addTemplate(totalTemplate, right, 24f);
+            }
+        }
+
+        @Override
+        public void onCloseDocument(PdfWriter writer, Document document) {
+            totalTemplate.beginText();
+            totalTemplate.setFontAndSize(baseFont, 7.5f);
+            totalTemplate.setColorFill(INK_TERTIARY);
+            totalTemplate.showText(String.valueOf(writer.getPageNumber() - 1));
+            totalTemplate.endText();
+        }
+    }
+}

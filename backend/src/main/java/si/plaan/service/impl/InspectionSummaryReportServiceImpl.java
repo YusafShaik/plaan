@@ -53,13 +53,14 @@ public class InspectionSummaryReportServiceImpl implements InspectionSummaryRepo
             Long itemId,
             Long warehouseId,
             String status,
+            boolean rejectedOnly,
             Pageable pageable) {
         requireOrg(orgId);
         validateDateRange(fromDate, toDate);
         String normalizedStatus = normalizeStatus(status);
 
         List<InspectionSummaryRowResponse> rows = loadRows(
-                orgId, fromDate, toDate, inspectionType, itemId, warehouseId, normalizedStatus);
+                orgId, fromDate, toDate, inspectionType, itemId, warehouseId, normalizedStatus, rejectedOnly);
 
         InspectionSummaryTotalsResponse summary = computeSummary(rows);
         List<InspectionSummaryItemPerformanceResponse> byItem = computeItemPerformance(rows);
@@ -85,13 +86,14 @@ public class InspectionSummaryReportServiceImpl implements InspectionSummaryRepo
             InspectionType inspectionType,
             Long itemId,
             Long warehouseId,
-            String status) {
+            String status,
+            boolean rejectedOnly) {
         requireOrg(orgId);
         validateDateRange(fromDate, toDate);
         String normalizedStatus = normalizeStatus(status);
 
         List<InspectionSummaryRowResponse> rows = loadRows(
-                orgId, fromDate, toDate, inspectionType, itemId, warehouseId, normalizedStatus);
+                orgId, fromDate, toDate, inspectionType, itemId, warehouseId, normalizedStatus, rejectedOnly);
 
         StringBuilder csv = new StringBuilder();
         csv.append("Inspection Number,Inspection Date,Inspection Type,Source Reference,")
@@ -125,7 +127,8 @@ public class InspectionSummaryReportServiceImpl implements InspectionSummaryRepo
             InspectionType inspectionType,
             Long itemId,
             Long warehouseId,
-            String status) {
+            String status,
+            boolean rejectedOnly) {
         List<InspectionSummaryRowResponse> rows = new ArrayList<>();
 
         if (inspectionType == null || inspectionType == InspectionType.INCOMING) {
@@ -146,6 +149,10 @@ public class InspectionSummaryReportServiceImpl implements InspectionSummaryRepo
             for (FinishedGoodsInspection i : finished) {
                 rows.add(mapFinished(i));
             }
+        }
+
+        if (rejectedOnly) {
+            rows.removeIf(r -> r.rejectedQuantity() == null || r.rejectedQuantity().compareTo(BigDecimal.ZERO) <= 0);
         }
 
         rows.sort(Comparator

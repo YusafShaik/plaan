@@ -19,6 +19,7 @@ import si.plaan.repository.OrganizationRepository;
 import si.plaan.repository.PurchaseInvoiceRepository;
 import si.plaan.repository.SupplierPaymentRepository;
 import si.plaan.service.SupplierPaymentService;
+import si.plaan.util.LinearPdfBuilder;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -329,5 +330,72 @@ public class SupplierPaymentServiceImpl implements SupplierPaymentService {
         if (orgId == null) {
             throw new AccessDeniedException("Organization context required");
         }
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public byte[] generatePaymentPdf(Long orgId, Long id) {
+        requireOrg(orgId);
+        SupplierPayment p = supplierPaymentRepository.findByIdAndOrganizationId(id, orgId)
+                .orElseThrow(() -> new ResourceNotFoundException("Supplier payment not found with id: " + id));
+
+        Organization org = p.getOrganization();
+        Supplier s = p.getSupplier();
+        PurchaseInvoice inv = p.getPurchaseInvoice();
+        String currencyStr = org.getBaseCurrency() != null ? org.getBaseCurrency() : "INR";
+
+        return LinearPdfBuilder.create("Remittance Advice", p.getPaymentNumber(), org.getName())
+                .subtitle("Accounts Payable Settlement")
+                .orgMeta(org.getCountry())
+                .status(p.getStatus().name())
+                .metaStrip(
+                        LinearPdfBuilder.MetaField.mono("Payment Date", LinearPdfBuilder.formatDate(p.getPaymentDate())),
+                        LinearPdfBuilder.MetaField.of("Payment Method", LinearPdfBuilder.humanizeStatus(p.getPaymentMethod().name())),
+                        LinearPdfBuilder.MetaField.mono("Reference #", p.getPaymentReference() != null && !p.getPaymentReference().isBlank() ? p.getPaymentReference() : "—"),
+                        LinearPdfBuilder.MetaField.mono("Invoice #", inv.getInvoiceNumber())
+                )
+                .parties(
+                        LinearPdfBuilder.PartyBlock.of(
+                                "Paid To (Supplier)",
+                                s.getName() + " (" + s.getSupplierCode() + ")",
+                                s.getTaxId() != null && !s.getTaxId().isBlank() ? "Tax ID: " + s.getTaxId() : null,
+                                s.getContactPerson() != null && !s.getContactPerson().isBlank() ? "Attn: " + s.getContactPerson() : null,
+                                s.getEmail(),
+                                s.getPhone(),
+                                s.getAddress()
+                        ),
+                        LinearPdfBuilder.PartyBlock.of(
+                                "Paid By",
+                                org.getName(),
+                                org.getCountry(),
+                                "Supplier Bill #: " + inv.getSupplierInvoiceNumber(),
+                                "Invoice Date: " + LinearPdfBuilder.formatDate(inv.getInvoiceDate())
+                        )
+                )
+                .table(
+                        List.of(
+                                new LinearPdfBuilder.ColumnSpec("INVOICE #", 22f, LinearPdfBuilder.Align.LEFT),
+                                new LinearPdfBuilder.ColumnSpec("SUPPLIER BILL #", 22f, LinearPdfBuilder.Align.LEFT),
+                                new LinearPdfBuilder.ColumnSpec("INVOICE TOTAL", 19f, LinearPdfBuilder.Align.RIGHT),
+                                new LinearPdfBuilder.ColumnSpec("THIS PAYMENT", 19f, LinearPdfBuilder.Align.RIGHT),
+                                new LinearPdfBuilder.ColumnSpec("CURRENT BALANCE", 18f, LinearPdfBuilder.Align.RIGHT)
+                        ),
+                        writer -> writer.addRow(
+                                LinearPdfBuilder.mono(inv.getInvoiceNumber()),
+                                LinearPdfBuilder.mono(inv.getSupplierInvoiceNumber()),
+                                LinearPdfBuilder.num(LinearPdfBuilder.formatMoney(inv.getTotalAmount(), currencyStr)),
+                                LinearPdfBuilder.numBold(LinearPdfBuilder.formatMoney(p.getAmount(), currencyStr)),
+                                LinearPdfBuilder.num(LinearPdfBuilder.formatMoney(inv.getOutstandingAmount(), currencyStr))
+                        )
+                )
+                .notesAndTotals(
+                        "Payment Notes",
+                        p.getNotes(),
+                        LinearPdfBuilder.TotalLine.row("Invoice Total", LinearPdfBuilder.formatMoney(inv.getTotalAmount(), currencyStr)),
+                        LinearPdfBuilder.TotalLine.row("Current Outstanding", LinearPdfBuilder.formatMoney(inv.getOutstandingAmount(), currencyStr)),
+                        LinearPdfBuilder.TotalLine.grandTotal("Amount Paid (" + currencyStr + ")", LinearPdfBuilder.formatMoney(p.getAmount(), currencyStr))
+                )
+                .signatures("Accounts Payable", "Authorized Signatory")
+                .build();
     }
 }
