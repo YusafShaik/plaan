@@ -221,12 +221,12 @@ export function CreateInspectionTemplateModal({
       className="!max-w-[740px] max-h-[90vh] overflow-y-auto p-5 sm:p-6"
     >
       <form onSubmit={(e) => handleSubmit(false, e)} className="space-y-4">
-        <div className="flex items-start justify-between border-b border-border/80 pb-3">
+        <div className="flex items-start justify-between border-b border-hairline pb-3">
           <div>
-            <h2 className="text-lg font-semibold tracking-tight text-foreground">
+            <h2 className="text-lg font-semibold tracking-[-0.3px] text-ink">
               {isEditing ? `Edit template · ${templateCode}` : 'Create inspection template'}
             </h2>
-            <p className="mt-0.5 text-xs text-muted-foreground">
+            <p className="mt-0.5 text-xs text-ink-subtle">
               Define parameters and acceptance criteria used during quality checks.
             </p>
           </div>
@@ -234,7 +234,7 @@ export function CreateInspectionTemplateModal({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="flex h-8 w-8 items-center justify-center rounded-md border border-border/80 bg-secondary/70 text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors cursor-pointer"
+            className="flex h-8 w-8 items-center justify-center rounded-md border border-hairline bg-surface-2 text-ink-subtle hover:bg-surface-2 hover:text-ink transition-colors cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
@@ -243,16 +243,16 @@ export function CreateInspectionTemplateModal({
         {error && <Alert variant="destructive">{error}</Alert>}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div className="flex min-h-14 flex-col justify-center rounded-md border border-border/80 bg-secondary px-3.5 py-2">
-            <span className="text-xs font-medium text-muted-foreground select-none leading-none mb-1.5">
+          <div className="flex min-h-14 flex-col justify-center rounded-md border border-hairline bg-surface-2 px-3.5 py-2">
+            <span className="text-xs font-medium text-ink-subtle select-none leading-none mb-1.5">
               Template code
             </span>
             <div className="flex items-center justify-between gap-2">
-              <span className="tabular-nums text-sm font-medium text-foreground">
+              <span className="tabular-nums text-sm font-medium text-ink">
                 {templateCode}
               </span>
               {!isEditing && (
-                <span className="text-xs text-muted-foreground select-none">Auto</span>
+                <span className="text-xs text-ink-subtle select-none">Auto</span>
               )}
             </div>
           </div>
@@ -288,8 +288,8 @@ export function CreateInspectionTemplateModal({
         </div>
 
         <div className="space-y-2">
-          <p className="text-xs font-semibold text-foreground">Inspection parameters</p>
-          <div className="rounded-md border border-border/80 bg-card overflow-hidden">
+          <p className="text-xs font-semibold text-ink">Inspection parameters</p>
+          <div className="rounded-lg border border-hairline bg-surface-1 overflow-hidden">
             <Table className="border-0 rounded-none" tableClassName="table-fixed">
               <THead>
                 <tr>
@@ -302,14 +302,14 @@ export function CreateInspectionTemplateModal({
               <TBody>
                 {parameters.map((row, idx) => (
                   <TR key={row.key}>
-                    <TD className="text-xs tabular-nums text-muted-foreground">{idx + 1}</TD>
+                    <TD className="text-xs tabular-nums text-ink-subtle">{idx + 1}</TD>
                     <TD>
                       <input
                         value={row.parameterName}
                         onChange={(e) => updateParameter(row.key, 'parameterName', e.target.value)}
                         placeholder="e.g. Surface finish"
                         disabled={isSubmitting}
-                        className="h-9 w-full rounded-md border border-border/80 bg-card px-2.5 text-sm text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:border-foreground focus:ring-1 focus:ring-foreground"
+                        className="h-9 w-full rounded-lg border border-hairline bg-surface-1 px-2.5 text-sm text-ink placeholder:text-ink-tertiary focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/25"
                       />
                     </TD>
                     <TD>
@@ -320,7 +320,7 @@ export function CreateInspectionTemplateModal({
                         }
                         placeholder="e.g. No scratches or cracks"
                         disabled={isSubmitting}
-                        className="h-9 w-full rounded-md border border-border/80 bg-card px-2.5 text-sm text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:border-foreground focus:ring-1 focus:ring-foreground"
+                        className="h-9 w-full rounded-lg border border-hairline bg-surface-1 px-2.5 text-sm text-ink placeholder:text-ink-tertiary focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/25"
                       />
                     </TD>
                     <TD className="text-right">
@@ -329,7 +329,7 @@ export function CreateInspectionTemplateModal({
                         onClick={() => removeParameter(row.key)}
                         disabled={parameters.length <= 1 || isSubmitting}
                         aria-label="Remove parameter"
-                        className="rounded-md p-1.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive disabled:opacity-40 cursor-pointer"
+                        className="rounded-md p-1.5 text-ink-subtle hover:bg-destructive-soft hover:text-destructive disabled:opacity-40 cursor-pointer"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -339,10 +339,10 @@ export function CreateInspectionTemplateModal({
               </TBody>
             </Table>
 
-            <div className="flex items-center justify-between border-t border-border/80 bg-surface-muted/50 px-3 py-2">
+            <div className="flex items-center justify-between border-t border-hairline bg-surface-2/50 px-3 py-2">
               <Button
                 type="button"
-                variant="outline"
+                variant="secondary"
                 size="sm"
                 onClick={addParameter}
                 disabled={isSubmitting}
@@ -350,15 +350,15 @@ export function CreateInspectionTemplateModal({
                 <Plus className="h-3.5 w-3.5" />
                 Add parameter
               </Button>
-              <span className="text-xs text-muted-foreground tabular-nums">
+              <span className="text-xs text-ink-subtle tabular-nums">
                 {validParamCount} {validParamCount === 1 ? 'parameter' : 'parameters'} defined
               </span>
             </div>
           </div>
         </div>
 
-        <div className="group flex min-h-[72px] w-full flex-col justify-start px-3.5 py-2 rounded-md border border-border/80 bg-card focus-within:border-foreground focus-within:ring-1 focus-within:ring-foreground">
-          <span className="text-xs font-medium text-muted-foreground select-none leading-none mb-1.5">
+        <div className="group flex min-h-[72px] w-full flex-col justify-start px-3.5 py-2 rounded-lg border border-hairline bg-surface-1 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25">
+          <span className="text-xs font-medium text-ink-subtle select-none leading-none mb-1.5">
             Notes
           </span>
           <textarea
@@ -367,17 +367,17 @@ export function CreateInspectionTemplateModal({
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             disabled={isLoading || isSubmitting}
-            className="w-full resize-none border-0 bg-transparent p-0 text-sm font-medium text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:ring-0"
+            className="w-full resize-none border-0 bg-transparent p-0 text-sm font-medium text-ink placeholder:text-ink-tertiary focus:outline-none focus:ring-0"
           />
         </div>
 
-        <div className="flex items-center justify-end gap-2.5 border-t border-border/80 pt-4">
+        <div className="flex items-center justify-end gap-2.5 border-t border-hairline pt-4">
           <Button type="button" variant="ghost" disabled={isSubmitting} onClick={onClose}>
             Cancel
           </Button>
           <Button
             type="button"
-            variant="outline"
+            variant="secondary"
             disabled={isSubmitting}
             onClick={() => handleSubmit(false)}
           >

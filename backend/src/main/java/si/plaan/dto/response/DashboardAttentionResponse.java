@@ -8,5 +8,6 @@ public record DashboardAttentionResponse(
         long overdueCustomerInvoices,
         long overdueSupplierInvoices,
         long overdueMaintenancePlans,
-        long equipmentBreakdowns
+        long equipmentBreakdowns,
+        long lotsExpiringSoon
 ) {}

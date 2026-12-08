@@ -206,6 +206,7 @@ public class DispatchOrderTests {
                 "Express Logistics",
                 "AP-27-TY-1001",
                 "LR-9988",
+                null,
                 "Partial shipment of available finished goods",
                 DispatchOrderStatus.POSTED,
                 List.of(
@@ -298,6 +299,7 @@ public class DispatchOrderTests {
                 "Express Logistics",
                 "AP-27-TY-1002",
                 "LR-9989",
+                null,
                 "Final shipment",
                 DispatchOrderStatus.POSTED,
                 List.of(
@@ -331,7 +333,7 @@ public class DispatchOrderTests {
 
         // Create DRAFT dispatch
         DispatchOrderResponse draft = dispatchOrderService.createDispatchOrder(orgA.getId(), new CreateDispatchOrderRequest(
-                null, order.id(), LocalDate.now(), null, null, null, null, "Draft note",
+                null, order.id(), LocalDate.now(), null, null, null, null, null, "Draft note",
                 DispatchOrderStatus.DRAFT,
                 List.of(new DispatchOrderItemRequest(soItemId, tableItem.id(), new BigDecimal("4.000")))
         ));
@@ -349,7 +351,7 @@ public class DispatchOrderTests {
 
         // Edit draft to 6.000
         DispatchOrderResponse updated = dispatchOrderService.updateDispatchOrder(orgA.getId(), draft.id(), new UpdateDispatchOrderRequest(
-                LocalDate.now(), null, "Transporter X", null, null, "Updated note",
+                LocalDate.now(), null, "Transporter X", null, null, null, "Updated note",
                 List.of(new DispatchOrderItemRequest(soItemId, tableItem.id(), new BigDecimal("6.000")))
         ));
         Assertions.assertEquals(0, new BigDecimal("6.000").compareTo(updated.items().get(0).dispatchQuantity()));
@@ -365,7 +367,7 @@ public class DispatchOrderTests {
         // Posted dispatch cannot be deleted or edited
         Assertions.assertThrows(IllegalStateException.class, () -> dispatchOrderService.deleteDispatchOrder(orgA.getId(), draft.id()));
         Assertions.assertThrows(IllegalStateException.class, () -> dispatchOrderService.updateDispatchOrder(orgA.getId(), draft.id(),
-                new UpdateDispatchOrderRequest(LocalDate.now(), null, null, null, null, null,
+                new UpdateDispatchOrderRequest(LocalDate.now(), null, null, null, null, null, null,
                         List.of(new DispatchOrderItemRequest(soItemId, tableItem.id(), BigDecimal.ONE)))));
     }
 
@@ -384,7 +386,7 @@ public class DispatchOrderTests {
         // 1. Exceeds pending quantity (pending is 10, request 12)
         Assertions.assertThrows(IllegalArgumentException.class, () ->
                 dispatchOrderService.createDispatchOrder(orgA.getId(), new CreateDispatchOrderRequest(
-                        null, order.id(), LocalDate.now(), null, null, null, null, null,
+                        null, order.id(), LocalDate.now(), null, null, null, null, null, null,
                         DispatchOrderStatus.DRAFT,
                         List.of(new DispatchOrderItemRequest(soItemId, tableItem.id(), new BigDecimal("12.000")))
                 ))
@@ -393,7 +395,7 @@ public class DispatchOrderTests {
         // 2. Exceeds warehouse stock on post (pending is 10, stock is 5, request 8)
         Assertions.assertThrows(IllegalArgumentException.class, () ->
                 dispatchOrderService.createDispatchOrder(orgA.getId(), new CreateDispatchOrderRequest(
-                        null, order.id(), LocalDate.now(), null, null, null, null, null,
+                        null, order.id(), LocalDate.now(), null, null, null, null, null, null,
                         DispatchOrderStatus.POSTED,
                         List.of(new DispatchOrderItemRequest(soItemId, tableItem.id(), new BigDecimal("8.000")))
                 ))
@@ -413,7 +415,7 @@ public class DispatchOrderTests {
         // Org B cannot create dispatch against Org A's order
         Assertions.assertThrows(ResourceNotFoundException.class, () ->
                 dispatchOrderService.createDispatchOrder(orgB.getId(), new CreateDispatchOrderRequest(
-                        null, order.id(), LocalDate.now(), null, null, null, null, null,
+                        null, order.id(), LocalDate.now(), null, null, null, null, null, null,
                         DispatchOrderStatus.DRAFT,
                         List.of(new DispatchOrderItemRequest(soItemId, tableItem.id(), new BigDecimal("2.000")))
                 ))

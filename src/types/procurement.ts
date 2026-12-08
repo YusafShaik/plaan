@@ -29,10 +29,12 @@ export interface PurchaseOrder {
   expectedDeliveryDate?: string
   notes?: string
   status: PurchaseOrderStatus
+  approvalState?: string
   totalAmount: number
   currency: string
   itemsCount: number
   items: PurchaseOrderItem[]
+  customFields?: Record<string, unknown>
   createdAt: string
   updatedAt: string
 }
@@ -52,6 +54,7 @@ export interface CreatePurchaseOrderPayload {
   notes?: string
   status?: PurchaseOrderStatus
   items: CreatePurchaseOrderItemPayload[]
+  customFields?: Record<string, unknown>
 }
 
 export interface UpdatePurchaseOrderPayload {
@@ -62,6 +65,7 @@ export interface UpdatePurchaseOrderPayload {
   notes?: string
   status?: PurchaseOrderStatus
   items: CreatePurchaseOrderItemPayload[]
+  customFields?: Record<string, unknown>
 }
 
 export interface PurchaseOrderSummary {
@@ -96,6 +100,8 @@ export interface GoodsReceiptItem {
   previouslyReceivedQuantity: number
   receivedQuantity: number
   remainingQuantity: number
+  lotCode?: string | null
+  expiryDate?: string | null
 }
 
 export interface GoodsReceipt {
@@ -124,6 +130,8 @@ export interface GoodsReceiptItemPayload {
   purchaseOrderItemId: number
   itemId: number
   receivedQuantity: number
+  lotCode?: string | null
+  expiryDate?: string | null
 }
 
 export interface CreateGoodsReceiptPayload {

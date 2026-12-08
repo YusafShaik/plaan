@@ -43,17 +43,17 @@ export function StockTransferDetailsModal({
   return (
     <Drawer isOpen={isOpen} onClose={onClose} width="lg">
       <div className="space-y-5 pb-4">
-        <div className="flex flex-col gap-3 pb-4 border-b border-border/80 sm:flex-row sm:items-start sm:justify-between">
+        <div className="flex flex-col gap-3 pb-4 border-b border-hairline sm:flex-row sm:items-start sm:justify-between">
           <div>
             <div className="flex items-center gap-2.5">
-              <h2 className="text-xl font-semibold tracking-tight text-foreground tabular-nums">
+              <h2 className="text-xl font-semibold tracking-[-0.4px] text-ink tabular-nums">
                 {transfer.transferNumber}
               </h2>
               <Badge variant={badge.variant}>{badge.label}</Badge>
             </div>
-            <p className="mt-1 text-xs text-muted-foreground">
+            <p className="mt-1 text-xs text-ink-subtle">
               Transfer date:{' '}
-              <span className="text-foreground font-medium">
+              <span className="text-ink font-medium">
                 {formatShortDate(transfer.transferDate)}
               </span>
               {' · '}Internal warehouse movement
@@ -69,10 +69,10 @@ export function StockTransferDetailsModal({
             )}
             {transfer.status === 'DRAFT' && onCancel && (
               <Button
-                variant="outline"
+                variant="secondary"
                 size="sm"
                 onClick={() => onCancel(transfer.id)}
-                className="text-destructive border-destructive/25 hover:bg-destructive/10"
+                className="text-destructive border-destructive/25 hover:bg-destructive-soft"
               >
                 <Ban className="h-3.5 w-3.5" />
                 Cancel draft
@@ -83,16 +83,16 @@ export function StockTransferDetailsModal({
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div className="rounded-md border border-border/80 bg-surface-subtle dark:bg-secondary/30 p-3.5">
-            <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground mb-1.5">
+          <div className="rounded-lg border border-hairline bg-surface-2 p-3.5">
+            <div className="flex items-center gap-1.5 text-xs font-medium text-ink-subtle mb-1.5">
               <WarehouseIcon className="h-3.5 w-3.5" />
               <span>Source warehouse</span>
             </div>
-            <p className="text-sm font-semibold text-foreground">
+            <p className="text-sm font-semibold text-ink">
               {transfer.fromWarehouseName}
             </p>
             <div className="mt-1 flex items-center justify-between text-xs">
-              <span className="text-ref text-muted-foreground">
+              <span className="text-ref text-ink-subtle">
                 {transfer.fromWarehouseCode}
               </span>
               <span className="font-medium text-destructive tabular-nums">
@@ -101,16 +101,16 @@ export function StockTransferDetailsModal({
             </div>
           </div>
 
-          <div className="rounded-md border border-border/80 bg-surface-subtle dark:bg-secondary/30 p-3.5">
-            <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground mb-1.5">
+          <div className="rounded-lg border border-hairline bg-surface-2 p-3.5">
+            <div className="flex items-center gap-1.5 text-xs font-medium text-ink-subtle mb-1.5">
               <WarehouseIcon className="h-3.5 w-3.5" />
               <span>Destination warehouse</span>
             </div>
-            <p className="text-sm font-semibold text-foreground">
+            <p className="text-sm font-semibold text-ink">
               {transfer.toWarehouseName}
             </p>
             <div className="mt-1 flex items-center justify-between text-xs">
-              <span className="text-ref text-muted-foreground">
+              <span className="text-ref text-ink-subtle">
                 {transfer.toWarehouseCode}
               </span>
               <span className="font-medium text-success tabular-nums">
@@ -122,10 +122,10 @@ export function StockTransferDetailsModal({
 
         <div className="space-y-2">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-muted-foreground">
+            <span className="text-xs font-semibold text-ink-subtle">
               Transferred items ({transfer.items.length})
             </span>
-            <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+            <span className="inline-flex items-center gap-1 text-xs text-ink-subtle">
               <Calendar className="h-3.5 w-3.5" />
               Total organization stock remains unchanged
             </span>
@@ -143,21 +143,21 @@ export function StockTransferDetailsModal({
             <TBody>
               {transfer.items.map((item, idx) => (
                 <TR key={item.id}>
-                  <TD className="py-2.5 px-3 text-center text-xs tabular-nums text-muted-foreground">
+                  <TD className="py-2.5 px-3 text-center text-xs tabular-nums text-ink-subtle">
                     {idx + 1}
                   </TD>
                   <TD className="py-2.5 px-3">
-                    <p className="text-xs font-medium text-foreground truncate">
+                    <p className="text-xs font-medium text-ink truncate">
                       {item.itemName}
                     </p>
-                    <p className="text-xs text-ref text-muted-foreground">
+                    <p className="text-xs text-ref text-ink-subtle">
                       {item.itemCode}
                     </p>
                   </TD>
-                  <TD className="py-2.5 px-3 text-right text-xs tabular-nums font-medium text-foreground">
+                  <TD className="py-2.5 px-3 text-right text-xs tabular-nums font-medium text-ink">
                     {formatQuantity(item.transferQuantity)}
                   </TD>
-                  <TD className="py-2.5 px-3 pl-5 text-xs text-muted-foreground uppercase">
+                  <TD className="py-2.5 px-3 pl-5 text-xs text-ink-subtle uppercase">
                     {item.unitOfMeasure}
                   </TD>
                 </TR>
@@ -166,12 +166,12 @@ export function StockTransferDetailsModal({
           </Table>
         </div>
 
-        <div className="rounded-md border border-border/80 bg-surface-subtle dark:bg-secondary/30 p-3.5 space-y-1">
-          <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+        <div className="rounded-lg border border-hairline bg-surface-2 p-3.5 space-y-1">
+          <div className="flex items-center gap-1.5 text-xs font-medium text-ink-subtle">
             <FileText className="h-3.5 w-3.5" />
             <span>Notes</span>
           </div>
-          <p className="text-xs text-foreground whitespace-pre-wrap">
+          <p className="text-xs text-ink whitespace-pre-wrap">
             {transfer.notes || 'No transfer notes recorded.'}
           </p>
         </div>

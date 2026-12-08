@@ -1,8 +1,11 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
+import { PageHeader } from '../../components/ui/PageHeader'
 import { UnderlineTabs } from '../../components/ui/Tabs'
 import { ContentCanvas } from '../../components/layout/ContentCanvas'
+import { consumeNavIntent, onNavIntent } from '../../lib/navigate'
+import { useCreateHotkey } from '../../hooks/useWorkspaceHotkeys'
 import { StockOverviewPage } from './StockOverviewPage'
 import { StockLedgerPage } from './StockLedgerPage'
 import { StockTransfersPage } from './StockTransfersPage'
@@ -16,6 +19,8 @@ const TABS = [
   { id: 'transfers', label: 'Stock transfers' },
   { id: 'adjustments', label: 'Stock adjustments' },
 ]
+
+const TAB_KEY = 'plaan_tab_inventory'
 
 interface InventoryFocus {
   tab?: InventoryTab
@@ -34,25 +39,113 @@ function readFocus(): InventoryFocus | null {
   }
 }
 
+export interface InventoryPreselect {
+  itemId?: number
+  warehouseId?: number
+}
+
+function toPreselect(raw?: Record<string, string | number>): InventoryPreselect | null {
+  if (!raw) return null
+  const itemId = raw.itemId !== undefined ? Number(raw.itemId) : undefined
+  const warehouseId = raw.warehouseId !== undefined ? Number(raw.warehouseId) : undefined
+  return itemId || warehouseId ? { itemId, warehouseId } : null
+}
+
 export function InventoryPage() {
   const [initialFocus] = useState<InventoryFocus | null>(() => readFocus())
+  const [initialIntent] = useState(() => consumeNavIntent('inventory'))
+  const [navFilter, setNavFilter] = useState<Record<string, string> | undefined>(
+    () => initialIntent?.filter
+  )
+  const [transferPreselect, setTransferPreselect] = useState<InventoryPreselect | null>(() =>
+    initialIntent?.section === 'transfers' ? toPreselect(initialIntent.preselect) : null
+  )
+  const [adjustmentPreselect, setAdjustmentPreselect] = useState<InventoryPreselect | null>(() =>
+    initialIntent?.section === 'adjustments' ? toPreselect(initialIntent.preselect) : null
+  )
+
   const [activeTab, setActiveTab] = useState<InventoryTab>(() => {
-    if (!initialFocus) return 'overview'
-    if (initialFocus.tab === 'ledger' || initialFocus.itemId) return 'ledger'
-    if (initialFocus.tab === 'transfers' || initialFocus.tab === 'adjustments') {
-      return initialFocus.tab
+    if (
+      initialIntent?.section === 'overview' ||
+      initialIntent?.section === 'ledger' ||
+      initialIntent?.section === 'transfers' ||
+      initialIntent?.section === 'adjustments'
+    ) {
+      return initialIntent.section
+    }
+    if (initialFocus) {
+      if (initialFocus.tab === 'ledger' || initialFocus.itemId) return 'ledger'
+      if (initialFocus.tab === 'transfers' || initialFocus.tab === 'adjustments') {
+        return initialFocus.tab
+      }
+      return 'overview'
+    }
+    const saved = sessionStorage.getItem(TAB_KEY)
+    if (
+      saved === 'overview' ||
+      saved === 'ledger' ||
+      saved === 'transfers' ||
+      saved === 'adjustments'
+    ) {
+      return saved
     }
     return 'overview'
   })
+
   const [ledgerItemId, setLedgerItemId] = useState<number | null>(
     () => initialFocus?.itemId ?? null
   )
   const [ledgerWarehouseId, setLedgerWarehouseId] = useState<number | null>(
     () => initialFocus?.warehouseId ?? null
   )
-  const [isOpeningStockOpen, setIsOpeningStockOpen] = useState(false)
-  const [isTransferOpen, setIsTransferOpen] = useState(false)
-  const [isAdjustmentOpen, setIsAdjustmentOpen] = useState(false)
+  const [isOpeningStockOpen, setIsOpeningStockOpen] = useState(
+    () =>
+      initialIntent?.action === 'create' &&
+      (!initialIntent?.section || initialIntent.section === 'overview')
+  )
+  const [isTransferOpen, setIsTransferOpen] = useState(
+    () => initialIntent?.action === 'create' && initialIntent?.section === 'transfers'
+  )
+  const [isAdjustmentOpen, setIsAdjustmentOpen] = useState(
+    () => initialIntent?.action === 'create' && initialIntent?.section === 'adjustments'
+  )
+
+  useEffect(() => {
+    return onNavIntent('inventory', (detail) => {
+      if (
+        detail.section === 'overview' ||
+        detail.section === 'ledger' ||
+        detail.section === 'transfers' ||
+        detail.section === 'adjustments'
+      ) {
+        setActiveTab(detail.section)
+      }
+      if (detail.filter) setNavFilter({ ...detail.filter })
+      if (detail.action === 'create') {
+        const pre = toPreselect(detail.preselect)
+        if (detail.section === 'transfers') {
+          setTransferPreselect(pre)
+          setIsTransferOpen(true)
+        } else if (detail.section === 'adjustments') {
+          setAdjustmentPreselect(pre)
+          setIsAdjustmentOpen(true)
+        } else {
+          setActiveTab('overview')
+          setIsOpeningStockOpen(true)
+        }
+      }
+    })
+  }, [])
+
+  useEffect(() => {
+    sessionStorage.setItem(TAB_KEY, activeTab)
+  }, [activeTab])
+
+  useCreateHotkey(() => {
+    if (activeTab === 'overview') setIsOpeningStockOpen(true)
+    else if (activeTab === 'transfers') setIsTransferOpen(true)
+    else if (activeTab === 'adjustments') setIsAdjustmentOpen(true)
+  })
 
   const handleInspectLedger = (itemId: number, warehouseId: number) => {
     setLedgerItemId(itemId)
@@ -61,45 +154,38 @@ export function InventoryPage() {
   }
 
   return (
-    <ContentCanvas className="space-y-6 pt-1">
+    <ContentCanvas className="space-y-5 pt-1">
       <header className="space-y-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <h1 className="text-[26px] leading-[28px] font-semibold tracking-tight text-foreground">
-              Inventory
-            </h1>
-            <p className="mt-1 text-sm text-muted-foreground max-w-xl">
-              Stock across warehouses.
-            </p>
-          </div>
-
-          {activeTab === 'overview' && (
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={() => setIsOpeningStockOpen(true)}
-            >
-              <Plus className="h-3.5 w-3.5" />
-              Opening stock
-            </Button>
-          )}
-          {activeTab === 'transfers' && (
-            <Button variant="primary" size="sm" onClick={() => setIsTransferOpen(true)}>
-              <Plus className="h-3.5 w-3.5" />
-              New transfer
-            </Button>
-          )}
-          {activeTab === 'adjustments' && (
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={() => setIsAdjustmentOpen(true)}
-            >
-              <Plus className="h-3.5 w-3.5" />
-              New adjustment
-            </Button>
-          )}
-        </div>
+        <PageHeader
+          title="Inventory"
+          description="Stock across warehouses."
+          actions={
+            activeTab === 'overview' ? (
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => setIsOpeningStockOpen(true)}
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Opening stock
+              </Button>
+            ) : activeTab === 'transfers' ? (
+              <Button variant="primary" size="sm" onClick={() => setIsTransferOpen(true)}>
+                <Plus className="h-3.5 w-3.5" />
+                New transfer
+              </Button>
+            ) : activeTab === 'adjustments' ? (
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => setIsAdjustmentOpen(true)}
+              >
+                <Plus className="h-3.5 w-3.5" />
+                New adjustment
+              </Button>
+            ) : undefined
+          }
+        />
         <UnderlineTabs
           items={TABS}
           value={activeTab}
@@ -114,6 +200,7 @@ export function InventoryPage() {
             isModalOpen={isOpeningStockOpen}
             setIsModalOpen={setIsOpeningStockOpen}
             onInspectLedger={handleInspectLedger}
+            initialFilter={navFilter}
           />
         )}
         {activeTab === 'ledger' && (
@@ -125,13 +212,21 @@ export function InventoryPage() {
         {activeTab === 'transfers' && (
           <StockTransfersPage
             isModalOpen={isTransferOpen}
-            setIsModalOpen={setIsTransferOpen}
+            setIsModalOpen={(open) => {
+              setIsTransferOpen(open)
+              if (!open) setTransferPreselect(null)
+            }}
+            preselect={transferPreselect}
           />
         )}
         {activeTab === 'adjustments' && (
           <StockAdjustmentsPage
             isModalOpen={isAdjustmentOpen}
-            setIsModalOpen={setIsAdjustmentOpen}
+            setIsModalOpen={(open) => {
+              setIsAdjustmentOpen(open)
+              if (!open) setAdjustmentPreselect(null)
+            }}
+            preselect={adjustmentPreselect}
           />
         )}
       </div>

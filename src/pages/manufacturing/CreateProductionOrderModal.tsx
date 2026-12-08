@@ -242,14 +242,14 @@ export function CreateProductionOrderModal({
       className="!max-w-[760px] max-h-[90vh] overflow-y-auto p-5 sm:p-6"
     >
       <div className="space-y-4">
-        <div className="flex items-center justify-between pb-3 border-b border-border/80">
+        <div className="flex items-center justify-between pb-3 border-b border-hairline">
           <div>
-            <h2 className="text-xl font-semibold tracking-tight text-foreground">
+            <h2 className="text-xl font-semibold tracking-[-0.4px] text-ink">
               {initialDraft
                 ? `Edit production order (${orderNumber})`
                 : 'Create production order'}
             </h2>
-            <p className="mt-0.5 text-xs text-muted-foreground">
+            <p className="mt-0.5 text-xs text-ink-subtle">
               Plan manufacturing output, material warehouses, and schedule.
             </p>
           </div>
@@ -257,7 +257,7 @@ export function CreateProductionOrderModal({
           <button
             type="button"
             onClick={handleClose}
-            className="flex h-8 w-8 items-center justify-center rounded-md border border-border/80 bg-secondary/80 text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors cursor-pointer"
+            className="flex h-8 w-8 items-center justify-center rounded-md border border-hairline bg-surface-2 text-ink-subtle hover:bg-surface-2 hover:text-ink transition-colors cursor-pointer"
             title="Close"
           >
             <X className="h-4 w-4" />
@@ -265,7 +265,7 @@ export function CreateProductionOrderModal({
         </div>
 
         {error && (
-          <div className="flex items-start gap-2.5 rounded-md border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive">
+          <div className="flex items-start gap-2.5 rounded-md border border-destructive/30 bg-destructive-soft p-3 text-xs text-destructive">
             <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
             <p className="flex-1 font-medium">{error}</p>
           </div>
@@ -279,15 +279,15 @@ export function CreateProductionOrderModal({
         )}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div className="flex min-h-14 w-full flex-col justify-center rounded-md border border-border/70 bg-secondary px-3.5 py-2 select-none">
-            <span className="text-xs font-medium text-muted-foreground leading-none">
+          <div className="flex min-h-14 w-full flex-col justify-center rounded-md border border-hairline bg-surface-2 px-3.5 py-2 select-none">
+            <span className="text-xs font-medium text-ink-subtle leading-none">
               Production order number
             </span>
             <div className="mt-1 flex items-center justify-between">
-              <span className="text-sm font-medium tabular-nums text-foreground">
+              <span className="text-sm font-medium tabular-nums text-ink">
                 {orderNumber}
               </span>
-              <span className="text-xs text-muted-foreground">Auto</span>
+              <span className="text-xs text-ink-subtle">Auto</span>
             </div>
           </div>
 
@@ -310,15 +310,15 @@ export function CreateProductionOrderModal({
             }))}
           />
 
-          <div className="flex min-h-14 w-full flex-col justify-center rounded-md border border-border/70 bg-secondary px-3.5 py-2 select-none">
-            <span className="text-xs font-medium text-muted-foreground leading-none">
+          <div className="flex min-h-14 w-full flex-col justify-center rounded-md border border-hairline bg-surface-2 px-3.5 py-2 select-none">
+            <span className="text-xs font-medium text-ink-subtle leading-none">
               Bill of materials
             </span>
             <div className="mt-1 flex items-center justify-between gap-2">
-              <span className="text-sm font-medium tabular-nums text-foreground truncate">
+              <span className="text-sm font-medium tabular-nums text-ink truncate">
                 {activeBomCode || (selectedProduct ? 'No active BOM' : '—')}
               </span>
-              <span className="text-xs text-muted-foreground shrink-0">
+              <span className="text-xs text-ink-subtle shrink-0">
                 {activeBomCode ? 'Active recipe' : 'Requires BOM'}
               </span>
             </div>
@@ -339,7 +339,7 @@ export function CreateProductionOrderModal({
             disabled={isSubmitting}
             rightElement={
               selectedProduct ? (
-                <span className="text-xs font-medium uppercase text-muted-foreground">
+                <span className="text-xs font-medium uppercase text-ink-subtle">
                   {selectedProduct.unitOfMeasure}
                 </span>
               ) : undefined
@@ -389,18 +389,18 @@ export function CreateProductionOrderModal({
         {/* Required materials */}
         <div className="space-y-2">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-muted-foreground">
+            <span className="text-xs font-semibold text-ink-subtle">
               Required materials
               {activeBomCode ? (
-                <span className="font-normal text-muted-foreground">
+                <span className="font-normal text-ink-subtle">
                   {' · From '}
-                  <span className="tabular-nums font-medium text-foreground">
+                  <span className="tabular-nums font-medium text-ink">
                     {activeBomCode}
                   </span>
                 </span>
               ) : null}
             </span>
-            <span className="text-xs tabular-nums text-muted-foreground">
+            <span className="text-xs tabular-nums text-ink-subtle">
               {requiredItems.length}{' '}
               {requiredItems.length === 1 ? 'component' : 'components'}
             </span>
@@ -418,7 +418,7 @@ export function CreateProductionOrderModal({
             <TBody>
               {requiredItems.length === 0 ? (
                 <TR>
-                  <TD colSpan={4} className="py-5 text-center text-xs text-muted-foreground">
+                  <TD colSpan={4} className="py-5 text-center text-xs text-ink-subtle">
                     Select a product with an active BOM to preview required materials
                   </TD>
                 </TR>
@@ -426,20 +426,20 @@ export function CreateProductionOrderModal({
                 requiredItems.map((it) => (
                   <TR key={it.materialId}>
                     <TD className="py-2 px-3">
-                      <p className="text-xs font-medium text-foreground truncate">
+                      <p className="text-xs font-medium text-ink truncate">
                         {it.materialName}
                       </p>
-                      <p className="text-xs text-ref text-muted-foreground">
+                      <p className="text-xs text-ref text-ink-subtle">
                         {it.materialCode}
                       </p>
                     </TD>
-                    <TD className="py-2 px-2.5 text-right text-xs tabular-nums text-muted-foreground">
+                    <TD className="py-2 px-2.5 text-right text-xs tabular-nums text-ink-subtle">
                       {formatQuantity(it.bomQuantity)}
                     </TD>
-                    <TD className="py-2 px-2.5 text-right text-xs tabular-nums font-semibold text-foreground">
+                    <TD className="py-2 px-2.5 text-right text-xs tabular-nums font-semibold text-ink">
                       {formatQuantity(it.requiredQuantity)}
                     </TD>
-                    <TD className="py-2 px-3 pl-4 text-xs text-muted-foreground uppercase">
+                    <TD className="py-2 px-3 pl-4 text-xs text-ink-subtle uppercase">
                       {it.unitOfMeasure}
                     </TD>
                   </TR>
@@ -450,8 +450,8 @@ export function CreateProductionOrderModal({
         </div>
 
         {/* Notes */}
-        <div className="flex min-h-14 w-full flex-col rounded-md border border-border bg-card px-3.5 py-2 focus-within:border-foreground focus-within:ring-1 focus-within:ring-foreground">
-          <span className="text-xs font-medium text-muted-foreground leading-none">
+        <div className="flex min-h-14 w-full flex-col rounded-lg border border-hairline bg-surface-1 px-3.5 py-2 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25">
+          <span className="text-xs font-medium text-ink-subtle leading-none">
             Notes &amp; production instructions
           </span>
           <textarea
@@ -460,17 +460,17 @@ export function CreateProductionOrderModal({
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             disabled={isSubmitting}
-            className="mt-1 w-full resize-none border-0 bg-transparent p-0 text-sm font-medium text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:ring-0"
+            className="mt-1 w-full resize-none border-0 bg-transparent p-0 text-sm font-medium text-ink placeholder:text-ink-tertiary focus:outline-none focus:ring-0"
           />
         </div>
 
-        <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-border/80">
+        <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-hairline">
           <Button type="button" variant="ghost" onClick={handleClose} disabled={isSubmitting}>
             Cancel
           </Button>
           <Button
             type="button"
-            variant="outline"
+            variant="secondary"
             disabled={isSubmitting}
             onClick={() => handleSubmit(false)}
           >

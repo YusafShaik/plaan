@@ -1,6 +1,7 @@
 package si.plaan.dto.response;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 
 public record StockOverviewItemResponse(
         Long itemId,
@@ -15,9 +16,11 @@ public record StockOverviewItemResponse(
         BigDecimal pendingInspectionQuantity,
         BigDecimal rejectedQuantity,
         BigDecimal availableQuantity,
-        String unitOfMeasure
+        String unitOfMeasure,
+        String lotCode,
+        LocalDate expiryDate
 ) {
-    /** Constructor used by JPQL stock aggregation (on-hand only). Holds filled later. */
+    /** Constructor used by JPQL stock aggregation (on-hand + lot). Holds filled later. */
     public StockOverviewItemResponse(
             Long itemId,
             String itemCode,
@@ -28,7 +31,9 @@ public record StockOverviewItemResponse(
             String warehouseCode,
             String warehouseName,
             BigDecimal onHandQuantity,
-            String unitOfMeasure) {
+            String unitOfMeasure,
+            String lotCode,
+            LocalDate expiryDate) {
         this(
                 itemId,
                 itemCode,
@@ -42,6 +47,8 @@ public record StockOverviewItemResponse(
                 BigDecimal.ZERO,
                 BigDecimal.ZERO,
                 onHandQuantity != null ? onHandQuantity : BigDecimal.ZERO,
-                unitOfMeasure);
+                unitOfMeasure,
+                lotCode,
+                expiryDate);
     }
 }

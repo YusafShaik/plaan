@@ -21,6 +21,8 @@ public interface WarehouseRepository extends JpaRepository<Warehouse, Long>, Jpa
 
     long countByOrganizationIdAndActive(Long organizationId, boolean active);
 
-    @Query(value = "SELECT COALESCE(MAX(CAST(SUBSTRING(warehouse_code FROM 4) AS INTEGER)), 0) FROM warehouses WHERE organization_id = :orgId AND warehouse_code ~ '^WH-[0-9]+$'", nativeQuery = true)
-    int findMaxWarehouseNumberByOrganizationId(@Param("orgId") Long orgId);
+    @Query("select w.warehouseCode from Warehouse w where w.organization.id = :orgId and lower(w.warehouseCode) like lower(concat(:prefix, '%'))")
+    List<String> findCodesByOrganizationIdAndPrefix(
+            @Param("orgId") Long orgId,
+            @Param("prefix") String prefix);
 }

@@ -94,12 +94,12 @@ export function ManageExpenseCategoriesModal({
       className="!max-w-[460px] max-h-[88vh] overflow-y-auto p-5 sm:p-6"
     >
       <div className="space-y-4">
-        <div className="flex items-start justify-between border-b border-border/80 pb-3">
+        <div className="flex items-start justify-between border-b border-hairline pb-3">
           <div>
-            <h2 className="text-lg font-semibold tracking-tight text-foreground">
+            <h2 className="text-lg font-semibold tracking-[-0.3px] text-ink">
               Manage categories
             </h2>
-            <p className="mt-0.5 text-xs text-muted-foreground">
+            <p className="mt-0.5 text-xs text-ink-subtle">
               Add or deactivate operating expense categories.
             </p>
           </div>
@@ -107,7 +107,7 @@ export function ManageExpenseCategoriesModal({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="flex h-8 w-8 items-center justify-center rounded-md border border-border/80 bg-secondary/70 text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors cursor-pointer"
+            className="flex h-8 w-8 items-center justify-center rounded-md border border-hairline bg-surface-2 text-ink-subtle hover:bg-surface-2 hover:text-ink transition-colors cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
@@ -131,11 +131,11 @@ export function ManageExpenseCategoriesModal({
           </Button>
         </form>
 
-        <div className="rounded-md border border-border/80 divide-y divide-border/60 max-h-[320px] overflow-y-auto">
+        <div className="rounded-md border border-hairline divide-y divide-hairline max-h-[320px] overflow-y-auto">
           {isLoading && categories.length === 0 ? (
-            <p className="p-4 text-xs text-muted-foreground text-center">Loading...</p>
+            <p className="p-4 text-xs text-ink-subtle text-center">Loading...</p>
           ) : categories.length === 0 ? (
-            <p className="p-4 text-xs text-muted-foreground text-center">No categories yet.</p>
+            <p className="p-4 text-xs text-ink-subtle text-center">No categories yet.</p>
           ) : (
             categories.map((cat) => (
               <div
@@ -143,7 +143,7 @@ export function ManageExpenseCategoriesModal({
                 className="flex items-center justify-between gap-3 px-3.5 py-2.5"
               >
                 <div className="flex items-center gap-2 min-w-0">
-                  <span className="text-sm font-medium text-foreground truncate">{cat.name}</span>
+                  <span className="text-sm font-medium text-ink truncate">{cat.name}</span>
                   {cat.active ? (
                     <Badge variant="success">Active</Badge>
                   ) : (
@@ -163,8 +163,8 @@ export function ManageExpenseCategoriesModal({
           )}
         </div>
 
-        <div className="flex justify-end border-t border-border/80 pt-3">
-          <Button type="button" variant="outline" size="sm" onClick={onClose}>
+        <div className="flex justify-end border-t border-hairline pt-3">
+          <Button type="button" variant="secondary" size="sm" onClick={onClose}>
             Done
           </Button>
         </div>

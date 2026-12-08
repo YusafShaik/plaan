@@ -213,12 +213,15 @@ public class SalesInvoiceServiceImpl implements SalesInvoiceService {
                 .notes(request.notes() != null ? request.notes().trim() : null)
                 .status(targetStatus)
                 .receivedAmount(BigDecimal.ZERO)
+                .creditedAmount(BigDecimal.ZERO)
                 .build();
 
         buildItemsFromDispatch(invoice, dispatch);
 
         if (targetStatus == SalesInvoiceStatus.POSTED) {
-            invoice.setOutstandingAmount(invoice.getTotalAmount().subtract(invoice.getReceivedAmount()));
+            invoice.setOutstandingAmount(invoice.getTotalAmount()
+                    .subtract(invoice.getReceivedAmount())
+                    .subtract(invoice.getCreditedAmount()));
         }
 
         SalesInvoice saved = salesInvoiceRepository.save(invoice);
@@ -272,7 +275,10 @@ public class SalesInvoiceServiceImpl implements SalesInvoiceService {
         buildItemsFromDispatch(invoice, dispatch);
 
         if (targetStatus == SalesInvoiceStatus.POSTED) {
-            invoice.setOutstandingAmount(invoice.getTotalAmount().subtract(invoice.getReceivedAmount()));
+            BigDecimal credited = invoice.getCreditedAmount() != null ? invoice.getCreditedAmount() : BigDecimal.ZERO;
+            invoice.setOutstandingAmount(invoice.getTotalAmount()
+                    .subtract(invoice.getReceivedAmount())
+                    .subtract(credited));
         }
 
         SalesInvoice saved = salesInvoiceRepository.save(invoice);
@@ -306,7 +312,10 @@ public class SalesInvoiceServiceImpl implements SalesInvoiceService {
         }
 
         invoice.setStatus(SalesInvoiceStatus.POSTED);
-        invoice.setOutstandingAmount(invoice.getTotalAmount().subtract(invoice.getReceivedAmount()));
+        BigDecimal credited = invoice.getCreditedAmount() != null ? invoice.getCreditedAmount() : BigDecimal.ZERO;
+        invoice.setOutstandingAmount(invoice.getTotalAmount()
+                .subtract(invoice.getReceivedAmount())
+                .subtract(credited));
 
         SalesInvoice saved = salesInvoiceRepository.save(invoice);
         log.info("Posted sales invoice {} establishing receivable of {} for customer {}",
@@ -375,7 +384,8 @@ public class SalesInvoiceServiceImpl implements SalesInvoiceService {
         invoice.setSubtotal(subtotal);
         BigDecimal totalAmount = subtotal.add(invoice.getTaxAmount()).setScale(2, RoundingMode.HALF_UP);
         invoice.setTotalAmount(totalAmount);
-        invoice.setOutstandingAmount(totalAmount.subtract(invoice.getReceivedAmount()));
+        BigDecimal creditedOnBuild = invoice.getCreditedAmount() != null ? invoice.getCreditedAmount() : BigDecimal.ZERO;
+        invoice.setOutstandingAmount(totalAmount.subtract(invoice.getReceivedAmount()).subtract(creditedOnBuild));
     }
 
     private EligibleDispatchResponse mapToEligibleDispatchResponse(DispatchOrder dispatch) {
@@ -417,6 +427,7 @@ public class SalesInvoiceServiceImpl implements SalesInvoiceService {
                 dispatch.getCustomer().getId(),
                 dispatch.getCustomer().getCustomerCode(),
                 dispatch.getCustomer().getName(),
+                dispatch.getCustomer().getTaxId(),
                 salesOrder.getBillingAddress(),
                 dispatch.getShippingAddress() != null && !dispatch.getShippingAddress().isBlank()
                         ? dispatch.getShippingAddress()
@@ -438,6 +449,7 @@ public class SalesInvoiceServiceImpl implements SalesInvoiceService {
                         item.getItem().getItemCode(),
                         item.getItem().getName(),
                         item.getUnitOfMeasure(),
+                        item.getItem().getHsnCode(),
                         item.getQuantity(),
                         item.getUnitPrice(),
                         item.getLineAmount()
@@ -471,12 +483,14 @@ public class SalesInvoiceServiceImpl implements SalesInvoiceService {
                 invoice.getCustomer().getId(),
                 invoice.getCustomer().getCustomerCode(),
                 invoice.getCustomer().getName(),
+                invoice.getCustomer().getTaxId(),
                 invoice.getBillingAddress(),
                 invoice.getShippingAddress(),
                 invoice.getSubtotal(),
                 invoice.getTaxAmount(),
                 invoice.getTotalAmount(),
                 invoice.getReceivedAmount(),
+                invoice.getCreditedAmount() != null ? invoice.getCreditedAmount() : BigDecimal.ZERO,
                 invoice.getOutstandingAmount(),
                 derivePaymentStatus(invoice),
                 receiptHistory,

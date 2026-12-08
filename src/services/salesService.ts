@@ -1,4 +1,5 @@
 import { apiClient } from '../lib/api'
+import { downloadPdf } from '../lib/export'
 import type { PageResponse } from '../types/masterData'
 import type {
   SalesOrder,
@@ -70,5 +71,13 @@ export const salesService = {
 
   getStockAvailability: async (id: number): Promise<SalesOrderStockAvailability> => {
     return apiClient<SalesOrderStockAvailability>(`/sales/orders/${id}/stock-availability`)
+  },
+
+  downloadSalesOrderPdf: async (id: number, orderNumber: string): Promise<void> => {
+    return downloadPdf(
+      `/sales/orders/${id}/pdf`,
+      orderNumber || `sales-order-${id}`,
+      'Failed to download sales order PDF.'
+    )
   },
 }

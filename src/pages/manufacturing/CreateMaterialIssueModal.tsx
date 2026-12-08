@@ -225,12 +225,12 @@ export function CreateMaterialIssueModal({
     >
       <div className="space-y-4">
         {/* Header */}
-        <div className="flex items-center justify-between pb-3 border-b border-border/80">
+        <div className="flex items-center justify-between pb-3 border-b border-hairline">
           <div>
-            <p className="text-xs font-medium text-muted-foreground">
+            <p className="text-xs font-medium text-ink-subtle">
               Production order · {order.orderNumber}
             </p>
-            <h2 className="text-xl font-semibold tracking-tight text-foreground mt-0.5">
+            <h2 className="text-xl font-semibold tracking-[-0.4px] text-ink mt-0.5">
               {initialDraft ? `Edit material issue (${issueNumber})` : 'Issue materials'}
             </h2>
           </div>
@@ -238,7 +238,7 @@ export function CreateMaterialIssueModal({
           <button
             type="button"
             onClick={onClose}
-            className="flex h-8 w-8 items-center justify-center rounded-md border border-border/80 bg-secondary/80 text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors cursor-pointer"
+            className="flex h-8 w-8 items-center justify-center rounded-md border border-hairline bg-surface-2 text-ink-subtle hover:bg-surface-2 hover:text-ink transition-colors cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
@@ -246,7 +246,7 @@ export function CreateMaterialIssueModal({
 
         {/* Feedback banners */}
         {error && (
-          <div className="flex items-start gap-2.5 rounded-md border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive">
+          <div className="flex items-start gap-2.5 rounded-md border border-destructive/30 bg-destructive-soft p-3 text-xs text-destructive">
             <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
             <p className="flex-1 font-medium">{error}</p>
           </div>
@@ -255,15 +255,15 @@ export function CreateMaterialIssueModal({
         {/* Form Body */}
         <div className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="flex min-h-14 w-full flex-col justify-center rounded-md border border-border/70 bg-secondary px-3.5 py-2 select-none">
-              <span className="text-xs font-medium text-muted-foreground leading-none">
+            <div className="flex min-h-14 w-full flex-col justify-center rounded-md border border-hairline bg-surface-2 px-3.5 py-2 select-none">
+              <span className="text-xs font-medium text-ink-subtle leading-none">
                 Material issue number
               </span>
               <div className="mt-1 flex items-center justify-between">
-                <span className="text-sm font-medium tabular-nums text-foreground">
+                <span className="text-sm font-medium tabular-nums text-ink">
                   {issueNumber}
                 </span>
-                <span className="text-xs text-muted-foreground">Auto</span>
+                <span className="text-xs text-ink-subtle">Auto</span>
               </div>
             </div>
 
@@ -273,37 +273,37 @@ export function CreateMaterialIssueModal({
               onChange={(e) => setIssueDate(e.target.value)}
             />
 
-            <div className="flex min-h-14 w-full flex-col justify-center rounded-md border border-border/70 bg-secondary px-3.5 py-2 select-none">
-              <span className="text-xs font-medium text-muted-foreground leading-none">
+            <div className="flex min-h-14 w-full flex-col justify-center rounded-md border border-hairline bg-surface-2 px-3.5 py-2 select-none">
+              <span className="text-xs font-medium text-ink-subtle leading-none">
                 Production order
               </span>
-              <span className="mt-1 text-sm font-medium tabular-nums text-foreground truncate">
+              <span className="mt-1 text-sm font-medium tabular-nums text-ink truncate">
                 {order.orderNumber} ({order.productName})
               </span>
             </div>
 
-            <div className="flex min-h-14 w-full flex-col justify-center rounded-md border border-border/70 bg-secondary px-3.5 py-2 select-none">
-              <span className="text-xs font-medium text-muted-foreground leading-none">
+            <div className="flex min-h-14 w-full flex-col justify-center rounded-md border border-hairline bg-surface-2 px-3.5 py-2 select-none">
+              <span className="text-xs font-medium text-ink-subtle leading-none">
                 Source warehouse
               </span>
-              <span className="mt-1 text-sm font-medium text-foreground truncate">
+              <span className="mt-1 text-sm font-medium text-ink truncate">
                 {order.sourceWarehouseName} ({order.sourceWarehouseCode})
               </span>
             </div>
           </div>
 
           {/* Section: Materials to issue */}
-          <div className="space-y-2.5 pt-1 border-t border-border/70">
+          <div className="space-y-2.5 pt-1 border-t border-hairline">
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="text-sm font-semibold text-foreground">
+                <h3 className="text-sm font-semibold text-ink">
                   Materials to issue
                 </h3>
-                <p className="text-xs text-muted-foreground">
+                <p className="text-xs text-ink-subtle">
                   Specify issue quantities against remaining order requirements.
                 </p>
               </div>
-              <span className="text-xs text-muted-foreground">
+              <span className="text-xs text-ink-subtle">
                 {rows.length} components
               </span>
             </div>
@@ -319,23 +319,23 @@ export function CreateMaterialIssueModal({
                     <TH className="py-2.5">UOM</TH>
                   </tr>
                 </THead>
-                <TBody className="divide-y divide-border/60">
+                <TBody className="divide-y divide-hairline">
                   {rows.map((r) => {
                     const isExceedingPending = r.issueQuantity !== '' && Number(r.issueQuantity) > r.pendingQuantity
                     const isExceedingOnHand = r.issueQuantity !== '' && Number(r.issueQuantity) > r.onHandQuantity
 
                     return (
-                      <TR key={r.materialId} className="hover:bg-secondary/30 transition-colors">
+                      <TR key={r.materialId} className="hover:bg-surface-2 transition-colors">
                         <TD className="py-2.5 px-3.5">
-                          <p className="font-medium text-foreground">{r.materialName}</p>
-                          <p className="text-xs text-muted-foreground tabular-nums">
+                          <p className="font-medium text-ink">{r.materialName}</p>
+                          <p className="text-xs text-ink-subtle tabular-nums">
                             {r.materialCode}
                           </p>
                         </TD>
-                        <TD className="py-2.5 px-3 text-right tabular-nums text-muted-foreground">
+                        <TD className="py-2.5 px-3 text-right tabular-nums text-ink-subtle">
                           {formatQuantity(r.pendingQuantity)}
                         </TD>
-                        <TD className="py-2.5 px-3 text-right tabular-nums font-medium text-foreground">
+                        <TD className="py-2.5 px-3 text-right tabular-nums font-medium text-ink">
                           {formatQuantity(r.onHandQuantity)}
                         </TD>
                         <TD className="py-2.5 px-3 text-right">
@@ -348,12 +348,12 @@ export function CreateMaterialIssueModal({
                             onChange={(e) => handleRowQuantityChange(r.materialId, e.target.value)}
                             className={`flex h-8 w-28 ml-auto rounded-md border px-2.5 text-right tabular-nums text-xs focus:outline-none transition-colors ${
                               isExceedingPending || isExceedingOnHand
-                                ? 'border-destructive bg-destructive/10 text-destructive focus:border-destructive'
-                                : 'border-border/80 bg-secondary/40 text-foreground focus:border-foreground focus:ring-1 focus:ring-foreground'
+                                ? 'border-destructive bg-destructive-soft text-destructive focus:border-destructive'
+                                : 'border-hairline bg-surface-2 text-ink focus:border-primary focus:ring-1 focus:ring-primary'
                             }`}
                           />
                         </TD>
-                        <TD className="py-2.5 px-3.5 text-muted-foreground">
+                        <TD className="py-2.5 px-3.5 text-ink-subtle">
                           {r.unitOfMeasure}
                         </TD>
                       </TR>
@@ -367,7 +367,7 @@ export function CreateMaterialIssueModal({
               <button
                 type="button"
                 onClick={handleFillAvailable}
-                className="inline-flex items-center gap-1.5 rounded-md border border-border/80 bg-secondary/40 px-3 py-1.5 text-xs font-medium text-foreground hover:bg-secondary hover:border-foreground transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-md border border-hairline bg-surface-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2 hover:border-primary transition-colors cursor-pointer"
               >
                 <Sparkles className="h-3.5 w-3.5 text-warning" />
                 <span>Fill available quantities</span>
@@ -376,8 +376,8 @@ export function CreateMaterialIssueModal({
           </div>
 
           {/* Notes */}
-          <div className="flex min-h-14 w-full flex-col rounded-md border border-border bg-card px-3.5 py-2 focus-within:border-foreground focus-within:ring-1 focus-within:ring-foreground">
-            <span className="text-xs font-medium text-muted-foreground leading-none">
+          <div className="flex min-h-14 w-full flex-col rounded-lg border border-hairline bg-surface-1 px-3.5 py-2 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25">
+            <span className="text-xs font-medium text-ink-subtle leading-none">
               Notes
             </span>
             <textarea
@@ -385,12 +385,12 @@ export function CreateMaterialIssueModal({
               placeholder="Additional material issue information..."
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              className="mt-1 w-full resize-none border-0 bg-transparent p-0 text-sm font-medium text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:ring-0"
+              className="mt-1 w-full resize-none border-0 bg-transparent p-0 text-sm font-medium text-ink placeholder:text-ink-tertiary focus:outline-none focus:ring-0"
             />
           </div>
 
           {/* Bottom Actions */}
-          <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-border/80">
+          <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-hairline">
             <Button
               type="button"
               variant="ghost"
@@ -401,7 +401,7 @@ export function CreateMaterialIssueModal({
             </Button>
             <Button
               type="button"
-              variant="outline"
+              variant="secondary"
               disabled={isSubmitting}
               onClick={() => handleSubmit(false)}
             >

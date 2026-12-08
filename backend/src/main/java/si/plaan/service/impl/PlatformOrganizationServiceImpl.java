@@ -31,6 +31,7 @@ public class PlatformOrganizationServiceImpl implements PlatformOrganizationServ
     private final OrganizationRepository organizationRepository;
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
+    private final si.plaan.service.OrganizationConfigService organizationConfigService;
 
     @Override
     @Transactional(readOnly = true)
@@ -100,8 +101,8 @@ public class PlatformOrganizationServiceImpl implements PlatformOrganizationServ
 
         Organization savedOrg = organizationRepository.saveAndFlush(organization);
 
-        // Provision secure temporary initial credentials
-        String temporaryPassword = "Plaan-" + UUID.randomUUID().toString().substring(0, 8) + "!";
+        // Matches CreateOrganizationModal copy — change both if you rotate the default.
+        String temporaryPassword = "12345678";
         User adminUser = User.builder()
                 .organization(savedOrg)
                 .email(request.adminEmail().trim().toLowerCase())
@@ -113,7 +114,13 @@ public class PlatformOrganizationServiceImpl implements PlatformOrganizationServ
 
         userRepository.save(adminUser);
 
-        log.info("Created organization {} (slug: {}) with admin {} (temp password provisioned)", 
+        organizationConfigService.applyPreset(
+                savedOrg.getId(),
+                request.flowPreset(),
+                Boolean.TRUE.equals(request.allowOrgAdminCustomization())
+        );
+
+        log.info("Created organization {} (slug: {}) with admin {}",
                 savedOrg.getName(), savedOrg.getSlug(), adminUser.getEmail());
 
         return new OrganizationResponse(

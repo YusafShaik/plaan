@@ -1,45 +1,56 @@
 import { useState, useEffect, useCallback } from 'react'
 import {
+  Activity,
   Ban,
+  Building2,
+  Calendar,
   CheckCircle2,
   CircleDollarSign,
+  Download,
   Eye,
+  Hash,
+  Layers,
   MoreHorizontal,
   Pencil,
+  Plus,
   RefreshCw,
   RotateCcw,
   Trash2,
+  Warehouse,
 } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { SearchInput } from '../../components/ui/Input'
+import { SummaryStrip } from '../../components/ui/SummaryStrip'
+import { FilterChips } from '../../components/ui/FilterChips'
 import { Badge, type BadgeProps } from '../../components/ui/Badge'
 import {
   Table,
   THead,
   TBody,
+  TFoot,
   TR,
   TH,
   TD,
   TableEmptyState,
   TablePagination,
 } from '../../components/ui/Table'
+import { useTableCursor } from '../../hooks/useWorkspaceHotkeys'
 import { CreateSalesOrderModal } from './CreateSalesOrderModal'
 import { SalesOrderDetailsModal } from './SalesOrderDetailsModal'
 import { salesService } from '../../services/salesService'
 import { useAuth } from '../../hooks/useAuth'
 import { confirmAction, toast } from '../../lib/feedback'
 import { formatMoney, formatShortDate } from '../../lib/format'
-import { cn } from '../../lib/cn'
 import type { SalesOrder, SalesOrderStatus } from '../../types/sales'
 import type { PageResponse } from '../../types/masterData'
 
-const STATUS_FILTERS: { value: SalesOrderStatus | ''; label: string }[] = [
-  { value: '', label: 'All' },
-  { value: 'DRAFT', label: 'Draft' },
-  { value: 'CONFIRMED', label: 'Confirmed' },
-  { value: 'PARTIALLY_DISPATCHED', label: 'Partially dispatched' },
-  { value: 'FULLY_DISPATCHED', label: 'Fully dispatched' },
-  { value: 'CANCELLED', label: 'Cancelled' },
+const STATUS_FILTERS: { id: string; label: string }[] = [
+  { id: '', label: 'All' },
+  { id: 'DRAFT', label: 'Draft' },
+  { id: 'CONFIRMED', label: 'Confirmed' },
+  { id: 'PARTIALLY_DISPATCHED', label: 'Partially dispatched' },
+  { id: 'FULLY_DISPATCHED', label: 'Fully dispatched' },
+  { id: 'CANCELLED', label: 'Cancelled' },
 ]
 
 const STATUS_BADGE: Record<
@@ -56,11 +67,17 @@ const STATUS_BADGE: Record<
 export interface SalesOrdersPageProps {
   isModalOpen?: boolean
   setIsModalOpen?: (open: boolean) => void
+  initialFilter?: Record<string, string>
+  initialOpenId?: number
+  quickSale?: boolean
 }
 
 export function SalesOrdersPage({
   isModalOpen: controlledModalOpen,
   setIsModalOpen: setControlledModalOpen,
+  initialFilter,
+  initialOpenId,
+  quickSale = false,
 }: SalesOrdersPageProps = {}) {
   const { organization } = useAuth()
   const baseCurrency = organization?.baseCurrency || 'INR'
@@ -68,9 +85,11 @@ export function SalesOrdersPage({
   const [orders, setOrders] = useState<SalesOrder[]>([])
   const [pageData, setPageData] = useState<PageResponse<SalesOrder> | null>(null)
   const [currentPage, setCurrentPage] = useState(0)
-  const [pageSize] = useState(10)
+  const [pageSize, setPageSize] = useState(10)
   const [search, setSearch] = useState('')
-  const [statusFilter, setStatusFilter] = useState<SalesOrderStatus | ''>('')
+  const [statusFilter, setStatusFilter] = useState<SalesOrderStatus | ''>(
+    () => (initialFilter?.status as SalesOrderStatus) || ''
+  )
 
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -199,6 +218,23 @@ export function SalesOrdersPage({
     }
   }
 
+  useEffect(() => {
+    if (!initialOpenId) return
+    salesService
+      .getSalesOrderById(initialOpenId)
+      .then((detailed) => {
+        setSelectedOrder(detailed)
+        setIsDetailsModalOpen(true)
+      })
+      .catch(() => {})
+  }, [initialOpenId])
+
+  const { cursorIndex } = useTableCursor(
+    orders,
+    (o) => void handleOpenDetails(o),
+    isCreateModalOpen || isDetailsModalOpen
+  )
+
   const hasFilters = Boolean(search || statusFilter)
 
   const clearFilters = () => {
@@ -216,26 +252,12 @@ export function SalesOrdersPage({
             placeholder="Search sales orders..."
           />
 
-          <div className="flex flex-wrap items-center gap-1.5">
-            {STATUS_FILTERS.map((pill) => {
-              const active = statusFilter === pill.value
-              return (
-                <button
-                  key={pill.label}
-                  type="button"
-                  onClick={() => setStatusFilter(pill.value)}
-                  className={cn(
-                    'h-8 px-3 rounded-md text-xs font-medium border transition-colors cursor-pointer whitespace-nowrap',
-                    active
-                      ? 'bg-primary text-primary-foreground border-primary'
-                      : 'bg-card text-muted-foreground border-border/80 hover:text-foreground hover:bg-secondary/50'
-                  )}
-                >
-                  {pill.label}
-                </button>
-              )
-            })}
-          </div>
+          <FilterChips
+            options={STATUS_FILTERS}
+            value={statusFilter}
+            onChange={(id) => setStatusFilter(id as SalesOrderStatus | '')}
+            ariaLabel="Filter by status"
+          />
 
           {hasFilters && (
             <Button variant="ghost" size="sm" onClick={clearFilters}>
@@ -247,15 +269,15 @@ export function SalesOrdersPage({
       </div>
 
       {isLoading && orders.length === 0 ? (
-        <div className="py-20 text-center rounded-md border border-border/80 bg-card">
-          <RefreshCw className="h-4 w-4 animate-spin mx-auto mb-2 text-foreground" />
-          <p className="text-xs text-muted-foreground">Loading sales orders...</p>
+        <div className="py-20 text-center rounded-lg border border-hairline bg-surface-1">
+          <RefreshCw className="h-4 w-4 animate-spin mx-auto mb-2 text-ink" />
+          <p className="text-xs text-ink-subtle">Loading sales orders...</p>
         </div>
       ) : error ? (
-        <div className="py-16 text-center rounded-md border border-border/80 bg-card">
+        <div className="py-16 text-center rounded-lg border border-hairline bg-surface-1">
           <p className="text-sm font-medium text-destructive">{error}</p>
           <Button
-            variant="outline"
+            variant="secondary"
             size="sm"
             onClick={() => {
               setIsLoading(true)
@@ -267,44 +289,92 @@ export function SalesOrdersPage({
           </Button>
         </div>
       ) : (
-        <div className="rounded-md border border-border/80 bg-card overflow-visible">
-          <Table className="border-0 rounded-none overflow-visible" tableClassName="table-fixed">
+        <div className="space-y-4">
+          <SummaryStrip
+            variant="cards"
+            items={[
+              {
+                label: 'Total orders',
+                value: pageData?.totalElements ?? orders.length,
+                hint: `${orders.length} shown on page`,
+              },
+              {
+                label: 'Confirmed',
+                value: orders.filter((o) => o.status === 'CONFIRMED').length,
+                tone: 'info',
+                hint: 'Ready for dispatch',
+              },
+              {
+                label: 'Fulfilled',
+                value: orders.filter((o) => o.status === 'FULLY_DISPATCHED').length,
+                tone: 'success',
+                hint: 'Shipped in full',
+              },
+              {
+                label: 'Page order value',
+                value: formatMoney(
+                  orders.reduce(
+                    (sum, o) => (o.status !== 'CANCELLED' ? sum + (o.totalAmount ?? 0) : sum),
+                    0
+                  ),
+                  baseCurrency
+                ),
+                hint: 'Active commitments',
+              },
+            ]}
+          />
+          <div className="rounded-lg border border-hairline bg-surface-1 overflow-visible">
+            <Table variant="grid" className="border-0 rounded-none overflow-visible" tableClassName="table-fixed">
             <THead>
               <tr>
-                <TH className="w-[13%]">Order no.</TH>
-                <TH className="w-[25%]">Customer</TH>
-                <TH className="w-[12%]">Order date</TH>
-                <TH className="w-[7%] text-right">Items</TH>
-                <TH className="w-[13%] text-right">Amount</TH>
-                <TH className="w-[16%] pl-6">Status</TH>
-                <TH className="w-[14%] px-3 text-right">Actions</TH>
+                <TH className="w-10 text-center">#</TH>
+                <TH className="w-[13%]" icon={<Hash />}>Order no.</TH>
+                <TH className="w-[23%]" icon={<Building2 />}>Customer</TH>
+                <TH className="w-[14%]" icon={<Warehouse />}>Warehouse</TH>
+                <TH className="w-[10%]" icon={<Calendar />}>Order date</TH>
+                <TH className="w-[7%] text-right" icon={<Layers />}>Items</TH>
+                <TH className="w-[12%] text-right" icon={<CircleDollarSign />}>Amount</TH>
+                <TH className="w-[11%]" icon={<Activity />}>Status</TH>
+                <TH className="w-[12%] text-right">Actions</TH>
               </tr>
             </THead>
             <TBody>
               {orders.length === 0 ? (
                 <TR>
-                  <TD colSpan={7} className="p-0">
+                  <TD colSpan={9} className="p-0">
                     <TableEmptyState
                       icon={<CircleDollarSign className="h-5 w-5" />}
                       title="No sales orders found"
                       description={
                         hasFilters
                           ? 'No sales orders match your current search or status filter.'
-                          : 'Record customer requirements and pricing using "+ New sales order" above.'
+                          : 'Record customer order requirements, delivery dates, and pricing.'
                       }
                       action={
                         hasFilters ? (
-                          <Button variant="outline" size="sm" onClick={clearFilters}>
+                          <Button variant="secondary" size="sm" onClick={clearFilters}>
                             <RotateCcw className="h-3.5 w-3.5" />
                             Reset filters
                           </Button>
-                        ) : undefined
+                        ) : (
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            onClick={() => {
+                              setOrderToEdit(null)
+                              setIsCreateModalOpen(true)
+                            }}
+                          >
+                            <Plus className="h-3.5 w-3.5" />
+                            New sales order
+                          </Button>
+                        )
                       }
                     />
                   </TD>
                 </TR>
               ) : (
-                orders.map((o) => {
+                orders.map((o, idx) => {
                   const badge = STATUS_BADGE[o.status] ?? {
                     variant: 'neutral',
                     label: o.status,
@@ -313,24 +383,35 @@ export function SalesOrdersPage({
                   const itemCount = o.itemsCount ?? o.items?.length ?? 0
 
                   return (
-                    <TR key={o.id} clickable onClick={() => void handleOpenDetails(o)}>
+                    <TR
+                      key={o.id}
+                      clickable
+                      onClick={() => void handleOpenDetails(o)}
+                      className={
+                        cursorIndex === idx
+                          ? 'bg-surface-2 ring-1 ring-inset ring-primary/40'
+                          : undefined
+                      }
+                    >
+                      <TD className="text-center font-mono text-[11px] text-ink-tertiary">
+                        {currentPage * pageSize + idx + 1}
+                      </TD>
                       <TD>
                         <span className="text-ref-link">{o.orderNumber}</span>
-                        {o.customerPoReference && (
-                          <p className="text-xs text-muted-foreground mt-0.5 truncate">
-                            {o.customerPoReference}
-                          </p>
-                        )}
                       </TD>
 
                       <TD>
-                        <p className="font-medium text-foreground truncate">{o.customerName}</p>
-                        <p className="text-xs text-muted-foreground mt-0.5 truncate">
-                          {o.customerCode} · {o.warehouseName}
-                        </p>
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="font-medium text-ink truncate">{o.customerName}</span>
+                          <span className="text-[11px] font-mono text-ink-tertiary shrink-0">
+                            {o.customerCode}
+                          </span>
+                        </div>
                       </TD>
 
-                      <TD className="text-muted-foreground tabular-nums">
+                      <TD className="truncate text-ink-muted">{o.warehouseName}</TD>
+
+                      <TD className="text-ink-subtle tabular-nums">
                         {formatShortDate(o.orderDate)}
                       </TD>
 
@@ -340,8 +421,12 @@ export function SalesOrdersPage({
                         {formatMoney(o.totalAmount, o.currency || baseCurrency)}
                       </TD>
 
-                      <TD className="pl-6">
-                        <Badge variant={badge.variant}>{badge.label}</Badge>
+                      <TD>
+                        {o.approvalState === 'PENDING_APPROVAL' && o.status === 'DRAFT' ? (
+                          <Badge variant="warning" size="sm">Pending approval</Badge>
+                        ) : (
+                          <Badge variant={badge.variant} size="sm">{badge.label}</Badge>
+                        )}
                       </TD>
 
                       <TD className="px-3 text-right">
@@ -352,7 +437,7 @@ export function SalesOrdersPage({
                           {o.status === 'DRAFT' ? (
                             <Button
                               type="button"
-                              variant="outline"
+                              variant="secondary"
                               size="sm"
                               disabled={isBusy}
                               onClick={() => void handleConfirmOrder(o)}
@@ -362,7 +447,7 @@ export function SalesOrdersPage({
                           ) : (
                             <Button
                               type="button"
-                              variant="outline"
+                              variant="secondary"
                               size="sm"
                               onClick={() => void handleOpenDetails(o)}
                             >
@@ -374,20 +459,37 @@ export function SalesOrdersPage({
                             type="button"
                             onClick={() => setOpenMenuId(openMenuId === o.id ? null : o.id)}
                             aria-label="Sales order actions"
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-transparent text-muted-foreground hover:border-border hover:bg-secondary hover:text-foreground transition-colors cursor-pointer"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-transparent text-ink-subtle hover:border-hairline hover:bg-surface-2 hover:text-ink transition-colors cursor-pointer"
                           >
                             <MoreHorizontal className="h-4 w-4" />
                           </button>
 
                           {openMenuId === o.id && (
-                            <div className="absolute right-0 top-9 z-40 w-44 rounded-md border border-border bg-card shadow-md py-1 text-left">
+                            <div className="absolute right-0 top-9 z-40 w-44 rounded-lg border border-hairline-strong bg-surface-4 shadow-panel py-1 text-left">
                               <button
                                 type="button"
                                 onClick={() => void handleOpenDetails(o)}
-                                className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-foreground hover:bg-secondary/70 cursor-pointer"
+                                className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer"
                               >
-                                <Eye className="h-3.5 w-3.5 text-muted-foreground" />
+                                <Eye className="h-3.5 w-3.5 text-ink-subtle" />
                                 View details
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setOpenMenuId(null)
+                                  void salesService
+                                    .downloadSalesOrderPdf(o.id, o.orderNumber)
+                                    .catch((err: unknown) =>
+                                      toast.error(
+                                        err instanceof Error ? err.message : 'Failed to download PDF.'
+                                      )
+                                    )
+                                }}
+                                className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer"
+                              >
+                                <Download className="h-3.5 w-3.5 text-ink-subtle" />
+                                Download PDF
                               </button>
 
                               {o.status === 'DRAFT' && (
@@ -395,23 +497,23 @@ export function SalesOrdersPage({
                                   <button
                                     type="button"
                                     onClick={() => handleOpenEdit(o)}
-                                    className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-foreground hover:bg-secondary/70 cursor-pointer"
+                                    className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer"
                                   >
-                                    <Pencil className="h-3.5 w-3.5 text-muted-foreground" />
+                                    <Pencil className="h-3.5 w-3.5 text-ink-subtle" />
                                     Edit draft
                                   </button>
                                   <button
                                     type="button"
                                     onClick={() => void handleConfirmOrder(o)}
-                                    className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-foreground hover:bg-secondary/70 cursor-pointer"
+                                    className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer"
                                   >
-                                    <CheckCircle2 className="h-3.5 w-3.5 text-muted-foreground" />
+                                    <CheckCircle2 className="h-3.5 w-3.5 text-ink-subtle" />
                                     Confirm order
                                   </button>
                                   <button
                                     type="button"
                                     onClick={() => void handleDeleteDraft(o)}
-                                    className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-destructive hover:bg-destructive/10 cursor-pointer"
+                                    className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-destructive hover:bg-destructive-soft cursor-pointer"
                                   >
                                     <Trash2 className="h-3.5 w-3.5" />
                                     Delete draft
@@ -423,7 +525,7 @@ export function SalesOrdersPage({
                                 <button
                                   type="button"
                                   onClick={() => void handleCancelOrder(o)}
-                                  className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-destructive hover:bg-destructive/10 cursor-pointer"
+                                  className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-destructive hover:bg-destructive-soft cursor-pointer"
                                 >
                                   <Ban className="h-3.5 w-3.5" />
                                   Cancel order
@@ -438,6 +540,25 @@ export function SalesOrdersPage({
                 })
               )}
             </TBody>
+            {orders.length > 0 && (
+              <TFoot>
+                <tr>
+                  <TD colSpan={5} className="text-xs text-ink-subtle">
+                    Page summary · {orders.length} order{orders.length === 1 ? '' : 's'}
+                  </TD>
+                  <TD className="text-right tabular-nums text-ink">
+                    {orders.reduce((s, o) => s + (o.itemsCount ?? o.items?.length ?? 0), 0)}
+                  </TD>
+                  <TD className="text-right tabular-nums font-semibold text-ink">
+                    {formatMoney(
+                      orders.reduce((s, o) => s + (o.totalAmount ?? 0), 0),
+                      baseCurrency
+                    )}
+                  </TD>
+                  <TD colSpan={2} />
+                </tr>
+              </TFoot>
+            )}
           </Table>
 
           {pageData && (
@@ -447,9 +568,12 @@ export function SalesOrdersPage({
               totalElements={pageData.totalElements}
               count={orders.length}
               itemLabel="orders"
+              pageSize={pageSize}
+              onPageSizeChange={setPageSize}
               onPageChange={(nextPage) => loadOrders(nextPage)}
             />
           )}
+          </div>
         </div>
       )}
 
@@ -463,6 +587,7 @@ export function SalesOrdersPage({
           loadOrders(currentPage)
         }}
         orderToEdit={orderToEdit}
+        quickSale={quickSale && !orderToEdit}
       />
 
       <SalesOrderDetailsModal

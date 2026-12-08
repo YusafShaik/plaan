@@ -1,4 +1,5 @@
 import { apiClient } from '../lib/api'
+import { downloadPdf } from '../lib/export'
 import type { PageResponse } from '../types/masterData'
 import type {
   PurchaseOrder,
@@ -72,24 +73,11 @@ export const procurementService = {
   },
 
   downloadPurchaseOrderPdf: async (id: number, poNumber: string): Promise<void> => {
-    const token = localStorage.getItem('plaan_token')
-    const response = await fetch(`/api/v1/procurement/purchase-orders/${id}/pdf`, {
-      headers: {
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-    })
-    if (!response.ok) {
-      throw new Error('Failed to download purchase order PDF.')
-    }
-    const blob = await response.blob()
-    const url = window.URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `${poNumber || 'purchase-order'}.pdf`
-    document.body.appendChild(a)
-    a.click()
-    window.URL.revokeObjectURL(url)
-    document.body.removeChild(a)
+    return downloadPdf(
+      `/procurement/purchase-orders/${id}/pdf`,
+      poNumber || 'purchase-order',
+      'Failed to download purchase order PDF.'
+    )
   },
 
   // ----------------- GOODS RECEIPTS (GRN) -----------------
@@ -166,23 +154,10 @@ export const procurementService = {
   },
 
   downloadGoodsReceiptPdf: async (id: number, grnNumber: string): Promise<void> => {
-    const token = localStorage.getItem('plaan_token')
-    const response = await fetch(`/api/v1/procurement/goods-receipts/${id}/pdf`, {
-      headers: {
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-    })
-    if (!response.ok) {
-      throw new Error('Failed to download goods receipt PDF.')
-    }
-    const blob = await response.blob()
-    const url = window.URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `${grnNumber || 'goods-receipt'}.pdf`
-    document.body.appendChild(a)
-    a.click()
-    window.URL.revokeObjectURL(url)
-    document.body.removeChild(a)
+    return downloadPdf(
+      `/procurement/goods-receipts/${id}/pdf`,
+      grnNumber || 'goods-receipt',
+      'Failed to download goods receipt PDF.'
+    )
   },
 }

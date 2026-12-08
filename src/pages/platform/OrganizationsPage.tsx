@@ -1,12 +1,15 @@
 import { useEffect, useState, useMemo, useCallback } from 'react'
-import { Plus, Power, Building2 } from 'lucide-react'
+import { Activity, Building2, GitBranch, Globe, KeyRound, Mail, Plus, Power } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { Badge } from '../../components/ui/Badge'
 import { SearchInput } from '../../components/ui/Input'
-import { Table, THead, TBody, TR, TH, TD } from '../../components/ui/Table'
+import { Table, THead, TBody, TFoot, TR, TH, TD } from '../../components/ui/Table'
 import { KpiCard, KpiCardGrid } from '../../components/ui/KpiCard'
+import { PageHeader } from '../../components/ui/PageHeader'
 import { ContentCanvas } from '../../components/layout/ContentCanvas'
 import { CreateOrganizationModal } from './CreateOrganizationModal'
+import { ResetOrgUserPasswordModal } from './ResetOrgUserPasswordModal'
+import { FlowStudioPage } from './FlowStudioPage'
 import { platformService } from '../../services/platformService'
 import { toast } from '../../lib/feedback'
 import type { OrganizationItem, CreateOrganizationPayload } from '../../types/platform'
@@ -16,6 +19,8 @@ export function OrganizationsPage() {
   const [isLoading, setIsLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState('')
   const [isModalOpen, setIsModalOpen] = useState(false)
+  const [passwordOrg, setPasswordOrg] = useState<OrganizationItem | null>(null)
+  const [configuringOrgId, setConfiguringOrgId] = useState<number | null>(null)
   const [togglingId, setTogglingId] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -94,23 +99,28 @@ export function OrganizationsPage() {
     return { total, active, suspended }
   }, [organizations])
 
-  return (
-    <ContentCanvas className="space-y-8 pt-2">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <h1 className="text-[26px] leading-[28px] font-semibold tracking-tight text-foreground">
-            Organizations
-          </h1>
-          <p className="mt-1.5 text-sm text-muted-foreground max-w-xl">
-            Tenant workspaces and access.
-          </p>
-        </div>
+  if (configuringOrgId !== null) {
+    return (
+      <FlowStudioPage
+        organizationId={configuringOrgId}
+        isPlatformAdmin
+        onBack={() => setConfiguringOrgId(null)}
+      />
+    )
+  }
 
-        <Button variant="primary" onClick={() => setIsModalOpen(true)}>
-          <Plus className="h-4 w-4" />
-          Create Organization
-        </Button>
-      </div>
+  return (
+    <ContentCanvas className="space-y-5 pt-1">
+      <PageHeader
+        title="Organizations"
+        description="Tenant workspaces and access."
+        actions={
+          <Button variant="primary" size="sm" onClick={() => setIsModalOpen(true)}>
+            <Plus className="h-3.5 w-3.5" />
+            Create Organization
+          </Button>
+        }
+      />
 
       <KpiCardGrid columns={3}>
         <KpiCard label="Total workspaces" value={stats.total} />
@@ -129,104 +139,145 @@ export function OrganizationsPage() {
       </div>
 
       {/* 4. Organizations Table */}
-      <div className="rounded-md border border-border bg-card shadow-xs overflow-hidden">
+      <div className="rounded-lg border border-hairline bg-surface-1">
         {isLoading ? (
-          <div className="p-8 text-center text-sm text-muted-foreground">
+          <div className="p-8 text-center text-sm text-ink-subtle">
             Loading workspaces...
           </div>
         ) : error ? (
           <div className="p-8 text-center text-sm text-destructive flex flex-col items-center gap-2">
             <span>{error}</span>
-            <Button variant="outline" size="sm" onClick={loadData}>
+            <Button variant="secondary" size="sm" onClick={loadData}>
               Retry
             </Button>
           </div>
         ) : filteredOrgs.length === 0 ? (
           <div className="p-12 text-center">
-            <Building2 className="mx-auto h-8 w-8 text-muted-foreground opacity-50" />
-            <h3 className="mt-3 text-sm font-semibold text-card-foreground">
+            <Building2 className="mx-auto h-8 w-8 text-ink-subtle opacity-50" />
+            <h3 className="mt-3 text-sm font-semibold text-ink">
               No organizations found
             </h3>
-            <p className="mt-1 text-xs text-muted-foreground">
+            <p className="mt-1 text-xs text-ink-subtle">
               {searchQuery ? 'Try adjusting your search query.' : 'Get started by creating your first customer organization.'}
             </p>
           </div>
         ) : (
-          <Table className="border-0 rounded-none shadow-none bg-transparent">
-              <THead>
-                <tr>
-                  <TH className="px-6">Organization</TH>
-                  <TH className="px-6">Location & Currency</TH>
-                  <TH className="px-6">Admin Contact</TH>
-                  <TH className="px-6">Status</TH>
-                  <TH className="px-6 text-right">Actions</TH>
-                </tr>
-              </THead>
-              <TBody>
-                {filteredOrgs.map((org) => (
-                  <TR key={org.id}>
-                    <TD className="px-6 py-4">
-                      <div className="font-medium text-card-foreground">
-                        {org.name}
-                      </div>
-                      <div className="text-xs text-muted-foreground tabular-nums mt-0.5">
-                        slug: {org.slug}
-                      </div>
-                    </TD>
+          <Table variant="grid" className="border-0 rounded-none shadow-none bg-transparent">
+            <THead>
+              <tr>
+                <TH className="w-10 text-center">#</TH>
+                <TH icon={<Building2 />}>Organization</TH>
+                <TH icon={<Globe />}>Location &amp; Currency</TH>
+                <TH icon={<Mail />}>Admin Contact</TH>
+                <TH icon={<Activity />} className="w-px whitespace-nowrap">Status</TH>
+                <TH className="w-px whitespace-nowrap text-right">Actions</TH>
+              </tr>
+            </THead>
+            <TBody>
+              {filteredOrgs.map((org, idx) => (
+                <TR key={org.id}>
+                  <TD className="text-center font-mono text-xs text-ink-tertiary">
+                    {idx + 1}
+                  </TD>
 
-                    <TD className="px-6 py-4 text-xs">
-                      <div className="text-card-foreground font-medium">
-                        {org.country || 'Global'}
-                      </div>
-                      <div className="text-foreground mt-0.5">
-                        {org.baseCurrency || 'USD'} · {org.timeZone || 'UTC'}
-                      </div>
-                    </TD>
+                  <TD className="max-w-[210px]">
+                    <div className="truncate">
+                      <span className="font-medium text-ink">{org.name}</span>
+                      <span className="ml-1.5 text-xs font-mono text-ink-subtle">
+                        {org.slug}
+                      </span>
+                    </div>
+                  </TD>
 
-                    <TD className="px-6 py-4 text-xs">
-                      <div className="font-medium text-card-foreground">
-                        {org.adminName}
-                      </div>
-                      <div className="text-foreground mt-0.5">
-                        {org.adminEmail}
-                      </div>
-                    </TD>
+                  <TD className="max-w-[190px]">
+                    <div className="truncate text-ink-subtle">
+                      <span className="font-medium text-ink">{org.country || 'Global'}</span>
+                      <span className="ml-1.5 text-xs">
+                        · {org.baseCurrency || 'USD'} · {org.timeZone || 'UTC'}
+                      </span>
+                    </div>
+                  </TD>
 
-                    <TD className="px-6 py-4">
-                      {org.active ? (
-                        <Badge variant="brand">Active</Badge>
-                      ) : (
-                        <Badge variant="destructive">Suspended</Badge>
-                      )}
-                    </TD>
+                  <TD className="max-w-[210px]">
+                    <div className="truncate text-ink-subtle">
+                      <span className="font-medium text-ink">{org.adminName}</span>
+                      <span className="ml-1.5 text-xs">{org.adminEmail}</span>
+                    </div>
+                  </TD>
 
-                    <TD className="px-6 py-4 text-right">
+                  <TD className="whitespace-nowrap">
+                    {org.active ? (
+                      <Badge variant="brand" size="sm">Active</Badge>
+                    ) : (
+                      <Badge variant="destructive" size="sm">Suspended</Badge>
+                    )}
+                  </TD>
+
+                  <TD className="whitespace-nowrap text-right">
+                    <div className="inline-flex items-center justify-end gap-1.5">
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => setConfiguringOrgId(org.id)}
+                        className="h-7 text-xs gap-1.5"
+                      >
+                        <GitBranch className="h-3 w-3" />
+                        <span>Configure flow</span>
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setPasswordOrg(org)}
+                        className="h-7 text-xs gap-1.5"
+                      >
+                        <KeyRound className="h-3 w-3" />
+                        <span>Reset password</span>
+                      </Button>
                       <Button
                         variant={org.active ? 'outline' : 'secondary'}
                         size="sm"
                         disabled={togglingId === org.id}
                         onClick={() => handleToggleStatus(org)}
-                        className={`text-xs gap-1.5 ${
-                          org.active ? 'hover:text-destructive' : 'text-brand-deep hover:opacity-90'
+                        className={`h-7 text-xs gap-1.5 ${
+                          org.active ? 'hover:text-destructive' : 'text-primary-hover hover:opacity-90'
                         }`}
                       >
                         <Power className="h-3 w-3" />
                         <span>{org.active ? 'Suspend' : 'Activate'}</span>
                       </Button>
-                    </TD>
-                  </TR>
-                ))}
-              </TBody>
-            </Table>
+                    </div>
+                  </TD>
+                </TR>
+              ))}
+            </TBody>
+            {filteredOrgs.length > 0 && (
+              <TFoot>
+                <tr>
+                  <td colSpan={6} className="text-ink-subtle">
+                    {filteredOrgs.length} {filteredOrgs.length === 1 ? 'organization' : 'organizations'}
+                  </td>
+                </tr>
+              </TFoot>
+            )}
+          </Table>
         )}
       </div>
 
-      {/* 5. Create Organization Modal */}
       <CreateOrganizationModal
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
         onSubmit={handleCreate}
       />
+
+      {passwordOrg && (
+        <ResetOrgUserPasswordModal
+          isOpen
+          organizationId={passwordOrg.id}
+          organizationName={passwordOrg.name}
+          onClose={() => setPasswordOrg(null)}
+          onSuccess={() => toast.success('Password updated')}
+        />
+      )}
     </ContentCanvas>
   )
 }

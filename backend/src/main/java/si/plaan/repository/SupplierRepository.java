@@ -21,6 +21,8 @@ public interface SupplierRepository extends JpaRepository<Supplier, Long>, JpaSp
 
     long countByOrganizationIdAndActive(Long organizationId, boolean active);
 
-    @Query(value = "SELECT COALESCE(MAX(CAST(SUBSTRING(supplier_code FROM 5) AS INTEGER)), 0) FROM suppliers WHERE organization_id = :orgId AND supplier_code ~ '^SUP-[0-9]+$'", nativeQuery = true)
-    int findMaxSupplierNumberByOrganizationId(@Param("orgId") Long orgId);
+    @Query("select s.supplierCode from Supplier s where s.organization.id = :orgId and lower(s.supplierCode) like lower(concat(:prefix, '%'))")
+    List<String> findCodesByOrganizationIdAndPrefix(
+            @Param("orgId") Long orgId,
+            @Param("prefix") String prefix);
 }

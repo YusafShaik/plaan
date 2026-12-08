@@ -1,6 +1,10 @@
 package si.plaan.dto.response;
 
+import si.plaan.entity.ApprovalState;
+
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.Map;
 
 public record ItemResponse(
     Long id,
@@ -8,7 +12,17 @@ public record ItemResponse(
     String name,
     ItemTypeResponse itemType,
     String unitOfMeasure,
+    String alternateUnitOfMeasure,
+    BigDecimal unitsPerAlternate,
+    String hsnCode,
+    String barcode,
+    Long parentItemId,
+    String parentItemCode,
+    Map<String, Object> variantAttributes,
+    int variantCount,
     String description,
     boolean active,
+    ApprovalState approvalState,
+    Map<String, Object> customFields,
     LocalDateTime createdAt
 ) {}

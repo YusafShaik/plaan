@@ -209,9 +209,9 @@ export function RecordMaterialConsumptionModal({
     >
       <div className="space-y-4">
         {/* Header matching Screenshot 2 */}
-        <div className="flex items-center justify-between pb-3 border-b border-border/80">
+        <div className="flex items-center justify-between pb-3 border-b border-hairline">
           <div>
-            <h2 className="text-xl font-semibold tracking-tight text-foreground">
+            <h2 className="text-xl font-semibold tracking-[-0.4px] text-ink">
               {initialDraft
                 ? `Edit material consumption (${consumptionNumber})`
                 : 'Record material consumption'}
@@ -221,7 +221,7 @@ export function RecordMaterialConsumptionModal({
           <button
             type="button"
             onClick={onClose}
-            className="flex h-8 w-8 items-center justify-center rounded-md border border-border/80 bg-secondary/80 text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors cursor-pointer"
+            className="flex h-8 w-8 items-center justify-center rounded-md border border-hairline bg-surface-2 text-ink-subtle hover:bg-surface-2 hover:text-ink transition-colors cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
@@ -229,7 +229,7 @@ export function RecordMaterialConsumptionModal({
 
         {/* Feedback banners */}
         {error && (
-          <div className="flex items-start gap-2.5 rounded-md border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive">
+          <div className="flex items-start gap-2.5 rounded-md border border-destructive/30 bg-destructive-soft p-3 text-xs text-destructive">
             <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
             <p className="flex-1 font-medium">{error}</p>
           </div>
@@ -238,11 +238,11 @@ export function RecordMaterialConsumptionModal({
         {/* Form Body */}
         <div className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="flex min-h-14 w-full flex-col justify-center rounded-md border border-border/70 bg-secondary px-3.5 py-2 select-none">
-              <span className="text-xs font-medium text-muted-foreground leading-none">
+            <div className="flex min-h-14 w-full flex-col justify-center rounded-md border border-hairline bg-surface-2 px-3.5 py-2 select-none">
+              <span className="text-xs font-medium text-ink-subtle leading-none">
                 Consumption number
               </span>
-              <span className="mt-1 text-sm font-medium tabular-nums text-foreground">
+              <span className="mt-1 text-sm font-medium tabular-nums text-ink">
                 {consumptionNumber}
               </span>
             </div>
@@ -254,11 +254,11 @@ export function RecordMaterialConsumptionModal({
             />
           </div>
 
-          <div className="flex min-h-14 w-full flex-col justify-center rounded-md border border-border/70 bg-secondary px-3.5 py-2 select-none">
-            <span className="text-xs font-medium text-muted-foreground leading-none">
+          <div className="flex min-h-14 w-full flex-col justify-center rounded-md border border-hairline bg-surface-2 px-3.5 py-2 select-none">
+            <span className="text-xs font-medium text-ink-subtle leading-none">
               Production order
             </span>
-            <span className="mt-1 text-sm font-medium tabular-nums text-foreground">
+            <span className="mt-1 text-sm font-medium tabular-nums text-ink">
               {order.orderNumber}
             </span>
           </div>
@@ -274,18 +274,18 @@ export function RecordMaterialConsumptionModal({
                     <TH className="py-2.5 text-right">Remaining</TH>
                   </tr>
                 </THead>
-                <TBody className="divide-y divide-border/60">
+                <TBody className="divide-y divide-hairline">
                   {rows.map((r) => {
                     const entered = r.consumeQuantity === '' ? 0 : Number(r.consumeQuantity)
                     const remaining = Math.max(0, r.availableInProduction - entered)
                     const isExceeding = entered > r.availableInProduction
 
                     return (
-                      <TR key={r.materialId} className="hover:bg-secondary/30 transition-colors">
-                        <TD className="py-2.5 px-3.5 font-medium text-foreground">
+                      <TR key={r.materialId} className="hover:bg-surface-2 transition-colors">
+                        <TD className="py-2.5 px-3.5 font-medium text-ink">
                           {r.materialName}
                         </TD>
-                        <TD className="py-2.5 px-3 text-right tabular-nums text-muted-foreground">
+                        <TD className="py-2.5 px-3 text-right tabular-nums text-ink-subtle">
                           {formatQuantity(r.availableInProduction)}
                         </TD>
                         <TD className="py-2.5 px-3 text-right">
@@ -298,13 +298,13 @@ export function RecordMaterialConsumptionModal({
                             onChange={(e) => handleRowQuantityChange(r.materialId, e.target.value)}
                             className={`flex h-8 w-28 ml-auto rounded-md border px-2.5 text-right tabular-nums text-xs focus:outline-none transition-colors ${
                               isExceeding
-                                ? 'border-destructive bg-destructive/10 text-destructive focus:border-destructive'
-                                : 'border-border/80 bg-secondary/40 text-foreground focus:border-foreground focus:ring-1 focus:ring-foreground'
+                                ? 'border-destructive bg-destructive-soft text-destructive focus:border-destructive'
+                                : 'border-hairline bg-surface-2 text-ink focus:border-primary focus:ring-1 focus:ring-primary'
                             }`}
                           />
                         </TD>
                         <TD className="py-2.5 px-3.5 text-right tabular-nums font-medium">
-                          <span className={remaining === 0 ? 'text-success font-semibold' : 'text-foreground'}>
+                          <span className={remaining === 0 ? 'text-success font-semibold' : 'text-ink'}>
                             {formatQuantity(remaining)}
                           </span>
                         </TD>
@@ -319,7 +319,7 @@ export function RecordMaterialConsumptionModal({
               <button
                 type="button"
                 onClick={handleConsumeAll}
-                className="w-full py-2 rounded-md border border-border/80 bg-secondary/40 hover:bg-secondary hover:border-foreground text-xs font-medium text-foreground transition-colors cursor-pointer text-center"
+                className="w-full py-2 rounded-md border border-hairline bg-surface-2 hover:bg-surface-2 hover:border-primary text-xs font-medium text-ink transition-colors cursor-pointer text-center"
               >
                 Consume all remaining materials
               </button>
@@ -327,8 +327,8 @@ export function RecordMaterialConsumptionModal({
           </div>
 
           {/* Notes */}
-          <div className="flex min-h-14 w-full flex-col rounded-md border border-border bg-card px-3.5 py-2 focus-within:border-foreground focus-within:ring-1 focus-within:ring-foreground">
-            <span className="text-xs font-medium text-muted-foreground leading-none">
+          <div className="flex min-h-14 w-full flex-col rounded-lg border border-hairline bg-surface-1 px-3.5 py-2 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25">
+            <span className="text-xs font-medium text-ink-subtle leading-none">
               Notes
             </span>
             <textarea
@@ -336,12 +336,12 @@ export function RecordMaterialConsumptionModal({
               placeholder="Optional consumption notes..."
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              className="mt-1 w-full resize-none border-0 bg-transparent p-0 text-sm font-medium text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:ring-0"
+              className="mt-1 w-full resize-none border-0 bg-transparent p-0 text-sm font-medium text-ink placeholder:text-ink-tertiary focus:outline-none focus:ring-0"
             />
           </div>
 
           {/* Bottom Actions */}
-          <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-border/80">
+          <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-hairline">
             <Button
               type="button"
               variant="ghost"
@@ -352,7 +352,7 @@ export function RecordMaterialConsumptionModal({
             </Button>
             <Button
               type="button"
-              variant="outline"
+              variant="secondary"
               disabled={isSubmitting}
               onClick={() => handleSubmit(false)}
             >

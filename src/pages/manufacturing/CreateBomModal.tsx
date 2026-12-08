@@ -4,7 +4,6 @@ import { Modal } from '../../components/ui/Modal'
 import { Button } from '../../components/ui/Button'
 import { Input } from '../../components/ui/Input'
 import { Select } from '../../components/ui/Select'
-import { NativeSelect } from '../../components/ui/NativeSelect'
 import { Table, THead, TBody, TR, TH, TD } from '../../components/ui/Table'
 import { manufacturingService } from '../../services/manufacturingService'
 import { masterDataService } from '../../services/masterDataService'
@@ -35,6 +34,7 @@ export function CreateBomModal({
   const [bomCode, setBomCode] = useState('BOM-...')
   const [productId, setProductId] = useState<number | null>(null)
   const [outputQuantity, setOutputQuantity] = useState<string | number>(1)
+  const [expectedYieldPercent, setExpectedYieldPercent] = useState<string | number>(100)
   const [notes, setNotes] = useState('')
   const [rows, setRows] = useState<ComponentRowState[]>([
     { id: 'row-1', materialId: null, quantity: '', unitOfMeasure: '' },
@@ -47,6 +47,7 @@ export function CreateBomModal({
   const resetForm = () => {
     setProductId(null)
     setOutputQuantity(1)
+    setExpectedYieldPercent(100)
     setNotes('')
     setError(null)
     setRows([{ id: `row-${Date.now()}`, materialId: null, quantity: '', unitOfMeasure: '' }])
@@ -74,6 +75,7 @@ export function CreateBomModal({
         setBomCode(initialDraft.bomCode)
         setProductId(initialDraft.productId)
         setOutputQuantity(initialDraft.outputQuantity)
+        setExpectedYieldPercent(initialDraft.expectedYieldPercent ?? 100)
         setNotes(initialDraft.notes || '')
         setRows(
           initialDraft.items.map((it) => ({
@@ -148,6 +150,13 @@ export function CreateBomModal({
     if (outputQuantity === '' || Number(outputQuantity) <= 0) {
       return 'Output quantity must be greater than zero.'
     }
+    if (
+      expectedYieldPercent === '' ||
+      Number(expectedYieldPercent) <= 0 ||
+      Number(expectedYieldPercent) > 200
+    ) {
+      return 'Expected yield must be between 0 and 200%.'
+    }
 
     const validRows = rows.filter((r) => r.materialId !== null)
     if (saveAndActivate && validRows.length === 0) {
@@ -201,6 +210,7 @@ export function CreateBomModal({
         await manufacturingService.updateBom(initialDraft.id, {
           productId: productId!,
           outputQuantity: Number(outputQuantity),
+          expectedYieldPercent: Number(expectedYieldPercent),
           notes: notes.trim() || undefined,
           saveAndActivate,
           items: payloadItems,
@@ -211,6 +221,7 @@ export function CreateBomModal({
             bomCode.startsWith('BOM-') && !bomCode.includes('...') ? bomCode : undefined,
           productId: productId!,
           outputQuantity: Number(outputQuantity),
+          expectedYieldPercent: Number(expectedYieldPercent),
           notes: notes.trim() || undefined,
           saveAndActivate,
           items: payloadItems,
@@ -243,14 +254,14 @@ export function CreateBomModal({
       className="!max-w-[760px] max-h-[90vh] overflow-y-auto p-5 sm:p-6"
     >
       <div className="space-y-4">
-        <div className="flex items-center justify-between pb-3 border-b border-border/80">
+        <div className="flex items-center justify-between pb-3 border-b border-hairline">
           <div>
-            <h2 className="text-xl font-semibold tracking-tight text-foreground">
+            <h2 className="text-xl font-semibold tracking-[-0.4px] text-ink">
               {initialDraft
                 ? `Edit bill of materials (${bomCode})`
                 : 'Create bill of materials'}
             </h2>
-            <p className="mt-0.5 text-xs text-muted-foreground">
+            <p className="mt-0.5 text-xs text-ink-subtle">
               Define finished product batch output and required component materials.
             </p>
           </div>
@@ -258,7 +269,7 @@ export function CreateBomModal({
           <button
             type="button"
             onClick={handleClose}
-            className="flex h-8 w-8 items-center justify-center rounded-md border border-border/80 bg-secondary/80 text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors cursor-pointer"
+            className="flex h-8 w-8 items-center justify-center rounded-md border border-hairline bg-surface-2 text-ink-subtle hover:bg-surface-2 hover:text-ink transition-colors cursor-pointer"
             title="Close"
           >
             <span className="sr-only">Close</span>
@@ -267,7 +278,7 @@ export function CreateBomModal({
         </div>
 
         {error && (
-          <div className="flex items-start gap-2.5 rounded-md border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive">
+          <div className="flex items-start gap-2.5 rounded-md border border-destructive/30 bg-destructive-soft p-3 text-xs text-destructive">
             <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
             <p className="flex-1 font-medium">{error}</p>
           </div>
@@ -275,15 +286,15 @@ export function CreateBomModal({
 
         <div className="space-y-3">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="flex min-h-14 w-full flex-col justify-center rounded-md border border-border/70 bg-secondary px-3.5 py-2 select-none">
-              <span className="text-xs font-medium text-muted-foreground leading-none">
+            <div className="flex min-h-14 w-full flex-col justify-center rounded-md border border-hairline bg-surface-2 px-3.5 py-2 select-none">
+              <span className="text-xs font-medium text-ink-subtle leading-none">
                 BOM code
               </span>
               <div className="mt-1 flex items-center justify-between">
-                <span className="text-sm font-medium tabular-nums text-foreground">
+                <span className="text-sm font-medium tabular-nums text-ink">
                   {bomCode}
                 </span>
-                <span className="text-xs text-muted-foreground">Auto</span>
+                <span className="text-xs text-ink-subtle">Auto</span>
               </div>
             </div>
 
@@ -314,15 +325,33 @@ export function CreateBomModal({
               disabled={isSubmitting}
             />
 
-            <div className="flex min-h-14 w-full flex-col justify-center rounded-md border border-border/70 bg-secondary px-3.5 py-2 select-none">
-              <span className="text-xs font-medium text-muted-foreground leading-none">
+            <Input
+              label="Expected yield %"
+              type="number"
+              min="0.01"
+              max="200"
+              step="any"
+              placeholder="100"
+              value={expectedYieldPercent}
+              onChange={(e) => {
+                const val = e.target.value
+                if (val !== '' && Number(val) < 0) return
+                setExpectedYieldPercent(val)
+              }}
+              disabled={isSubmitting}
+            />
+
+            <div className="flex min-h-14 w-full flex-col justify-center rounded-md border border-hairline bg-surface-2 px-3.5 py-2 select-none sm:col-span-2">
+              <span className="text-xs font-medium text-ink-subtle leading-none">
                 UOM
               </span>
               <div className="mt-1 flex items-center justify-between">
-                <span className="text-sm font-medium uppercase text-foreground">
+                <span className="text-sm font-medium uppercase text-ink">
                   {selectedProduct ? selectedProduct.unitOfMeasure : '—'}
                 </span>
-                <span className="text-xs text-muted-foreground">From product</span>
+                <span className="text-xs text-ink-subtle">
+                  Process recipes use yield &lt; 100%; discrete leave at 100
+                </span>
               </div>
             </div>
           </div>
@@ -331,18 +360,18 @@ export function CreateBomModal({
         {/* Component Materials Table */}
         <div className="space-y-2 pt-1">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-muted-foreground">
+            <span className="text-xs font-semibold text-ink-subtle">
               Component materials
             </span>
             {!productId && (
-              <span className="text-xs text-muted-foreground">
+              <span className="text-xs text-ink-subtle">
                 Select an output product above
               </span>
             )}
           </div>
 
-          <div className="rounded-md border border-border/80 overflow-hidden bg-card">
-            <Table className="border-0 rounded-none" tableClassName="table-fixed">
+          <div className="rounded-md border border-hairline overflow-visible bg-surface-1">
+            <Table className="border-0 rounded-none overflow-visible" tableClassName="table-fixed">
               <THead>
                 <tr>
                   <TH className="py-2.5 w-[56%]">Material</TH>
@@ -351,34 +380,30 @@ export function CreateBomModal({
                   <TH className="py-2.5 w-[8%]" />
                 </tr>
               </THead>
-              <TBody className="divide-y divide-border/60">
+              <TBody className="divide-y divide-hairline">
                 {rows.map((row) => (
                   <TR key={row.id}>
                     <TD className="py-2.5 px-3">
-                      <NativeSelect
+                      <Select
                         dense
+                        searchable
                         value={row.materialId !== null ? String(row.materialId) : ''}
-                        onChange={(e) => handleSelectMaterial(row.id, e.target.value)}
+                        onChange={(val) => handleSelectMaterial(row.id, val)}
                         disabled={isSubmitting}
-                      >
-                        <option value="">Select material...</option>
-                        {items
+                        placeholder="Select material..."
+                        options={items
                           .filter((it) => it.id !== productId)
                           .map((it) => {
                             const usedElsewhere =
                               selectedMaterialIds.has(it.id) && row.materialId !== it.id
-                            return (
-                              <option
-                                key={it.id}
-                                value={it.id}
-                                disabled={usedElsewhere}
-                              >
-                                {it.name} ({it.itemCode})
-                                {usedElsewhere ? ' — (Added)' : ''}
-                              </option>
-                            )
+                            return {
+                              value: it.id,
+                              label: usedElsewhere ? `${it.name} (Added)` : it.name,
+                              meta: it.itemCode,
+                              disabled: usedElsewhere,
+                            }
                           })}
-                      </NativeSelect>
+                      />
                     </TD>
 
                     <TD className="py-2.5 px-2.5">
@@ -390,11 +415,11 @@ export function CreateBomModal({
                         value={row.quantity}
                         onChange={(e) => handleQuantityChange(row.id, e.target.value)}
                         disabled={isSubmitting}
-                        className="h-9 w-full rounded-md border border-border bg-card px-2.5 py-1 text-right text-xs tabular-nums font-medium text-foreground focus:outline-none focus:border-foreground focus:ring-1 focus:ring-foreground"
+                        className="h-9 w-full rounded-lg border border-hairline bg-surface-1 px-2.5 py-1 text-right text-xs tabular-nums font-medium text-ink focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/25"
                       />
                     </TD>
 
-                    <TD className="py-2.5 pl-4 text-xs text-muted-foreground uppercase">
+                    <TD className="py-2.5 pl-4 text-xs text-ink-subtle uppercase">
                       {row.unitOfMeasure || '—'}
                     </TD>
 
@@ -403,7 +428,7 @@ export function CreateBomModal({
                         type="button"
                         onClick={() => handleRemoveRow(row.id)}
                         disabled={rows.length <= 1 && !row.materialId}
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive/10 disabled:opacity-30 disabled:pointer-events-none cursor-pointer transition-colors"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-md text-ink-subtle hover:text-destructive hover:bg-destructive-soft disabled:opacity-30 disabled:pointer-events-none cursor-pointer transition-colors"
                         title="Remove material"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
@@ -414,10 +439,10 @@ export function CreateBomModal({
               </TBody>
             </Table>
 
-            <div className="p-2.5 border-t border-border/60 bg-surface-subtle dark:bg-secondary/20 flex items-center justify-between">
+            <div className="p-2.5 border-t border-hairline bg-surface-2 flex items-center justify-between">
               <Button
                 type="button"
-                variant="outline"
+                variant="secondary"
                 size="sm"
                 onClick={handleAddRow}
                 disabled={isSubmitting}
@@ -425,7 +450,7 @@ export function CreateBomModal({
                 <Plus className="h-3.5 w-3.5" />
                 Add material
               </Button>
-              <span className="text-xs tabular-nums text-muted-foreground">
+              <span className="text-xs tabular-nums text-ink-subtle">
                 {selectedCount} {selectedCount === 1 ? 'material' : 'materials'} selected
               </span>
             </div>
@@ -433,8 +458,8 @@ export function CreateBomModal({
         </div>
 
         {/* Notes */}
-        <div className="flex min-h-14 w-full flex-col rounded-md border border-border bg-card px-3.5 py-2 focus-within:border-foreground focus-within:ring-1 focus-within:ring-foreground">
-          <span className="text-xs font-medium text-muted-foreground leading-none">
+        <div className="flex min-h-14 w-full flex-col rounded-lg border border-hairline bg-surface-1 px-3.5 py-2 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25">
+          <span className="text-xs font-medium text-ink-subtle leading-none">
             Notes &amp; manufacturing instructions
           </span>
           <textarea
@@ -443,17 +468,17 @@ export function CreateBomModal({
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             disabled={isSubmitting}
-            className="mt-1 w-full resize-none border-0 bg-transparent p-0 text-sm font-medium text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:ring-0"
+            className="mt-1 w-full resize-none border-0 bg-transparent p-0 text-sm font-medium text-ink placeholder:text-ink-tertiary focus:outline-none focus:ring-0"
           />
         </div>
 
-        <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-border/80">
+        <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-hairline">
           <Button type="button" variant="ghost" onClick={handleClose} disabled={isSubmitting}>
             Cancel
           </Button>
           <Button
             type="button"
-            variant="outline"
+            variant="secondary"
             disabled={isSubmitting}
             onClick={() => handleSubmit(false)}
           >

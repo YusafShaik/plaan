@@ -1,19 +1,19 @@
-/** Shared field chrome — keep Input / Select / NativeSelect visually identical. */
+/** Shared Linear text-input chrome — surface-1 panel, 8px radius, hairline border, lavender focus ring */
 export const fieldChrome =
-  'rounded-md border bg-card transition-all duration-150 focus-within:border-foreground focus-within:ring-1 focus-within:ring-foreground'
+  'rounded-md border bg-surface-1 transition-colors duration-150 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25'
 
-export const fieldChromeIdle = 'border-border hover:border-foreground/30'
-export const fieldChromeError = 'border-destructive ring-1 ring-destructive'
-export const fieldChromeFocus = 'border-foreground ring-1 ring-foreground'
+export const fieldChromeIdle = 'border-hairline hover:border-hairline-strong'
+export const fieldChromeError = 'border-destructive ring-2 ring-destructive/25'
+export const fieldChromeFocus = 'border-primary ring-2 ring-primary/25'
 
 export const controlInput =
-  'h-9 w-full rounded-md border border-border bg-card px-2.5 text-sm font-medium text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:border-foreground focus:ring-1 focus:ring-foreground disabled:opacity-50 disabled:cursor-not-allowed'
+  'h-9 w-full rounded-md border border-hairline bg-surface-1 px-3 text-sm font-normal text-ink placeholder:text-ink-tertiary focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/25 disabled:opacity-50 disabled:cursor-not-allowed'
 
 export const controlSelect =
-  'h-9 w-full rounded-md border border-border bg-card px-2.5 pr-8 text-sm font-medium text-foreground focus:outline-none focus:border-foreground focus:ring-1 focus:ring-foreground cursor-pointer appearance-none disabled:opacity-50 disabled:cursor-not-allowed'
+  'h-9 w-full rounded-md border border-hairline bg-surface-1 px-3 pr-8 text-sm font-normal text-ink focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/25 cursor-pointer appearance-none disabled:opacity-50 disabled:cursor-not-allowed'
 
-/** Reference / code cells — use with text-ref utility; never bold, never blue unless text-ref-link */
-export const monoRef = 'text-ref text-foreground'
+/** Reference / code cells — Linear Mono + tabular nums */
+export const monoRef = 'text-ref text-ink-muted'
 
-/** Numeric table cells — Archivo + tabular nums (no mono face) */
-export const monoNum = 'text-sm font-medium text-foreground tabular-nums'
+/** Numeric table cells — Inter tabular nums */
+export const monoNum = 'text-sm font-medium text-ink tabular-nums'

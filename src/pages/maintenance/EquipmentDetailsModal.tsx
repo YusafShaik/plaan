@@ -154,20 +154,20 @@ export function EquipmentDetailsModal({
         className="!max-w-[640px] max-h-[92vh] overflow-y-auto p-5 sm:p-7"
       >
         <div className="space-y-5">
-          <div className="flex items-start justify-between border-b border-border/80 pb-3.5">
+          <div className="flex items-start justify-between border-b border-hairline pb-3.5">
             <div className="flex items-start gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-md border border-border/80 bg-secondary text-muted-foreground shrink-0">
+              <div className="flex h-10 w-10 items-center justify-center rounded-md border border-hairline bg-surface-2 text-ink-subtle shrink-0">
                 <Cog className="h-5 w-5" />
               </div>
               <div>
                 <div className="flex items-center gap-2.5 flex-wrap">
-                  <h2 className="text-xl font-semibold tracking-tight text-foreground">
+                  <h2 className="text-xl font-semibold tracking-[-0.4px] text-ink">
                     {equipment.equipmentName}
                   </h2>
                   {operationalBadge(equipment.operationalStatus)}
                 </div>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  <span className="text-ref text-foreground">{equipment.equipmentCode}</span>
+                <p className="mt-1 text-xs text-ink-subtle">
+                  <span className="text-ref text-ink">{equipment.equipmentCode}</span>
                   {equipment.location ? ` · ${equipment.location}` : ''}
                 </p>
               </div>
@@ -175,7 +175,7 @@ export function EquipmentDetailsModal({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-md p-1.5 text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors cursor-pointer"
+              className="rounded-md p-1.5 text-ink-subtle hover:bg-surface-2 hover:text-ink transition-colors cursor-pointer"
             >
               <X className="h-4 w-4" />
             </button>
@@ -197,18 +197,18 @@ export function EquipmentDetailsModal({
 
           {equipment.description && (
             <div>
-              <p className="text-xs font-medium text-muted-foreground">Description</p>
-              <p className="mt-1 text-sm text-foreground">{equipment.description}</p>
+              <p className="text-xs font-medium text-ink-subtle">Description</p>
+              <p className="mt-1 text-sm text-ink">{equipment.description}</p>
             </div>
           )}
 
-          <section className="space-y-2 border-t border-border/80 pt-4">
+          <section className="space-y-2 border-t border-hairline pt-4">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold text-foreground">Maintenance Plans</h3>
+              <h3 className="text-sm font-semibold text-ink">Maintenance Plans</h3>
               {equipment.recordStatus === 'ACTIVE' && (
                 <Button
                   type="button"
-                  variant="outline"
+                  variant="secondary"
                   size="sm"
                   className="h-8 gap-1 text-xs"
                   onClick={() => setIsCreatePlanOpen(true)}
@@ -219,11 +219,11 @@ export function EquipmentDetailsModal({
               )}
             </div>
             {plansLoading ? (
-              <div className="rounded-md border border-border/80 bg-secondary/40 px-4 py-6 text-center text-xs text-muted-foreground">
+              <div className="rounded-md border border-hairline bg-surface-2 px-4 py-6 text-center text-xs text-ink-subtle">
                 Loading plans...
               </div>
             ) : plans.length === 0 ? (
-              <div className="rounded-md border border-border/80 bg-secondary/40 px-4 py-6 text-center text-xs text-muted-foreground">
+              <div className="rounded-md border border-hairline bg-surface-2 px-4 py-6 text-center text-xs text-ink-subtle">
                 No maintenance plans configured.
               </div>
             ) : (
@@ -231,11 +231,11 @@ export function EquipmentDetailsModal({
                 {plans.map((plan) => (
                   <div
                     key={plan.id}
-                    className="flex items-center justify-between gap-3 rounded-md border border-border/80 bg-card px-3.5 py-2.5"
+                    className="flex items-center justify-between gap-3 rounded-lg border border-hairline bg-surface-1 px-3.5 py-2.5"
                   >
                     <div className="min-w-0">
-                      <p className="text-sm font-medium text-foreground truncate">{plan.planName}</p>
-                      <p className="text-xs text-muted-foreground mt-0.5">
+                      <p className="text-sm font-medium text-ink truncate">{plan.planName}</p>
+                      <p className="text-xs text-ink-subtle mt-0.5">
                         Every {plan.frequencyDays} days · Next {formatDate(plan.nextDueDate)}
                       </p>
                     </div>
@@ -253,17 +253,17 @@ export function EquipmentDetailsModal({
           </section>
 
           <section className="space-y-2">
-            <h3 className="text-sm font-semibold text-foreground">Maintenance History</h3>
+            <h3 className="text-sm font-semibold text-ink">Maintenance History</h3>
             {historyLoading ? (
-              <div className="rounded-md border border-border/80 bg-secondary/40 px-4 py-6 text-center text-xs text-muted-foreground">
+              <div className="rounded-md border border-hairline bg-surface-2 px-4 py-6 text-center text-xs text-ink-subtle">
                 Loading history...
               </div>
             ) : history.length === 0 ? (
-              <div className="rounded-md border border-border/80 bg-secondary/40 px-4 py-6 text-center text-xs text-muted-foreground">
+              <div className="rounded-md border border-hairline bg-surface-2 px-4 py-6 text-center text-xs text-ink-subtle">
                 No maintenance records available.
               </div>
             ) : (
-              <div className="overflow-hidden rounded-md border border-border/80">
+              <div className="overflow-hidden rounded-md border border-hairline">
                 <Table className="border-0 rounded-none shadow-none bg-transparent">
                   <THead>
                     <tr>
@@ -280,17 +280,17 @@ export function EquipmentDetailsModal({
                         className="cursor-pointer"
                         onClick={() => void openHistoryWorkOrder(item.workOrderId)}
                       >
-                        <TD className="text-xs text-muted-foreground">
+                        <TD className="text-xs text-ink-subtle">
                           {formatHistoryDate(item.date)}
                         </TD>
                         <TD>
-                          <div className="text-sm text-foreground">{item.activity}</div>
+                          <div className="text-sm text-ink">{item.activity}</div>
                           <RefLink className="text-xs">{item.workOrderNumber}</RefLink>
                         </TD>
-                        <TD className="text-xs text-muted-foreground">
+                        <TD className="text-xs text-ink-subtle">
                           {TYPE_LABEL[item.type]}
                         </TD>
-                        <TD className="text-xs text-muted-foreground">
+                        <TD className="text-xs text-ink-subtle">
                           {formatDuration(item.durationMinutes)}
                         </TD>
                       </TR>
@@ -301,11 +301,11 @@ export function EquipmentDetailsModal({
             )}
           </section>
 
-          <div className="flex items-center justify-end gap-2.5 border-t border-border/80 pt-4">
+          <div className="flex items-center justify-end gap-2.5 border-t border-hairline pt-4">
             {equipment.recordStatus === 'ACTIVE' ? (
               <Button
                 type="button"
-                variant="outline"
+                variant="secondary"
                 disabled={isProcessing}
                 onClick={() =>
                   run(() => maintenanceService.deactivateEquipment(equipment.id))
@@ -318,7 +318,7 @@ export function EquipmentDetailsModal({
             ) : (
               <Button
                 type="button"
-                variant="outline"
+                variant="secondary"
                 disabled={isProcessing}
                 onClick={() =>
                   run(() => maintenanceService.activateEquipment(equipment.id))
@@ -377,8 +377,8 @@ export function EquipmentDetailsModal({
 function MetaRow({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      <p className="text-xs font-medium text-muted-foreground">{label}</p>
-      <p className="mt-0.5 text-sm font-medium text-foreground">{value}</p>
+      <p className="text-xs font-medium text-ink-subtle">{label}</p>
+      <p className="mt-0.5 text-sm font-medium text-ink">{value}</p>
     </div>
   )
 }

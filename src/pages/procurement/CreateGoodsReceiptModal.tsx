@@ -1,12 +1,11 @@
 import { useState, useEffect, useMemo, type FormEvent } from 'react'
 import {
   Sparkles,
-  X,
   Building2,
   Warehouse as WarehouseIcon,
   PackageCheck,
 } from 'lucide-react'
-import { Modal } from '../../components/ui/Modal'
+import { Modal, ModalHeader, ModalFooter } from '../../components/ui/Modal'
 import { Button } from '../../components/ui/Button'
 import { Input } from '../../components/ui/Input'
 import { Select } from '../../components/ui/Select'
@@ -15,6 +14,7 @@ import { Alert } from '../../components/ui/Alert'
 import { Badge } from '../../components/ui/Badge'
 import { Table, THead, TBody, TR, TH, TD } from '../../components/ui/Table'
 import { procurementService } from '../../services/procurementService'
+import { useAuth } from '../../hooks/useAuth'
 import type {
   PoEligibleForGrn,
   CreateGoodsReceiptPayload,
@@ -38,6 +38,8 @@ interface ReceiptItemRow {
   previouslyReceivedQuantity: number
   remainingQuantity: number
   receivingNow: number | ''
+  lotCode: string
+  expiryDate: string
 }
 
 export function CreateGoodsReceiptModal({
@@ -46,6 +48,11 @@ export function CreateGoodsReceiptModal({
   onSuccess,
   preselectedPoId,
 }: CreateGoodsReceiptModalProps) {
+  const { orgConfig } = useAuth()
+  const lotMode = orgConfig?.flowPolicies?.lotTracking ?? 'NONE'
+  const lotEnabled = lotMode !== 'NONE'
+  const lotRequired = lotMode === 'REQUIRED'
+
   // Form states
   const [grnNumber, setGrnNumber] = useState('GRN-...')
   const [receiptDate, setReceiptDate] = useState(() => new Date().toISOString().split('T')[0])
@@ -73,6 +80,8 @@ export function CreateGoodsReceiptModal({
       previouslyReceivedQuantity: item.previouslyReceivedQuantity,
       remainingQuantity: item.remainingQuantity,
       receivingNow: item.remainingQuantity > 0 ? item.remainingQuantity : '',
+      lotCode: '',
+      expiryDate: '',
     }))
     setReceiptItems(rows)
   }
@@ -180,6 +189,8 @@ export function CreateGoodsReceiptModal({
         purchaseOrderItemId: r.purchaseOrderItemId,
         itemId: r.itemId,
         receivedQuantity: qty,
+        lotCode: r.lotCode.trim() || null,
+        expiryDate: r.expiryDate || null,
       }
     })
 
@@ -196,6 +207,10 @@ export function CreateGoodsReceiptModal({
         setError(
           `Cannot receive ${rec} ${row.unitOfMeasure} for "${row.itemName}". Maximum remaining allowed is ${row.remainingQuantity}.`
         )
+        return
+      }
+      if (lotRequired && rec > 0 && (!row.lotCode.trim() || !row.expiryDate)) {
+        setError(`Lot code and expiry date are required for "${row.itemName}".`)
         return
       }
     }
@@ -228,42 +243,28 @@ export function CreateGoodsReceiptModal({
       onClose={onClose}
       className="!max-w-[780px] max-h-[90vh] overflow-y-auto p-5 sm:p-6"
     >
-      <form onSubmit={(e) => handleSubmit(e, 'DRAFT')} className="space-y-4">
-        {/* Header */}
-        <div className="flex items-center justify-between pb-3 border-b border-border/70">
-          <div>
-            <h2 className="text-xl font-semibold tracking-tight text-foreground">
-              Create Goods Receipt
-            </h2>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              Record incoming physical inventory shipments against issued purchase orders.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex h-8 w-8 items-center justify-center rounded-md border border-border/80 bg-secondary/80 text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors cursor-pointer"
-            title="Close"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
+      <form onSubmit={(e) => handleSubmit(e, 'DRAFT')} className="space-y-5">
+        <ModalHeader
+          title="Create goods receipt"
+          subtitle="Record incoming physical inventory shipments against issued purchase orders."
+          onClose={onClose}
+          disabled={isLoading}
+        />
 
         {error && <Alert variant="destructive">{error}</Alert>}
 
         {/* Section 1: Order Details */}
         <div className="space-y-3">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {/* Field 1: GRN Number */}
             <Input
-              label="GRN Number *"
+              label="GRN number *"
               placeholder="e.g. GRN-001"
               value={grnNumber}
               onChange={(e) => setGrnNumber(e.target.value.toUpperCase())}
               disabled={isLoading}
-              className="font-semibold"
+              className="font-mono"
               rightElement={
-                <span className="text-xs font-sans font-medium text-brand-deep flex items-center gap-1">
+                <span className="text-xs font-medium text-primary-hover flex items-center gap-1">
                   <Sparkles className="h-3 w-3" /> Auto
                 </span>
               }
@@ -271,7 +272,7 @@ export function CreateGoodsReceiptModal({
             />
 
             <DateField
-              label="Receipt Date *"
+              label="Receipt date *"
               value={receiptDate}
               onChange={(e) => setReceiptDate(e.target.value)}
               disabled={isLoading}
@@ -279,7 +280,7 @@ export function CreateGoodsReceiptModal({
 
             <div className="sm:col-span-2">
               <Select
-                label="Purchase Order *"
+                label="Purchase order *"
                 value={selectedPoId}
                 onChange={handlePoChange}
                 disabled={isLoading}
@@ -290,42 +291,39 @@ export function CreateGoodsReceiptModal({
                 }))}
               />
               {eligiblePos.length === 0 && (
-                <p className="mt-1 text-xs text-muted-foreground">
+                <p className="mt-1 text-xs text-ink-subtle">
                   No pending purchase orders available for receiving. Issue a new purchase order first.
                 </p>
               )}
             </div>
 
-            {/* Field 4: Supplier (Auto-populated from PO) */}
-            <div className="group relative flex min-h-[56px] w-full flex-col justify-center rounded-md border border-border/80 bg-secondary px-3.5 py-2 select-none">
-              <span className="text-xs font-medium text-muted-foreground leading-none">
+            <div className="group relative flex min-h-14 w-full flex-col justify-center rounded-md border border-hairline bg-surface-1 px-3.5 py-2 select-none">
+              <span className="text-xs font-medium text-ink-subtle leading-none">
                 Supplier
               </span>
-              <div className="mt-1 flex items-center gap-1.5 text-sm font-medium text-foreground truncate">
-                <Building2 className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+              <div className="mt-1.5 flex items-center gap-1.5 text-sm font-medium text-ink truncate">
+                <Building2 className="h-3.5 w-3.5 text-ink-subtle shrink-0" />
                 <span className="truncate">
                   {currentPo ? `${currentPo.supplierName} (${currentPo.supplierCode})` : '—'}
                 </span>
               </div>
             </div>
 
-            {/* Field 5: Receiving Warehouse (Auto-populated from PO) */}
-            <div className="group relative flex min-h-[56px] w-full flex-col justify-center rounded-md border border-border/80 bg-secondary px-3.5 py-2 select-none">
-              <span className="text-xs font-medium text-muted-foreground leading-none">
-                Receiving Warehouse
+            <div className="group relative flex min-h-14 w-full flex-col justify-center rounded-md border border-hairline bg-surface-1 px-3.5 py-2 select-none">
+              <span className="text-xs font-medium text-ink-subtle leading-none">
+                Receiving warehouse
               </span>
-              <div className="mt-1 flex items-center gap-1.5 text-sm font-medium text-foreground truncate">
-                <WarehouseIcon className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+              <div className="mt-1.5 flex items-center gap-1.5 text-sm font-medium text-ink truncate">
+                <WarehouseIcon className="h-3.5 w-3.5 text-ink-subtle shrink-0" />
                 <span className="truncate">
                   {currentPo ? `${currentPo.warehouseName} (${currentPo.warehouseCode})` : '—'}
                 </span>
               </div>
             </div>
 
-            {/* Field 6: Supplier Delivery Note Number */}
             <div className="sm:col-span-2">
               <Input
-                label="Supplier Delivery Note No."
+                label="Supplier delivery note no."
                 placeholder="Optional vendor reference number or challan ID"
                 value={deliveryNoteNumber}
                 onChange={(e) => setDeliveryNoteNumber(e.target.value)}
@@ -338,117 +336,155 @@ export function CreateGoodsReceiptModal({
         {/* Section 2: Received items Table */}
         <div className="space-y-2 pt-1">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-              Received Items
+            <span className="text-eyebrow">
+              Received items
             </span>
-            <span className="text-xs text-muted-foreground">
+            <span className="text-xs text-ink-subtle tabular-nums">
               {receiptItems.length} {receiptItems.length === 1 ? 'item line' : 'item lines'}
             </span>
           </div>
 
-          <Table className="border-0 rounded-none shadow-none" tableClassName="table-fixed">
+          <Table tableClassName="table-fixed">
               <THead>
                 <tr>
-                  <TH className="py-2.5 w-[36%]">Item</TH>
-                    <TH className="py-2.5 w-[14%] text-right">Ordered</TH>
-                    <TH className="py-2.5 w-[16%] text-right">Prev. Received</TH>
-                    <TH className="py-2.5 w-[20%] text-center">Receiving Now</TH>
-                    <TH className="py-2.5 w-[14%] text-right">Remaining</TH>
-                  </tr>
-                </THead>
-                <TBody className="divide-y divide-border/60 text-sm">
-                  {receiptItems.length === 0 ? (
-                    <TR>
-                      <TD colSpan={5} className="py-8 text-center text-xs text-muted-foreground">
-                        Select a purchase order above to view line items available for receipt.
-                      </TD>
-                    </TR>
-                  ) : (
-                    receiptItems.map((row) => {
-                      const receivingVal = typeof row.receivingNow === 'number' ? row.receivingNow : 0
-                      const remainingAfter = Math.max(0, row.remainingQuantity - receivingVal)
+                  <TH className="py-2.5">Item</TH>
+                  <TH className="py-2.5 text-right">Ordered</TH>
+                  <TH className="py-2.5 text-right">Prev. received</TH>
+                  <TH className="py-2.5 text-center">Receiving now</TH>
+                  {lotEnabled && <TH className="py-2.5">Lot / batch{lotRequired ? ' *' : ''}</TH>}
+                  {lotEnabled && <TH className="py-2.5">Expiry{lotRequired ? ' *' : ''}</TH>}
+                  <TH className="py-2.5 text-right">Remaining</TH>
+                </tr>
+              </THead>
+              <TBody className="divide-y divide-hairline text-sm">
+                {receiptItems.length === 0 ? (
+                  <TR className="hover:bg-transparent">
+                    <TD colSpan={lotEnabled ? 7 : 5} className="py-8 text-center text-xs text-ink-subtle">
+                      Select a purchase order above to view line items available for receipt.
+                    </TD>
+                  </TR>
+                ) : (
+                  receiptItems.map((row) => {
+                    const receivingVal = typeof row.receivingNow === 'number' ? row.receivingNow : 0
+                    const remainingAfter = Math.max(0, row.remainingQuantity - receivingVal)
 
-                      return (
-                        <TR key={row.purchaseOrderItemId} className="hover:bg-secondary/30 transition-colors">
-                          {/* Item Column */}
-                          <TD className="py-2.5 px-3">
-                            <p className="text-xs font-semibold text-foreground truncate">{row.itemName}</p>
-                            <span className="inline-block px-1.5 py-0.5 rounded bg-secondary text-xs font-semibold text-muted-foreground uppercase mt-0.5">
-                              {row.unitOfMeasure}
-                            </span>
-                          </TD>
+                    return (
+                      <TR key={row.purchaseOrderItemId}>
+                        <TD className="py-2.5 px-3">
+                          <p className="text-xs font-medium text-ink truncate">{row.itemName}</p>
+                          <span className="inline-block px-1.5 py-0.5 rounded-sm border border-hairline bg-surface-2 text-xs font-medium text-ink-subtle uppercase mt-1 tabular-nums">
+                            {row.unitOfMeasure}
+                          </span>
+                        </TD>
 
-                          {/* Ordered Column */}
-                          <TD className="py-2.5 px-2 text-right text-xs font-medium text-muted-foreground">
-                            {row.orderedQuantity}
-                          </TD>
+                        <TD className="py-2.5 px-2 text-right text-xs font-medium tabular-nums text-ink-subtle">
+                          {row.orderedQuantity}
+                        </TD>
 
-                          {/* Previously Received Column */}
-                          <TD className="py-2.5 px-2 text-right text-xs font-medium text-muted-foreground">
-                            {row.previouslyReceivedQuantity}
-                          </TD>
+                        <TD className="py-2.5 px-2 text-right text-xs font-medium tabular-nums text-ink-subtle">
+                          {row.previouslyReceivedQuantity}
+                        </TD>
 
-                          {/* Receiving Now Input */}
-                          <TD className="py-2.5 px-2.5">
+                        <TD className="py-2.5 px-2.5">
+                          <input
+                            type="number"
+                            min="0"
+                            max={row.remainingQuantity}
+                            step="any"
+                            placeholder="0"
+                            value={row.receivingNow}
+                            onChange={(e) => handleReceivingChange(row.purchaseOrderItemId, e.target.value)}
+                            disabled={isLoading || row.remainingQuantity <= 0}
+                            className="h-9 w-full rounded-md border border-hairline bg-surface-1 px-2.5 py-1 text-xs font-medium tabular-nums text-ink text-center focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/25 disabled:opacity-50"
+                          />
+                        </TD>
+
+                        {lotEnabled && (
+                          <TD className="py-2.5 px-2">
                             <input
-                              type="number"
-                              min="0"
-                              max={row.remainingQuantity}
-                              step="any"
-                              placeholder="0"
-                              value={row.receivingNow}
-                              onChange={(e) => handleReceivingChange(row.purchaseOrderItemId, e.target.value)}
+                              type="text"
+                              placeholder="LOT-…"
+                              value={row.lotCode}
+                              onChange={(e) =>
+                                setReceiptItems((prev) =>
+                                  prev.map((r) =>
+                                    r.purchaseOrderItemId === row.purchaseOrderItemId
+                                      ? { ...r, lotCode: e.target.value }
+                                      : r
+                                  )
+                                )
+                              }
                               disabled={isLoading || row.remainingQuantity <= 0}
-                              className="h-9 w-full rounded-md border border-border/70 bg-secondary dark:bg-secondary px-2.5 py-1 text-xs font-semibold text-foreground text-center focus:outline-none focus:border-foreground focus:ring-1 focus:ring-foreground disabled:opacity-50"
+                              className="h-9 w-full rounded-md border border-hairline bg-surface-1 px-2.5 py-1 text-xs text-ink focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/25 disabled:opacity-50"
                             />
                           </TD>
+                        )}
 
-                          {/* Remaining Column */}
-                          <TD className="py-2.5 px-3 text-right text-xs font-semibold">
-                            <span
-                              className={
-                                remainingAfter === 0
-                                  ? 'text-success font-bold'
-                                  : 'text-foreground'
+                        {lotEnabled && (
+                          <TD className="py-2.5 px-2">
+                            <input
+                              type="date"
+                              value={row.expiryDate}
+                              onChange={(e) =>
+                                setReceiptItems((prev) =>
+                                  prev.map((r) =>
+                                    r.purchaseOrderItemId === row.purchaseOrderItemId
+                                      ? { ...r, expiryDate: e.target.value }
+                                      : r
+                                  )
+                                )
                               }
-                            >
-                              {remainingAfter}
-                            </span>
+                              disabled={isLoading || row.remainingQuantity <= 0}
+                              className="h-9 w-full rounded-md border border-hairline bg-surface-1 px-2 py-1 text-xs text-ink focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/25 disabled:opacity-50"
+                            />
                           </TD>
-                        </TR>
-                      )
-                    })
-                  )}
-                </TBody>
-            </Table>
+                        )}
+
+                        <TD className="py-2.5 px-3 text-right text-xs font-medium tabular-nums">
+                          <span
+                            className={
+                              remainingAfter === 0
+                                ? 'text-success font-semibold'
+                                : 'text-ink'
+                            }
+                          >
+                            {remainingAfter}
+                          </span>
+                        </TD>
+                      </TR>
+                    )
+                  })
+                )}
+              </TBody>
+          </Table>
         </div>
 
         {/* Section 3: Live Post-Status & Inventory Movements Preview Card */}
         {currentPo && receiptItems.length > 0 && (
-          <div className="rounded-md border border-border/70 bg-surface-subtle dark:bg-secondary/30 p-4 space-y-3">
+          <div className="rounded-lg border border-hairline bg-surface-1 p-4 space-y-3">
             <div>
-              <span className="text-xs font-medium text-muted-foreground select-none block">
-                Purchase Order status after posting
+              <span className="text-xs font-medium text-ink-subtle select-none block">
+                Purchase order status after posting
               </span>
-              <div className="mt-1 flex items-center gap-2">
+              <div className="mt-1.5 flex items-center gap-2">
                 {expectedPoStatus === 'Completed' ? (
                   <Badge variant="success">Completed (All items fulfilled)</Badge>
                 ) : (
-                  <Badge variant="warning">Partially Received (Items remaining to receive)</Badge>
+                  <Badge variant="warning">Partially received (Items remaining)</Badge>
                 )}
               </div>
             </div>
 
             {activeMovements.length > 0 && (
-              <div className="pt-2 border-t border-border/60">
-                <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider block mb-1.5">
-                  Expected Inventory Inbound Movements
+              <div className="pt-2.5 border-t border-hairline">
+                <span className="text-eyebrow block mb-2">
+                  Expected inventory inbound movements
                 </span>
                 <div className="flex flex-wrap items-center gap-2">
                   {activeMovements.map((m, idx) => (
                     <span
                       key={idx}
-                      className="inline-flex items-center gap-1.5 rounded-md bg-success/10 px-2.5 py-1 text-xs font-medium text-success border border-success/20"
+                      className="inline-flex items-center gap-1.5 rounded-full bg-success-soft px-2.5 py-1 text-xs font-medium text-success border border-success/25"
                     >
                       <PackageCheck className="h-3.5 w-3.5 text-success" />
                       <span>{m.itemName}:</span>
@@ -462,49 +498,41 @@ export function CreateGoodsReceiptModal({
         )}
 
         {/* Section 4: Notes */}
-        <div>
-          <label className="block text-xs font-medium text-muted-foreground mb-1">
-            Notes & Remarks
-          </label>
+        <div className="group relative flex min-h-14 w-full flex-col rounded-md border border-hairline bg-surface-1 px-3.5 py-2 transition-colors focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25">
+          <span className="text-xs font-medium text-ink-subtle leading-none">
+            Notes &amp; remarks
+          </span>
           <textarea
             rows={2}
             placeholder="Optional receipt notes, condition of goods, or packaging details..."
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             disabled={isLoading}
-            className="w-full rounded-md border border-border/70 bg-secondary dark:bg-secondary p-2.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-foreground focus:ring-1 focus:ring-foreground resize-none"
+            className="mt-1.5 w-full resize-none border-0 bg-transparent p-0 text-sm text-ink placeholder:text-ink-tertiary focus:outline-none focus:ring-0"
           />
         </div>
 
-        {/* Actions Footer */}
-        <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-border/70">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={onClose}
-            disabled={isLoading}
-            className="border-border/80 bg-card text-foreground hover:bg-secondary font-medium px-4 py-2 rounded-md text-sm cursor-pointer shadow-xs"
-          >
+        <ModalFooter>
+          <Button type="button" variant="ghost" onClick={onClose} disabled={isLoading}>
             Cancel
           </Button>
           <Button
             type="button"
-            variant="outline"
+            variant="secondary"
             disabled={isLoading || !selectedPoId}
             onClick={(e) => handleSubmit(e, 'DRAFT')}
-            className="border-border/80 bg-card text-foreground hover:bg-secondary font-medium px-4 py-2 rounded-md text-sm cursor-pointer shadow-xs"
           >
-            Save Draft
+            Save draft
           </Button>
           <Button
             type="button"
+            variant="primary"
             disabled={isLoading || !selectedPoId}
             onClick={(e) => handleSubmit(e, 'POSTED')}
-            className="bg-ink hover:bg-ink-hover text-ink-foreground font-medium px-5 py-2 rounded-md text-sm cursor-pointer shadow-xs"
           >
-            Post Goods Receipt
+            Post goods receipt
           </Button>
-        </div>
+        </ModalFooter>
       </form>
     </Modal>
   )

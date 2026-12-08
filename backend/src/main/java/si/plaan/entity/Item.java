@@ -12,6 +12,12 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+
+import java.math.BigDecimal;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 @Getter
 @Setter
@@ -44,10 +50,47 @@ public class Item extends BaseEntity {
     @Column(name = "unit_of_measure", nullable = false, length = 30)
     private String unitOfMeasure;
 
+    /** Optional pack/case UOM (e.g. Case). Stock remains in {@link #unitOfMeasure}. */
+    @Column(name = "alternate_unit_of_measure", length = 30)
+    private String alternateUnitOfMeasure;
+
+    /** Base units contained in one alternate unit (e.g. 12 pcs per case). */
+    @Column(name = "units_per_alternate", precision = 12, scale = 4)
+    private BigDecimal unitsPerAlternate;
+
+    /** India GST HSN / SAC code (optional). */
+    @Column(name = "hsn_code", length = 16)
+    private String hsnCode;
+
+    /** Optional barcode / EAN / UPC for scan lookup. */
+    @Column(length = 64)
+    private String barcode;
+
+    /** Style / parent SKU; null = standalone or parent itself. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "parent_item_id")
+    private Item parentItem;
+
+    /** Variant axis values, e.g. {"Size":"M","Color":"Blue"}. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "variant_attributes", columnDefinition = "jsonb")
+    @Builder.Default
+    private Map<String, Object> variantAttributes = new LinkedHashMap<>();
+
     @Column(length = 500)
     private String description;
 
     @Builder.Default
     @Column(nullable = false)
     private boolean active = true;
+
+    @jakarta.persistence.Enumerated(jakarta.persistence.EnumType.STRING)
+    @Column(name = "approval_state", length = 30)
+    @Builder.Default
+    private ApprovalState approvalState = ApprovalState.NOT_REQUIRED;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "custom_fields", columnDefinition = "jsonb")
+    @Builder.Default
+    private Map<String, Object> customFields = new LinkedHashMap<>();
 }

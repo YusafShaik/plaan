@@ -12,11 +12,15 @@ export { Select, type SelectProps, type SelectOption } from './Select'
 export { NativeSelect, type NativeSelectProps } from './NativeSelect'
 export { DateField, type DateFieldProps } from './DateField'
 export { Alert, type AlertProps, type AlertVariant } from './Alert'
-export { Modal, type ModalProps } from './Modal'
+export { Modal, ModalHeader, ModalFooter, type ModalProps } from './Modal'
 export { Drawer, DrawerCloseButton, type DrawerProps } from './Drawer'
 export { FeedbackHost } from './FeedbackHost'
 export { Label, type LabelProps } from './Label'
 export { UnderlineTabs, type TabItem } from './Tabs'
+export { PageHeader, type PageHeaderProps } from './PageHeader'
+export { FilterChips, type FilterChipsProps, type FilterChipOption } from './FilterChips'
+export { Panel, PanelLoading, PanelError, ActionMenu } from './Panel'
+export { SummaryStrip, type SummaryStripItem } from './SummaryStrip'
 export {
   Table,
   THead,

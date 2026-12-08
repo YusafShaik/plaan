@@ -34,6 +34,9 @@ public interface SalesOrderRepository extends JpaRepository<SalesOrder, Long>, J
 
     List<SalesOrder> findByOrganizationIdAndStatusInOrderByCreatedAtDesc(Long organizationId, Collection<SalesOrderStatus> statuses);
 
+    List<SalesOrder> findByOrganizationIdAndCustomerIdAndStatusIn(
+            Long organizationId, Long customerId, Collection<SalesOrderStatus> statuses);
+
     @Query("SELECT COALESCE(SUM(so.totalAmount), 0) FROM SalesOrder so WHERE so.organization.id = :orgId AND so.status <> si.plaan.entity.SalesOrderStatus.CANCELLED")
     BigDecimal sumTotalValueByOrganizationId(@Param("orgId") Long orgId);
 

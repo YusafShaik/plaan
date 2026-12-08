@@ -1,14 +1,17 @@
 import type { ReactNode } from 'react'
-import { ArrowLeft, Download } from 'lucide-react'
+import { Download } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
-import { KpiCard, KpiCardGrid } from '../../components/ui/KpiCard'
+import { Select } from '../../components/ui/Select'
+import { SummaryStrip } from '../../components/ui/SummaryStrip'
 import { ContentCanvas } from '../../components/layout/ContentCanvas'
+import { navigatePlaan } from '../../lib/navigate'
+import { DEFAULT_REPORT_ID, REPORTS, getCategoryById, saveLastReportId } from './reportCatalog'
 
 export interface ReportPageLayoutProps {
-  categoryLabel: string
+  categoryLabel?: string
   title: string
   description?: string
-  onBack: () => void
+  onBack?: () => void
   /** Show Export CSV control; disabled when onExport is omitted. */
   showExport?: boolean
   exportDisabled?: boolean
@@ -20,14 +23,12 @@ export interface ReportPageLayoutProps {
 }
 
 /**
- * Shared shell for individual reports: breadcrumb, title, optional export,
- * filters, summary metrics, table/content, and pagination footer.
+ * Shared Linear shell for reports: report switcher dropdown + CSV export,
+ * standalone KPI summary strip, filter controls, and data table card.
  */
 export function ReportPageLayout({
-  categoryLabel,
   title,
   description,
-  onBack,
   showExport = true,
   exportDisabled = false,
   onExport,
@@ -36,44 +37,64 @@ export function ReportPageLayout({
   children,
   footer,
 }: ReportPageLayoutProps) {
+  const matched = REPORTS.find((r) => r.name.toLowerCase() === title.trim().toLowerCase())
+
+  const switcherOptions = REPORTS.filter((r) => r.available).map((r) => ({
+    value: r.id,
+    label: r.name,
+    meta: getCategoryById(r.categoryId)?.label,
+  }))
+
   return (
-    <ContentCanvas className="space-y-6 pt-2">
+    <ContentCanvas className="space-y-4 pt-1">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
-          <button
-            type="button"
-            onClick={onBack}
-            className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors cursor-pointer mb-2"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            Reports / {categoryLabel}
-          </button>
-          <h1 className="text-[26px] leading-[28px] font-semibold tracking-tight text-foreground">
-            {title}
-          </h1>
+          <h1 className="text-headline text-ink">{title}</h1>
           {description && (
-            <p className="mt-1.5 text-sm text-muted-foreground max-w-2xl">
+            <p className="mt-1 text-sm text-ink-subtle max-w-2xl">
               {description}
             </p>
           )}
         </div>
-        {showExport && (
-          <Button
-            type="button"
-            variant="outline"
-            disabled={exportDisabled || !onExport}
-            onClick={onExport}
-            className="gap-1.5 shrink-0"
-          >
-            <Download className="h-4 w-4" />
-            Export CSV
-          </Button>
-        )}
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="w-60 sm:w-68">
+            <Select
+              dense
+              searchable
+              aria-label="Switch report"
+              value={matched?.id ?? DEFAULT_REPORT_ID}
+              onChange={(nextId) => {
+                if (nextId && nextId !== matched?.id) {
+                  saveLastReportId(nextId)
+                  navigatePlaan({ tab: 'reports', reportId: nextId })
+                }
+              }}
+              options={switcherOptions}
+              placeholder={title}
+            />
+          </div>
+
+          {showExport && (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={exportDisabled || !onExport}
+              onClick={onExport}
+              title="Export all matching records as CSV"
+              className="gap-1.5"
+            >
+              <Download className="h-3.5 w-3.5 text-ink-subtle" />
+              Export CSV
+            </Button>
+          )}
+        </div>
       </div>
 
-      {filters && <div className="space-y-3">{filters}</div>}
-
       {summary && <div>{summary}</div>}
+
+      {filters && <div className="space-y-3">{filters}</div>}
 
       <div>{children}</div>
 
@@ -86,14 +107,8 @@ export interface ReportSummaryCardsProps {
   items: Array<{ label: string; value: string | number }>
 }
 
-/** Compact metric strip used by reports that need summary cards. */
+/** Standalone single-row summary strip displayed above report filters & tables. */
 export function ReportSummaryCards({ items }: ReportSummaryCardsProps) {
   if (items.length === 0) return null
-  return (
-    <KpiCardGrid columns={items.length <= 3 ? 3 : 4}>
-      {items.map((item) => (
-        <KpiCard key={item.label} label={item.label} value={item.value} />
-      ))}
-    </KpiCardGrid>
-  )
+  return <SummaryStrip items={items} />
 }

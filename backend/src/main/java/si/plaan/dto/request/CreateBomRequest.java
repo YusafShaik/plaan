@@ -29,6 +29,9 @@ public class CreateBomRequest {
     @DecimalMin(value = "0.0001", message = "Output quantity must be greater than zero")
     private BigDecimal outputQuantity = BigDecimal.ONE;
 
+    /** Expected yield % (default 100). Process recipes typically 1–100. */
+    private BigDecimal expectedYieldPercent;
+
     private String notes;
 
     private boolean saveAndActivate;

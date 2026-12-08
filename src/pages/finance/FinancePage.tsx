@@ -1,27 +1,36 @@
 import { useEffect, useState } from 'react'
 import { Plus, Settings2 } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
+import { PageHeader } from '../../components/ui/PageHeader'
 import { UnderlineTabs } from '../../components/ui/Tabs'
 import { ContentCanvas } from '../../components/layout/ContentCanvas'
+import { consumeNavIntent } from '../../lib/navigate'
+import { useCreateHotkey } from '../../hooks/useWorkspaceHotkeys'
 import { PurchaseInvoicesPage } from './PurchaseInvoicesPage'
 import { SalesInvoicesPage } from './SalesInvoicesPage'
 import { SupplierPaymentsPage } from './SupplierPaymentsPage'
 import { CustomerReceiptsPage } from './CustomerReceiptsPage'
 import { ExpensesPage } from './ExpensesPage'
+import { CustomerCreditPage } from './CustomerCreditPage'
+import { SalesCreditNotesPage } from './SalesCreditNotesPage'
 
 export type FinanceTab =
   | 'purchase-invoices'
   | 'sales-invoices'
   | 'payments'
   | 'receipts'
+  | 'credit-notes'
   | 'expenses'
+  | 'customer-credit'
 
 const TABS = [
   { id: 'purchase-invoices', label: 'Purchase invoices' },
   { id: 'sales-invoices', label: 'Sales invoices' },
   { id: 'payments', label: 'Payments' },
   { id: 'receipts', label: 'Receipts' },
+  { id: 'credit-notes', label: 'Credit notes' },
   { id: 'expenses', label: 'Expenses' },
+  { id: 'customer-credit', label: 'Customer credit' },
 ]
 
 const FINANCE_SECTIONS = new Set<FinanceTab>([
@@ -29,8 +38,12 @@ const FINANCE_SECTIONS = new Set<FinanceTab>([
   'sales-invoices',
   'payments',
   'receipts',
+  'credit-notes',
   'expenses',
+  'customer-credit',
 ])
+
+const TAB_KEY = 'plaan_tab_finance'
 
 export interface FinancePageProps {
   initialSection?: string | null
@@ -41,13 +54,44 @@ export function FinancePage({
   initialSection = null,
   onInitialSectionConsumed,
 }: FinancePageProps = {}) {
-  const [activeTab, setActiveTab] = useState<FinanceTab>('purchase-invoices')
-  const [isPurchaseInvOpen, setIsPurchaseInvOpen] = useState(false)
-  const [isSalesInvOpen, setIsSalesInvOpen] = useState(false)
-  const [isPaymentOpen, setIsPaymentOpen] = useState(false)
-  const [isReceiptOpen, setIsReceiptOpen] = useState(false)
-  const [isExpenseOpen, setIsExpenseOpen] = useState(false)
+  const [intent] = useState(() => consumeNavIntent('finance'))
+  const [activeTab, setActiveTab] = useState<FinanceTab>(() => {
+    if (intent?.section && FINANCE_SECTIONS.has(intent.section as FinanceTab)) {
+      return intent.section as FinanceTab
+    }
+    if (initialSection && FINANCE_SECTIONS.has(initialSection as FinanceTab)) {
+      return initialSection as FinanceTab
+    }
+    const saved = sessionStorage.getItem(TAB_KEY)
+    return saved && FINANCE_SECTIONS.has(saved as FinanceTab)
+      ? (saved as FinanceTab)
+      : 'purchase-invoices'
+  })
+  const [isPurchaseInvOpen, setIsPurchaseInvOpen] = useState(
+    () =>
+      intent?.action === 'create' &&
+      (!intent?.section || intent.section === 'purchase-invoices')
+  )
+  const [isSalesInvOpen, setIsSalesInvOpen] = useState(
+    () => intent?.action === 'create' && intent?.section === 'sales-invoices'
+  )
+  const [isPaymentOpen, setIsPaymentOpen] = useState(
+    () => intent?.action === 'create' && intent?.section === 'payments'
+  )
+  const [isReceiptOpen, setIsReceiptOpen] = useState(
+    () => intent?.action === 'create' && intent?.section === 'receipts'
+  )
+  const [isCreditNoteOpen, setIsCreditNoteOpen] = useState(
+    () => intent?.action === 'create' && intent?.section === 'credit-notes'
+  )
+  const [isExpenseOpen, setIsExpenseOpen] = useState(
+    () => intent?.action === 'create' && intent?.section === 'expenses'
+  )
   const [isManageCategoriesOpen, setIsManageCategoriesOpen] = useState(false)
+
+  useEffect(() => {
+    sessionStorage.setItem(TAB_KEY, activeTab)
+  }, [activeTab])
 
   useEffect(() => {
     if (!initialSection || !FINANCE_SECTIONS.has(initialSection as FinanceTab)) return
@@ -57,70 +101,80 @@ export function FinancePage({
     })
   }, [initialSection, onInitialSectionConsumed])
 
-  return (
-    <ContentCanvas className="space-y-6 pt-2">
-      <header className="space-y-5">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <div>
-            <h1 className="text-[26px] leading-[28px] font-semibold tracking-tight text-foreground">
-              Finance
-            </h1>
-            <p className="mt-1.5 text-sm text-muted-foreground max-w-xl">
-              Invoices, payments, and expenses.
-            </p>
-          </div>
+  useCreateHotkey(() => {
+    if (activeTab === 'purchase-invoices') setIsPurchaseInvOpen(true)
+    else if (activeTab === 'sales-invoices') setIsSalesInvOpen(true)
+    else if (activeTab === 'payments') setIsPaymentOpen(true)
+    else if (activeTab === 'receipts') setIsReceiptOpen(true)
+    else if (activeTab === 'credit-notes') setIsCreditNoteOpen(true)
+    else if (activeTab === 'expenses') setIsExpenseOpen(true)
+  })
 
-          <div className="flex items-center gap-2">
-            {activeTab === 'expenses' && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setIsManageCategoriesOpen(true)}
-              >
-                <Settings2 className="h-4 w-4" />
-                Manage categories
-              </Button>
-            )}
-            {activeTab === 'purchase-invoices' && (
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={() => setIsPurchaseInvOpen(true)}
-              >
-                <Plus className="h-4 w-4" />
-                New invoice
-              </Button>
-            )}
-            {activeTab === 'sales-invoices' && (
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={() => setIsSalesInvOpen(true)}
-              >
-                <Plus className="h-4 w-4" />
-                New invoice
-              </Button>
-            )}
-            {activeTab === 'payments' && (
-              <Button variant="primary" size="sm" onClick={() => setIsPaymentOpen(true)}>
-                <Plus className="h-4 w-4" />
-                Record payment
-              </Button>
-            )}
-            {activeTab === 'receipts' && (
-              <Button variant="primary" size="sm" onClick={() => setIsReceiptOpen(true)}>
-                <Plus className="h-4 w-4" />
-                Record receipt
-              </Button>
-            )}
-            {activeTab === 'expenses' && (
-              <Button variant="primary" size="sm" onClick={() => setIsExpenseOpen(true)}>
-                <Plus className="h-4 w-4" />
-                New expense
-              </Button>
-            )}
-          </div>
-        </div>
+  return (
+    <ContentCanvas className="space-y-5 pt-1">
+      <header className="space-y-4">
+        <PageHeader
+          title="Finance"
+          description="Invoices, payments, and expenses."
+          actions={
+            <>
+              {activeTab === 'expenses' && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setIsManageCategoriesOpen(true)}
+                >
+                  <Settings2 className="h-3.5 w-3.5" />
+                  Manage categories
+                </Button>
+              )}
+              {activeTab === 'purchase-invoices' && (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() => setIsPurchaseInvOpen(true)}
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  New invoice
+                </Button>
+              )}
+              {activeTab === 'sales-invoices' && (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() => setIsSalesInvOpen(true)}
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  New invoice
+                </Button>
+              )}
+              {activeTab === 'payments' && (
+                <Button variant="primary" size="sm" onClick={() => setIsPaymentOpen(true)}>
+                  <Plus className="h-3.5 w-3.5" />
+                  Record payment
+                </Button>
+              )}
+              {activeTab === 'receipts' && (
+                <Button variant="primary" size="sm" onClick={() => setIsReceiptOpen(true)}>
+                  <Plus className="h-3.5 w-3.5" />
+                  Record receipt
+                </Button>
+              )}
+              {activeTab === 'credit-notes' && (
+                <Button variant="primary" size="sm" onClick={() => setIsCreditNoteOpen(true)}>
+                  <Plus className="h-3.5 w-3.5" />
+                  Issue credit note
+                </Button>
+              )}
+              {activeTab === 'expenses' && (
+                <Button variant="primary" size="sm" onClick={() => setIsExpenseOpen(true)}>
+                  <Plus className="h-3.5 w-3.5" />
+                  New expense
+                </Button>
+              )}
+            </>
+          }
+        />
 
         <UnderlineTabs
           items={TABS}
@@ -154,6 +208,12 @@ export function FinancePage({
             setIsModalOpen={setIsReceiptOpen}
           />
         )}
+        {activeTab === 'credit-notes' && (
+          <SalesCreditNotesPage
+            isModalOpen={isCreditNoteOpen}
+            setIsModalOpen={setIsCreditNoteOpen}
+          />
+        )}
         {activeTab === 'expenses' && (
           <ExpensesPage
             isModalOpen={isExpenseOpen}
@@ -162,6 +222,7 @@ export function FinancePage({
             setIsManageOpen={setIsManageCategoriesOpen}
           />
         )}
+        {activeTab === 'customer-credit' && <CustomerCreditPage />}
       </div>
     </ContentCanvas>
   )

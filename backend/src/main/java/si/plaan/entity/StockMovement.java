@@ -63,6 +63,10 @@ public class StockMovement extends BaseEntity {
     @JoinColumn(name = "sales_order_id")
     private SalesOrder salesOrder;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "sales_credit_note_id")
+    private SalesCreditNote salesCreditNote;
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "item_id", nullable = false)
     private Item item;
@@ -86,4 +90,10 @@ public class StockMovement extends BaseEntity {
 
     @Column(name = "reference_number", nullable = false, length = 50)
     private String referenceNumber;
+
+    @Column(name = "lot_code", length = 60)
+    private String lotCode;
+
+    @Column(name = "expiry_date")
+    private LocalDate expiryDate;
 }

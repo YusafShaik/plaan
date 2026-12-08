@@ -1,6 +1,7 @@
 package si.plaan.dto.response;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 
 public record GoodsReceiptItemResponse(
     Long id,
@@ -12,5 +13,7 @@ public record GoodsReceiptItemResponse(
     BigDecimal orderedQuantity,
     BigDecimal previouslyReceivedQuantity,
     BigDecimal receivedQuantity,
-    BigDecimal remainingQuantity
+    BigDecimal remainingQuantity,
+    String lotCode,
+    LocalDate expiryDate
 ) {}

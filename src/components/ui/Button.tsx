@@ -7,6 +7,7 @@ export type ButtonVariant =
   | 'secondary'
   | 'outline'
   | 'ghost'
+  | 'inverse'
   | 'destructive'
   | 'success'
 export type ButtonSize = 'sm' | 'md' | 'lg' | 'icon'
@@ -18,23 +19,29 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const variantStyles: Record<ButtonVariant, string> = {
-  primary: 'bg-ink text-ink-foreground hover:bg-ink-hover shadow-xs',
-  brand: 'bg-brand text-brand-foreground hover:bg-brand-hover shadow-xs',
-  secondary: 'bg-secondary text-secondary-foreground hover:bg-muted',
+  primary:
+    'bg-primary text-primary-foreground hover:bg-primary-hover active:bg-primary-focus border border-transparent',
+  brand:
+    'bg-primary text-primary-foreground hover:bg-primary-hover active:bg-primary-focus border border-transparent',
+  secondary:
+    'bg-surface-1 text-ink border border-hairline hover:bg-surface-2 hover:border-hairline-strong',
   outline:
-    'border border-border bg-background text-foreground hover:bg-secondary shadow-none',
+    'bg-canvas text-ink border border-hairline hover:bg-surface-1 hover:border-hairline-strong',
   ghost:
-    'bg-transparent text-muted-foreground hover:bg-secondary hover:text-foreground shadow-none',
+    'bg-transparent text-ink-subtle hover:bg-surface-2 hover:text-ink border border-transparent',
+  inverse:
+    'bg-inverse-canvas text-inverse-ink hover:bg-inverse-surface-1 border border-transparent',
   destructive:
-    'bg-destructive text-destructive-foreground hover:opacity-90 shadow-xs',
-  success: 'bg-success text-success-foreground hover:opacity-90 shadow-xs',
+    'bg-destructive text-destructive-foreground hover:opacity-90 border border-transparent',
+  success:
+    'bg-success text-success-foreground hover:opacity-90 border border-transparent',
 }
 
 const sizeStyles: Record<ButtonSize, string> = {
-  sm: 'h-8 px-3 text-xs gap-1.5',
-  md: 'h-10 px-4 text-sm gap-1.5',
-  lg: 'h-12 px-6 text-sm gap-2',
-  icon: 'h-9 w-9 p-0',
+  sm: 'h-8 px-3 text-[13px] leading-[1.2] gap-1.5',
+  md: 'h-9 px-[14px] text-[14px] leading-[1.2] gap-1.5',
+  lg: 'h-11 px-5 text-[14px] leading-[1.2] gap-2',
+  icon: 'h-8 w-8 p-0',
 }
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
@@ -57,9 +64,9 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
         type={type}
         disabled={disabled || isLoading}
         className={cn(
-          'inline-flex items-center justify-center font-semibold rounded-md transition-colors',
-          'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-offset-1',
-          'disabled:pointer-events-none disabled:opacity-50 cursor-pointer',
+          'inline-flex items-center justify-center font-medium rounded-md transition-colors duration-150',
+          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 focus-visible:ring-offset-1 focus-visible:ring-offset-canvas',
+          'disabled:pointer-events-none disabled:opacity-50 cursor-pointer select-none',
           variantStyles[variant],
           sizeStyles[size],
           className

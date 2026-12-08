@@ -24,6 +24,8 @@ public class DataInitializer implements CommandLineRunner {
     private final PasswordEncoder passwordEncoder;
     private final si.plaan.repository.ItemPrefixRepository itemPrefixRepository;
     private final si.plaan.repository.SupplierRepository supplierRepository;
+    private final si.plaan.repository.LeadRepository leadRepository;
+    private final si.plaan.repository.LeadActivityRepository leadActivityRepository;
 
     @Override
     @Transactional
@@ -134,6 +136,105 @@ public class DataInitializer implements CommandLineRunner {
                         .build());
 
                 log.info("Seeded default suppliers SUP-001, SUP-002, SUP-003 for Acme");
+            }
+
+            // 5. Seed Initial CRM Leads for Acme if none exist
+            if (leadRepository.countByOrganizationId(acmeOrg.getId()) == 0) {
+                userRepository.findByOrganizationIdAndActiveTrueOrderByFullNameAsc(acmeOrg.getId())
+                        .stream()
+                        .findFirst()
+                        .ifPresent(owner -> {
+                            java.time.LocalDate today = java.time.LocalDate.now();
+                            String currency = acmeOrg.getBaseCurrency() != null && !acmeOrg.getBaseCurrency().isBlank()
+                                    ? acmeOrg.getBaseCurrency()
+                                    : "INR";
+                            si.plaan.entity.Lead l1 = leadRepository.save(si.plaan.entity.Lead.builder()
+                                    .organization(acmeOrg)
+                                    .leadCode("LD-001")
+                                    .companyName("Deccan Precision Components")
+                                    .contactPerson("Vikram Mehta")
+                                    .phone("+91 98201 44510")
+                                    .email("procurement@deccanprecision.in")
+                                    .taxId("27AAACD4321K1Z9")
+                                    .billingAddress("Plot 84, Chakan MIDC Phase II, Pune")
+                                    .shippingAddress("Plot 84, Chakan MIDC Phase II, Pune")
+                                    .stage(si.plaan.entity.LeadStage.QUALIFIED)
+                                    .source(si.plaan.entity.LeadSource.TRADE_SHOW)
+                                    .owner(owner)
+                                    .estimatedValue(new java.math.BigDecimal("480000.00"))
+                                    .currency(currency)
+                                    .expectedCloseDate(today.plusDays(14))
+                                    .nextFollowUpDate(today.minusDays(2))
+                                    .nextActionNote("Confirm anodized finish MOQ & lead time")
+                                    .notes("Met at IMTEX; interested in quarterly batch supply.")
+                                    .build());
+                            leadActivityRepository.save(si.plaan.entity.LeadActivity.builder()
+                                    .organization(acmeOrg)
+                                    .lead(l1)
+                                    .type(si.plaan.entity.LeadActivityType.CALL)
+                                    .summary("Confirmed annual volume ~1,200 units; awaiting spec sheet.")
+                                    .nextFollowUpDate(today.minusDays(2))
+                                    .createdBy(owner)
+                                    .build());
+
+                            si.plaan.entity.Lead l2 = leadRepository.save(si.plaan.entity.Lead.builder()
+                                    .organization(acmeOrg)
+                                    .leadCode("LD-002")
+                                    .companyName("Kaveri Modular Furniture")
+                                    .contactPerson("Neha Kulkarni")
+                                    .phone("+91 98860 77812")
+                                    .email("neha@kaverimodular.com")
+                                    .stage(si.plaan.entity.LeadStage.PROPOSAL)
+                                    .source(si.plaan.entity.LeadSource.INBOUND)
+                                    .owner(owner)
+                                    .estimatedValue(new java.math.BigDecimal("325000.00"))
+                                    .currency(currency)
+                                    .expectedCloseDate(today.plusDays(7))
+                                    .nextFollowUpDate(today)
+                                    .nextActionNote("Follow up on quote #Q-104")
+                                    .notes("Sent volume pricing for 150 assemblies.")
+                                    .build());
+                            leadActivityRepository.save(si.plaan.entity.LeadActivity.builder()
+                                    .organization(acmeOrg)
+                                    .lead(l2)
+                                    .type(si.plaan.entity.LeadActivityType.QUOTE_SENT)
+                                    .summary("Emailed tiered quotation with 2-week dispatch lead time.")
+                                    .nextFollowUpDate(today)
+                                    .createdBy(owner)
+                                    .build());
+
+                            leadRepository.save(si.plaan.entity.Lead.builder()
+                                    .organization(acmeOrg)
+                                    .leadCode("LD-003")
+                                    .companyName("Western Buildcraft Pvt Ltd")
+                                    .contactPerson("Sandeep Nair")
+                                    .email("sandeep@westernbuildcraft.in")
+                                    .stage(si.plaan.entity.LeadStage.NEW)
+                                    .source(si.plaan.entity.LeadSource.WEBSITE)
+                                    .owner(owner)
+                                    .estimatedValue(new java.math.BigDecimal("150000.00"))
+                                    .currency(currency)
+                                    .nextFollowUpDate(today.plusDays(1))
+                                    .nextActionNote("Initial discovery call")
+                                    .build());
+
+                            leadRepository.save(si.plaan.entity.Lead.builder()
+                                    .organization(acmeOrg)
+                                    .leadCode("LD-004")
+                                    .companyName("Sunrise Packaging Systems")
+                                    .contactPerson("Karan Joshi")
+                                    .phone("+91 97111 65002")
+                                    .stage(si.plaan.entity.LeadStage.LOST)
+                                    .source(si.plaan.entity.LeadSource.REFERRAL)
+                                    .owner(owner)
+                                    .estimatedValue(new java.math.BigDecimal("210000.00"))
+                                    .currency(currency)
+                                    .lostReason("Lead time")
+                                    .lostNotes("Needed delivery within 5 days; revisit next quarter.")
+                                    .build());
+
+                            log.info("Seeded default CRM leads LD-001..LD-004 for Acme");
+                        });
             }
         });
     }

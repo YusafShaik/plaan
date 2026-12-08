@@ -223,12 +223,12 @@ export function CreateExpenseModal({
       className="!max-w-[680px] max-h-[90vh] overflow-y-auto p-5 sm:p-6"
     >
       <form onSubmit={(e) => handleSubmit('DRAFT', e)} className="space-y-4">
-        <div className="flex items-start justify-between border-b border-border/80 pb-3">
+        <div className="flex items-start justify-between border-b border-hairline pb-3">
           <div>
-            <h2 className="text-lg font-semibold tracking-tight text-foreground">
+            <h2 className="text-lg font-semibold tracking-[-0.3px] text-ink">
               {isEditing ? `Edit expense · ${expenseNumber}` : 'Record expense'}
             </h2>
-            <p className="mt-0.5 text-xs text-muted-foreground">
+            <p className="mt-0.5 text-xs text-ink-subtle">
               Log paid operating expenses, categories, and supporting bills.
             </p>
           </div>
@@ -236,7 +236,7 @@ export function CreateExpenseModal({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="flex h-8 w-8 items-center justify-center rounded-md border border-border/80 bg-secondary/70 text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors cursor-pointer"
+            className="flex h-8 w-8 items-center justify-center rounded-md border border-hairline bg-surface-2 text-ink-subtle hover:bg-surface-2 hover:text-ink transition-colors cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
@@ -245,16 +245,16 @@ export function CreateExpenseModal({
         {error && <Alert variant="destructive">{error}</Alert>}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div className="flex min-h-14 flex-col justify-center rounded-md border border-border/80 bg-secondary px-3.5 py-2">
-            <span className="text-xs font-medium text-muted-foreground select-none leading-none mb-1.5">
+          <div className="flex min-h-14 flex-col justify-center rounded-md border border-hairline bg-surface-2 px-3.5 py-2">
+            <span className="text-xs font-medium text-ink-subtle select-none leading-none mb-1.5">
               Expense number
             </span>
             <div className="flex items-center justify-between gap-2">
-              <span className="tabular-nums text-sm font-medium text-foreground">
+              <span className="tabular-nums text-sm font-medium text-ink">
                 {expenseNumber}
               </span>
               {!isEditing && (
-                <span className="text-xs text-muted-foreground select-none">Auto</span>
+                <span className="text-xs text-ink-subtle select-none">Auto</span>
               )}
             </div>
           </div>
@@ -337,14 +337,14 @@ export function CreateExpenseModal({
               onChange={handleFileSelect}
             />
             {attachmentFileName ? (
-              <div className="flex min-h-14 items-center justify-between rounded-md border border-border/80 bg-surface-subtle px-3.5 py-2">
+              <div className="flex min-h-14 items-center justify-between rounded-md border border-hairline bg-surface-2 px-3.5 py-2">
                 <div className="flex items-center gap-2 min-w-0">
-                  <FileText className="h-4 w-4 text-muted-foreground shrink-0" />
+                  <FileText className="h-4 w-4 text-ink-subtle shrink-0" />
                   <div className="min-w-0">
-                    <p className="text-xs font-medium text-foreground truncate">
+                    <p className="text-xs font-medium text-ink truncate">
                       {attachmentFileName}
                     </p>
-                    <p className="text-xs text-muted-foreground">
+                    <p className="text-xs text-ink-subtle">
                       {attachmentSize
                         ? `${(attachmentSize / 1024).toFixed(1)} KB`
                         : isEditing
@@ -367,15 +367,15 @@ export function CreateExpenseModal({
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="flex min-h-14 w-full items-center justify-between rounded-md border border-dashed border-border/80 bg-surface-subtle px-3.5 py-2 text-left transition-colors hover:border-foreground/50 cursor-pointer"
+                className="flex min-h-14 w-full items-center justify-between rounded-md border border-dashed border-hairline bg-surface-2 px-3.5 py-2 text-left transition-colors hover:border-primary/50 cursor-pointer"
               >
                 <div className="min-w-0">
-                  <p className="text-xs font-medium text-foreground">
+                  <p className="text-xs font-medium text-ink">
                     Upload bill / receipt (optional)
                   </p>
-                  <p className="text-xs text-muted-foreground">PDF or image</p>
+                  <p className="text-xs text-ink-subtle">PDF or image</p>
                 </div>
-                <UploadCloud className="h-4 w-4 text-muted-foreground shrink-0" />
+                <UploadCloud className="h-4 w-4 text-ink-subtle shrink-0" />
               </button>
             )}
           </div>
@@ -389,13 +389,13 @@ export function CreateExpenseModal({
           />
         </div>
 
-        <div className="flex items-center justify-end gap-2.5 border-t border-border/80 pt-4">
+        <div className="flex items-center justify-end gap-2.5 border-t border-hairline pt-4">
           <Button type="button" variant="ghost" disabled={isSubmitting} onClick={onClose}>
             Cancel
           </Button>
           <Button
             type="button"
-            variant="outline"
+            variant="secondary"
             disabled={isSubmitting}
             onClick={() => void handleSubmit('DRAFT')}
           >

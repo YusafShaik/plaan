@@ -13,12 +13,12 @@ export interface AlertProps extends HTMLAttributes<HTMLDivElement> {
 }
 
 const variantStyles: Record<AlertVariant, string> = {
-  default: 'border-border bg-muted text-foreground',
+  default: 'border-hairline bg-surface-2 text-ink',
   destructive:
-    'border-destructive/30 bg-destructive/10 text-destructive',
-  success: 'border-success/30 bg-success/10 text-success',
-  warning: 'border-warning/30 bg-warning/10 text-warning',
-  info: 'border-info/30 bg-info/10 text-info',
+    'border-destructive/30 bg-destructive-soft text-destructive',
+  success: 'border-success/30 bg-success-soft text-success',
+  warning: 'border-warning/30 bg-warning-soft text-warning',
+  info: 'border-primary/30 bg-brand-soft text-primary-hover',
 }
 
 export function Alert({
@@ -31,7 +31,7 @@ export function Alert({
     <div
       role="alert"
       className={cn(
-        'flex items-start gap-2.5 rounded-md border p-3 text-sm',
+        'flex items-start gap-2.5 rounded-md border px-3.5 py-2.5 text-sm',
         variantStyles[variant],
         className
       )}

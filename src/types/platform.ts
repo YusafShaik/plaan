@@ -18,4 +18,6 @@ export interface CreateOrganizationPayload {
   timeZone: string
   adminFullName: string
   adminEmail: string
+  flowPreset?: string
+  allowOrgAdminCustomization?: boolean
 }

@@ -45,6 +45,7 @@ export function SupplierPaymentDetailsModal({
       amountLabel="Payment amount"
       outstandingLabel="Invoice outstanding"
       postButtonLabel="Post payment"
+      kind="payment"
       deleteConfirmTitle="Delete draft payment?"
       deleteConfirmDescription="This draft supplier payment will be permanently deleted."
       onClose={onClose}
@@ -59,6 +60,7 @@ export function SupplierPaymentDetailsModal({
         await financeService.deleteSupplierPayment(id)
         onDeleted?.()
       }}
+      onDownloadPdf={financeService.downloadSupplierPaymentPdf}
     />
   )
 }

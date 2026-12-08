@@ -7,6 +7,7 @@ import si.plaan.entity.SalesOrderStatus;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 public record CreateSalesOrderRequest(
     String orderNumber,
@@ -34,5 +35,15 @@ public record CreateSalesOrderRequest(
 
     @NotEmpty(message = "At least one item is required in the sales order")
     @Valid
-    List<SalesOrderItemRequest> items
-) {}
+    List<SalesOrderItemRequest> items,
+
+    Map<String, Object> customFields
+) {
+    public CreateSalesOrderRequest(
+            String orderNumber, Long customerId, Long dispatchWarehouseId, LocalDate orderDate,
+            LocalDate expectedDeliveryDate, String customerPoReference, String billingAddress,
+            String shippingAddress, String notes, SalesOrderStatus status, List<SalesOrderItemRequest> items) {
+        this(orderNumber, customerId, dispatchWarehouseId, orderDate, expectedDeliveryDate,
+                customerPoReference, billingAddress, shippingAddress, notes, status, items, null);
+    }
+}

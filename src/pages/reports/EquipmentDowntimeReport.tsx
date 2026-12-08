@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { ReportPageLayout, ReportSummaryCards } from './ReportPageLayout'
 import { DateField } from '../../components/ui/DateField'
 import { Select } from '../../components/ui/Select'
-import { Button } from '../../components/ui/Button'
 import { Alert } from '../../components/ui/Alert'
-import { Table, THead, TBody, TR, TH, TD, RefLink } from '../../components/ui/Table'
+import { Table, THead, TBody, TR, TH, TD, RefLink, TablePagination } from '../../components/ui/Table'
 import { MaintenanceWorkOrderDetailsModal } from '../maintenance/MaintenanceWorkOrderDetailsModal'
 import { maintenanceService } from '../../services/maintenanceService'
 import { reportsService } from '../../services/reportsService'
@@ -61,7 +59,7 @@ export function EquipmentDowntimeReport({ onBack }: EquipmentDowntimeReportProps
   const [equipmentId, setEquipmentId] = useState<number | ''>('')
   const [restorationStatus, setRestorationStatus] = useState<RestorationFilter>('')
   const [page, setPage] = useState(0)
-  const [pageSize] = useState(20)
+  const [pageSize, setPageSize] = useState(10)
 
   const [equipment, setEquipment] = useState<Equipment[]>([])
   const [report, setReport] = useState<EquipmentDowntimeReportData | null>(null)
@@ -219,47 +217,13 @@ export function EquipmentDowntimeReport({ onBack }: EquipmentDowntimeReportProps
             />
           ) : null
         }
-        footer={
-          report && report.events.totalElements > 0 ? (
-            <div className="flex items-center justify-between border-t border-border pt-4 text-xs text-muted-foreground">
-              <div>
-                Showing {report.events.content.length} of {report.events.totalElements} events
-              </div>
-              <div className="flex items-center gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setPage((p) => Math.max(0, p - 1))}
-                  disabled={page === 0 || isLoading}
-                  className="h-8 gap-1 text-xs"
-                >
-                  <ChevronLeft className="h-3.5 w-3.5" />
-                  Prev
-                </Button>
-                <span>
-                  Page {page + 1} of {Math.max(1, report.events.totalPages)}
-                </span>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setPage((p) => p + 1)}
-                  disabled={page + 1 >= report.events.totalPages || isLoading}
-                  className="h-8 gap-1 text-xs"
-                >
-                  Next
-                  <ChevronRight className="h-3.5 w-3.5" />
-                </Button>
-              </div>
-            </div>
-          ) : null
-        }
       >
         {error && <Alert variant="destructive">{error}</Alert>}
 
         {report && report.byEquipment.length > 0 && (
           <section className="space-y-3 mb-5">
-            <h2 className="text-sm font-semibold text-foreground">Downtime by equipment</h2>
-            <div className="rounded-md border border-border bg-card px-4 py-4 shadow-xs space-y-4">
+            <h2 className="text-sm font-semibold text-ink">Downtime by equipment</h2>
+            <div className="rounded-lg border border-hairline bg-surface-1 px-4 py-4 space-y-4">
               {report.byEquipment.map((item) => {
                 const pct =
                   maxDowntime > 0
@@ -268,16 +232,16 @@ export function EquipmentDowntimeReport({ onBack }: EquipmentDowntimeReportProps
                 return (
                   <div key={item.equipmentId} className="space-y-1.5">
                     <div className="flex items-center justify-between gap-3">
-                      <span className="text-sm font-medium text-foreground">
+                      <span className="text-sm font-medium text-ink">
                         {item.equipmentName}
                       </span>
-                      <span className="text-sm font-semibold tabular-nums text-foreground">
+                      <span className="text-sm font-semibold tabular-nums text-ink">
                         {formatDuration(item.downtimeMinutes)}
                       </span>
                     </div>
-                    <div className="h-2 w-full rounded-md bg-secondary overflow-hidden">
+                    <div className="h-2 w-full rounded-full bg-surface-2 overflow-hidden">
                       <div
-                        className="h-full rounded-md bg-foreground"
+                        className="h-full rounded-full bg-primary"
                         style={{ width: `${pct}%` }}
                       />
                     </div>
@@ -289,8 +253,8 @@ export function EquipmentDowntimeReport({ onBack }: EquipmentDowntimeReportProps
         )}
 
         <section className="space-y-2">
-          <h2 className="text-sm font-semibold text-foreground">Breakdown history</h2>
-          <div className="overflow-hidden rounded-md border border-border bg-card shadow-xs">
+          <h2 className="text-sm font-semibold text-ink">Breakdown history</h2>
+          <div className="overflow-hidden rounded-lg border border-hairline bg-surface-1">
             <Table className="border-0 rounded-none shadow-none bg-transparent">
               <THead>
                 <tr>
@@ -306,13 +270,13 @@ export function EquipmentDowntimeReport({ onBack }: EquipmentDowntimeReportProps
               <TBody>
                 {isLoading && !report ? (
                   <TR>
-                    <TD colSpan={7} className="py-14 text-center text-muted-foreground">
+                    <TD colSpan={7} className="py-14 text-center text-ink-subtle">
                       Loading equipment downtime...
                     </TD>
                   </TR>
                 ) : !report || report.events.content.length === 0 ? (
                   <TR>
-                    <TD colSpan={7} className="py-14 text-center text-muted-foreground">
+                    <TD colSpan={7} className="py-14 text-center text-ink-subtle">
                       No breakdown events match the selected filters.
                     </TD>
                   </TR>
@@ -324,26 +288,26 @@ export function EquipmentDowntimeReport({ onBack }: EquipmentDowntimeReportProps
                       onClick={() => void openWorkOrder(row)}
                     >
                       <TD>
-                        <div className="text-sm text-foreground">{row.equipmentName}</div>
+                        <div className="text-sm text-ink">{row.equipmentName}</div>
                         <div className="mt-0.5 flex flex-wrap items-center gap-2">
                           <RefLink>{row.workOrderNumber}</RefLink>
-                          <span className="text-xs text-ref text-muted-foreground">
+                          <span className="text-xs text-ref text-ink-subtle">
                             {row.equipmentCode}
                           </span>
                         </div>
                         {row.breakdownDescription && (
-                          <div className="text-xs text-muted-foreground mt-0.5 line-clamp-1">
+                          <div className="text-xs text-ink-subtle mt-0.5 line-clamp-1">
                             {row.breakdownDescription}
                           </div>
                         )}
                       </TD>
-                      <TD className="text-xs text-muted-foreground">
+                      <TD className="text-xs text-ink-subtle">
                         {formatDateTime(row.breakdownAt)}
                       </TD>
-                      <TD className="text-xs text-muted-foreground">
+                      <TD className="text-xs text-ink-subtle">
                         {formatDateTime(row.maintenanceStartAt)}
                       </TD>
-                      <TD className="text-xs text-muted-foreground">
+                      <TD className="text-xs text-ink-subtle">
                         {formatDateTime(row.restorationAt)}
                       </TD>
                       <TD className="tabular-nums text-xs tabular-nums">
@@ -366,6 +330,21 @@ export function EquipmentDowntimeReport({ onBack }: EquipmentDowntimeReportProps
                 )}
               </TBody>
             </Table>
+            {report && (
+              <TablePagination
+                page={page}
+                totalPages={report.events.totalPages}
+                totalElements={report.events.totalElements}
+                count={report.events.content.length}
+                itemLabel="events"
+                pageSize={pageSize}
+                onPageSizeChange={(sz) => {
+                  setPageSize(sz)
+                  setPage(0)
+                }}
+                onPageChange={setPage}
+              />
+            )}
           </div>
         </section>
       </ReportPageLayout>

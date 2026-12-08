@@ -12,6 +12,12 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+
+import java.math.BigDecimal;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 @Getter
 @Setter
@@ -55,7 +61,39 @@ public class Customer extends BaseEntity {
     @Column(name = "tax_id", length = 50)
     private String taxId;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "price_list_id")
+    private PriceList priceList;
+
+    /** Parent dealer / distributor; null = top-level. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "parent_customer_id")
+    private Customer parentCustomer;
+
+    @Column(length = 100)
+    private String territory;
+
     @Builder.Default
     @Column(nullable = false)
     private boolean active = true;
+
+    @Column(name = "credit_limit", precision = 15, scale = 2)
+    private BigDecimal creditLimit;
+
+    @Column(name = "credit_days")
+    private Integer creditDays;
+
+    @Column(name = "interest_rate_percent", precision = 5, scale = 2)
+    private BigDecimal interestRatePercent;
+
+    @Column(name = "grace_days")
+    private Integer graceDays;
+
+    @Column(name = "credit_enforcement", length = 20)
+    private String creditEnforcement;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "custom_fields", columnDefinition = "jsonb")
+    @Builder.Default
+    private Map<String, Object> customFields = new LinkedHashMap<>();
 }

@@ -11,23 +11,25 @@ export type BadgeVariant =
 
 export interface BadgeProps extends HTMLAttributes<HTMLSpanElement> {
   variant?: BadgeVariant
-  /** Show a sharp status square before the label */
+  /** Show a status dot before the label */
   dot?: boolean
+  size?: 'sm' | 'md'
 }
 
 const variantStyles: Record<BadgeVariant, string> = {
-  success: 'bg-success-soft text-success border-success/20',
-  warning: 'bg-warning-soft text-warning border-warning/20',
-  info: 'bg-info-soft text-info border-info/20',
-  destructive: 'bg-destructive-soft text-destructive border-destructive/20',
-  neutral: 'bg-secondary text-muted-foreground border-border',
-  brand: 'bg-brand-soft text-brand border-brand/20',
+  success: 'bg-success-soft text-success border-success/25',
+  warning: 'bg-warning-soft text-warning border-warning/25',
+  info: 'bg-info-soft text-primary-hover border-primary/30',
+  destructive: 'bg-destructive-soft text-destructive border-destructive/25',
+  neutral: 'bg-surface-2 text-ink-muted border-hairline',
+  brand: 'bg-brand-soft text-primary-hover border-primary/30',
 }
 
-/** Sharp status pill — always 2px radius, design-system colors only */
+/** Linear status-badge: pill radius, surface-2 / subtle tint, hairline border, 12px caption */
 export function Badge({
   variant = 'neutral',
   dot = true,
+  size = 'md',
   className,
   children,
   ...props
@@ -35,7 +37,8 @@ export function Badge({
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md text-xs font-semibold border whitespace-nowrap',
+        'inline-flex items-center gap-1.5 rounded-full font-medium border whitespace-nowrap',
+        size === 'sm' ? 'h-[22px] px-2 text-xs' : 'h-6 px-2.5 text-xs',
         variantStyles[variant],
         className
       )}
@@ -43,7 +46,7 @@ export function Badge({
     >
       {dot && (
         <span
-          className="h-1.5 w-1.5 rounded-[1px] bg-current shrink-0"
+          className="h-1.5 w-1.5 rounded-full bg-current shrink-0"
           aria-hidden
         />
       )}
@@ -69,13 +72,13 @@ export function StatusText({
   const tones: Record<StatusTone, string> = {
     success: 'text-success',
     warning: 'text-warning',
-    info: 'text-info',
+    info: 'text-primary-hover',
     destructive: 'text-destructive',
-    neutral: 'text-muted-foreground',
+    neutral: 'text-ink-subtle',
   }
   return (
     <span
-      className={cn('text-xs font-semibold', tones[tone], className)}
+      className={cn('text-xs font-medium', tones[tone], className)}
       {...props}
     >
       {children}

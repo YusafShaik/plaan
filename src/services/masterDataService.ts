@@ -23,6 +23,11 @@ import type {
   UpdateCustomerPayload,
   CustomerFilterParams,
   CustomerSummary,
+  PriceList,
+  CreatePriceListPayload,
+  UpdatePriceListPayload,
+  ItemPriceLookup,
+  GenerateItemVariantsPayload,
 } from '../types/masterData'
 
 export const masterDataService = {
@@ -46,6 +51,7 @@ export const masterDataService = {
     if (params.active !== undefined && params.active !== null) {
       query.set('active', String(params.active))
     }
+    if (params.parentItemId != null) query.set('parentItemId', String(params.parentItemId))
     if (params.page !== undefined) query.set('page', String(params.page))
     if (params.size !== undefined) query.set('size', String(params.size))
 
@@ -55,6 +61,16 @@ export const masterDataService = {
 
   createItem: async (payload: CreateItemPayload): Promise<Item> => {
     return apiClient<Item>('/master-data/items', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
+
+  generateItemVariants: async (
+    parentItemId: number,
+    payload: GenerateItemVariantsPayload
+  ): Promise<Item[]> => {
+    return apiClient<Item[]>(`/master-data/items/${parentItemId}/variants`, {
       method: 'POST',
       body: JSON.stringify(payload),
     })
@@ -225,6 +241,61 @@ export const masterDataService = {
 
   deleteCustomer: async (id: number): Promise<void> => {
     return apiClient<void>(`/master-data/customers/${id}`, {
+      method: 'DELETE',
+    })
+  },
+
+  // ── Price lists ─────────────────────────────────────────────────
+
+  getPriceLists: async (params: {
+    search?: string
+    active?: boolean | null
+    page?: number
+    size?: number
+  } = {}): Promise<PageResponse<PriceList>> => {
+    const query = new URLSearchParams()
+    if (params.search) query.set('search', params.search)
+    if (params.active !== undefined && params.active !== null) query.set('active', String(params.active))
+    if (params.page !== undefined) query.set('page', String(params.page))
+    if (params.size !== undefined) query.set('size', String(params.size))
+    const qs = query.toString() ? `?${query.toString()}` : ''
+    return apiClient<PageResponse<PriceList>>(`/master-data/price-lists${qs}`)
+  },
+
+  getActivePriceLists: async (): Promise<PriceList[]> => {
+    return apiClient<PriceList[]>('/master-data/price-lists/active')
+  },
+
+  getNextPriceListCode: async (): Promise<{ nextCode: string }> => {
+    return apiClient<{ nextCode: string }>('/master-data/price-lists/next-code')
+  },
+
+  getPriceListById: async (id: number): Promise<PriceList> => {
+    return apiClient<PriceList>(`/master-data/price-lists/${id}`)
+  },
+
+  lookupItemPrice: async (customerId: number, itemId: number): Promise<ItemPriceLookup> => {
+    return apiClient<ItemPriceLookup>(
+      `/master-data/price-lists/lookup?customerId=${customerId}&itemId=${itemId}`
+    )
+  },
+
+  createPriceList: async (payload: CreatePriceListPayload): Promise<PriceList> => {
+    return apiClient<PriceList>('/master-data/price-lists', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
+
+  updatePriceList: async (id: number, payload: UpdatePriceListPayload): Promise<PriceList> => {
+    return apiClient<PriceList>(`/master-data/price-lists/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    })
+  },
+
+  deletePriceList: async (id: number): Promise<void> => {
+    return apiClient<void>(`/master-data/price-lists/${id}`, {
       method: 'DELETE',
     })
   },

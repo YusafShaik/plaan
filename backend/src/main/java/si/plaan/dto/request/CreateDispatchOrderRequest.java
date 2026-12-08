@@ -5,6 +5,7 @@ import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import si.plaan.entity.DispatchOrderStatus;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -21,6 +22,7 @@ public record CreateDispatchOrderRequest(
     String transporterName,
     String vehicleNumber,
     String transportReference,
+    BigDecimal freightAmount,
     String notes,
 
     DispatchOrderStatus status,

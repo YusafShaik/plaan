@@ -1,4 +1,12 @@
-import { useState, useRef, useEffect, useMemo, type ReactNode } from 'react'
+import {
+  useState,
+  useRef,
+  useEffect,
+  useMemo,
+  useLayoutEffect,
+  type ReactNode,
+} from 'react'
+import { createPortal } from 'react-dom'
 import { ChevronDown, Check, Search } from 'lucide-react'
 import { cn } from '../../lib/cn'
 import {
@@ -11,6 +19,8 @@ import {
 export interface SelectOption {
   value: string | number
   label: string
+  meta?: string
+  disabled?: boolean
 }
 
 export interface SelectProps {
@@ -23,7 +33,7 @@ export interface SelectProps {
   error?: string
   actionButton?: ReactNode
   className?: string
-  /** Dense table-row control (h-9) without stacked label chrome */
+  /** Dense table-row control (h-8) without stacked label chrome */
   dense?: boolean
   rightElement?: ReactNode
   /** Enable search filter inside menu (defaults to true when >6 options) */
@@ -47,26 +57,66 @@ export function Select({
   const [isOpen, setIsOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [activeIdx, setActiveIdx] = useState(0)
+  const [menuPos, setMenuPos] = useState<{
+    top: number
+    left: number
+    width: number
+    openUp: boolean
+  } | null>(null)
+
   const containerRef = useRef<HTMLDivElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
   const searchInputRef = useRef<HTMLInputElement>(null)
 
   const showSearch = searchable ?? options.length > 6
 
   const selectedOption = options.find(
-    (opt) => String(opt.value) === String(value)
+    (opt) => String(opt.value) === String(value ?? '')
   )
 
   const filteredOptions = useMemo(() => {
     const q = query.trim().toLowerCase()
     if (!q) return options
-    return options.filter((opt) => opt.label.toLowerCase().includes(q))
+    return options.filter(
+      (opt) =>
+        opt.label.toLowerCase().includes(q) ||
+        (opt.meta && opt.meta.toLowerCase().includes(q))
+    )
   }, [options, query])
+
+  const updatePosition = () => {
+    const rect = containerRef.current?.getBoundingClientRect()
+    if (!rect) return
+    const spaceBelow = window.innerHeight - rect.bottom
+    const openUp = spaceBelow < 260 && rect.top > spaceBelow
+    setMenuPos({
+      top: openUp ? rect.top - 6 : rect.bottom + 6,
+      left: rect.left,
+      width: Math.max(rect.width, dense ? 260 : rect.width),
+      openUp,
+    })
+  }
+
+  useLayoutEffect(() => {
+    if (!isOpen) return
+    updatePosition()
+    const onScrollOrResize = () => updatePosition()
+    window.addEventListener('resize', onScrollOrResize)
+    window.addEventListener('scroll', onScrollOrResize, true)
+    return () => {
+      window.removeEventListener('resize', onScrollOrResize)
+      window.removeEventListener('scroll', onScrollOrResize, true)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, dense])
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
+      const target = e.target as Node
       if (
         containerRef.current &&
-        !containerRef.current.contains(e.target as Node)
+        !containerRef.current.contains(target) &&
+        (!menuRef.current || !menuRef.current.contains(target))
       ) {
         setIsOpen(false)
       }
@@ -88,6 +138,7 @@ export function Select({
   }, [isOpen, showSearch])
 
   const selectOption = (opt: SelectOption) => {
+    if (opt.disabled) return
     onChange(String(opt.value))
     setIsOpen(false)
   }
@@ -102,6 +153,7 @@ export function Select({
     }
     if (e.key === 'Escape') {
       e.preventDefault()
+      e.stopPropagation()
       setIsOpen(false)
     } else if (e.key === 'ArrowDown') {
       e.preventDefault()
@@ -115,73 +167,98 @@ export function Select({
     }
   }
 
-  const menu = isOpen && (
-    <div
-      role="listbox"
-      className={cn(
-        'absolute left-0 z-50 mt-1.5 w-full rounded-md border border-border bg-card p-1 shadow-panel text-foreground',
-        dense ? 'top-full min-w-[240px]' : 'top-full'
-      )}
-    >
-      {showSearch && (
-        <div className="relative p-1 pb-1.5 border-b border-border/70 mb-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
-          <input
-            ref={searchInputRef}
-            type="text"
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value)
-              setActiveIdx(0)
-            }}
-            onKeyDown={handleKeyDown}
-            placeholder="Filter..."
-            className="h-8 w-full rounded-md border border-border/80 bg-secondary pl-8 pr-2.5 text-xs font-medium text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-foreground"
-          />
-        </div>
-      )}
-      <div className="max-h-60 overflow-auto">
-        {filteredOptions.length === 0 ? (
-          <div className="p-3 text-center text-xs text-muted-foreground">
-            No matching options
+  const menu =
+    isOpen &&
+    menuPos &&
+    createPortal(
+      <div
+        ref={menuRef}
+        role="listbox"
+        style={{
+          position: 'fixed',
+          top: menuPos.top,
+          left: Math.min(menuPos.left, window.innerWidth - menuPos.width - 12),
+          width: menuPos.width,
+          transform: menuPos.openUp ? 'translateY(-100%)' : undefined,
+        }}
+        className="z-[400] rounded-lg border border-hairline-strong bg-surface-4 p-1 shadow-panel text-ink"
+      >
+        {showSearch && (
+          <div className="relative p-1 pb-1.5 border-b border-hairline mb-1">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-ink-subtle pointer-events-none" />
+            <input
+              ref={searchInputRef}
+              type="text"
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value)
+                setActiveIdx(0)
+              }}
+              onKeyDown={handleKeyDown}
+              placeholder="Filter..."
+              className="h-8 w-full rounded-md border border-hairline bg-surface-1 pl-8 pr-2.5 text-xs text-ink placeholder:text-ink-tertiary focus:outline-none focus:border-primary"
+            />
           </div>
-        ) : (
-          filteredOptions.map((opt, idx) => {
-            const isSelected = String(opt.value) === String(value)
-            return (
-              <button
-                key={String(opt.value)}
-                type="button"
-                role="option"
-                aria-selected={isSelected}
-                onMouseEnter={() => setActiveIdx(idx)}
-                onClick={() => selectOption(opt)}
-                className={cn(
-                  'flex w-full items-center justify-between rounded-md px-3 py-2 text-left text-sm transition-colors cursor-pointer',
-                  isSelected
-                    ? 'bg-secondary font-medium text-foreground'
-                    : idx === activeIdx
-                      ? 'bg-secondary/70 text-foreground'
-                      : 'text-foreground hover:bg-secondary/70'
-                )}
-              >
-                <span className="truncate">{opt.label}</span>
-                {isSelected && <Check className="h-4 w-4 text-brand shrink-0" />}
-              </button>
-            )
-          })
         )}
-      </div>
-      {actionButton && (
-        <div className="border-t border-border mt-1 pt-1">{actionButton}</div>
-      )}
-    </div>
-  )
+        <div className="max-h-60 overflow-auto">
+          {filteredOptions.length === 0 ? (
+            <div className="p-3 text-center text-xs text-ink-subtle">
+              No matching options
+            </div>
+          ) : (
+            filteredOptions.map((opt, idx) => {
+              const isSelected = String(opt.value) === String(value ?? '')
+              return (
+                <button
+                  key={String(opt.value)}
+                  type="button"
+                  role="option"
+                  disabled={opt.disabled}
+                  aria-selected={isSelected}
+                  onMouseEnter={() => setActiveIdx(idx)}
+                  onClick={() => selectOption(opt)}
+                  className={cn(
+                    'flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-[13px] transition-colors',
+                    opt.disabled
+                      ? 'opacity-40 cursor-not-allowed text-ink-subtle'
+                      : 'cursor-pointer',
+                    !opt.disabled &&
+                      (isSelected
+                        ? 'bg-brand-soft font-medium text-ink'
+                        : idx === activeIdx
+                          ? 'bg-surface-2 text-ink'
+                          : 'text-ink-muted hover:bg-surface-2 hover:text-ink')
+                  )}
+                >
+                  <span className="truncate">{opt.label}</span>
+                  <span className="flex items-center gap-2 shrink-0">
+                    {opt.meta && (
+                      <span className="font-mono text-[11px] text-ink-subtle">
+                        {opt.meta}
+                      </span>
+                    )}
+                    {isSelected && <Check className="h-3.5 w-3.5 text-primary shrink-0" />}
+                  </span>
+                </button>
+              )
+            })
+          )}
+        </div>
+        {actionButton && (
+          <div className="border-t border-hairline mt-1 pt-1">{actionButton}</div>
+        )}
+      </div>,
+      document.body
+    )
 
-  // Dense (table cell) variant
   if (dense || !label) {
     return (
       <div className={cn('relative w-full', className)} ref={containerRef}>
+        {dense && label && (
+          <span className="mb-1 block text-xs font-medium text-ink-subtle select-none">
+            {label}
+          </span>
+        )}
         <button
           type="button"
           disabled={disabled}
@@ -190,15 +267,15 @@ export function Select({
           aria-expanded={isOpen}
           className={cn(
             dense
-              ? 'flex h-9 w-full items-center justify-between rounded-md border border-border bg-card px-2.5 text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-foreground cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed'
+              ? 'flex h-9 w-full items-center justify-between rounded-md border border-hairline bg-surface-1 px-3 text-sm transition-colors hover:border-hairline-strong focus-visible:outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/25 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed'
               : cn(
-                  'flex h-11 w-full items-center justify-between rounded-md border bg-card px-3.5 py-2 text-sm transition-all',
-                  'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-foreground cursor-pointer',
+                  'flex h-10 w-full items-center justify-between rounded-md border bg-surface-1 px-3 py-2 text-sm transition-colors',
+                  'focus-visible:outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/25 cursor-pointer',
                   'disabled:cursor-not-allowed disabled:opacity-50',
                   error ? fieldChromeError : fieldChromeIdle,
                   isOpen && fieldChromeFocus
                 ),
-            selectedOption ? 'text-foreground' : 'text-muted-foreground/70'
+            selectedOption ? 'text-ink' : 'text-ink-tertiary'
           )}
         >
           <span className="truncate text-left">
@@ -206,20 +283,19 @@ export function Select({
           </span>
           <ChevronDown
             className={cn(
-              'h-3.5 w-3.5 text-muted-foreground shrink-0 transition-transform duration-150',
+              'h-3.5 w-3.5 text-ink-subtle shrink-0 transition-transform duration-150',
               isOpen && 'rotate-180'
             )}
           />
         </button>
         {menu}
-        {error && !label && (
+        {error && (
           <p className="mt-1 text-xs text-destructive">{error}</p>
         )}
       </div>
     )
   }
 
-  // Stacked label (design-system default for forms)
   return (
     <div className={cn('w-full', className)} ref={containerRef}>
       <div
@@ -231,11 +307,11 @@ export function Select({
             : isOpen
               ? fieldChromeFocus
               : fieldChromeIdle,
-          disabled && 'opacity-60 cursor-not-allowed'
+          disabled && 'opacity-50 cursor-not-allowed'
         )}
       >
         <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-medium text-muted-foreground select-none leading-none">
+          <span className="text-xs font-medium text-ink-subtle select-none leading-none">
             {label}
           </span>
           {rightElement}
@@ -246,19 +322,19 @@ export function Select({
           onClick={() => !disabled && setIsOpen(!isOpen)}
           onKeyDown={handleKeyDown}
           aria-expanded={isOpen}
-          className="mt-1 flex w-full items-center justify-between border-0 bg-transparent p-0 text-left text-sm font-medium text-foreground focus:outline-none cursor-pointer disabled:cursor-not-allowed"
+          className="mt-1.5 flex w-full items-center justify-between border-0 bg-transparent p-0 text-left text-sm text-ink focus:outline-none cursor-pointer disabled:cursor-not-allowed"
         >
           <span
             className={cn(
               'truncate',
-              !selectedOption && 'text-muted-foreground/70 font-normal'
+              !selectedOption && 'text-ink-tertiary font-normal'
             )}
           >
             {selectedOption ? selectedOption.label : placeholder}
           </span>
           <ChevronDown
             className={cn(
-              'h-4 w-4 text-muted-foreground shrink-0 transition-transform duration-150',
+              'h-4 w-4 text-ink-subtle shrink-0 transition-transform duration-150',
               isOpen && 'rotate-180'
             )}
           />

@@ -1,37 +1,51 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import {
+  Activity,
+  ArrowRightLeft,
+  Calendar,
+  Gauge,
+  Hash,
   Layers,
+  Download,
   Eye,
   MoreHorizontal,
+  Package,
   PackageCheck,
   Pencil,
   Ban,
   Trash2,
   RotateCcw,
+  Plus,
 } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { SearchInput } from '../../components/ui/Input'
+import { SummaryStrip } from '../../components/ui/SummaryStrip'
+import { FilterChips } from '../../components/ui/FilterChips'
 import { Badge, type BadgeVariant } from '../../components/ui/Badge'
 import {
   Table,
   THead,
   TBody,
+  TFoot,
   TR,
   TH,
   TD,
+  InlineProgress,
   TableEmptyState,
   TablePagination,
 } from '../../components/ui/Table'
+import { useTableCursor } from '../../hooks/useWorkspaceHotkeys'
 import { manufacturingService } from '../../services/manufacturingService'
+import { fetchAllForExport } from '../../lib/export'
 import { confirmAction, toast } from '../../lib/feedback'
-import { formatQuantity } from '../../lib/format'
+import { formatQuantity, formatShortDate } from '../../lib/format'
 import { cn } from '../../lib/cn'
 import { CreateProductionOrderModal } from './CreateProductionOrderModal'
 import { ProductionOrderDetailsModal } from './ProductionOrderDetailsModal'
 import type { ProductionOrder, ProductionOrderStatus } from '../../types/manufacturing'
 import type { PageResponse } from '../../types/masterData'
 
-const ORDER_STATUS_FILTERS: Array<{ id: ProductionOrderStatus | ''; label: string }> = [
+const ORDER_STATUS_FILTERS: Array<{ id: string; label: string }> = [
   { id: '', label: 'All' },
   { id: 'DRAFT', label: 'Draft' },
   { id: 'RELEASED', label: 'Released' },
@@ -53,19 +67,42 @@ const STATUS_BADGE: Record<ProductionOrderStatus, { variant: BadgeVariant; label
 export interface ProductionOrdersPageProps {
   isModalOpen?: boolean
   setIsModalOpen?: (open: boolean) => void
+  initialFilter?: Record<string, string>
+  initialOpenId?: number
 }
 
 export function ProductionOrdersPage({
   isModalOpen: controlledModalOpen,
   setIsModalOpen: setControlledModalOpen,
+  initialFilter,
+  initialOpenId,
 }: ProductionOrdersPageProps = {}) {
   const [orders, setOrders] = useState<ProductionOrder[]>([])
   const [pageData, setPageData] = useState<PageResponse<ProductionOrder> | null>(null)
   const [currentPage, setCurrentPage] = useState(0)
-  const [pageSize] = useState(10)
+  const [pageSize, setPageSize] = useState(10)
   const [search, setSearch] = useState('')
-  const [statusFilter, setStatusFilter] = useState<ProductionOrderStatus | ''>('')
+  const [statusFilter, setStatusFilter] = useState<ProductionOrderStatus | ''>(
+    () => (initialFilter?.status as ProductionOrderStatus) || ''
+  )
+  const [shortageOnly, setShortageOnly] = useState(
+    () => initialFilter?.shortage === 'true' || initialFilter?.readiness === 'SHORTAGE'
+  )
   const [openMenuId, setOpenMenuId] = useState<number | null>(null)
+
+  useEffect(() => {
+    if (!initialFilter) return
+    Promise.resolve().then(() => {
+      if (initialFilter.status !== undefined) {
+        setStatusFilter(initialFilter.status as ProductionOrderStatus | '')
+      }
+      if (initialFilter.shortage !== undefined || initialFilter.readiness !== undefined) {
+        setShortageOnly(
+          initialFilter.shortage === 'true' || initialFilter.readiness === 'SHORTAGE'
+        )
+      }
+    })
+  }, [initialFilter])
 
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -95,6 +132,30 @@ export function ProductionOrdersPage({
 
   const loadOrders = useCallback(
     (page = 0) => {
+      if (shortageOnly) {
+        fetchAllForExport((size) =>
+          manufacturingService.getProductionOrders({
+            search: search.trim() || undefined,
+            status: statusFilter ? statusFilter : undefined,
+            page: 0,
+            size,
+            sortBy: 'createdAt',
+            direction: 'desc',
+          })
+        )
+          .then((all) => {
+            setError(null)
+            setOrders(all)
+            setPageData(null)
+            setCurrentPage(0)
+            setIsLoading(false)
+          })
+          .catch((err: unknown) => {
+            setError(err instanceof Error ? err.message : 'Failed to load production orders.')
+            setIsLoading(false)
+          })
+        return
+      }
       manufacturingService
         .getProductionOrders({
           search: search.trim() || undefined,
@@ -116,7 +177,7 @@ export function ProductionOrdersPage({
           setIsLoading(false)
         })
     },
-    [search, statusFilter, pageSize]
+    [search, statusFilter, shortageOnly, pageSize]
   )
 
   useEffect(() => {
@@ -193,14 +254,44 @@ export function ProductionOrdersPage({
     setIsCreateModalOpen(true)
   }
 
-  const hasActiveFilters = Boolean(search.trim() || statusFilter)
+  useEffect(() => {
+    if (!initialOpenId) return
+    manufacturingService
+      .getProductionOrderById(initialOpenId)
+      .then((detailed) => {
+        setSelectedOrder(detailed)
+        setIsDetailsModalOpen(true)
+      })
+      .catch(() => {})
+  }, [initialOpenId])
+
+  const visibleOrders = shortageOnly
+    ? orders.filter(
+        (o) => o.overallAvailability === 'MATERIAL_SHORTAGE' || (o.shortageCount ?? 0) > 0
+      )
+    : orders
+
+  const { cursorIndex } = useTableCursor(
+    visibleOrders,
+    (o) => void handleOpenDetails(o),
+    isCreateModalOpen || isDetailsModalOpen
+  )
+
+  const releasedCount = orders.filter((o) => o.status === 'RELEASED').length
+  const inProgressCount = orders.filter((o) => o.status === 'IN_PROGRESS').length
+  const shortageCount = orders.filter(
+    (o) => o.overallAvailability === 'MATERIAL_SHORTAGE' || (o.shortageCount ?? 0) > 0
+  ).length
+
+  const hasActiveFilters = Boolean(search.trim() || statusFilter || shortageOnly)
   const clearAllFilters = () => {
     setSearch('')
     setStatusFilter('')
+    setShortageOnly(false)
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
         <SearchInput
           value={search}
@@ -208,36 +299,38 @@ export function ProductionOrdersPage({
           placeholder="Search production orders..."
         />
 
-        <div
-          className="inline-flex flex-wrap items-center gap-1"
-          role="group"
-          aria-label="Filter by status"
+        <FilterChips
+          options={ORDER_STATUS_FILTERS}
+          value={statusFilter}
+          onChange={(id) => setStatusFilter(id as ProductionOrderStatus | '')}
+          ariaLabel="Filter by status"
+        />
+
+        <button
+          type="button"
+          onClick={() => setShortageOnly((prev) => !prev)}
+          aria-pressed={shortageOnly}
+          className={cn(
+            'h-8 rounded-md px-2.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap border inline-flex items-center gap-1.5',
+            shortageOnly
+              ? 'bg-destructive-soft border-destructive/40 text-destructive'
+              : 'border-hairline bg-surface-1 text-ink-subtle hover:text-ink hover:bg-surface-2'
+          )}
         >
-          {ORDER_STATUS_FILTERS.map((opt) => {
-            const active = statusFilter === opt.id
-            return (
-              <button
-                key={opt.id || 'all'}
-                type="button"
-                onClick={() => setStatusFilter(opt.id)}
-                className={cn(
-                  'h-8 rounded-md px-2.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap',
-                  active
-                    ? 'bg-ink text-ink-foreground'
-                    : 'border border-border bg-card text-muted-foreground hover:text-foreground hover:bg-secondary/60'
-                )}
-              >
-                {opt.label}
-              </button>
-            )
-          })}
-        </div>
+          <span
+            className={cn(
+              'h-1.5 w-1.5 rounded-full',
+              shortageCount > 0 ? 'bg-destructive' : 'bg-ink-tertiary'
+            )}
+          />
+          Shortages only
+        </button>
 
         {hasActiveFilters && (
           <button
             type="button"
             onClick={clearAllFilters}
-            className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground underline underline-offset-4 cursor-pointer px-1"
+            className="inline-flex items-center gap-1 text-xs text-ink-subtle hover:text-ink underline underline-offset-4 cursor-pointer px-1"
           >
             <RotateCcw className="h-3 w-3" />
             Reset
@@ -247,15 +340,15 @@ export function ProductionOrdersPage({
 
       <div className="w-full" ref={menuContainerRef}>
         {isLoading && orders.length === 0 ? (
-          <div className="py-20 text-center rounded-md border border-border bg-card">
-            <div className="mx-auto h-6 w-6 animate-spin rounded-full border-2 border-foreground border-t-transparent" />
-            <p className="mt-3 text-xs text-muted-foreground">Loading production orders...</p>
+          <div className="py-20 text-center rounded-lg border border-hairline bg-surface-1">
+            <div className="mx-auto h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+            <p className="mt-3 text-xs text-ink-subtle">Loading production orders...</p>
           </div>
         ) : error ? (
-          <div className="py-16 text-center rounded-md border border-border bg-card">
+          <div className="py-16 text-center rounded-lg border border-hairline bg-surface-1">
             <p className="text-sm font-medium text-destructive">{error}</p>
             <Button
-              variant="outline"
+              variant="secondary"
               size="sm"
               onClick={() => {
                 setIsLoading(true)
@@ -267,48 +360,93 @@ export function ProductionOrdersPage({
             </Button>
           </div>
         ) : (
-          <div className="rounded-md border border-border/80 bg-card overflow-visible">
-            <Table className="border-0 rounded-none overflow-visible" tableClassName="table-fixed">
+          <div className="space-y-4">
+            <SummaryStrip
+              variant="cards"
+              items={[
+                {
+                  label: 'Total orders',
+                  value: pageData?.totalElements ?? orders.length,
+                  hint: `${visibleOrders.length} displayed`,
+                },
+                {
+                  label: 'Released',
+                  value: releasedCount,
+                  tone: releasedCount > 0 ? 'info' : 'default',
+                  hint: 'Queued for material issue',
+                },
+                {
+                  label: 'In progress',
+                  value: inProgressCount,
+                  tone: inProgressCount > 0 ? 'warning' : 'default',
+                  hint: 'Active shop floor runs',
+                },
+                {
+                  label: 'Material shortages',
+                  value: shortageCount,
+                  tone: shortageCount > 0 ? 'destructive' : 'default',
+                  hint: shortageOnly ? 'Filtered to shortages' : 'Click to isolate shortages',
+                  onClick: () => setShortageOnly((prev) => !prev),
+                },
+              ]}
+            />
+            <div className="rounded-lg border border-hairline bg-surface-1 overflow-visible">
+              <Table variant="grid" className="border-0 rounded-none overflow-visible" tableClassName="table-fixed">
               <THead>
                 <tr>
-                  <TH className="w-[12%]">Order no.</TH>
-                  <TH className="w-[23%]">Product</TH>
-                  <TH className="w-[12%] text-right">Quantity</TH>
-                  <TH className="w-[14%] pl-5">Source warehouse</TH>
-                  <TH className="w-[14%]">Output warehouse</TH>
-                  <TH className="w-[11%]">Status</TH>
-                  <TH className="w-[14%] px-3 text-right">Actions</TH>
+                  <TH className="w-10 text-center">#</TH>
+                  <TH className="w-[10%]" icon={<Hash />}>Order no.</TH>
+                  <TH className="w-[22%]" icon={<Package />}>Product &amp; BOM</TH>
+                  <TH className="w-[9%] text-right" icon={<Layers />}>Qty</TH>
+                  <TH className="w-[9%]" icon={<Calendar />}>Due</TH>
+                  <TH className="w-[10%]" icon={<Activity />}>Materials</TH>
+                  <TH className="w-[12%]" icon={<Gauge />}>Progress</TH>
+                  <TH className="w-[9%]" icon={<ArrowRightLeft />}>Route</TH>
+                  <TH className="w-[9%]" icon={<Activity />}>Status</TH>
+                  <TH className="w-[10%] text-right">Actions</TH>
                 </tr>
               </THead>
               <TBody>
-                {orders.length === 0 ? (
+                {visibleOrders.length === 0 ? (
                   <TR>
-                    <TD colSpan={7} className="p-0">
+                    <TD colSpan={10} className="p-0">
                       <TableEmptyState
                         icon={<Layers className="h-5 w-5" />}
                         title="No production orders found"
                         description={
                           hasActiveFilters
-                            ? 'No production orders match your current search or status filter.'
-                            : 'Create a production order using "+ Create production order" above.'
+                            ? 'No production orders match your current search or filters.'
+                            : 'Create a production order to release material reservations and track output.'
                         }
                         action={
                           hasActiveFilters ? (
-                            <Button variant="outline" size="sm" onClick={clearAllFilters}>
+                            <Button variant="secondary" size="sm" onClick={clearAllFilters}>
                               <RotateCcw className="h-3.5 w-3.5" />
                               Reset filters
                             </Button>
-                          ) : undefined
+                          ) : (
+                            <Button
+                              variant="primary"
+                              size="sm"
+                              onClick={() => setIsCreateModalOpen(true)}
+                            >
+                              <Plus className="h-3.5 w-3.5" />
+                              Create production order
+                            </Button>
+                          )
                         }
                       />
                     </TD>
                   </TR>
                 ) : (
-                  orders.map((o) => {
+                  visibleOrders.map((o, idx) => {
                     const badge = STATUS_BADGE[o.status] ?? {
                       variant: 'neutral',
                       label: o.status,
                     }
+                    const hasShortage =
+                      o.overallAvailability === 'MATERIAL_SHORTAGE' || (o.shortageCount ?? 0) > 0
+                    const pct = Math.min(100, Math.max(0, Math.round(o.productionProgress ?? 0)))
 
                     return (
                       <TR
@@ -318,41 +456,72 @@ export function ProductionOrdersPage({
                           setOpenMenuId(null)
                           handleOpenDetails(o)
                         }}
+                        className={cn(
+                          cursorIndex === idx && 'bg-surface-2 ring-1 ring-inset ring-primary/40'
+                        )}
                       >
+                        <TD className="text-center font-mono text-[11px] text-ink-tertiary">
+                          {currentPage * pageSize + idx + 1}
+                        </TD>
                         <TD>
                           <span className="text-ref-link">{o.orderNumber}</span>
                         </TD>
 
                         <TD>
-                          <p className="font-medium truncate">{o.productName}</p>
-                          <p className="text-ref text-muted-foreground truncate">
-                            {o.productCode} · BOM: {o.bomCode}
-                          </p>
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className="font-medium text-ink truncate">{o.productName}</span>
+                            <span className="text-[11px] font-mono text-ink-tertiary truncate shrink-0">
+                              {o.bomCode}
+                            </span>
+                          </div>
                         </TD>
 
                         <TD className="text-right tabular-nums font-medium">
                           {formatQuantity(o.productionQuantity)}{' '}
-                          <span className="text-xs font-normal text-muted-foreground uppercase">
+                          <span className="text-[11px] font-normal text-ink-subtle uppercase">
                             {o.unitOfMeasure}
                           </span>
                         </TD>
 
-                        <TD className="pl-5">
-                          <p className="font-medium truncate">{o.sourceWarehouseName}</p>
-                          <p className="text-ref text-muted-foreground">
-                            {o.sourceWarehouseCode}
-                          </p>
+                        <TD className="tabular-nums text-xs text-ink-subtle">
+                          {o.plannedEndDate ? formatShortDate(o.plannedEndDate) : '—'}
                         </TD>
 
                         <TD>
-                          <p className="font-medium truncate">{o.finishedGoodsWarehouseName}</p>
-                          <p className="text-ref text-muted-foreground">
-                            {o.finishedGoodsWarehouseCode}
-                          </p>
+                          {o.status === 'CLOSED' || o.status === 'CANCELLED' ? (
+                            <span className="text-xs text-ink-tertiary">—</span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1.5 text-xs">
+                              <span
+                                className={cn(
+                                  'h-1.5 w-1.5 rounded-full shrink-0',
+                                  hasShortage ? 'bg-destructive' : 'bg-success'
+                                )}
+                              />
+                              <span className={hasShortage ? 'text-destructive font-medium' : 'text-ink-muted'}>
+                                {hasShortage
+                                  ? `${o.shortageCount ?? 1} shortage${(o.shortageCount ?? 1) === 1 ? '' : 's'}`
+                                  : 'Ready'}
+                              </span>
+                            </span>
+                          )}
                         </TD>
 
                         <TD>
-                          <Badge variant={badge.variant}>{badge.label}</Badge>
+                          <InlineProgress
+                            value={pct}
+                            tone={pct >= 100 ? 'success' : 'brand'}
+                          />
+                        </TD>
+
+                        <TD title={`${o.sourceWarehouseName} -> ${o.finishedGoodsWarehouseName}`}>
+                          <span className="text-ref text-ink-muted truncate block">
+                            {o.sourceWarehouseCode} → {o.finishedGoodsWarehouseCode}
+                          </span>
+                        </TD>
+
+                        <TD>
+                          <Badge variant={badge.variant} size="sm">{badge.label}</Badge>
                         </TD>
 
                         <TD className="px-3 text-right whitespace-nowrap">
@@ -364,10 +533,10 @@ export function ProductionOrdersPage({
                               <button
                                 type="button"
                                 onClick={() => handleReleaseOrder(o.id)}
-                                className="inline-flex h-7 items-center gap-1 rounded-md border border-border bg-card px-2 text-xs font-medium text-foreground hover:bg-secondary cursor-pointer transition-colors"
+                                className="inline-flex h-7 items-center gap-1 rounded-md border border-hairline bg-surface-1 px-2 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer transition-colors"
                                 title="Release production order"
                               >
-                                <PackageCheck className="h-3 w-3 text-muted-foreground" />
+                                <PackageCheck className="h-3 w-3 text-ink-subtle" />
                                 Release
                               </button>
                             )}
@@ -377,7 +546,7 @@ export function ProductionOrdersPage({
                               onClick={() =>
                                 setOpenMenuId((prev) => (prev === o.id ? null : o.id))
                               }
-                              className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground cursor-pointer transition-colors"
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-md text-ink-subtle hover:bg-surface-2 hover:text-ink cursor-pointer transition-colors"
                               aria-label="More order actions"
                               aria-expanded={openMenuId === o.id}
                             >
@@ -385,17 +554,36 @@ export function ProductionOrdersPage({
                             </button>
 
                             {openMenuId === o.id && (
-                              <div className="absolute right-0 top-full z-40 mt-1 w-40 rounded-md border border-border bg-card py-1 shadow-panel text-left">
+                              <div className="absolute right-0 top-full z-40 mt-1 w-40 rounded-lg border border-hairline-strong bg-surface-4 py-1 shadow-panel text-left">
                                 <button
                                   type="button"
                                   onClick={() => {
                                     setOpenMenuId(null)
                                     handleOpenDetails(o)
                                   }}
-                                  className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-foreground hover:bg-secondary cursor-pointer"
+                                  className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer"
                                 >
-                                  <Eye className="h-3.5 w-3.5 text-muted-foreground" />
+                                  <Eye className="h-3.5 w-3.5 text-ink-subtle" />
                                   View details
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenMenuId(null)
+                                    void manufacturingService
+                                      .downloadProductionOrderPdf(o.id, o.orderNumber)
+                                      .catch((err: unknown) =>
+                                        toast.error(
+                                          err instanceof Error
+                                            ? err.message
+                                            : 'Failed to download job traveler PDF.'
+                                        )
+                                      )
+                                  }}
+                                  className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer"
+                                >
+                                  <Download className="h-3.5 w-3.5 text-ink-subtle" />
+                                  Job Traveler PDF
                                 </button>
                                 {o.status === 'DRAFT' && (
                                   <>
@@ -405,9 +593,9 @@ export function ProductionOrdersPage({
                                         setOpenMenuId(null)
                                         handleOpenEdit(o)
                                       }}
-                                      className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-foreground hover:bg-secondary cursor-pointer"
+                                      className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer"
                                     >
-                                      <Pencil className="h-3.5 w-3.5 text-muted-foreground" />
+                                      <Pencil className="h-3.5 w-3.5 text-ink-subtle" />
                                       Edit draft
                                     </button>
                                     <button
@@ -416,7 +604,7 @@ export function ProductionOrdersPage({
                                         setOpenMenuId(null)
                                         handleDeleteDraftOrder(o.id)
                                       }}
-                                      className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-destructive hover:bg-destructive/10 cursor-pointer"
+                                      className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-destructive hover:bg-destructive-soft cursor-pointer"
                                     >
                                       <Trash2 className="h-3.5 w-3.5" />
                                       Delete draft
@@ -430,7 +618,7 @@ export function ProductionOrdersPage({
                                       setOpenMenuId(null)
                                       handleCancelOrder(o.id)
                                     }}
-                                    className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-destructive hover:bg-destructive/10 cursor-pointer"
+                                    className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-destructive hover:bg-destructive-soft cursor-pointer"
                                   >
                                     <Ban className="h-3.5 w-3.5" />
                                     Cancel order
@@ -445,6 +633,30 @@ export function ProductionOrdersPage({
                   })
                 )}
               </TBody>
+              {visibleOrders.length > 0 && (
+                <TFoot>
+                  <tr>
+                    <TD colSpan={3} className="text-xs text-ink-subtle">
+                      Page summary · {visibleOrders.length} job{visibleOrders.length === 1 ? '' : 's'}
+                    </TD>
+                    <TD className="text-right tabular-nums font-semibold text-ink">
+                      {formatQuantity(
+                        visibleOrders.reduce((s, o) => s + (o.productionQuantity ?? 0), 0)
+                      )}
+                    </TD>
+                    <TD colSpan={2} />
+                    <TD className="text-xs text-ink-subtle">
+                      Avg{' '}
+                      {Math.round(
+                        visibleOrders.reduce((s, o) => s + (o.productionProgress ?? 0), 0) /
+                          visibleOrders.length
+                      )}
+                      %
+                    </TD>
+                    <TD colSpan={3} />
+                  </tr>
+                </TFoot>
+              )}
             </Table>
 
             {pageData && (
@@ -452,14 +664,20 @@ export function ProductionOrdersPage({
                 page={currentPage}
                 totalPages={pageData.totalPages}
                 totalElements={pageData.totalElements}
-                count={orders.length}
+                count={visibleOrders.length}
                 itemLabel="production orders"
+                pageSize={pageSize}
+                onPageSizeChange={(nextSize) => {
+                  setIsLoading(true)
+                  setPageSize(nextSize)
+                }}
                 onPageChange={(nextPage) => {
                   setIsLoading(true)
                   loadOrders(nextPage)
                 }}
               />
             )}
+            </div>
           </div>
         )}
       </div>

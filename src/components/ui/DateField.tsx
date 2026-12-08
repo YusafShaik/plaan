@@ -12,7 +12,7 @@ export interface DateFieldProps
   error?: string
 }
 
-/** Stacked date input matching Input / Select chrome */
+/** Stacked date input matching Linear Input / Select chrome */
 export function DateField({
   label,
   error,
@@ -27,16 +27,16 @@ export function DateField({
           'group relative flex min-h-14 w-full flex-col justify-center px-3.5 py-2',
           fieldChrome,
           error ? fieldChromeError : fieldChromeIdle,
-          disabled && 'opacity-60'
+          disabled && 'opacity-50'
         )}
       >
-        <span className="text-xs font-medium text-muted-foreground select-none leading-none">
+        <span className="text-xs font-medium text-ink-subtle select-none leading-none">
           {label}
         </span>
         <input
           type="date"
           disabled={disabled}
-          className="mt-1 w-full border-0 bg-transparent p-0 text-sm font-medium text-foreground focus:outline-none focus:ring-0 cursor-pointer disabled:cursor-not-allowed"
+          className="mt-1.5 w-full border-0 bg-transparent p-0 text-sm text-ink [color-scheme:dark] focus:outline-none focus:ring-0 cursor-pointer disabled:cursor-not-allowed"
           {...props}
         />
       </div>

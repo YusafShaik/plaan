@@ -67,6 +67,11 @@ public class Expense extends BaseEntity {
     @Builder.Default
     private ExpenseStatus status = ExpenseStatus.DRAFT;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "approval_state", length = 30)
+    @Builder.Default
+    private ApprovalState approvalState = ApprovalState.NOT_REQUIRED;
+
     @Version
     @Column(name = "version")
     private Long version;

@@ -25,6 +25,7 @@ public class BomResponse {
     private String productCode;
     private String productName;
     private BigDecimal outputQuantity;
+    private BigDecimal expectedYieldPercent;
     private String unitOfMeasure;
     private BomStatus status;
     private String notes;

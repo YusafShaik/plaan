@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
+  Activity,
   CheckCircle2,
   ClipboardList,
   Edit,
   Eye,
+  Hash,
+  Layers,
   MoreHorizontal,
+  Package,
   Power,
   RefreshCw,
   RotateCcw,
@@ -13,10 +17,12 @@ import {
 import { Button } from '../../components/ui/Button'
 import { SearchInput } from '../../components/ui/Input'
 import { Badge } from '../../components/ui/Badge'
+import { SummaryStrip } from '../../components/ui/SummaryStrip'
 import {
   Table,
   THead,
   TBody,
+  TFoot,
   TR,
   TH,
   TD,
@@ -61,7 +67,7 @@ export function InspectionTemplatesPage({
   const [templates, setTemplates] = useState<InspectionTemplate[]>([])
   const [pageData, setPageData] = useState<PageResponse<InspectionTemplate> | null>(null)
   const [currentPage, setCurrentPage] = useState(0)
-  const [pageSize] = useState(10)
+  const [pageSize, setPageSize] = useState(10)
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<InspectionTemplateStatus | ''>('')
   const [typeFilter, setTypeFilter] = useState<InspectionType | ''>('')
@@ -215,8 +221,8 @@ export function InspectionTemplatesPage({
                   className={cn(
                     'h-8 px-3 rounded-md text-xs font-medium border transition-colors cursor-pointer whitespace-nowrap',
                     active
-                      ? 'bg-primary text-primary-foreground border-primary'
-                      : 'bg-card text-muted-foreground border-border/80 hover:text-foreground hover:bg-secondary/50'
+                      ? 'bg-surface-3 text-ink border-hairline-strong'
+                      : 'bg-surface-1 text-ink-subtle border-hairline hover:text-ink hover:bg-surface-2'
                   )}
                 >
                   {pill.label}
@@ -235,29 +241,62 @@ export function InspectionTemplatesPage({
 
       {error && <Alert variant="destructive">{error}</Alert>}
 
-      <div className="rounded-md border border-border/80 bg-card overflow-visible">
+      <SummaryStrip
+        variant="cards"
+        items={[
+          {
+            label: 'Total templates',
+            value: pageData?.totalElements ?? templates.length,
+            hint: `${templates.length} shown on page`,
+          },
+          {
+            label: 'Active',
+            value: templates.filter((t) => t.status === 'ACTIVE').length,
+            hint: 'In production QC',
+            tone: 'success',
+          },
+          {
+            label: 'Drafts',
+            value: templates.filter((t) => t.status === 'DRAFT').length,
+            hint: 'Awaiting activation',
+            tone: templates.some((t) => t.status === 'DRAFT') ? 'warning' : 'default',
+          },
+          {
+            label: 'Check parameters',
+            value: templates.reduce(
+              (s, t) => s + Number(t.parametersCount ?? t.parameters?.length ?? 0),
+              0
+            ),
+            hint: 'Checks across page',
+            tone: 'info',
+          },
+        ]}
+      />
+
+      <div className="rounded-lg border border-hairline bg-surface-1 overflow-visible">
         <Table className="border-0 rounded-none overflow-visible" tableClassName="table-fixed">
           <THead>
             <tr>
-              <TH className="w-[12%]">Code</TH>
-              <TH className="w-[34%]">Item</TH>
-              <TH className="w-[16%]">Inspection type</TH>
-              <TH className="w-[11%] text-right">Parameters</TH>
-              <TH className="w-[12%] pl-6">Status</TH>
+              <TH className="w-[4%] text-center">#</TH>
+              <TH icon={<Hash />} className="w-[12%]">Code</TH>
+              <TH icon={<Package />} className="w-[32%]">Item &amp; template</TH>
+              <TH icon={<ClipboardList />} className="w-[14%]">Type</TH>
+              <TH icon={<Layers />} className="w-[11%] text-right">Parameters</TH>
+              <TH icon={<Activity />} className="w-[12%] pl-6">Status</TH>
               <TH className="w-[15%] px-3 text-right">Actions</TH>
             </tr>
           </THead>
           <TBody>
             {isLoading && templates.length === 0 ? (
               <TR>
-                <TD colSpan={6} className="py-16 text-center text-muted-foreground">
-                  <RefreshCw className="h-4 w-4 animate-spin mx-auto mb-2 text-foreground" />
+                <TD colSpan={7} className="py-16 text-center text-ink-subtle">
+                  <RefreshCw className="h-4 w-4 animate-spin mx-auto mb-2 text-ink" />
                   Loading templates...
                 </TD>
               </TR>
             ) : templates.length === 0 ? (
               <TR>
-                <TD colSpan={6} className="p-0">
+                <TD colSpan={7} className="p-0">
                   <TableEmptyState
                     icon={<ClipboardList className="h-5 w-5" />}
                     title="No templates found"
@@ -268,7 +307,7 @@ export function InspectionTemplatesPage({
                     }
                     action={
                       hasFilters ? (
-                        <Button variant="outline" size="sm" onClick={clearFilters}>
+                        <Button variant="secondary" size="sm" onClick={clearFilters}>
                           <RotateCcw className="h-3.5 w-3.5" />
                           Reset filters
                         </Button>
@@ -278,7 +317,7 @@ export function InspectionTemplatesPage({
                 </TD>
               </TR>
             ) : (
-              templates.map((template) => {
+              templates.map((template, idx) => {
                 const isBusy = processingId === template.id
                 const paramCount = template.parametersCount ?? template.parameters?.length ?? 0
 
@@ -288,24 +327,31 @@ export function InspectionTemplatesPage({
                     clickable
                     onClick={() => openDetails(template)}
                   >
+                    <TD className="text-center font-mono text-xs text-ink-tertiary">
+                      {currentPage * pageSize + idx + 1}
+                    </TD>
                     <TD>
                       <span className="text-ref-link">{template.templateCode}</span>
                     </TD>
                     <TD>
-                      <p className="font-medium text-foreground truncate">{template.itemName}</p>
-                      <p className="text-xs text-muted-foreground truncate">
-                        {template.templateName}
+                      <p className="truncate">
+                        <span className="font-medium text-ink">{template.itemName}</span>
+                        {template.templateName && (
+                          <span className="ml-1.5 text-xs text-ink-subtle">
+                            · {template.templateName}
+                          </span>
+                        )}
                       </p>
                     </TD>
-                    <TD className="text-foreground">{TYPE_LABEL[template.inspectionType]}</TD>
+                    <TD className="text-ink">{TYPE_LABEL[template.inspectionType]}</TD>
                     <TD className="text-right tabular-nums font-medium">{paramCount}</TD>
                     <TD className="pl-6">
                       {template.status === 'ACTIVE' ? (
-                        <Badge variant="success">Active</Badge>
+                        <Badge variant="success" size="sm">Active</Badge>
                       ) : template.status === 'DRAFT' ? (
-                        <Badge variant="neutral">Draft</Badge>
+                        <Badge variant="neutral" size="sm">Draft</Badge>
                       ) : (
-                        <Badge variant="neutral">Inactive</Badge>
+                        <Badge variant="neutral" size="sm">Inactive</Badge>
                       )}
                     </TD>
                     <TD className="px-3 text-right">
@@ -316,7 +362,7 @@ export function InspectionTemplatesPage({
                         {template.status === 'DRAFT' && (
                           <Button
                             type="button"
-                            variant="outline"
+                            variant="secondary"
                             size="sm"
                             disabled={isBusy}
                             onClick={() => void handleActivate(template)}
@@ -330,19 +376,19 @@ export function InspectionTemplatesPage({
                             setOpenMenuId(openMenuId === template.id ? null : template.id)
                           }
                           aria-label="Template actions"
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-transparent text-muted-foreground hover:border-border hover:bg-secondary hover:text-foreground transition-colors cursor-pointer"
+                          className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-transparent text-ink-subtle hover:border-hairline hover:bg-surface-2 hover:text-ink transition-colors cursor-pointer"
                         >
                           <MoreHorizontal className="h-4 w-4" />
                         </button>
 
                         {openMenuId === template.id && (
-                          <div className="absolute right-0 top-9 z-40 w-44 rounded-md border border-border bg-card shadow-md py-1 text-left">
+                          <div className="absolute right-0 top-9 z-40 w-44 rounded-lg border border-hairline-strong bg-surface-4 shadow-panel py-1 text-left">
                             <button
                               type="button"
                               onClick={() => openDetails(template)}
-                              className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-foreground hover:bg-secondary/70 cursor-pointer"
+                              className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer"
                             >
-                              <Eye className="h-3.5 w-3.5 text-muted-foreground" />
+                              <Eye className="h-3.5 w-3.5 text-ink-subtle" />
                               View details
                             </button>
                             {template.status === 'DRAFT' && (
@@ -354,23 +400,23 @@ export function InspectionTemplatesPage({
                                     setTemplateToEdit(template)
                                     setIsCreateOpen(true)
                                   }}
-                                  className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-foreground hover:bg-secondary/70 cursor-pointer"
+                                  className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer"
                                 >
-                                  <Edit className="h-3.5 w-3.5 text-muted-foreground" />
+                                  <Edit className="h-3.5 w-3.5 text-ink-subtle" />
                                   Edit draft
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => void handleActivate(template)}
-                                  className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-foreground hover:bg-secondary/70 cursor-pointer"
+                                  className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer"
                                 >
-                                  <CheckCircle2 className="h-3.5 w-3.5 text-muted-foreground" />
+                                  <CheckCircle2 className="h-3.5 w-3.5 text-ink-subtle" />
                                   Activate
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => void handleDelete(template)}
-                                  className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-destructive hover:bg-destructive/10 cursor-pointer"
+                                  className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-destructive hover:bg-destructive-soft cursor-pointer"
                                 >
                                   <Trash2 className="h-3.5 w-3.5" />
                                   Delete draft
@@ -381,7 +427,7 @@ export function InspectionTemplatesPage({
                               <button
                                 type="button"
                                 onClick={() => void handleDeactivate(template)}
-                                className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-destructive hover:bg-destructive/10 cursor-pointer"
+                                className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-destructive hover:bg-destructive-soft cursor-pointer"
                               >
                                 <Power className="h-3.5 w-3.5" />
                                 Deactivate
@@ -396,6 +442,22 @@ export function InspectionTemplatesPage({
               })
             )}
           </TBody>
+          {templates.length > 0 && (
+            <TFoot>
+              <tr>
+                <td colSpan={4} className="text-ink-subtle">
+                  Page summary · {templates.length} {templates.length === 1 ? 'template' : 'templates'}
+                </td>
+                <td className="text-right tabular-nums font-medium text-ink">
+                  {templates.reduce(
+                    (s, t) => s + Number(t.parametersCount ?? t.parameters?.length ?? 0),
+                    0
+                  )}
+                </td>
+                <td colSpan={2} />
+              </tr>
+            </TFoot>
+          )}
         </Table>
 
         {pageData && (
@@ -405,6 +467,11 @@ export function InspectionTemplatesPage({
             totalElements={pageData.totalElements}
             count={templates.length}
             itemLabel="templates"
+            pageSize={pageSize}
+            onPageSizeChange={(sz) => {
+              setPageSize(sz)
+              setCurrentPage(0)
+            }}
             onPageChange={(nextPage) => load(nextPage)}
           />
         )}

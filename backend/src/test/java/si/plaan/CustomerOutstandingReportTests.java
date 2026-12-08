@@ -98,7 +98,7 @@ public class CustomerOutstandingReportTests {
 
         DispatchOrderResponse dispatch = dispatchOrderService.createDispatchOrder(org1.getId(),
                 new CreateDispatchOrderRequest(
-                        null, so.id(), today.minusDays(3), "Ship", null, null, null, null,
+                        null, so.id(), today.minusDays(3), "Ship", null, null, null, null, null,
                         DispatchOrderStatus.POSTED,
                         List.of(new DispatchOrderItemRequest(
                                 so.items().get(0).id(), table.id(), qty))));

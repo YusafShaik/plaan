@@ -38,6 +38,8 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
     private final SupplierRepository supplierRepository;
     private final WarehouseRepository warehouseRepository;
     private final ItemRepository itemRepository;
+    private final si.plaan.service.ApprovalSubmissionService approvalSubmissionService;
+    private final si.plaan.service.CustomFieldService customFieldService;
 
     private static final String PO_PREFIX = "PO-";
 
@@ -153,6 +155,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
                 .notes(request.notes() != null && !request.notes().isBlank() ? request.notes().trim() : null)
                 .status(initialStatus)
                 .currency(currency)
+                .customFields(customFieldService.validateAndNormalize(orgId, "PURCHASE_ORDER", request.customFields()))
                 .build();
 
         java.util.Set<Long> seenItemIds = new java.util.HashSet<>();
@@ -186,6 +189,19 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
 
         po.setTotalAmount(total);
         PurchaseOrder saved = purchaseOrderRepository.save(po);
+        if (initialStatus == PurchaseOrderStatus.ISSUED
+                && approvalSubmissionService.submitIfRequired(
+                        orgId,
+                        si.plaan.entity.ApprovalEntityType.PURCHASE_ORDER,
+                        saved.getId(),
+                        saved.getPoNumber(),
+                        "Purchase Order " + saved.getPoNumber() + " · " + supplier.getName(),
+                        saved.getTotalAmount(),
+                        saved.getCustomFields()).isPresent()) {
+            saved.setStatus(PurchaseOrderStatus.DRAFT);
+            saved.setApprovalState(si.plaan.entity.ApprovalState.PENDING_APPROVAL);
+            saved = purchaseOrderRepository.save(saved);
+        }
         log.info("Created purchase order {} (id: {}) for org {}", saved.getPoNumber(), saved.getId(), orgId);
 
         return mapToResponse(saved);
@@ -219,6 +235,9 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
 
         if (request.status() != null) {
             po.setStatus(request.status());
+        }
+        if (request.customFields() != null) {
+            po.setCustomFields(customFieldService.validateAndNormalize(orgId, "PURCHASE_ORDER", request.customFields()));
         }
 
         // Update items
@@ -280,6 +299,20 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
             throw new IllegalStateException("Cannot revert an ISSUED purchase order back to DRAFT");
         }
 
+        if (newStatus == PurchaseOrderStatus.ISSUED
+                && po.getApprovalState() != si.plaan.entity.ApprovalState.APPROVED
+                && approvalSubmissionService.submitIfRequired(
+                        orgId,
+                        si.plaan.entity.ApprovalEntityType.PURCHASE_ORDER,
+                        po.getId(),
+                        po.getPoNumber(),
+                        "Purchase Order " + po.getPoNumber() + " · " + po.getSupplier().getName(),
+                        po.getTotalAmount(),
+                        po.getCustomFields()).isPresent()) {
+            po.setApprovalState(si.plaan.entity.ApprovalState.PENDING_APPROVAL);
+            return mapToResponse(purchaseOrderRepository.save(po));
+        }
+
         po.setStatus(newStatus);
         PurchaseOrder saved = purchaseOrderRepository.save(po);
         log.info("Updated purchase order {} status from {} to {}", saved.getPoNumber(), currentStatus, newStatus);
@@ -314,10 +347,12 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
                 po.getExpectedDeliveryDate(),
                 po.getNotes(),
                 po.getStatus(),
+                po.getApprovalState() != null ? po.getApprovalState() : si.plaan.entity.ApprovalState.NOT_REQUIRED,
                 po.getTotalAmount(),
                 po.getCurrency(),
                 po.getItems().size(),
                 itemResponses,
+                po.getCustomFields() != null ? po.getCustomFields() : java.util.Map.of(),
                 po.getCreatedAt(),
                 po.getUpdatedAt()
         );

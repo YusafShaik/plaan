@@ -17,11 +17,15 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 @Getter
 @Setter
@@ -86,6 +90,16 @@ public class PurchaseOrder extends BaseEntity {
     public void clearItems() {
         items.clear();
     }
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "approval_state", length = 30)
+    @Builder.Default
+    private ApprovalState approvalState = ApprovalState.NOT_REQUIRED;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "custom_fields", columnDefinition = "jsonb")
+    @Builder.Default
+    private Map<String, Object> customFields = new LinkedHashMap<>();
 
     @Version
     @Column(name = "version")

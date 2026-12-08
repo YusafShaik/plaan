@@ -31,6 +31,7 @@ public class ProductionReceiptServiceImpl implements ProductionReceiptService {
     private final MaterialConsumptionRepository materialConsumptionRepository;
     private final StockMovementRepository stockMovementRepository;
     private final FinishedGoodsInspectionService finishedGoodsInspectionService;
+    private final si.plaan.service.OrganizationConfigService organizationConfigService;
 
     @Override
     @Transactional(readOnly = true)
@@ -111,6 +112,13 @@ public class ProductionReceiptServiceImpl implements ProductionReceiptService {
             }
         }
 
+        String lotCode = si.plaan.service.support.LotTrackingSupport.normalizeLotCode(request.getLotCode());
+        si.plaan.service.support.LotTrackingSupport.requireLotIfNeeded(
+                organizationConfigService.getFlowPolicies(orgId),
+                lotCode,
+                request.getExpiryDate(),
+                "production receipt of '" + order.getProduct().getName() + "'");
+
         ProductionReceipt receipt = ProductionReceipt.builder()
                 .organization(org)
                 .receiptNumber(receiptNumber)
@@ -122,6 +130,8 @@ public class ProductionReceiptServiceImpl implements ProductionReceiptService {
                 .unitOfMeasure(order.getUnitOfMeasure())
                 .status(ProductionReceiptStatus.DRAFT)
                 .notes(request.getNotes())
+                .lotCode(lotCode)
+                .expiryDate(request.getExpiryDate())
                 .build();
 
         ProductionReceipt saved = productionReceiptRepository.save(receipt);
@@ -163,9 +173,18 @@ public class ProductionReceiptServiceImpl implements ProductionReceiptService {
                     pending.stripTrailingZeros().toPlainString()));
         }
 
+        String lotCode = si.plaan.service.support.LotTrackingSupport.normalizeLotCode(request.getLotCode());
+        si.plaan.service.support.LotTrackingSupport.requireLotIfNeeded(
+                organizationConfigService.getFlowPolicies(orgId),
+                lotCode,
+                request.getExpiryDate(),
+                "production receipt of '" + order.getProduct().getName() + "'");
+
         receipt.setReceiptDate(request.getReceiptDate());
         receipt.setReceiptQuantity(request.getReceiptQuantity());
         receipt.setNotes(request.getNotes());
+        receipt.setLotCode(lotCode);
+        receipt.setExpiryDate(request.getExpiryDate());
 
         ProductionReceipt saved = productionReceiptRepository.save(receipt);
 
@@ -227,6 +246,8 @@ public class ProductionReceiptServiceImpl implements ProductionReceiptService {
                 .unitOfMeasure(receipt.getUnitOfMeasure())
                 .movementDate(receipt.getReceiptDate())
                 .referenceNumber(receipt.getReceiptNumber())
+                .lotCode(receipt.getLotCode())
+                .expiryDate(receipt.getExpiryDate())
                 .build();
         stockMovementRepository.save(movement);
 
@@ -239,9 +260,12 @@ public class ProductionReceiptServiceImpl implements ProductionReceiptService {
         receipt.setStatus(ProductionReceiptStatus.POSTED);
         ProductionReceipt saved = productionReceiptRepository.save(receipt);
 
-        // 4. Hold stock for Finished Goods Inspection when an active FG template exists
-        finishedGoodsInspectionService.createPendingFromPostedReceipt(
-                receipt.getOrganization().getId(), saved, order);
+        // 4. Hold stock for Finished Goods Inspection when enabled in org flow and an active FG template exists
+        Long orgId = receipt.getOrganization().getId();
+        if (organizationConfigService.isModuleEnabled(orgId, "QUALITY")
+                && organizationConfigService.getFlowPolicies(orgId).isFinishedGoodsQcRequired()) {
+            finishedGoodsInspectionService.createPendingFromPostedReceipt(orgId, saved, order);
+        }
 
         log.info("Posted production receipt {} for order {} in org {}: received {} {}",
                 saved.getReceiptNumber(), order.getOrderNumber(), receipt.getOrganization().getId(),
@@ -285,6 +309,8 @@ public class ProductionReceiptServiceImpl implements ProductionReceiptService {
                 .unitOfMeasure(pr.getUnitOfMeasure())
                 .status(pr.getStatus())
                 .notes(pr.getNotes())
+                .lotCode(pr.getLotCode())
+                .expiryDate(pr.getExpiryDate())
                 .createdAt(pr.getCreatedAt())
                 .updatedAt(pr.getUpdatedAt())
                 .build();

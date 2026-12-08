@@ -218,8 +218,10 @@ public class CustomerReceiptServiceImpl implements CustomerReceiptService {
         validateEligibleInvoice(invoice);
         validateAmount(receipt.getAmount(), invoice.getOutstandingAmount());
 
+        BigDecimal credited = invoice.getCreditedAmount() != null ? invoice.getCreditedAmount() : BigDecimal.ZERO;
         BigDecimal newReceived = invoice.getReceivedAmount().add(receipt.getAmount()).setScale(2, RoundingMode.HALF_UP);
-        BigDecimal newOutstanding = invoice.getTotalAmount().subtract(newReceived).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal newOutstanding = invoice.getTotalAmount().subtract(newReceived).subtract(credited)
+                .setScale(2, RoundingMode.HALF_UP);
         if (newOutstanding.compareTo(BigDecimal.ZERO) < 0) {
             throw new IllegalStateException("Receipt would over-settle invoice " + invoice.getInvoiceNumber());
         }

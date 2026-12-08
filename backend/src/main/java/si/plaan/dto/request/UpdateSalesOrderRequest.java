@@ -6,6 +6,7 @@ import jakarta.validation.constraints.NotNull;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 public record UpdateSalesOrderRequest(
     @NotNull(message = "Customer is required")
@@ -29,5 +30,15 @@ public record UpdateSalesOrderRequest(
 
     @NotEmpty(message = "At least one item is required in the sales order")
     @Valid
-    List<SalesOrderItemRequest> items
-) {}
+    List<SalesOrderItemRequest> items,
+
+    Map<String, Object> customFields
+) {
+    public UpdateSalesOrderRequest(
+            Long customerId, Long dispatchWarehouseId, LocalDate orderDate,
+            LocalDate expectedDeliveryDate, String customerPoReference, String billingAddress,
+            String shippingAddress, String notes, List<SalesOrderItemRequest> items) {
+        this(customerId, dispatchWarehouseId, orderDate, expectedDeliveryDate,
+                customerPoReference, billingAddress, shippingAddress, notes, items, null);
+    }
+}

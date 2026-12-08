@@ -11,6 +11,7 @@ import { financeService } from '../../services/financeService'
 import { useAuth } from '../../hooks/useAuth'
 import { toast } from '../../lib/feedback'
 import { formatMoney, formatQuantity } from '../../lib/format'
+import { formatGstBreakdownLine, resolveGstBreakdown } from '../../lib/tax'
 import type {
   SalesInvoice,
   SalesInvoiceStatus,
@@ -43,9 +44,12 @@ export function CreateSalesInvoiceModal({
   onSuccess,
   invoiceToEdit,
 }: CreateSalesInvoiceModalProps) {
-  const { organization } = useAuth()
+  const { organization, orgConfig } = useAuth()
   const currency = organization?.baseCurrency
   const isEditing = Boolean(invoiceToEdit)
+  const taxEnabled = orgConfig?.workspaceSettings?.taxEnabled ?? false
+  const defaultGstPercent = orgConfig?.workspaceSettings?.defaultGstPercent ?? null
+  const orgGstin = orgConfig?.workspaceSettings?.gstin ?? null
 
   const [invoiceNumber, setInvoiceNumber] = useState('SI-...')
   const [invoiceDate, setInvoiceDate] = useState(() => new Date().toISOString().split('T')[0])
@@ -55,6 +59,7 @@ export function CreateSalesInvoiceModal({
   const [selectedDispatch, setSelectedDispatch] = useState<EligibleDispatch | null>(null)
   const [formItems, setFormItems] = useState<ItemFormRow[]>([])
   const [taxAmountInput, setTaxAmountInput] = useState<string>('')
+  const [taxManual, setTaxManual] = useState(false)
   const [notes, setNotes] = useState('')
 
   const [isLoading, setIsLoading] = useState(false)
@@ -83,6 +88,7 @@ export function CreateSalesInvoiceModal({
           customerId: invoiceToEdit.customerId,
           customerCode: invoiceToEdit.customerCode,
           customerName: invoiceToEdit.customerName,
+          customerTaxId: invoiceToEdit.customerTaxId,
           billingAddress: invoiceToEdit.billingAddress,
           shippingAddress: invoiceToEdit.shippingAddress,
           warehouseId: 0,
@@ -104,6 +110,7 @@ export function CreateSalesInvoiceModal({
           }))
         )
         setTaxAmountInput(invoiceToEdit.taxAmount ? String(invoiceToEdit.taxAmount) : '')
+        setTaxManual(true)
         setNotes(invoiceToEdit.notes || '')
         setIsLoading(false)
       } else {
@@ -113,6 +120,7 @@ export function CreateSalesInvoiceModal({
         setSelectedDispatch(null)
         setFormItems([])
         setTaxAmountInput('')
+        setTaxManual(false)
         setNotes('')
 
         Promise.all([
@@ -169,14 +177,25 @@ export function CreateSalesInvoiceModal({
     return formItems.reduce((sum, item) => sum + (item.lineAmount || 0), 0)
   }, [formItems])
 
+  useEffect(() => {
+    if (!taxEnabled || taxManual || defaultGstPercent == null) return
+    const computed = Number(((subtotal * Number(defaultGstPercent)) / 100).toFixed(2))
+    setTaxAmountInput(computed > 0 ? String(computed) : '')
+  }, [subtotal, taxEnabled, taxManual, defaultGstPercent])
+
   const parsedTax = useMemo(() => {
+    if (!taxEnabled) return 0
     const val = Number(taxAmountInput)
     return Number.isFinite(val) && val >= 0 ? val : 0
-  }, [taxAmountInput])
+  }, [taxAmountInput, taxEnabled])
 
   const invoiceTotal = useMemo(() => {
     return Number((subtotal + parsedTax).toFixed(2))
   }, [subtotal, parsedTax])
+  const gstBreakdown = useMemo(
+    () => resolveGstBreakdown(parsedTax, orgGstin, selectedDispatch?.customerTaxId),
+    [parsedTax, orgGstin, selectedDispatch?.customerTaxId]
+  )
 
   const handleSubmit = async (targetStatus: SalesInvoiceStatus, e?: FormEvent) => {
     e?.preventDefault()
@@ -245,12 +264,12 @@ export function CreateSalesInvoiceModal({
       className="!max-w-[780px] max-h-[90vh] overflow-y-auto p-5 sm:p-6"
     >
       <form onSubmit={(e) => handleSubmit('DRAFT', e)} className="space-y-4">
-        <div className="flex items-start justify-between border-b border-border/80 pb-3">
+        <div className="flex items-start justify-between border-b border-hairline pb-3">
           <div>
-            <h2 className="text-lg font-semibold tracking-tight text-foreground">
+            <h2 className="text-lg font-semibold tracking-[-0.3px] text-ink">
               {isEditing ? `Edit sales invoice · ${invoiceNumber}` : 'Create sales invoice'}
             </h2>
-            <p className="mt-0.5 text-xs text-muted-foreground">
+            <p className="mt-0.5 text-xs text-ink-subtle">
               Bill a customer from a posted dispatch order.
             </p>
           </div>
@@ -258,7 +277,7 @@ export function CreateSalesInvoiceModal({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="flex h-8 w-8 items-center justify-center rounded-md border border-border/80 bg-secondary/70 text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors cursor-pointer"
+            className="flex h-8 w-8 items-center justify-center rounded-md border border-hairline bg-surface-2 text-ink-subtle hover:bg-surface-2 hover:text-ink transition-colors cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
@@ -268,16 +287,16 @@ export function CreateSalesInvoiceModal({
 
         <div className="space-y-3">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="flex min-h-14 flex-col justify-center rounded-md border border-border/80 bg-secondary px-3.5 py-2">
-              <span className="text-xs font-medium text-muted-foreground select-none leading-none mb-1.5">
+            <div className="flex min-h-14 flex-col justify-center rounded-md border border-hairline bg-surface-2 px-3.5 py-2">
+              <span className="text-xs font-medium text-ink-subtle select-none leading-none mb-1.5">
                 Invoice number
               </span>
               <div className="flex items-center justify-between gap-2">
-                <span className="tabular-nums text-sm font-medium text-foreground">
+                <span className="tabular-nums text-sm font-medium text-ink">
                   {invoiceNumber}
                 </span>
                 {!isEditing && (
-                  <span className="text-xs text-muted-foreground select-none">Auto</span>
+                  <span className="text-xs text-ink-subtle select-none">Auto</span>
                 )}
               </div>
             </div>
@@ -301,11 +320,11 @@ export function CreateSalesInvoiceModal({
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="sm:col-span-2">
               {isEditing ? (
-                <div className="flex min-h-14 flex-col justify-center rounded-md border border-border/80 bg-secondary px-3.5 py-2">
-                  <span className="text-xs font-medium text-muted-foreground select-none leading-none mb-1.5">
+                <div className="flex min-h-14 flex-col justify-center rounded-md border border-hairline bg-surface-2 px-3.5 py-2">
+                  <span className="text-xs font-medium text-ink-subtle select-none leading-none mb-1.5">
                     Dispatch *
                   </span>
-                  <span className="tabular-nums text-sm font-medium text-foreground">
+                  <span className="tabular-nums text-sm font-medium text-ink">
                     {selectedDispatch?.dispatchNumber || '—'}
                   </span>
                 </div>
@@ -324,31 +343,31 @@ export function CreateSalesInvoiceModal({
               )}
             </div>
 
-            <div className="flex min-h-14 flex-col justify-center rounded-md border border-border/80 bg-secondary px-3.5 py-2">
-              <span className="text-xs font-medium text-muted-foreground select-none leading-none mb-1.5">
+            <div className="flex min-h-14 flex-col justify-center rounded-md border border-hairline bg-surface-2 px-3.5 py-2">
+              <span className="text-xs font-medium text-ink-subtle select-none leading-none mb-1.5">
                 Sales order
               </span>
-              <span className="tabular-nums text-sm font-medium text-foreground truncate">
+              <span className="tabular-nums text-sm font-medium text-ink truncate">
                 {selectedDispatch?.salesOrderNumber || 'Auto-populated'}
               </span>
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="flex min-h-14 flex-col justify-center rounded-md border border-border/80 bg-secondary px-3.5 py-2">
-              <span className="text-xs font-medium text-muted-foreground select-none leading-none mb-1.5">
+            <div className="flex min-h-14 flex-col justify-center rounded-md border border-hairline bg-surface-2 px-3.5 py-2">
+              <span className="text-xs font-medium text-ink-subtle select-none leading-none mb-1.5">
                 Customer
               </span>
-              <span className="text-sm font-medium text-foreground truncate">
+              <span className="text-sm font-medium text-ink truncate">
                 {selectedDispatch?.customerName || 'Auto-populated from dispatch'}
               </span>
             </div>
 
-            <div className="flex min-h-14 flex-col justify-center rounded-md border border-border/80 bg-secondary px-3.5 py-2">
-              <span className="text-xs font-medium text-muted-foreground select-none leading-none mb-1.5">
+            <div className="flex min-h-14 flex-col justify-center rounded-md border border-hairline bg-surface-2 px-3.5 py-2">
+              <span className="text-xs font-medium text-ink-subtle select-none leading-none mb-1.5">
                 Billing address
               </span>
-              <span className="text-sm font-medium text-foreground truncate">
+              <span className="text-sm font-medium text-ink truncate">
                 {selectedDispatch?.billingAddress || selectedDispatch?.shippingAddress || '—'}
               </span>
             </div>
@@ -356,10 +375,10 @@ export function CreateSalesInvoiceModal({
         </div>
 
         <div className="space-y-2">
-          <h3 className="text-xs font-semibold text-foreground">Invoice items</h3>
-          <div className="rounded-md border border-border/80 bg-card overflow-hidden">
+          <h3 className="text-xs font-semibold text-ink">Invoice items</h3>
+          <div className="rounded-lg border border-hairline bg-surface-1 overflow-hidden">
             {formItems.length === 0 ? (
-              <div className="py-6 px-4 text-center text-xs text-muted-foreground">
+              <div className="py-6 px-4 text-center text-xs text-ink-subtle">
                 Select a dispatch above to automatically populate dispatched items and selling prices.
               </div>
             ) : (
@@ -377,16 +396,16 @@ export function CreateSalesInvoiceModal({
                   {formItems.map((item) => (
                     <TR key={item.dispatchOrderItemId}>
                       <TD>
-                        <p className="font-medium text-foreground truncate">{item.itemName}</p>
-                        <p className="text-ref text-muted-foreground">{item.itemCode}</p>
+                        <p className="font-medium text-ink truncate">{item.itemName}</p>
+                        <p className="text-ref text-ink-subtle">{item.itemCode}</p>
                       </TD>
                       <TD className="text-right tabular-nums font-medium">
                         {formatQuantity(item.quantity)}
                       </TD>
-                      <TD className="pl-4 text-xs text-muted-foreground uppercase">
+                      <TD className="pl-4 text-xs text-ink-subtle uppercase">
                         {item.unitOfMeasure}
                       </TD>
-                      <TD className="text-right tabular-nums text-muted-foreground">
+                      <TD className="text-right tabular-nums text-ink-subtle">
                         {formatMoney(item.unitPrice, currency, 2)}
                       </TD>
                       <TD className="text-right tabular-nums font-medium">
@@ -398,28 +417,43 @@ export function CreateSalesInvoiceModal({
               </Table>
             )}
 
-            <div className="flex flex-wrap items-center justify-end gap-5 border-t border-border/80 bg-surface-muted/50 px-4 py-2.5 text-xs">
+            <div className="flex flex-wrap items-center justify-end gap-5 border-t border-hairline bg-surface-2/50 px-4 py-2.5 text-xs">
               <div className="flex items-center gap-2">
-                <span className="text-muted-foreground">Subtotal</span>
-                <span className="font-medium tabular-nums text-foreground">
+                <span className="text-ink-subtle">Subtotal</span>
+                <span className="font-medium tabular-nums text-ink">
                   {formatMoney(subtotal, currency, 2)}
                 </span>
               </div>
-              <div className="flex items-center gap-2">
-                <span className="text-muted-foreground">Tax amount</span>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={taxAmountInput}
-                  onChange={(e) => setTaxAmountInput(e.target.value)}
-                  placeholder="0.00"
-                  className="h-8 w-24 rounded-md border border-border/80 bg-card px-2.5 text-right text-xs font-medium tabular-nums text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:border-foreground focus:ring-1 focus:ring-foreground"
-                />
-              </div>
-              <div className="flex items-center gap-2 border-l border-border/80 pl-4">
-                <span className="font-medium text-foreground">Invoice total</span>
-                <span className="text-sm font-semibold tabular-nums text-foreground">
+              {taxEnabled && (
+                <div className="flex flex-col items-end gap-1">
+                  <div className="flex items-center gap-2">
+                    <span className="text-ink-subtle">
+                      {defaultGstPercent != null
+                        ? `GST (${Number(defaultGstPercent)}%)`
+                        : 'Tax amount'}
+                    </span>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={taxAmountInput}
+                      onChange={(e) => {
+                        setTaxManual(true)
+                        setTaxAmountInput(e.target.value)
+                      }}
+                      placeholder="0.00"
+                      className="h-8 w-24 rounded-md border border-hairline bg-surface-1 px-2.5 text-right text-xs font-medium tabular-nums text-ink placeholder:text-ink-tertiary focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/25"
+                    />
+                  </div>
+                  <span className="text-xs text-ink-subtle tabular-nums whitespace-nowrap">
+                    {formatGstBreakdownLine(gstBreakdown, (n) => formatMoney(n, currency, 2))}
+                    {gstBreakdown.mode === 'UNKNOWN' ? ' · set GSTINs for IGST' : ''}
+                  </span>
+                </div>
+              )}
+              <div className="flex items-center gap-2 border-l border-hairline pl-4">
+                <span className="font-medium text-ink">Invoice total</span>
+                <span className="text-sm font-semibold tabular-nums text-ink">
                   {formatMoney(invoiceTotal, currency, 2)}
                 </span>
               </div>
@@ -435,13 +469,13 @@ export function CreateSalesInvoiceModal({
           disabled={isLoading || isSubmitting}
         />
 
-        <div className="flex items-center justify-end gap-2.5 border-t border-border/80 pt-4">
+        <div className="flex items-center justify-end gap-2.5 border-t border-hairline pt-4">
           <Button type="button" variant="ghost" disabled={isSubmitting} onClick={onClose}>
             Cancel
           </Button>
           <Button
             type="button"
-            variant="outline"
+            variant="secondary"
             disabled={isSubmitting}
             onClick={() => void handleSubmit('DRAFT')}
           >

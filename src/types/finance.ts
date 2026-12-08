@@ -37,6 +37,7 @@ export interface PurchaseInvoice {
   supplierId: number
   supplierCode: string
   supplierName: string
+  supplierTaxId?: string | null
   subtotal: number
   taxAmount: number
   totalAmount: number
@@ -75,6 +76,7 @@ export interface EligibleGrn {
   supplierId: number
   supplierCode: string
   supplierName: string
+  supplierTaxId?: string | null
   warehouseId: number
   warehouseCode: string
   warehouseName: string
@@ -140,6 +142,7 @@ export interface SalesInvoiceItem {
   itemCode: string
   itemName: string
   unitOfMeasure: string
+  hsnCode?: string | null
   quantity: number
   unitPrice: number
   lineAmount: number
@@ -166,12 +169,14 @@ export interface SalesInvoice {
   customerId: number
   customerCode: string
   customerName: string
+  customerTaxId?: string | null
   billingAddress?: string
   shippingAddress?: string
   subtotal: number
   taxAmount: number
   totalAmount: number
   receivedAmount: number
+  creditedAmount: number
   outstandingAmount: number
   paymentStatus: InvoicePaymentStatus
   receiptHistory: CustomerReceiptHistoryItem[]
@@ -203,6 +208,7 @@ export interface EligibleDispatch {
   customerId: number
   customerCode: string
   customerName: string
+  customerTaxId?: string | null
   billingAddress?: string
   shippingAddress?: string
   warehouseId: number
@@ -363,6 +369,108 @@ export interface UpdateCustomerReceiptPayload {
 export interface CustomerReceiptFilterParams {
   search?: string
   status?: CustomerReceiptStatus
+  page?: number
+  size?: number
+}
+
+export type SalesCreditNoteStatus = 'DRAFT' | 'POSTED'
+
+export interface SalesCreditNoteItem {
+  id: number
+  salesInvoiceItemId: number
+  itemId: number
+  itemCode: string
+  itemName: string
+  unitOfMeasure: string
+  quantity: number
+  unitPrice: number
+  lineAmount: number
+}
+
+export interface SalesCreditNote {
+  id: number
+  creditNoteNumber: string
+  creditNoteDate: string
+  salesInvoiceId: number
+  invoiceNumber: string
+  customerId: number
+  customerCode: string
+  customerName: string
+  invoiceTotal: number
+  previouslyCredited: number
+  outstandingAmount: number
+  amount: number
+  receiveStock: boolean
+  warehouseId?: number | null
+  warehouseCode?: string | null
+  warehouseName?: string | null
+  reason?: string
+  notes?: string
+  status: SalesCreditNoteStatus
+  items: SalesCreditNoteItem[]
+  createdAt: string
+  updatedAt: string
+}
+
+export interface EligibleCreditInvoiceItem {
+  salesInvoiceItemId: number
+  itemId: number
+  itemCode: string
+  itemName: string
+  unitOfMeasure: string
+  invoicedQuantity: number
+  previouslyReturnedQuantity: number
+  returnableQuantity: number
+  unitPrice: number
+  lineAmount: number
+}
+
+export interface EligibleCreditInvoice {
+  id: number
+  invoiceNumber: string
+  invoiceDate: string
+  customerId: number
+  customerCode: string
+  customerName: string
+  totalAmount: number
+  receivedAmount: number
+  outstandingAmount: number
+  defaultWarehouseId?: number | null
+  defaultWarehouseCode?: string | null
+  defaultWarehouseName?: string | null
+  items: EligibleCreditInvoiceItem[]
+}
+
+export interface SalesCreditNoteItemPayload {
+  salesInvoiceItemId: number
+  quantity: number
+}
+
+export interface CreateSalesCreditNotePayload {
+  creditNoteNumber?: string
+  creditNoteDate: string
+  salesInvoiceId: number
+  items: SalesCreditNoteItemPayload[]
+  receiveStock?: boolean
+  warehouseId?: number | null
+  reason?: string
+  notes?: string
+  status?: SalesCreditNoteStatus
+}
+
+export interface UpdateSalesCreditNotePayload {
+  creditNoteDate: string
+  items: SalesCreditNoteItemPayload[]
+  receiveStock?: boolean
+  warehouseId?: number | null
+  reason?: string
+  notes?: string
+  status?: SalesCreditNoteStatus
+}
+
+export interface SalesCreditNoteFilterParams {
+  search?: string
+  status?: SalesCreditNoteStatus
   page?: number
   size?: number
 }

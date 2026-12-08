@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ChevronLeft, ChevronRight, Search } from 'lucide-react'
+import { Search } from 'lucide-react'
 import { ReportPageLayout, ReportSummaryCards } from './ReportPageLayout'
 import { DateField } from '../../components/ui/DateField'
 import { Select } from '../../components/ui/Select'
-import { Button } from '../../components/ui/Button'
 import { Alert } from '../../components/ui/Alert'
-import { Table, THead, TBody, TR, TH, TD, RefLink } from '../../components/ui/Table'
+import { Table, THead, TBody, TR, TH, TD, RefLink, TablePagination } from '../../components/ui/Table'
 import { ExpenseDetailsModal } from '../finance/ExpenseDetailsModal'
 import { financeService } from '../../services/financeService'
 import { reportsService } from '../../services/reportsService'
@@ -68,7 +67,7 @@ export function ExpenseReport({ onBack }: ExpenseReportProps) {
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | ''>('')
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(0)
-  const [pageSize] = useState(20)
+  const [pageSize, setPageSize] = useState(10)
 
   const [categories, setCategories] = useState<ExpenseCategory[]>([])
   const [report, setReport] = useState<ExpenseReportData | null>(null)
@@ -165,7 +164,7 @@ export function ExpenseReport({ onBack }: ExpenseReportProps) {
         filters={
           <div className="space-y-3">
             <div className="relative max-w-xl">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-subtle pointer-events-none" />
               <input
                 type="search"
                 value={search}
@@ -174,7 +173,7 @@ export function ExpenseReport({ onBack }: ExpenseReportProps) {
                   setPage(0)
                 }}
                 placeholder="Search expense number, description or payee..."
-                className="flex h-10 w-full rounded-md border border-border/80 bg-secondary pl-10 pr-3.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-foreground focus:ring-1 focus:ring-foreground"
+                className="flex h-10 w-full rounded-md border border-hairline bg-surface-2 pl-10 pr-3.5 text-xs text-ink placeholder:text-ink-subtle focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/25"
               />
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -243,41 +242,6 @@ export function ExpenseReport({ onBack }: ExpenseReportProps) {
             />
           ) : null
         }
-        footer={
-          report && report.expenses.totalElements > 0 ? (
-            <div className="flex items-center justify-between border-t border-border pt-4 text-xs text-muted-foreground">
-              <div>
-                Showing {report.expenses.content.length} of {report.expenses.totalElements}{' '}
-                expenses
-              </div>
-              <div className="flex items-center gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setPage((p) => Math.max(0, p - 1))}
-                  disabled={page === 0 || isLoading}
-                  className="h-8 gap-1 text-xs"
-                >
-                  <ChevronLeft className="h-3.5 w-3.5" />
-                  Prev
-                </Button>
-                <span>
-                  Page {page + 1} of {Math.max(1, report.expenses.totalPages)}
-                </span>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setPage((p) => p + 1)}
-                  disabled={page + 1 >= report.expenses.totalPages || isLoading}
-                  className="h-8 gap-1 text-xs"
-                >
-                  Next
-                  <ChevronRight className="h-3.5 w-3.5" />
-                </Button>
-              </div>
-            </div>
-          ) : null
-        }
       >
         {error && <Alert variant="destructive">{error}</Alert>}
 
@@ -285,8 +249,8 @@ export function ExpenseReport({ onBack }: ExpenseReportProps) {
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-5">
             {report.byCategory.length > 0 && (
               <section className="space-y-3">
-                <h2 className="text-sm font-semibold text-foreground">Expenses by category</h2>
-                <div className="rounded-md border border-border bg-card px-4 py-4 shadow-xs space-y-4">
+                <h2 className="text-sm font-semibold text-ink">Expenses by category</h2>
+                <div className="rounded-lg border border-hairline bg-surface-1 px-4 py-4 space-y-4">
                   {report.byCategory.map((category) => {
                     const pct =
                       maxCategoryValue > 0
@@ -295,19 +259,19 @@ export function ExpenseReport({ onBack }: ExpenseReportProps) {
                     return (
                       <div key={category.categoryId} className="space-y-1.5">
                         <div className="flex items-center justify-between gap-3">
-                          <span className="text-sm font-medium text-foreground">
+                          <span className="text-sm font-medium text-ink">
                             {category.categoryName}
                           </span>
-                          <span className="text-sm font-semibold tabular-nums text-foreground">
+                          <span className="text-sm font-semibold tabular-nums text-ink">
                             {formatMoney(category.amount, currency)}
-                            <span className="ml-2 text-xs font-medium text-muted-foreground">
+                            <span className="ml-2 text-xs font-medium text-ink-subtle">
                               {formatPercent(category.percentage)}
                             </span>
                           </span>
                         </div>
-                        <div className="h-2 w-full rounded-md bg-secondary overflow-hidden">
+                        <div className="h-2 w-full rounded-full bg-surface-2 overflow-hidden">
                           <div
-                            className="h-full rounded-md bg-foreground"
+                            className="h-full rounded-full bg-primary"
                             style={{ width: `${pct}%` }}
                           />
                         </div>
@@ -320,10 +284,10 @@ export function ExpenseReport({ onBack }: ExpenseReportProps) {
 
             {report.byPaymentMethod.length > 0 && (
               <section className="space-y-3">
-                <h2 className="text-sm font-semibold text-foreground">
+                <h2 className="text-sm font-semibold text-ink">
                   Payment method breakdown
                 </h2>
-                <div className="rounded-md border border-border bg-card px-4 py-4 shadow-xs space-y-4">
+                <div className="rounded-lg border border-hairline bg-surface-1 px-4 py-4 space-y-4">
                   {report.byPaymentMethod.map((method) => {
                     const pct =
                       maxPaymentValue > 0
@@ -332,28 +296,28 @@ export function ExpenseReport({ onBack }: ExpenseReportProps) {
                     return (
                       <div key={method.paymentMethod} className="space-y-1.5">
                         <div className="flex items-center justify-between gap-3">
-                          <span className="text-sm font-medium text-foreground">
+                          <span className="text-sm font-medium text-ink">
                             {METHOD_LABEL[method.paymentMethod]}
                           </span>
-                          <span className="text-sm font-semibold tabular-nums text-foreground">
+                          <span className="text-sm font-semibold tabular-nums text-ink">
                             {formatMoney(method.amount, currency)}
-                            <span className="ml-2 text-xs font-medium text-muted-foreground">
+                            <span className="ml-2 text-xs font-medium text-ink-subtle">
                               {formatPercent(method.percentage)}
                             </span>
                           </span>
                         </div>
-                        <div className="h-2 w-full rounded-md bg-secondary overflow-hidden">
+                        <div className="h-2 w-full rounded-full bg-surface-2 overflow-hidden">
                           <div
-                            className="h-full rounded-md bg-foreground"
+                            className="h-full rounded-full bg-primary"
                             style={{ width: `${pct}%` }}
                           />
                         </div>
                       </div>
                     )
                   })}
-                  <div className="flex items-center justify-between border-t border-border pt-3">
-                    <span className="text-sm font-medium text-foreground">Total Expenses</span>
-                    <span className="text-sm font-semibold tabular-nums text-foreground">
+                  <div className="flex items-center justify-between border-t border-hairline pt-3">
+                    <span className="text-sm font-medium text-ink">Total Expenses</span>
+                    <span className="text-sm font-semibold tabular-nums text-ink">
                       {formatMoney(report.summary.totalExpenses, currency)}
                     </span>
                   </div>
@@ -364,8 +328,8 @@ export function ExpenseReport({ onBack }: ExpenseReportProps) {
         )}
 
         <section className="space-y-2">
-          <h2 className="text-sm font-semibold text-foreground">Expense transactions</h2>
-          <div className="overflow-hidden rounded-md border border-border bg-card shadow-xs">
+          <h2 className="text-sm font-semibold text-ink">Expense transactions</h2>
+          <div className="overflow-hidden rounded-lg border border-hairline bg-surface-1">
             <Table className="border-0 rounded-none shadow-none bg-transparent">
               <THead>
                 <tr>
@@ -380,13 +344,13 @@ export function ExpenseReport({ onBack }: ExpenseReportProps) {
               <TBody>
                 {isLoading && !report ? (
                   <TR>
-                    <TD colSpan={6} className="py-14 text-center text-muted-foreground">
+                    <TD colSpan={6} className="py-14 text-center text-ink-subtle">
                       Loading expense report...
                     </TD>
                   </TR>
                 ) : !report || report.expenses.content.length === 0 ? (
                   <TR>
-                    <TD colSpan={6} className="py-14 text-center text-muted-foreground">
+                    <TD colSpan={6} className="py-14 text-center text-ink-subtle">
                       No posted expenses match the selected filters.
                     </TD>
                   </TR>
@@ -400,31 +364,31 @@ export function ExpenseReport({ onBack }: ExpenseReportProps) {
                       >
                         <TD>
                           <RefLink>{row.expenseNumber}</RefLink>
-                          <div className="text-xs text-muted-foreground mt-0.5">
+                          <div className="text-xs text-ink-subtle mt-0.5">
                             {formatDate(row.expenseDate)}
                           </div>
-                          <div className="text-sm text-foreground mt-0.5">{row.description}</div>
+                          <div className="text-sm text-ink mt-0.5">{row.description}</div>
                         </TD>
-                        <TD className="text-sm text-foreground">{row.categoryName}</TD>
-                        <TD className="text-sm text-muted-foreground">
+                        <TD className="text-sm text-ink">{row.categoryName}</TD>
+                        <TD className="text-sm text-ink-subtle">
                           {row.paidTo?.trim() ? row.paidTo : '—'}
                         </TD>
-                        <TD className="text-sm text-foreground">
+                        <TD className="text-sm text-ink">
                           {METHOD_LABEL[row.paymentMethod]}
                         </TD>
-                        <TD className="text-xs text-ref text-muted-foreground">
+                        <TD className="text-xs text-ref text-ink-subtle">
                           {row.paymentReference?.trim() ? row.paymentReference : '—'}
                         </TD>
-                        <TD className="tabular-nums text-xs tabular-nums font-medium text-foreground">
+                        <TD className="tabular-nums text-xs tabular-nums font-medium text-ink">
                           {formatMoney(row.amount, currency)}
                         </TD>
                       </TR>
                     ))}
                     <TR>
-                      <TD colSpan={5} className="text-sm font-semibold text-foreground">
+                      <TD colSpan={5} className="text-sm font-semibold text-ink">
                         Total
                       </TD>
-                      <TD className="tabular-nums text-xs tabular-nums font-semibold text-foreground">
+                      <TD className="tabular-nums text-xs tabular-nums font-semibold text-ink">
                         {formatMoney(report.summary.totalExpenses, currency)}
                       </TD>
                     </TR>
@@ -432,6 +396,21 @@ export function ExpenseReport({ onBack }: ExpenseReportProps) {
                 )}
               </TBody>
             </Table>
+            {report && (
+              <TablePagination
+                page={page}
+                totalPages={report.expenses.totalPages}
+                totalElements={report.expenses.totalElements}
+                count={report.expenses.content.length}
+                itemLabel="expenses"
+                pageSize={pageSize}
+                onPageSizeChange={(sz) => {
+                  setPageSize(sz)
+                  setPage(0)
+                }}
+                onPageChange={setPage}
+              />
+            )}
           </div>
         </section>
       </ReportPageLayout>

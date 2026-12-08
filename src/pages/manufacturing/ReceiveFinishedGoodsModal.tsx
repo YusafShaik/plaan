@@ -5,6 +5,7 @@ import { Button } from '../../components/ui/Button'
 import { Input } from '../../components/ui/Input'
 import { DateField } from '../../components/ui/DateField'
 import { manufacturingService } from '../../services/manufacturingService'
+import { useAuth } from '../../hooks/useAuth'
 import { confirmAction, toast } from '../../lib/feedback'
 import type {
   ProductionOrder,
@@ -28,9 +29,16 @@ export function ReceiveFinishedGoodsModal({
   onClose,
   onSuccess,
 }: ReceiveFinishedGoodsModalProps) {
+  const { orgConfig } = useAuth()
+  const lotMode = orgConfig?.flowPolicies?.lotTracking ?? 'NONE'
+  const lotEnabled = lotMode !== 'NONE'
+  const lotRequired = lotMode === 'REQUIRED'
+
   const [receiptNumber, setReceiptNumber] = useState('PR-...')
   const [receiptDate, setReceiptDate] = useState(() => new Date().toISOString().split('T')[0])
   const [receiptQuantity, setReceiptQuantity] = useState<number | string>('')
+  const [lotCode, setLotCode] = useState('')
+  const [expiryDate, setExpiryDate] = useState('')
   const [notes, setNotes] = useState('')
 
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -53,6 +61,8 @@ export function ReceiveFinishedGoodsModal({
       Promise.resolve().then(() => {
         setReceiptDate(new Date().toISOString().split('T')[0])
         setReceiptQuantity(pendingQuantity > 0 ? pendingQuantity : '')
+        setLotCode('')
+        setExpiryDate('')
         setNotes('')
         setError(null)
       })
@@ -61,6 +71,8 @@ export function ReceiveFinishedGoodsModal({
         setReceiptNumber(initialDraft.receiptNumber)
         setReceiptDate(initialDraft.receiptDate)
         setReceiptQuantity(initialDraft.receiptQuantity)
+        setLotCode(initialDraft.lotCode || '')
+        setExpiryDate(initialDraft.expiryDate || '')
         setNotes(initialDraft.notes || '')
         setError(null)
       })
@@ -106,6 +118,16 @@ export function ReceiveFinishedGoodsModal({
       return
     }
 
+    if (lotRequired && (!lotCode.trim() || !expiryDate)) {
+      setError('Lot / batch and expiry date are required for finished goods receipt.')
+      return
+    }
+
+    const lotPayload = {
+      lotCode: lotCode.trim() || null,
+      expiryDate: expiryDate || null,
+    }
+
     setIsSubmitting(true)
     try {
       if (initialDraft) {
@@ -113,6 +135,7 @@ export function ReceiveFinishedGoodsModal({
           receiptDate,
           receiptQuantity: parsedQty,
           notes: notes.trim() || undefined,
+          ...lotPayload,
           postImmediately,
         })
       } else {
@@ -122,6 +145,7 @@ export function ReceiveFinishedGoodsModal({
           productionOrderId: order.id,
           receiptQuantity: parsedQty,
           notes: notes.trim() || undefined,
+          ...lotPayload,
           postImmediately,
         })
       }
@@ -171,9 +195,9 @@ export function ReceiveFinishedGoodsModal({
     >
       <div className="space-y-4">
         {/* Header matching Screenshot 0 */}
-        <div className="flex items-center justify-between pb-3 border-b border-border/80">
+        <div className="flex items-center justify-between pb-3 border-b border-hairline">
           <div>
-            <h2 className="text-xl font-semibold tracking-tight text-foreground">
+            <h2 className="text-xl font-semibold tracking-[-0.4px] text-ink">
               {initialDraft
                 ? `Edit production receipt (${receiptNumber})`
                 : 'Receive finished goods'}
@@ -183,7 +207,7 @@ export function ReceiveFinishedGoodsModal({
           <button
             type="button"
             onClick={onClose}
-            className="flex h-8 w-8 items-center justify-center rounded-md border border-border/80 bg-secondary/80 text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors cursor-pointer"
+            className="flex h-8 w-8 items-center justify-center rounded-md border border-hairline bg-surface-2 text-ink-subtle hover:bg-surface-2 hover:text-ink transition-colors cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
@@ -191,7 +215,7 @@ export function ReceiveFinishedGoodsModal({
 
         {/* Feedback banners */}
         {error && (
-          <div className="flex items-start gap-2.5 rounded-md border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive">
+          <div className="flex items-start gap-2.5 rounded-md border border-destructive/30 bg-destructive-soft p-3 text-xs text-destructive">
             <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
             <p className="flex-1 font-medium">{error}</p>
           </div>
@@ -208,11 +232,11 @@ export function ReceiveFinishedGoodsModal({
 
         <div className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="flex min-h-14 w-full flex-col justify-center rounded-md border border-border/70 bg-secondary px-3.5 py-2 select-none">
-              <span className="text-xs font-medium text-muted-foreground leading-none">
+            <div className="flex min-h-14 w-full flex-col justify-center rounded-md border border-hairline bg-surface-2 px-3.5 py-2 select-none">
+              <span className="text-xs font-medium text-ink-subtle leading-none">
                 Receipt number
               </span>
-              <span className="mt-1 text-sm font-medium tabular-nums text-foreground">
+              <span className="mt-1 text-sm font-medium tabular-nums text-ink">
                 {receiptNumber}
               </span>
             </div>
@@ -223,54 +247,54 @@ export function ReceiveFinishedGoodsModal({
               onChange={(e) => setReceiptDate(e.target.value)}
             />
 
-            <div className="flex min-h-14 w-full flex-col justify-center rounded-md border border-border/70 bg-secondary px-3.5 py-2 select-none">
-              <span className="text-xs font-medium text-muted-foreground leading-none">
+            <div className="flex min-h-14 w-full flex-col justify-center rounded-md border border-hairline bg-surface-2 px-3.5 py-2 select-none">
+              <span className="text-xs font-medium text-ink-subtle leading-none">
                 Production order
               </span>
-              <span className="mt-1 text-sm font-medium tabular-nums text-foreground">
+              <span className="mt-1 text-sm font-medium tabular-nums text-ink">
                 {order.orderNumber}
               </span>
             </div>
 
-            <div className="flex min-h-14 w-full flex-col justify-center rounded-md border border-border/70 bg-secondary px-3.5 py-2 select-none">
-              <span className="text-xs font-medium text-muted-foreground leading-none">
+            <div className="flex min-h-14 w-full flex-col justify-center rounded-md border border-hairline bg-surface-2 px-3.5 py-2 select-none">
+              <span className="text-xs font-medium text-ink-subtle leading-none">
                 Product
               </span>
-              <span className="mt-1 text-sm font-medium text-foreground truncate">
+              <span className="mt-1 text-sm font-medium text-ink truncate">
                 {order.productName}
               </span>
             </div>
           </div>
 
-          <div className="flex min-h-14 w-full flex-col justify-center rounded-md border border-border/70 bg-secondary px-3.5 py-2 select-none">
-            <span className="text-xs font-medium text-muted-foreground leading-none">
+          <div className="flex min-h-14 w-full flex-col justify-center rounded-md border border-hairline bg-surface-2 px-3.5 py-2 select-none">
+            <span className="text-xs font-medium text-ink-subtle leading-none">
               Receiving warehouse
             </span>
-            <span className="mt-1 text-sm font-medium text-foreground">
+            <span className="mt-1 text-sm font-medium text-ink">
               {order.finishedGoodsWarehouseName}
             </span>
           </div>
 
           {/* Divider */}
-          <div className="border-t border-border/80 pt-2" />
+          <div className="border-t border-hairline pt-2" />
 
           {/* Summary Quantities matching Screenshot 0 */}
           <div className="space-y-1.5 text-xs">
             <div>
-              <span className="text-muted-foreground">Ordered quantity</span>{' '}
-              <span className="font-medium text-foreground tabular-nums ml-2">
+              <span className="text-ink-subtle">Ordered quantity</span>{' '}
+              <span className="font-medium text-ink tabular-nums ml-2">
                 {formatQuantity(orderedQuantity)} {uom}
               </span>
             </div>
             <div>
-              <span className="text-muted-foreground">Previously received</span>{' '}
-              <span className="font-medium text-foreground tabular-nums ml-2">
+              <span className="text-ink-subtle">Previously received</span>{' '}
+              <span className="font-medium text-ink tabular-nums ml-2">
                 {formatQuantity(previouslyReceived)} {uom}
               </span>
             </div>
             <div>
-              <span className="text-muted-foreground">Pending quantity</span>{' '}
-              <span className="font-medium text-foreground tabular-nums ml-2">
+              <span className="text-ink-subtle">Pending quantity</span>{' '}
+              <span className="font-medium text-ink tabular-nums ml-2">
                 {formatQuantity(pendingQuantity)} {uom}
               </span>
             </div>
@@ -293,35 +317,51 @@ export function ReceiveFinishedGoodsModal({
               placeholder={`Max ${formatQuantity(pendingQuantity)}`}
             />
 
-            <div className="flex min-h-14 w-full flex-col justify-center rounded-md border border-border/70 bg-secondary px-3.5 py-2 select-none">
-              <span className="text-xs font-medium text-muted-foreground leading-none">
+            <div className="flex min-h-14 w-full flex-col justify-center rounded-md border border-hairline bg-surface-2 px-3.5 py-2 select-none">
+              <span className="text-xs font-medium text-ink-subtle leading-none">
                 UOM
               </span>
-              <span className="mt-1 text-sm font-medium uppercase text-foreground">
+              <span className="mt-1 text-sm font-medium uppercase text-ink">
                 {uom}
               </span>
             </div>
           </div>
 
+          {lotEnabled && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <Input
+                label={lotRequired ? 'Lot / batch *' : 'Lot / batch'}
+                placeholder="LOT-…"
+                value={lotCode}
+                onChange={(e) => setLotCode(e.target.value)}
+              />
+              <DateField
+                label={lotRequired ? 'Expiry date *' : 'Expiry date'}
+                value={expiryDate}
+                onChange={(e) => setExpiryDate(e.target.value)}
+              />
+            </div>
+          )}
+
           {/* Dynamic Calculation Box */}
-          <div className="rounded-md border border-border/80 bg-surface-subtle p-3.5 space-y-1.5 text-xs">
+          <div className="rounded-md border border-hairline bg-surface-2 p-3.5 space-y-1.5 text-xs">
             <div>
-              <span className="text-muted-foreground">Total received after posting</span>{' '}
-              <span className="font-medium text-foreground tabular-nums ml-2">
+              <span className="text-ink-subtle">Total received after posting</span>{' '}
+              <span className="font-medium text-ink tabular-nums ml-2">
                 {formatQuantity(totalAfterPosting)} {uom}
               </span>
             </div>
             <div>
-              <span className="text-muted-foreground">Remaining production quantity</span>{' '}
-              <span className="font-medium text-foreground tabular-nums ml-2">
+              <span className="text-ink-subtle">Remaining production quantity</span>{' '}
+              <span className="font-medium text-ink tabular-nums ml-2">
                 {formatQuantity(remainingQuantity)} {uom}
               </span>
             </div>
           </div>
 
           {/* Notes */}
-          <div className="flex min-h-14 w-full flex-col rounded-md border border-border bg-card px-3.5 py-2 focus-within:border-foreground focus-within:ring-1 focus-within:ring-foreground">
-            <span className="text-xs font-medium text-muted-foreground leading-none">
+          <div className="flex min-h-14 w-full flex-col rounded-lg border border-hairline bg-surface-1 px-3.5 py-2 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25">
+            <span className="text-xs font-medium text-ink-subtle leading-none">
               Notes
             </span>
             <textarea
@@ -329,22 +369,22 @@ export function ReceiveFinishedGoodsModal({
               placeholder="Optional production receipt notes..."
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              className="mt-1 w-full resize-none border-0 bg-transparent p-0 text-sm font-medium text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:ring-0"
+              className="mt-1 w-full resize-none border-0 bg-transparent p-0 text-sm font-medium text-ink placeholder:text-ink-tertiary focus:outline-none focus:ring-0"
             />
           </div>
         </div>
 
         {/* Footer Actions */}
-        <div className="flex items-center justify-between pt-3 border-t border-border/80">
+        <div className="flex items-center justify-between pt-3 border-t border-hairline">
           <div>
             {initialDraft && (
               <Button
                 type="button"
-                variant="outline"
+                variant="secondary"
                 size="sm"
                 onClick={handleDeleteDraft}
                 disabled={isSubmitting}
-                className="text-destructive border-destructive/25 hover:bg-destructive/10"
+                className="text-destructive border-destructive/25 hover:bg-destructive-soft"
               >
                 Delete draft
               </Button>
@@ -354,7 +394,7 @@ export function ReceiveFinishedGoodsModal({
           <div className="flex items-center gap-2">
             <Button
               type="button"
-              variant="outline"
+              variant="secondary"
               size="sm"
               onClick={() => handleSubmit(false)}
               disabled={isSubmitting || !hasPostedConsumption}

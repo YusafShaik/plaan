@@ -62,6 +62,10 @@ public class ProductionOrder extends BaseEntity {
     @Column(name = "bom_output_quantity_snapshot", precision = 15, scale = 4)
     private BigDecimal bomOutputQuantitySnapshot;
 
+    @Builder.Default
+    @Column(name = "expected_yield_percent_snapshot", precision = 8, scale = 2)
+    private BigDecimal expectedYieldPercentSnapshot = new BigDecimal("100.00");
+
     @Column(name = "production_quantity", nullable = false, precision = 15, scale = 4)
     private BigDecimal productionQuantity;
 
@@ -112,6 +116,10 @@ public class ProductionOrder extends BaseEntity {
     @Builder.Default
     @OneToMany(mappedBy = "productionOrder", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<ProductionOrderItem> items = new ArrayList<>();
+
+    @Builder.Default
+    @OneToMany(mappedBy = "productionOrder", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<ProductionOrderOperation> operations = new ArrayList<>();
 
     public BigDecimal getReceivedQuantity() {
         return receivedQuantity != null ? receivedQuantity : BigDecimal.ZERO;

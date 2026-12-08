@@ -177,19 +177,19 @@ export function CreateMaintenanceWorkOrderModal({
       className="!max-w-[640px] max-h-[92vh] overflow-y-auto p-5 sm:p-7"
     >
       <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="flex items-start justify-between border-b border-border/80 pb-3.5">
+        <div className="flex items-start justify-between border-b border-hairline pb-3.5">
           <div>
-            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-0.5">
+            <p className="text-xs font-semibold text-ink-subtle uppercase tracking-wider mb-0.5">
               Maintenance / Work Orders / New
             </p>
-            <h2 className="text-xl font-semibold tracking-tight text-foreground">
+            <h2 className="text-xl font-semibold tracking-[-0.4px] text-ink">
               Create Maintenance Work Order
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-md p-1.5 text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors cursor-pointer"
+            className="rounded-md p-1.5 text-ink-subtle hover:bg-surface-2 hover:text-ink transition-colors cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
@@ -198,7 +198,7 @@ export function CreateMaintenanceWorkOrderModal({
         {error && <Alert variant="destructive">{error}</Alert>}
 
         <div>
-          <p className="text-xs font-medium text-muted-foreground mb-2">Maintenance Type *</p>
+          <p className="text-xs font-medium text-ink-subtle mb-2">Maintenance Type *</p>
           <div className="flex items-center gap-2">
             {([
               { value: 'PREVENTIVE', label: 'Preventive' },
@@ -215,8 +215,8 @@ export function CreateMaintenanceWorkOrderModal({
                   className={cn(
                     'px-3.5 py-1.5 text-xs font-semibold rounded-md border transition-colors cursor-pointer disabled:opacity-60',
                     selected
-                      ? 'bg-ink text-ink-foreground border-ink'
-                      : 'bg-secondary text-muted-foreground border-border/80 hover:text-foreground'
+                      ? 'bg-surface-3 text-ink border-hairline-strong'
+                      : 'bg-surface-1 text-ink-subtle border-hairline hover:text-ink hover:bg-surface-2'
                   )}
                 >
                   {opt.label}
@@ -309,8 +309,8 @@ export function CreateMaintenanceWorkOrderModal({
               />
             </div>
             <div className="w-full">
-              <div className="group relative flex min-h-[6rem] w-full flex-col justify-start px-3.5 py-2 rounded-md border bg-secondary border-border/80">
-                <span className="text-xs font-medium text-muted-foreground select-none leading-none">
+              <div className="group relative flex min-h-[6rem] w-full flex-col justify-start px-3.5 py-2 rounded-md border bg-surface-2 border-hairline">
+                <span className="text-xs font-medium text-ink-subtle select-none leading-none">
                   Problem Description *
                 </span>
                 <textarea
@@ -319,7 +319,7 @@ export function CreateMaintenanceWorkOrderModal({
                   onChange={(e) => setProblemDescription(e.target.value)}
                   disabled={isLoading || isSubmitting}
                   placeholder="Motor stopped working during production."
-                  className="mt-1.5 w-full border-0 bg-transparent p-0 text-sm font-medium text-foreground placeholder:text-muted-foreground/60 focus:outline-none resize-none disabled:cursor-not-allowed"
+                  className="mt-1.5 w-full border-0 bg-transparent p-0 text-sm font-medium text-ink placeholder:text-ink-tertiary focus:outline-none resize-none disabled:cursor-not-allowed"
                 />
               </div>
             </div>
@@ -327,8 +327,8 @@ export function CreateMaintenanceWorkOrderModal({
         )}
 
         <div className="w-full">
-          <div className="group relative flex min-h-[4.5rem] w-full flex-col justify-start px-3.5 py-2 rounded-md border bg-secondary border-border/80">
-            <span className="text-xs font-medium text-muted-foreground select-none leading-none">
+          <div className="group relative flex min-h-[4.5rem] w-full flex-col justify-start px-3.5 py-2 rounded-md border bg-surface-2 border-hairline">
+            <span className="text-xs font-medium text-ink-subtle select-none leading-none">
               Notes
             </span>
             <textarea
@@ -337,13 +337,13 @@ export function CreateMaintenanceWorkOrderModal({
               onChange={(e) => setNotes(e.target.value)}
               disabled={isLoading || isSubmitting}
               placeholder="Additional information"
-              className="mt-1.5 w-full border-0 bg-transparent p-0 text-sm font-medium text-foreground placeholder:text-muted-foreground/60 focus:outline-none resize-none disabled:cursor-not-allowed"
+              className="mt-1.5 w-full border-0 bg-transparent p-0 text-sm font-medium text-ink placeholder:text-ink-tertiary focus:outline-none resize-none disabled:cursor-not-allowed"
             />
           </div>
         </div>
 
-        <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-border/70">
-          <Button type="button" variant="outline" onClick={onClose} disabled={isSubmitting}>
+        <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-hairline">
+          <Button type="button" variant="secondary" onClick={onClose} disabled={isSubmitting}>
             Cancel
           </Button>
           <Button type="submit" variant="primary" disabled={isLoading || isSubmitting}>

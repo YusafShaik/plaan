@@ -1,22 +1,38 @@
 import { useEffect, useState, useCallback, useRef } from 'react'
 import {
-  Search,
-  Filter,
-  MoreHorizontal,
-  Power,
-  ChevronLeft,
-  ChevronRight,
-  X,
-  Download,
-  RotateCcw,
+  Activity,
+  Building2,
   Check,
+  Download,
+  Filter,
+  Hash,
+  Mail,
+  MoreHorizontal,
+  Plus,
+  Power,
+  RotateCcw,
+  ShieldCheck,
+  User,
+  X,
 } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
-import { KpiCard, KpiCardGrid } from '../../components/ui/KpiCard'
+import { SearchInput } from '../../components/ui/Input'
+import { SummaryStrip } from '../../components/ui/SummaryStrip'
 import { Badge } from '../../components/ui/Badge'
-import { Table, THead, TBody, TR, TH, TD } from '../../components/ui/Table'
+import {
+  Table,
+  THead,
+  TBody,
+  TFoot,
+  TR,
+  TH,
+  TD,
+  TableEmptyState,
+  TablePagination,
+} from '../../components/ui/Table'
 import { CreateSupplierModal } from './CreateSupplierModal'
 import { masterDataService } from '../../services/masterDataService'
+import { downloadCsv, fetchAllForExport } from '../../lib/export'
 import { toast } from '../../lib/feedback'
 import type {
   Supplier,
@@ -40,7 +56,8 @@ export function SuppliersPage({
   const [summary, setSummary] = useState<SupplierSummary | null>(null)
   const [pageData, setPageData] = useState<PageResponse<Supplier> | null>(null)
   const [currentPage, setCurrentPage] = useState(0)
-  const [pageSize] = useState(10)
+  const [pageSize, setPageSize] = useState(10)
+  const [isExporting, setIsExporting] = useState(false)
   const [search, setSearch] = useState('')
   const [selectedStatusFilter, setSelectedStatusFilter] = useState<string>('all')
   const [isFilterOpen, setIsFilterOpen] = useState(false)
@@ -138,31 +155,45 @@ export function SuppliersPage({
     }
   }
 
-  const handleExport = () => {
-    if (suppliers.length === 0) return
-    const headers = ['Supplier Code', 'Name', 'Contact Person', 'Phone', 'Email', 'GSTIN / Tax ID', 'Status', 'Address']
-    const rows = suppliers.map((s) => [
-      `"${s.supplierCode.replace(/"/g, '""')}"`,
-      `"${s.name.replace(/"/g, '""')}"`,
-      `"${(s.contactPerson || '').replace(/"/g, '""')}"`,
-      `"${(s.phone || '').replace(/"/g, '""')}"`,
-      `"${(s.email || '').replace(/"/g, '""')}"`,
-      `"${(s.taxId || '').replace(/"/g, '""')}"`,
-      s.active ? 'Active' : 'Inactive',
-      `"${(s.address || '').replace(/"/g, '""')}"`,
-    ])
-
-    const csvContent =
-      'data:text/csv;charset=utf-8,' +
-      [headers.join(','), ...rows.map((e) => e.join(','))].join('\n')
-
-    const encodedUri = encodeURI(csvContent)
-    const link = document.createElement('a')
-    link.setAttribute('href', encodedUri)
-    link.setAttribute('download', `suppliers_export_${new Date().toISOString().slice(0, 10)}.csv`)
-    document.body.appendChild(link)
-    link.click()
-    document.body.removeChild(link)
+  const handleExport = async () => {
+    if (suppliers.length === 0 || isExporting) return
+    setIsExporting(true)
+    try {
+      const active =
+        selectedStatusFilter === 'active'
+          ? true
+          : selectedStatusFilter === 'inactive'
+          ? false
+          : undefined
+      const all = await fetchAllForExport(
+        (size) =>
+          masterDataService.getSuppliers({
+            search: search.trim() || undefined,
+            active,
+            page: 0,
+            size,
+          }),
+        pageData?.totalElements
+      )
+      downloadCsv(
+        `suppliers_export_${new Date().toISOString().slice(0, 10)}.csv`,
+        ['Supplier Code', 'Name', 'Contact Person', 'Phone', 'Email', 'GSTIN / Tax ID', 'Status', 'Address'],
+        all.map((s) => [
+          s.supplierCode,
+          s.name,
+          s.contactPerson || '',
+          s.phone || '',
+          s.email || '',
+          s.taxId || '',
+          s.active ? 'Active' : 'Inactive',
+          s.address || '',
+        ])
+      )
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Failed to export suppliers')
+    } finally {
+      setIsExporting(false)
+    }
   }
 
   const hasActiveFilters = selectedStatusFilter !== 'all' || search.trim() !== ''
@@ -178,51 +209,54 @@ export function SuppliersPage({
       {showHeader && (
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h1 className="text-[26px] leading-[28px] font-semibold tracking-tight text-foreground">
+            <h1 className="text-headline text-ink">
               Suppliers
             </h1>
-            <p className="mt-1 text-sm text-muted-foreground">
+            <p className="mt-1 text-sm text-ink-subtle">
               Manage procurement vendors, trade partners, and raw material suppliers.
             </p>
           </div>
 
           <Button
             onClick={() => setIsModalOpen(true)}
-            className="gap-2 bg-ink text-ink-foreground hover:opacity-90 font-medium px-4 py-2 rounded-md cursor-pointer shadow-xs self-start sm:self-auto"
+            className="gap-2 bg-primary text-primary-foreground hover:bg-primary-hover font-medium px-4 py-2 rounded-md cursor-pointer self-start sm:self-auto"
           >
             <span>Add supplier</span>
           </Button>
         </div>
       )}
 
-      <KpiCardGrid columns={3}>
-        <KpiCard
-          label="Total suppliers"
-          value={summary?.totalSuppliers ?? suppliers.length}
-        />
-        <KpiCard
-          label="Active in procurement"
-          value={summary?.activeSuppliers ?? suppliers.filter((s) => s.active).length}
-        />
-        <KpiCard
-          label="Inactive / Suspended"
-          value={summary?.inactiveSuppliers ?? suppliers.filter((s) => !s.active).length}
-        />
-      </KpiCardGrid>
+      <SummaryStrip
+        items={[
+          { label: 'Total suppliers', value: summary?.totalSuppliers ?? suppliers.length },
+          {
+            label: 'Active',
+            value: summary?.activeSuppliers ?? suppliers.filter((s) => s.active).length,
+            tone:
+              (summary?.activeSuppliers ?? suppliers.filter((s) => s.active).length) > 0
+                ? 'success'
+                : 'default',
+          },
+          {
+            label: 'Inactive',
+            value: summary?.inactiveSuppliers ?? suppliers.filter((s) => !s.active).length,
+          },
+        ]}
+      />
 
       {/* 3. Toolbar: Active filter chip on Left, Right Search + Filter + Export */}
       <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
         <div className="flex flex-wrap items-center gap-2.5">
           {selectedStatusFilter !== 'all' && (
-            <span className="inline-flex items-center gap-2 rounded-md border border-border bg-secondary px-3.5 py-1.5 text-sm text-foreground animate-in fade-in-50 duration-150">
-              <span className="text-muted-foreground text-xs font-normal">Status:</span>
+            <span className="inline-flex items-center gap-2 rounded-md border border-hairline bg-surface-2 px-3.5 py-1.5 text-sm text-ink animate-in fade-in-50 duration-150">
+              <span className="text-ink-subtle text-xs font-normal">Status:</span>
               <span className="font-medium">
                 {selectedStatusFilter === 'active' ? 'Active' : 'Inactive'}
               </span>
               <button
                 type="button"
                 onClick={() => setSelectedStatusFilter('all')}
-                className="p-0.5 rounded-md hover:bg-muted text-muted-foreground hover:text-foreground cursor-pointer transition-colors"
+                className="p-0.5 rounded-md hover:bg-muted text-ink-subtle hover:text-ink cursor-pointer transition-colors"
                 title="Clear status filter"
               >
                 <X className="h-3.5 w-3.5" />
@@ -234,7 +268,7 @@ export function SuppliersPage({
             <button
               type="button"
               onClick={clearAllFilters}
-              className="text-sm font-medium text-muted-foreground hover:text-foreground underline decoration-muted-foreground/40 underline-offset-2 ml-1 cursor-pointer"
+              className="text-sm font-medium text-ink-subtle hover:text-ink underline decoration-muted-foreground/40 underline-offset-2 ml-1 cursor-pointer"
             >
               Reset all
             </button>
@@ -242,41 +276,35 @@ export function SuppliersPage({
         </div>
 
         {/* Right side controls: Search bar, Filter Dropdown button, Export */}
-        <div className="flex items-center gap-2.5 ml-auto">
-          {/* Search bar */}
-          <div className="relative w-64 sm:w-72">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
-            <input
-              type="text"
-              placeholder="Search name, code, contact..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="flex h-10 w-full rounded-md border border-border/80 bg-secondary pl-10 pr-3.5 text-sm font-normal text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-foreground focus:ring-1 focus:ring-foreground"
-            />
-          </div>
+        <div className="flex items-center gap-2 ml-auto">
+          <SearchInput
+            value={search}
+            onChange={setSearch}
+            placeholder="Search name, code, contact..."
+          />
 
           {/* Filter Dropdown Button & Popover */}
           <div className="relative" ref={filterRef}>
             <button
               type="button"
               onClick={() => setIsFilterOpen(!isFilterOpen)}
-              className={`h-9 w-9 flex items-center justify-center rounded-md border transition-colors cursor-pointer relative ${
+              className={`h-8 w-8 flex items-center justify-center rounded-md border transition-colors cursor-pointer relative ${
                 isFilterOpen || selectedStatusFilter !== 'all'
-                  ? 'border-foreground bg-secondary text-foreground'
-                  : 'border-border bg-card text-muted-foreground hover:text-foreground'
+                  ? 'border-primary bg-surface-2 text-ink'
+                  : 'border-hairline bg-surface-1 text-ink-subtle hover:text-ink'
               }`}
               title="Filter by Status"
             >
-              <Filter className="h-4 w-4" />
+              <Filter className="h-3.5 w-3.5" />
               {selectedStatusFilter !== 'all' && (
-                <span className="absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-md bg-foreground" />
+                <span className="absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full bg-primary" />
               )}
             </button>
 
             {isFilterOpen && (
-              <div className="absolute right-0 top-full mt-2 z-30 w-64 rounded-md border border-border bg-card p-3.5 shadow-panel animate-in fade-in-50 zoom-in-95 duration-150">
-                <div className="flex items-center justify-between pb-2.5 border-b border-border">
-                  <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+              <div className="absolute right-0 top-full mt-2 z-30 w-64 rounded-lg border border-hairline-strong bg-surface-4 p-3.5 shadow-panel animate-in fade-in-50 zoom-in-95 duration-150">
+                <div className="flex items-center justify-between pb-2.5 border-b border-hairline">
+                  <span className="text-xs font-semibold text-ink-subtle uppercase tracking-wider">
                     Filter by Status
                   </span>
                   {selectedStatusFilter !== 'all' && (
@@ -286,7 +314,7 @@ export function SuppliersPage({
                         setSelectedStatusFilter('all')
                         setIsFilterOpen(false)
                       }}
-                      className="text-xs font-medium text-muted-foreground hover:text-foreground flex items-center gap-1 cursor-pointer"
+                      className="text-xs font-medium text-ink-subtle hover:text-ink flex items-center gap-1 cursor-pointer"
                     >
                       <RotateCcw className="h-3 w-3" />
                       <span>Reset</span>
@@ -309,13 +337,13 @@ export function SuppliersPage({
                       }}
                       className={`flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-sm transition-colors cursor-pointer ${
                         selectedStatusFilter === s.value
-                          ? 'bg-secondary font-medium text-foreground'
-                          : 'text-muted-foreground hover:bg-secondary/60 hover:text-foreground'
+                          ? 'bg-surface-2 font-medium text-ink'
+                          : 'text-ink-subtle hover:bg-surface-2 hover:text-ink'
                       }`}
                     >
                       <span>{s.label}</span>
                       {selectedStatusFilter === s.value && (
-                        <Check className="h-4 w-4 text-brand-deep" />
+                        <Check className="h-4 w-4 text-primary-hover" />
                       )}
                     </button>
                   ))}
@@ -327,92 +355,107 @@ export function SuppliersPage({
           {/* Export button */}
           <Button
             type="button"
-            variant="outline"
+            variant="secondary"
             size="sm"
             onClick={handleExport}
-            disabled={suppliers.length === 0}
-            className="h-10 px-4 gap-2 rounded-md border-border text-sm font-medium text-foreground hover:bg-secondary cursor-pointer"
+            disabled={suppliers.length === 0 || isExporting}
           >
-            <Download className="h-4 w-4" />
-            <span>Export</span>
+            <Download className="h-3.5 w-3.5 text-ink-subtle" />
+            <span>{isExporting ? 'Exporting...' : 'Export'}</span>
           </Button>
         </div>
       </div>
 
       {/* 4. Enterprise Data Table */}
-      <Table>
-        <THead>
-          <tr>
-            <TH>Supplier code</TH>
-            <TH>Supplier name</TH>
-            <TH>Contact person</TH>
-            <TH>Contact info</TH>
-            <TH>GSTIN / Tax ID</TH>
-            <TH>Status</TH>
-            <TH className="text-right w-12" />
-          </tr>
-        </THead>
-        <TBody>
+      <div className="rounded-lg border border-hairline bg-surface-1 overflow-visible">
+        <Table className="border-0 rounded-t-lg rounded-b-none overflow-visible" tableClassName="table-fixed">
+          <THead>
+            <tr>
+              <TH className="w-[4%] text-center">#</TH>
+              <TH icon={<Hash />} className="w-[12%]">Code</TH>
+              <TH icon={<Building2 />} className="w-[21%]">Supplier name</TH>
+              <TH icon={<User />} className="w-[15%]">Contact person</TH>
+              <TH icon={<Mail />} className="w-[21%]">Contact info</TH>
+              <TH icon={<ShieldCheck />} className="w-[12%]">Tax ID</TH>
+              <TH icon={<Activity />} className="w-[9%]">Status</TH>
+              <TH className="w-[6%] text-right" />
+            </tr>
+          </THead>
+          <TBody>
             {isLoading ? (
               <TR>
-                <TD colSpan={7} className="py-16 text-center font-normal text-muted-foreground">
+                <TD colSpan={8} className="py-16 text-center font-normal text-ink-subtle">
                   Loading suppliers...
                 </TD>
               </TR>
             ) : error ? (
               <TR>
-                <TD colSpan={7} className="py-16 text-center font-normal text-destructive">
+                <TD colSpan={8} className="py-16 text-center font-normal text-destructive">
                   {error}
                 </TD>
               </TR>
             ) : suppliers.length === 0 ? (
               <TR>
-                <TD colSpan={7} className="py-16 text-center font-normal">
-                  <p className="text-base font-semibold text-foreground">
-                    No suppliers found
-                  </p>
-                  <p className="text-sm text-muted-foreground mt-1 max-w-sm mx-auto">
-                    {search || selectedStatusFilter !== 'all'
-                      ? 'Try clearing your filters or changing your search terms.'
-                      : 'Your organization supplier master is empty. Click "+ Add supplier" above to register your first supplier.'}
-                  </p>
+                <TD colSpan={8} className="p-0">
+                  <TableEmptyState
+                    icon={<Building2 className="h-5 w-5" />}
+                    title="No suppliers found"
+                    description={
+                      hasActiveFilters
+                        ? 'Try clearing your filters or changing your search terms.'
+                        : 'Register your first vendor or raw material supplier.'
+                    }
+                    action={
+                      hasActiveFilters ? (
+                        <Button variant="secondary" size="sm" onClick={clearAllFilters}>
+                          <RotateCcw className="h-3.5 w-3.5" />
+                          Reset filters
+                        </Button>
+                      ) : (
+                        <Button variant="primary" size="sm" onClick={() => setIsModalOpen(true)}>
+                          <Plus className="h-3.5 w-3.5" />
+                          Add supplier
+                        </Button>
+                      )
+                    }
+                  />
                 </TD>
               </TR>
             ) : (
-              suppliers.map((supplier) => (
+              suppliers.map((supplier, idx) => (
                 <TR
                   key={supplier.id}
                   clickable
                   className="group"
                 >
-                  <TD className="text-ref text-foreground">
+                  <TD className="text-center font-mono text-xs text-ink-tertiary">
+                    {currentPage * pageSize + idx + 1}
+                  </TD>
+
+                  <TD className="text-ref text-ink">
                     {supplier.supplierCode}
                   </TD>
 
-                  <TD>
-                    <p className="text-sm font-medium text-foreground">{supplier.name}</p>
+                  <TD className="font-medium text-ink truncate">
+                    {supplier.name}
                   </TD>
 
-                  <TD className="font-normal">
+                  <TD className="font-normal truncate">
                     {supplier.contactPerson || '—'}
                   </TD>
 
                   <TD className="font-normal">
-                    <div className="space-y-0.5">
-                      {supplier.phone && <p>{supplier.phone}</p>}
-                      {supplier.email && (
-                        <p className="truncate max-w-[180px]">{supplier.email}</p>
-                      )}
-                      {!supplier.phone && !supplier.email && <span>—</span>}
-                    </div>
+                    <p className="truncate text-ink-subtle">
+                      {[supplier.phone, supplier.email].filter(Boolean).join(' · ') || '—'}
+                    </p>
                   </TD>
 
-                  <TD className="text-ref text-foreground font-normal">
+                  <TD className="text-ref text-ink-subtle font-normal truncate">
                     {supplier.taxId || '—'}
                   </TD>
 
                   <TD>
-                    <Badge variant={supplier.active ? 'success' : 'neutral'}>
+                    <Badge variant={supplier.active ? 'success' : 'neutral'} size="sm">
                       {supplier.active ? 'Active' : 'Inactive'}
                     </Badge>
                   </TD>
@@ -424,7 +467,7 @@ export function SuppliersPage({
                         e.stopPropagation()
                         setActiveMenuId(activeMenuId === supplier.id ? null : supplier.id)
                       }}
-                      className="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-secondary cursor-pointer transition-colors"
+                      className="p-1 rounded-md text-ink-subtle hover:text-ink hover:bg-surface-2 cursor-pointer transition-colors"
                       title="More actions"
                     >
                       <MoreHorizontal className="h-4 w-4" />
@@ -433,15 +476,15 @@ export function SuppliersPage({
                     {activeMenuId === supplier.id && (
                       <div
                         ref={actionMenuRef}
-                        className="absolute right-4 top-10 z-20 w-44 rounded-md border border-border bg-card p-1 shadow-panel animate-in fade-in-50 zoom-in-95 duration-100"
+                        className="absolute right-4 top-10 z-20 w-44 rounded-lg border border-hairline-strong bg-surface-4 p-1 shadow-panel animate-in fade-in-50 zoom-in-95 duration-100"
                         onClick={(e) => e.stopPropagation()}
                       >
                         <button
                           type="button"
                           onClick={() => handleToggleStatus(supplier)}
-                          className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-xs font-medium text-foreground hover:bg-secondary cursor-pointer transition-colors"
+                          className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer transition-colors"
                         >
-                          <Power className="h-3.5 w-3.5 text-muted-foreground" />
+                          <Power className="h-3.5 w-3.5 text-ink-subtle" />
                           <span>{supplier.active ? 'Deactivate supplier' : 'Activate supplier'}</span>
                         </button>
                       </div>
@@ -450,55 +493,35 @@ export function SuppliersPage({
                 </TR>
               ))
             )}
-        </TBody>
-      </Table>
+          </TBody>
+          {suppliers.length > 0 && (
+            <TFoot>
+              <tr>
+                <td colSpan={8} className="text-ink-subtle">
+                  Page summary · {suppliers.length} {suppliers.length === 1 ? 'supplier' : 'suppliers'}
+                </td>
+              </tr>
+            </TFoot>
+          )}
+        </Table>
 
-      {/* 5. Pagination Bar */}
-      {pageData && pageData.totalPages > 1 && (
-        <div className="flex items-center justify-between border-t border-border pt-4">
-          <p className="text-sm text-muted-foreground">
-            Showing{' '}
-            <span className="font-medium text-foreground">
-              {currentPage * pageSize + 1}
-            </span>{' '}
-            to{' '}
-            <span className="font-medium text-foreground">
-              {Math.min((currentPage + 1) * pageSize, pageData.totalElements)}
-            </span>{' '}
-            of{' '}
-            <span className="font-medium text-foreground">
-              {pageData.totalElements}
-            </span>{' '}
-            suppliers
-          </p>
-
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={pageData.first || isLoading}
-              onClick={() => loadSuppliers(currentPage - 1)}
-              className="gap-1 rounded-md px-3"
-            >
-              <ChevronLeft className="h-4 w-4" />
-              <span>Previous</span>
-            </Button>
-            <span className="text-xs text-muted-foreground px-2">
-              Page {currentPage + 1} of {pageData.totalPages}
-            </span>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={pageData.last || isLoading}
-              onClick={() => loadSuppliers(currentPage + 1)}
-              className="gap-1 rounded-md px-3"
-            >
-              <span>Next</span>
-              <ChevronRight className="h-4 w-4" />
-            </Button>
-          </div>
-        </div>
-      )}
+        {/* 5. Pagination Bar */}
+        {pageData && (
+          <TablePagination
+            page={currentPage}
+            totalPages={pageData.totalPages}
+            totalElements={pageData.totalElements}
+            count={suppliers.length}
+            itemLabel="suppliers"
+            pageSize={pageSize}
+            onPageSizeChange={(sz) => {
+              setPageSize(sz)
+              setCurrentPage(0)
+            }}
+            onPageChange={loadSuppliers}
+          />
+        )}
+      </div>
 
       {/* 6. Modal for Adding New Supplier */}
       <CreateSupplierModal

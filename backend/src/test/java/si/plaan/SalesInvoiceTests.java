@@ -136,6 +136,7 @@ public class SalesInvoiceTests {
                 null,
                 null,
                 null,
+                null,
                 "Shipped for invoicing",
                 DispatchOrderStatus.POSTED,
                 List.of(new DispatchOrderItemRequest(soItemId, tableItem.id(), new BigDecimal("8.000")))

@@ -1,5 +1,6 @@
 package si.plaan.dto.response;
 
+import si.plaan.entity.ApprovalState;
 import si.plaan.entity.GoodsReceiptStatus;
 import si.plaan.entity.PurchaseOrderStatus;
 
@@ -23,6 +24,7 @@ public record GoodsReceiptResponse(
     String deliveryNoteNumber,
     String notes,
     GoodsReceiptStatus status,
+    ApprovalState approvalState,
     int itemsCount,
     List<GoodsReceiptItemResponse> items,
     LocalDateTime createdAt,

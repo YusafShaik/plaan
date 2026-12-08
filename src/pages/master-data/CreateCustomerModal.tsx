@@ -2,9 +2,16 @@ import { useState, useEffect, type FormEvent } from 'react'
 import { Check, X } from 'lucide-react'
 import { Modal } from '../../components/ui/Modal'
 import { Button } from '../../components/ui/Button'
+import { Input } from '../../components/ui/Input'
 import { Select } from '../../components/ui/Select'
+import { CustomFieldsSection } from '../../components/ui/CustomFieldsSection'
 import { masterDataService } from '../../services/masterDataService'
-import type { Customer, CreateCustomerPayload, UpdateCustomerPayload } from '../../types/masterData'
+import type {
+  Customer,
+  CreateCustomerPayload,
+  UpdateCustomerPayload,
+  PriceList,
+} from '../../types/masterData'
 
 export interface CreateCustomerModalProps {
   isOpen: boolean
@@ -29,6 +36,12 @@ export function CreateCustomerModal({
   const [shippingSameAsBilling, setShippingSameAsBilling] = useState(true)
   const [shippingAddress, setShippingAddress] = useState('')
   const [active, setActive] = useState(true)
+  const [priceListId, setPriceListId] = useState('')
+  const [priceLists, setPriceLists] = useState<PriceList[]>([])
+  const [parentCustomerId, setParentCustomerId] = useState('')
+  const [territory, setTerritory] = useState('')
+  const [parentOptions, setParentOptions] = useState<Customer[]>([])
+  const [customFields, setCustomFields] = useState<Record<string, unknown>>({})
 
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -39,6 +52,12 @@ export function CreateCustomerModal({
     if (!isOpen) return
 
     Promise.resolve().then(() => {
+      masterDataService.getActivePriceLists().then(setPriceLists).catch(() => setPriceLists([]))
+      masterDataService
+        .getCustomers({ active: true, size: 200 })
+        .then((page) => setParentOptions(page.content || []))
+        .catch(() => setParentOptions([]))
+
       if (customerToEdit) {
         setCustomerCode(customerToEdit.customerCode)
         setName(customerToEdit.name)
@@ -53,6 +72,12 @@ export function CreateCustomerModal({
         setShippingSameAsBilling(same)
         setShippingAddress(customerToEdit.shippingAddress || customerToEdit.billingAddress || '')
         setActive(customerToEdit.active)
+        setPriceListId(customerToEdit.priceListId ? String(customerToEdit.priceListId) : '')
+        setParentCustomerId(
+          customerToEdit.parentCustomerId ? String(customerToEdit.parentCustomerId) : ''
+        )
+        setTerritory(customerToEdit.territory || '')
+        setCustomFields(customerToEdit.customFields || {})
         setError(null)
       } else {
         // New Customer mode
@@ -65,6 +90,10 @@ export function CreateCustomerModal({
         setShippingSameAsBilling(true)
         setShippingAddress('')
         setActive(true)
+        setPriceListId('')
+        setParentCustomerId('')
+        setTerritory('')
+        setCustomFields({})
         setError(null)
 
         masterDataService
@@ -131,6 +160,10 @@ export function CreateCustomerModal({
           shippingAddress: finalShippingAddress,
           taxId: taxId.trim().toUpperCase() || undefined,
           active,
+          priceListId: priceListId ? Number(priceListId) : null,
+          parentCustomerId: parentCustomerId ? Number(parentCustomerId) : null,
+          territory: territory.trim() || null,
+          customFields,
         }
         await masterDataService.updateCustomer(customerToEdit.id, payload)
       } else {
@@ -144,6 +177,10 @@ export function CreateCustomerModal({
           shippingAddress: finalShippingAddress,
           taxId: taxId.trim().toUpperCase() || undefined,
           active,
+          priceListId: priceListId ? Number(priceListId) : null,
+          parentCustomerId: parentCustomerId ? Number(parentCustomerId) : null,
+          territory: territory.trim() || null,
+          customFields,
         }
         await masterDataService.createCustomer(payload)
       }
@@ -165,14 +202,14 @@ export function CreateCustomerModal({
     >
       <form onSubmit={handleSubmit} className="space-y-5">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-border/80 pb-3">
-          <h2 className="text-xl font-bold tracking-tight text-foreground">
+        <div className="flex items-center justify-between border-b border-hairline pb-3">
+          <h2 className="text-xl font-bold tracking-tight text-ink">
             {isEditing ? 'Edit Customer' : 'Add Customer'}
           </h2>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-md p-1.5 text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors cursor-pointer"
+            className="rounded-md p-1.5 text-ink-subtle hover:bg-surface-2 hover:text-ink transition-colors cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
@@ -180,18 +217,18 @@ export function CreateCustomerModal({
 
         {/* Error Alert */}
         {error && (
-          <div className="rounded-md border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive">
+          <div className="rounded-md border border-destructive/30 bg-destructive-soft p-3 text-xs text-destructive">
             {error}
           </div>
         )}
 
         {/* Basic Information */}
         <div className="space-y-3.5">
-          <h3 className="text-sm font-semibold text-foreground">Basic information</h3>
+          <h3 className="text-sm font-semibold text-ink">Basic information</h3>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div>
-              <label className="block text-xs font-medium text-foreground mb-1.5">
+              <label className="block text-xs font-medium text-ink mb-1.5">
                 Customer Code <span className="text-destructive">*</span>
               </label>
               <input
@@ -200,12 +237,12 @@ export function CreateCustomerModal({
                 onChange={(e) => setCustomerCode(e.target.value)}
                 placeholder="CUS-001"
                 disabled={isEditing}
-                className="flex h-10 w-full rounded-md border border-border/80 bg-secondary/30 px-3.5 text-xs tabular-nums font-medium text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-foreground focus:ring-1 focus:ring-foreground disabled:opacity-60"
+                className="flex h-10 w-full rounded-md border border-hairline bg-surface-2 px-3.5 text-xs tabular-nums font-medium text-ink placeholder:text-ink-subtle focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/25 disabled:opacity-60"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-foreground mb-1.5">
+              <label className="block text-xs font-medium text-ink mb-1.5">
                 Customer Name <span className="text-destructive">*</span>
               </label>
               <input
@@ -214,14 +251,14 @@ export function CreateCustomerModal({
                 onChange={(e) => setName(e.target.value)}
                 placeholder="ABC Furniture"
                 required
-                className="flex h-10 w-full rounded-md border border-border/80 bg-secondary/30 px-3.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-foreground focus:ring-1 focus:ring-foreground"
+                className="flex h-10 w-full rounded-md border border-hairline bg-surface-2 px-3.5 text-xs text-ink placeholder:text-ink-subtle focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/25"
               />
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div>
-              <label className="block text-xs font-medium text-foreground mb-1.5">
+              <label className="block text-xs font-medium text-ink mb-1.5">
                 Contact Person
               </label>
               <input
@@ -229,12 +266,12 @@ export function CreateCustomerModal({
                 value={contactPerson}
                 onChange={(e) => setContactPerson(e.target.value)}
                 placeholder="Full name"
-                className="flex h-10 w-full rounded-md border border-border/80 bg-secondary/30 px-3.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-foreground focus:ring-1 focus:ring-foreground"
+                className="flex h-10 w-full rounded-md border border-hairline bg-surface-2 px-3.5 text-xs text-ink placeholder:text-ink-subtle focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/25"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-foreground mb-1.5">
+              <label className="block text-xs font-medium text-ink mb-1.5">
                 Phone
               </label>
               <input
@@ -242,14 +279,14 @@ export function CreateCustomerModal({
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 placeholder="Contact number"
-                className="flex h-10 w-full rounded-md border border-border/80 bg-secondary/30 px-3.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-foreground focus:ring-1 focus:ring-foreground"
+                className="flex h-10 w-full rounded-md border border-hairline bg-surface-2 px-3.5 text-xs text-ink placeholder:text-ink-subtle focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/25"
               />
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div>
-              <label className="block text-xs font-medium text-foreground mb-1.5">
+              <label className="block text-xs font-medium text-ink mb-1.5">
                 Email
               </label>
               <input
@@ -257,12 +294,12 @@ export function CreateCustomerModal({
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="Email address"
-                className="flex h-10 w-full rounded-md border border-border/80 bg-secondary/30 px-3.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-foreground focus:ring-1 focus:ring-foreground"
+                className="flex h-10 w-full rounded-md border border-hairline bg-surface-2 px-3.5 text-xs text-ink placeholder:text-ink-subtle focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/25"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-foreground mb-1.5">
+              <label className="block text-xs font-medium text-ink mb-1.5">
                 GSTIN / Tax ID
               </label>
               <input
@@ -270,20 +307,20 @@ export function CreateCustomerModal({
                 value={taxId}
                 onChange={(e) => setTaxId(e.target.value)}
                 placeholder="Tax registration number"
-                className="flex h-10 w-full rounded-md border border-border/80 bg-secondary/30 px-3.5 text-xs text-foreground placeholder:text-muted-foreground uppercase tabular-nums focus:outline-none focus:border-foreground focus:ring-1 focus:ring-foreground"
+                className="flex h-10 w-full rounded-md border border-hairline bg-surface-2 px-3.5 text-xs text-ink placeholder:text-ink-subtle uppercase tabular-nums focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/25"
               />
             </div>
           </div>
         </div>
 
-        <div className="border-t border-border/80 pt-2" />
+        <div className="border-t border-hairline pt-2" />
 
         {/* Address Information */}
         <div className="space-y-3.5">
-          <h3 className="text-sm font-semibold text-foreground">Address information</h3>
+          <h3 className="text-sm font-semibold text-ink">Address information</h3>
 
           <div>
-            <label className="block text-xs font-medium text-foreground mb-1.5">
+            <label className="block text-xs font-medium text-ink mb-1.5">
               Billing Address
             </label>
             <textarea
@@ -291,7 +328,7 @@ export function CreateCustomerModal({
               value={billingAddress}
               onChange={(e) => handleBillingAddressChange(e.target.value)}
               placeholder="Enter billing address"
-              className="flex w-full rounded-md border border-border/80 bg-secondary/30 p-3 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-foreground focus:ring-1 focus:ring-foreground resize-none"
+              className="flex w-full rounded-md border border-hairline bg-surface-2 p-3 text-xs text-ink placeholder:text-ink-subtle focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/25 resize-none"
             />
           </div>
 
@@ -304,18 +341,18 @@ export function CreateCustomerModal({
               className={`flex h-4 w-4 items-center justify-center rounded-md transition-colors ${
                 shippingSameAsBilling
                   ? 'bg-foreground text-background'
-                  : 'border border-border/80 bg-secondary/30'
+                  : 'border border-hairline bg-surface-2'
               }`}
             >
               {shippingSameAsBilling && <Check className="h-3 w-3 stroke-[3]" />}
             </div>
-            <span className="text-xs font-medium text-foreground">
+            <span className="text-xs font-medium text-ink">
               Shipping address is same as billing address
             </span>
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-foreground mb-1.5">
+            <label className="block text-xs font-medium text-ink mb-1.5">
               Shipping Address
             </label>
             <textarea
@@ -324,28 +361,76 @@ export function CreateCustomerModal({
               onChange={(e) => setShippingAddress(e.target.value)}
               disabled={shippingSameAsBilling}
               placeholder="Enter shipping address"
-              className="flex w-full rounded-md border border-border/80 bg-secondary/30 p-3 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-foreground focus:ring-1 focus:ring-foreground resize-none disabled:opacity-60"
+              className="flex w-full rounded-md border border-hairline bg-surface-2 p-3 text-xs text-ink placeholder:text-ink-subtle focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/25 resize-none disabled:opacity-60"
             />
           </div>
         </div>
 
-        <div className="border-t border-border/80 pt-2" />
+        <div className="border-t border-hairline pt-2" />
 
-        <Select
-          label="Status"
-          value={active ? 'active' : 'inactive'}
-          onChange={(v) => setActive(v === 'active')}
-          disabled={isLoading}
-          options={[
-            { value: 'active', label: 'Active' },
-            { value: 'inactive', label: 'Inactive' },
-          ]}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <Select
+            label="Parent dealer"
+            value={parentCustomerId}
+            onChange={setParentCustomerId}
+            disabled={isLoading}
+            placeholder="None (top-level)"
+            options={[
+              { value: '', label: 'None (top-level)' },
+              ...parentOptions
+                .filter((c) => !customerToEdit || c.id !== customerToEdit.id)
+                .map((c) => ({
+                  value: String(c.id),
+                  label: `${c.customerCode} — ${c.name}`,
+                })),
+            ]}
+          />
+          <Input
+            label="Territory"
+            value={territory}
+            onChange={(e) => setTerritory(e.target.value)}
+            disabled={isLoading}
+            placeholder="e.g. North, Zone A"
+          />
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <Select
+            label="Price list"
+            value={priceListId}
+            onChange={setPriceListId}
+            disabled={isLoading}
+            placeholder="None (manual pricing)"
+            options={[
+              { value: '', label: 'None (manual pricing)' },
+              ...priceLists.map((pl) => ({
+                value: String(pl.id),
+                label: `${pl.code} — ${pl.name}`,
+              })),
+            ]}
+          />
+          <Select
+            label="Status"
+            value={active ? 'active' : 'inactive'}
+            onChange={(v) => setActive(v === 'active')}
+            disabled={isLoading}
+            options={[
+              { value: 'active', label: 'Active' },
+              { value: 'inactive', label: 'Inactive' },
+            ]}
+          />
+        </div>
+
+        <CustomFieldsSection
+          entityType="CUSTOMER"
+          values={customFields}
+          onChange={setCustomFields}
         />
 
-        <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-border/80">
+        <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-hairline">
           <Button
             type="button"
-            variant="outline"
+            variant="secondary"
             size="sm"
             onClick={onClose}
             disabled={isLoading}

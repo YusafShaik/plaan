@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import si.plaan.dto.request.CreateItemRequest;
+import si.plaan.dto.request.GenerateItemVariantsRequest;
 import si.plaan.dto.request.UpdateItemRequest;
 import si.plaan.dto.response.ApiResponse;
 import si.plaan.dto.response.ItemResponse;
@@ -24,6 +25,8 @@ import si.plaan.dto.response.ItemSummaryResponse;
 import si.plaan.dto.response.PageResponse;
 import si.plaan.security.CustomUserDetails;
 import si.plaan.service.ItemService;
+
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/v1/master-data/items")
@@ -38,6 +41,7 @@ public class ItemController {
             @RequestParam(required = false) String search,
             @RequestParam(required = false) Long typeId,
             @RequestParam(required = false) Boolean active,
+            @RequestParam(required = false) Long parentItemId,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size,
             @RequestParam(defaultValue = "createdAt") String sortBy,
@@ -51,6 +55,7 @@ public class ItemController {
                 search,
                 typeId,
                 active,
+                parentItemId,
                 pageable
         );
 
@@ -87,5 +92,16 @@ public class ItemController {
             @PathVariable Long id) {
         ItemResponse response = itemService.toggleStatus(userDetails.getOrganizationId(), id);
         return ResponseEntity.ok(ApiResponse.success("Item status updated successfully", response));
+    }
+
+    @PostMapping("/{id}/variants")
+    public ResponseEntity<ApiResponse<List<ItemResponse>>> generateVariants(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @PathVariable Long id,
+            @Valid @RequestBody GenerateItemVariantsRequest request) {
+        List<ItemResponse> created = itemService.generateVariants(
+                userDetails.getOrganizationId(), id, request);
+        return ResponseEntity.ok(ApiResponse.success(
+                "Created " + created.size() + " variant SKU(s)", created));
     }
 }

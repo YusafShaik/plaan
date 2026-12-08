@@ -244,13 +244,13 @@ export function PurchaseSummaryReport({ onBack }: PurchaseSummaryReportProps) {
         }
         footer={
           report && report.orders.totalElements > 0 ? (
-            <div className="flex items-center justify-between border-t border-border pt-4 text-xs text-muted-foreground">
+            <div className="flex items-center justify-between border-t border-hairline pt-4 text-xs text-ink-subtle">
               <div>
                 Showing {report.orders.content.length} of {report.orders.totalElements} orders
               </div>
               <div className="flex items-center gap-2">
                 <Button
-                  variant="outline"
+                  variant="secondary"
                   size="sm"
                   onClick={() => setPage((p) => Math.max(0, p - 1))}
                   disabled={page === 0 || isLoading}
@@ -263,7 +263,7 @@ export function PurchaseSummaryReport({ onBack }: PurchaseSummaryReportProps) {
                   Page {page + 1} of {Math.max(1, report.orders.totalPages)}
                 </span>
                 <Button
-                  variant="outline"
+                  variant="secondary"
                   size="sm"
                   onClick={() => setPage((p) => p + 1)}
                   disabled={page + 1 >= report.orders.totalPages || isLoading}
@@ -280,8 +280,8 @@ export function PurchaseSummaryReport({ onBack }: PurchaseSummaryReportProps) {
         {error && <Alert variant="destructive">{error}</Alert>}
 
         <section className="space-y-2">
-          <h2 className="text-sm font-semibold text-foreground">Purchase Order Details</h2>
-          <div className="overflow-hidden rounded-md border border-border bg-card shadow-xs">
+          <h2 className="text-sm font-semibold text-ink">Purchase Order Details</h2>
+          <div className="overflow-hidden rounded-lg border border-hairline bg-surface-1">
             <Table className="border-0 rounded-none shadow-none bg-transparent">
               <THead>
                 <tr>
@@ -297,13 +297,13 @@ export function PurchaseSummaryReport({ onBack }: PurchaseSummaryReportProps) {
               <TBody>
                 {isLoading && !report ? (
                   <TR>
-                    <TD colSpan={7} className="py-14 text-center text-muted-foreground">
+                    <TD colSpan={7} className="py-14 text-center text-ink-subtle">
                       Loading purchase summary...
                     </TD>
                   </TR>
                 ) : !report || report.orders.content.length === 0 ? (
                   <TR>
-                    <TD colSpan={7} className="py-14 text-center text-muted-foreground">
+                    <TD colSpan={7} className="py-14 text-center text-ink-subtle">
                       No purchase orders match the selected filters.
                     </TD>
                   </TR>
@@ -317,12 +317,12 @@ export function PurchaseSummaryReport({ onBack }: PurchaseSummaryReportProps) {
                       <TD>
                         <RefLink>{row.poNumber}</RefLink>
                       </TD>
-                      <TD className="text-xs text-muted-foreground">
+                      <TD className="text-xs text-ink-subtle">
                         {formatDate(row.orderDate)}
                       </TD>
-                      <TD className="text-sm text-foreground">{row.supplierName}</TD>
-                      <TD className="text-xs text-muted-foreground">{row.warehouseName}</TD>
-                      <TD className="text-xs text-muted-foreground">
+                      <TD className="text-sm text-ink">{row.supplierName}</TD>
+                      <TD className="text-xs text-ink-subtle">{row.warehouseName}</TD>
+                      <TD className="text-xs text-ink-subtle">
                         {formatDate(row.expectedDeliveryDate)}
                       </TD>
                       <TD className="tabular-nums text-xs tabular-nums">
@@ -339,10 +339,10 @@ export function PurchaseSummaryReport({ onBack }: PurchaseSummaryReportProps) {
 
         {report && report.bySupplier.length > 0 && (
           <section className="space-y-3 pt-2">
-            <h2 className="text-sm font-semibold text-foreground">
+            <h2 className="text-sm font-semibold text-ink">
               Purchase order value by supplier
             </h2>
-            <div className="rounded-md border border-border bg-card px-4 py-4 shadow-xs space-y-4">
+            <div className="rounded-lg border border-hairline bg-surface-1 px-4 py-4 space-y-4">
               {report.bySupplier.map((supplier) => {
                 const pct =
                   maxSupplierValue > 0
@@ -351,14 +351,14 @@ export function PurchaseSummaryReport({ onBack }: PurchaseSummaryReportProps) {
                 return (
                   <div key={supplier.supplierId} className="space-y-1.5">
                     <div className="flex items-center justify-between gap-3">
-                      <span className="text-sm font-medium text-foreground">
+                      <span className="text-sm font-medium text-ink">
                         {supplier.supplierName}
                       </span>
-                      <span className="text-sm font-semibold tabular-nums text-foreground">
+                      <span className="text-sm font-semibold tabular-nums text-ink">
                         {formatMoney(supplier.orderValue, currency)}
                       </span>
                     </div>
-                    <div className="h-2 w-full rounded-md bg-secondary overflow-hidden">
+                    <div className="h-2 w-full rounded-full bg-surface-2 overflow-hidden">
                       <div
                         className="h-full rounded-md bg-success"
                         style={{ width: `${pct}%` }}

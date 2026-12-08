@@ -114,7 +114,7 @@ public class PendingDispatchReportTests {
         // Partial dispatch on overdue order: 60 of 100 (stock left = 40)
         Long overdueItemId = overdue.items().get(0).id();
         dispatchOrderService.createDispatchOrder(org1.getId(), new CreateDispatchOrderRequest(
-                null, overdue.id(), today, null, null, null, null, null,
+                null, overdue.id(), today, null, null, null, null, null, null,
                 DispatchOrderStatus.POSTED,
                 List.of(new DispatchOrderItemRequest(overdueItemId, table.id(), new BigDecimal("60")))));
 
@@ -192,7 +192,7 @@ public class PendingDispatchReportTests {
         // Fully dispatched line disappears
         Long upcomingItemId = upcoming.items().get(0).id();
         dispatchOrderService.createDispatchOrder(org1.getId(), new CreateDispatchOrderRequest(
-                null, upcoming.id(), today, null, null, null, null, null,
+                null, upcoming.id(), today, null, null, null, null, null, null,
                 DispatchOrderStatus.POSTED,
                 List.of(new DispatchOrderItemRequest(upcomingItemId, table.id(), new BigDecimal("20")))));
         PendingDispatchReportResponse afterFull = reportService.getReport(

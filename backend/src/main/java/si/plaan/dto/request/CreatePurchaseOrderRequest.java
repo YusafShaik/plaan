@@ -7,6 +7,7 @@ import si.plaan.entity.PurchaseOrderStatus;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 public record CreatePurchaseOrderRequest(
     String poNumber,
@@ -28,5 +29,14 @@ public record CreatePurchaseOrderRequest(
 
     @NotEmpty(message = "At least one item is required in the purchase order")
     @Valid
-    List<PurchaseOrderItemRequest> items
-) {}
+    List<PurchaseOrderItemRequest> items,
+
+    Map<String, Object> customFields
+) {
+    public CreatePurchaseOrderRequest(
+            String poNumber, Long supplierId, Long receivingWarehouseId, LocalDate orderDate,
+            LocalDate expectedDeliveryDate, String notes, PurchaseOrderStatus status,
+            List<PurchaseOrderItemRequest> items) {
+        this(poNumber, supplierId, receivingWarehouseId, orderDate, expectedDeliveryDate, notes, status, items, null);
+    }
+}

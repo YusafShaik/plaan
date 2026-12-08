@@ -21,6 +21,7 @@ public record PurchaseInvoiceResponse(
     Long supplierId,
     String supplierCode,
     String supplierName,
+    String supplierTaxId,
     BigDecimal subtotal,
     BigDecimal taxAmount,
     BigDecimal totalAmount,

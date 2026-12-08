@@ -1,4 +1,5 @@
 import { apiClient } from '../lib/api'
+import { downloadPdf } from '../lib/export'
 import type { PageResponse } from '../types/masterData'
 import type {
   CreateInspectionTemplatePayload,
@@ -116,6 +117,14 @@ export const qualityService = {
     })
   },
 
+  downloadIncomingInspectionPdf: async (id: number, inspectionNumber: string): Promise<void> => {
+    return downloadPdf(
+      `/quality/incoming-inspections/${id}/pdf`,
+      inspectionNumber || `incoming-qc-${id}`,
+      'Failed to download incoming inspection PDF.'
+    )
+  },
+
   getFinishedGoodsInspections: async (
     params: FinishedGoodsInspectionFilterParams = {}
   ): Promise<PageResponse<FinishedGoodsInspection>> => {
@@ -154,6 +163,17 @@ export const qualityService = {
         method: 'POST',
         body: JSON.stringify(payload),
       }
+    )
+  },
+
+  downloadFinishedGoodsInspectionPdf: async (
+    id: number,
+    inspectionNumber: string
+  ): Promise<void> => {
+    return downloadPdf(
+      `/quality/finished-goods-inspections/${id}/pdf`,
+      inspectionNumber || `fg-qc-${id}`,
+      'Failed to download finished goods inspection PDF.'
     )
   },
 }

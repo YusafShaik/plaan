@@ -1,12 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { ReportPageLayout, ReportSummaryCards } from './ReportPageLayout'
 import { DateField } from '../../components/ui/DateField'
 import { Select } from '../../components/ui/Select'
-import { Button } from '../../components/ui/Button'
 import { Badge } from '../../components/ui/Badge'
 import { Alert } from '../../components/ui/Alert'
-import { Table, THead, TBody, TR, TH, TD, RefLink, RefCode } from '../../components/ui/Table'
+import { Table, THead, TBody, TR, TH, TD, RefLink, RefCode, TablePagination } from '../../components/ui/Table'
 import { IncomingInspectionForm } from '../quality/IncomingInspectionForm'
 import { FinishedGoodsInspectionForm } from '../quality/FinishedGoodsInspectionForm'
 import { cn } from '../../lib/cn'
@@ -75,8 +73,9 @@ export function InspectionSummaryReport({ onBack }: InspectionSummaryReportProps
   const [itemId, setItemId] = useState<number | ''>('')
   const [warehouseId, setWarehouseId] = useState<number | ''>('')
   const [status, setStatus] = useState<StatusFilter>('')
+  const [rejectedOnly, setRejectedOnly] = useState(false)
   const [page, setPage] = useState(0)
-  const [pageSize] = useState(20)
+  const [pageSize, setPageSize] = useState(10)
 
   const [items, setItems] = useState<Item[]>([])
   const [warehouses, setWarehouses] = useState<Warehouse[]>([])
@@ -116,6 +115,7 @@ export function InspectionSummaryReport({ onBack }: InspectionSummaryReportProps
         itemId: itemId === '' ? undefined : itemId,
         warehouseId: warehouseId === '' ? undefined : warehouseId,
         status: status || undefined,
+        rejectedOnly: rejectedOnly || undefined,
         page,
         size: pageSize,
       })
@@ -125,7 +125,7 @@ export function InspectionSummaryReport({ onBack }: InspectionSummaryReportProps
         setReport(null)
       })
       .finally(() => setIsLoading(false))
-  }, [fromDate, toDate, inspectionType, itemId, warehouseId, status, page, pageSize])
+  }, [fromDate, toDate, inspectionType, itemId, warehouseId, status, rejectedOnly, page, pageSize])
 
   useEffect(() => {
     const timer = setTimeout(load, 200)
@@ -153,6 +153,7 @@ export function InspectionSummaryReport({ onBack }: InspectionSummaryReportProps
         itemId: itemId === '' ? undefined : itemId,
         warehouseId: warehouseId === '' ? undefined : warehouseId,
         status: status || undefined,
+        rejectedOnly: rejectedOnly || undefined,
       })
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to export CSV')
@@ -244,6 +245,23 @@ export function InspectionSummaryReport({ onBack }: InspectionSummaryReportProps
                 { value: 'COMPLETED', label: 'Completed' },
               ]}
             />
+            <div className="sm:col-span-2 lg:col-span-3 flex items-center justify-between pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setRejectedOnly((prev) => !prev)
+                  setPage(0)
+                }}
+                className={cn(
+                  'inline-flex h-8 items-center gap-2 rounded-md border px-3 text-xs font-medium transition-colors cursor-pointer',
+                  rejectedOnly
+                    ? 'border-destructive/50 bg-destructive-soft text-destructive'
+                    : 'border-hairline bg-surface-1 text-ink-subtle hover:border-hairline-strong hover:text-ink'
+                )}
+              >
+                <span>{rejectedOnly ? 'Showing rejections only' : 'Rejections only'}</span>
+              </button>
+            </div>
           </div>
         }
         summary={
@@ -261,46 +279,11 @@ export function InspectionSummaryReport({ onBack }: InspectionSummaryReportProps
             />
           ) : null
         }
-        footer={
-          report && report.inspections.totalElements > 0 ? (
-            <div className="flex items-center justify-between border-t border-border pt-4 text-xs text-muted-foreground">
-              <div>
-                Showing {report.inspections.content.length} of {report.inspections.totalElements}{' '}
-                inspections
-              </div>
-              <div className="flex items-center gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setPage((p) => Math.max(0, p - 1))}
-                  disabled={page === 0 || isLoading}
-                  className="h-8 gap-1 text-xs"
-                >
-                  <ChevronLeft className="h-3.5 w-3.5" />
-                  Prev
-                </Button>
-                <span>
-                  Page {page + 1} of {Math.max(1, report.inspections.totalPages)}
-                </span>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setPage((p) => p + 1)}
-                  disabled={page + 1 >= report.inspections.totalPages || isLoading}
-                  className="h-8 gap-1 text-xs"
-                >
-                  Next
-                  <ChevronRight className="h-3.5 w-3.5" />
-                </Button>
-              </div>
-            </div>
-          ) : null
-        }
       >
         {error && <Alert variant="destructive">{error}</Alert>}
 
         <section className="space-y-2">
-          <div className="overflow-hidden rounded-md border border-border bg-card shadow-xs">
+          <div className="overflow-hidden rounded-lg border border-hairline bg-surface-1">
             <Table className="border-0 rounded-none shadow-none bg-transparent">
               <THead>
                 <tr>
@@ -318,13 +301,13 @@ export function InspectionSummaryReport({ onBack }: InspectionSummaryReportProps
               <TBody>
                 {isLoading && !report ? (
                   <TR>
-                    <TD colSpan={9} className="py-14 text-center text-muted-foreground">
+                    <TD colSpan={9} className="py-14 text-center text-ink-subtle">
                       Loading inspection summary...
                     </TD>
                   </TR>
                 ) : !report || report.inspections.content.length === 0 ? (
                   <TR>
-                    <TD colSpan={9} className="py-14 text-center text-muted-foreground">
+                    <TD colSpan={9} className="py-14 text-center text-ink-subtle">
                       No inspections match the selected filters.
                     </TD>
                   </TR>
@@ -332,21 +315,21 @@ export function InspectionSummaryReport({ onBack }: InspectionSummaryReportProps
                   report.inspections.content.map((row) => (
                     <TR key={`${row.inspectionType}-${row.id}`} clickable onClick={() => openInspection(row)}>
                       <TD>
-                        <div className="text-sm font-medium text-foreground">{row.itemName}</div>
+                        <div className="text-sm font-medium text-ink">{row.itemName}</div>
                         <RefLink className="text-xs">{row.inspectionNumber}</RefLink>
                         <div>
-                          <RefCode className="text-xs text-muted-foreground">{row.itemCode}</RefCode>
+                          <RefCode className="text-xs text-ink-subtle">{row.itemCode}</RefCode>
                         </div>
                       </TD>
-                      <TD className="text-xs text-muted-foreground whitespace-nowrap">
+                      <TD className="text-xs text-ink-subtle whitespace-nowrap">
                         {formatDate(row.inspectionDate)}
                       </TD>
-                      <TD className="text-xs text-muted-foreground">{typeLabel(row.inspectionType)}</TD>
+                      <TD className="text-xs text-ink-subtle">{typeLabel(row.inspectionType)}</TD>
                       <TD>
                         {row.sourceReference ? (
                           <RefCode className="text-xs">{row.sourceReference}</RefCode>
                         ) : (
-                          <span className="text-xs text-muted-foreground">—</span>
+                          <span className="text-xs text-ink-subtle">—</span>
                         )}
                       </TD>
                       <TD className="text-right tabular-nums text-xs tabular-nums">
@@ -367,17 +350,32 @@ export function InspectionSummaryReport({ onBack }: InspectionSummaryReportProps
                 )}
               </TBody>
             </Table>
+            {report && (
+              <TablePagination
+                page={page}
+                totalPages={report.inspections.totalPages}
+                totalElements={report.inspections.totalElements}
+                count={report.inspections.content.length}
+                itemLabel="inspections"
+                pageSize={pageSize}
+                onPageSizeChange={(sz) => {
+                  setPageSize(sz)
+                  setPage(0)
+                }}
+                onPageChange={setPage}
+              />
+            )}
           </div>
         </section>
 
         {report && report.byItem.length > 0 && (
           <section className="space-y-3 pt-2">
-            <h2 className="text-sm font-semibold text-foreground">Item-wise quality performance</h2>
-            <div className="rounded-md border border-border bg-card px-4 py-4 shadow-xs space-y-4">
+            <h2 className="text-sm font-semibold text-ink">Item-wise quality performance</h2>
+            <div className="rounded-lg border border-hairline bg-surface-1 px-4 py-4 space-y-4">
               {report.byItem.map((item) => (
                 <ItemPerformanceBar key={`${item.inspectionType}-${item.itemId}`} item={item} />
               ))}
-              <div className="flex items-center gap-4 pt-1 text-xs text-muted-foreground">
+              <div className="flex items-center gap-4 pt-1 text-xs text-ink-subtle">
                 <span className="inline-flex items-center gap-1.5">
                   <span className="h-2 w-2 rounded-md bg-success" />
                   Accepted
@@ -433,14 +431,14 @@ function ItemPerformanceBar({ item }: { item: InspectionSummaryItemPerformance }
     <div className="space-y-1.5">
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <span className="text-sm font-medium text-foreground">{item.itemName}</span>
-          <span className="ml-2 text-xs text-muted-foreground">{typeLabel(item.inspectionType)}</span>
+          <span className="text-sm font-medium text-ink">{item.itemName}</span>
+          <span className="ml-2 text-xs text-ink-subtle">{typeLabel(item.inspectionType)}</span>
         </div>
-        <span className="text-sm font-semibold tabular-nums text-foreground shrink-0">
+        <span className="text-sm font-semibold tabular-nums text-ink shrink-0">
           {formatPercent(item.acceptanceRate)} accepted
         </span>
       </div>
-      <div className="flex h-2 w-full overflow-hidden rounded-md bg-secondary">
+      <div className="flex h-2 w-full overflow-hidden rounded-full bg-surface-2">
         <div className="h-full bg-success" style={{ width: `${acceptedPct}%` }} />
         <div
           className={cn('h-full bg-destructive', rejectedPct <= 0 && 'hidden')}

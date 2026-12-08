@@ -18,13 +18,16 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import si.plaan.dto.request.CreateCustomerRequest;
+import si.plaan.dto.request.UpdateCustomerCreditRequest;
 import si.plaan.dto.request.UpdateCustomerRequest;
 import si.plaan.dto.response.ApiResponse;
+import si.plaan.dto.response.CustomerCreditSummaryResponse;
 import si.plaan.dto.response.CustomerResponse;
 import si.plaan.dto.response.CustomerSummaryResponse;
 import si.plaan.dto.response.NextCodeResponse;
 import si.plaan.dto.response.PageResponse;
 import si.plaan.security.CustomUserDetails;
+import si.plaan.service.CustomerCreditService;
 import si.plaan.service.CustomerService;
 
 @RestController
@@ -33,6 +36,7 @@ import si.plaan.service.CustomerService;
 public class CustomerController {
 
     private final CustomerService customerService;
+    private final CustomerCreditService customerCreditService;
 
     @GetMapping
     public ResponseEntity<ApiResponse<PageResponse<CustomerResponse>>> getCustomers(
@@ -110,5 +114,16 @@ public class CustomerController {
             @PathVariable Long id) {
         customerService.deleteCustomer(userDetails.getOrganizationId(), id);
         return ResponseEntity.ok(ApiResponse.success("Customer deleted successfully", null));
+    }
+
+    @PatchMapping("/{id}/credit-limit")
+    public ResponseEntity<ApiResponse<CustomerCreditSummaryResponse>> updateCreditTerms(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @PathVariable Long id,
+            @Valid @RequestBody UpdateCustomerCreditRequest request) {
+        return ResponseEntity.ok(ApiResponse.success(
+                "Customer credit terms updated",
+                customerCreditService.updateCreditTerms(userDetails.getOrganizationId(), id, request)
+        ));
     }
 }

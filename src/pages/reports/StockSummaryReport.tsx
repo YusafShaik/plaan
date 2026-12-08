@@ -28,7 +28,7 @@ function formatQty(value: number) {
 
 function qtyClass(value: number, tone: 'pending' | 'rejected' | 'available') {
   if (value <= 0) {
-    return tone === 'available' ? 'text-destructive' : 'text-muted-foreground'
+    return tone === 'available' ? 'text-destructive' : 'text-ink-subtle'
   }
   if (tone === 'pending') return 'text-warning'
   if (tone === 'rejected') return 'text-destructive'
@@ -134,7 +134,7 @@ export function StockSummaryReport({ onBack }: StockSummaryReportProps) {
       filters={
         <div className="space-y-3">
           <div className="relative max-w-xl">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-subtle pointer-events-none" />
             <input
               type="search"
               value={search}
@@ -143,7 +143,7 @@ export function StockSummaryReport({ onBack }: StockSummaryReportProps) {
                 setPage(0)
               }}
               placeholder="Search item code or name..."
-              className="flex h-10 w-full rounded-md border border-border/80 bg-secondary pl-10 pr-3.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-foreground focus:ring-1 focus:ring-foreground"
+              className="flex h-10 w-full rounded-md border border-hairline bg-surface-2 pl-10 pr-3.5 text-xs text-ink placeholder:text-ink-subtle focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/25"
             />
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -205,13 +205,13 @@ export function StockSummaryReport({ onBack }: StockSummaryReportProps) {
       }
       footer={
         report && report.rows.totalElements > 0 ? (
-          <div className="flex items-center justify-between border-t border-border pt-4 text-xs text-muted-foreground">
+          <div className="flex items-center justify-between border-t border-hairline pt-4 text-xs text-ink-subtle">
             <div>
               Showing {report.rows.content.length} of {report.rows.totalElements} stock records
             </div>
             <div className="flex items-center gap-2">
               <Button
-                variant="outline"
+                variant="secondary"
                 size="sm"
                 onClick={() => setPage((p) => Math.max(0, p - 1))}
                 disabled={page === 0 || isLoading}
@@ -224,7 +224,7 @@ export function StockSummaryReport({ onBack }: StockSummaryReportProps) {
                 Page {page + 1} of {Math.max(1, report.rows.totalPages)}
               </span>
               <Button
-                variant="outline"
+                variant="secondary"
                 size="sm"
                 onClick={() => setPage((p) => p + 1)}
                 disabled={page + 1 >= report.rows.totalPages || isLoading}
@@ -240,7 +240,7 @@ export function StockSummaryReport({ onBack }: StockSummaryReportProps) {
     >
       {error && <Alert variant="destructive">{error}</Alert>}
 
-      <div className="overflow-hidden rounded-md border border-border bg-card shadow-xs">
+      <div className="overflow-hidden rounded-lg border border-hairline bg-surface-1">
         <Table className="border-0 rounded-none shadow-none bg-transparent">
           <THead>
             <tr>
@@ -257,13 +257,13 @@ export function StockSummaryReport({ onBack }: StockSummaryReportProps) {
           <TBody>
             {isLoading && !report ? (
               <TR>
-                <TD colSpan={8} className="py-14 text-center text-muted-foreground">
+                <TD colSpan={8} className="py-14 text-center text-ink-subtle">
                   Loading stock summary...
                 </TD>
               </TR>
             ) : !report || report.rows.content.length === 0 ? (
               <TR>
-                <TD colSpan={8} className="py-14 text-center text-muted-foreground">
+                <TD colSpan={8} className="py-14 text-center text-ink-subtle">
                   No stock records match the selected filters.
                 </TD>
               </TR>
@@ -275,12 +275,12 @@ export function StockSummaryReport({ onBack }: StockSummaryReportProps) {
                   onClick={() => openLedger(row)}
                 >
                   <TD>
-                    <div className="text-sm font-medium text-foreground">{row.itemName}</div>
+                    <div className="text-sm font-medium text-ink">{row.itemName}</div>
                     <RefLink className="text-xs">{row.itemCode}</RefLink>
                   </TD>
-                  <TD className="text-xs text-muted-foreground">{row.itemTypeName || '—'}</TD>
-                  <TD className="text-sm text-foreground">{row.warehouseName}</TD>
-                  <TD className="text-xs text-muted-foreground">{row.unitOfMeasure}</TD>
+                  <TD className="text-xs text-ink-subtle">{row.itemTypeName || '—'}</TD>
+                  <TD className="text-sm text-ink">{row.warehouseName}</TD>
+                  <TD className="text-xs text-ink-subtle">{row.unitOfMeasure}</TD>
                   <TD className="tabular-nums text-xs tabular-nums">
                     {formatQty(row.onHandQuantity)}
                   </TD>

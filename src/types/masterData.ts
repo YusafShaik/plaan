@@ -10,8 +10,18 @@ export interface Item {
   name: string
   itemType: ItemType
   unitOfMeasure: string
+  alternateUnitOfMeasure?: string | null
+  unitsPerAlternate?: number | null
+  hsnCode?: string | null
+  barcode?: string | null
+  parentItemId?: number | null
+  parentItemCode?: string | null
+  variantAttributes?: Record<string, unknown>
+  variantCount?: number
   description?: string
   active: boolean
+  approvalState?: string
+  customFields?: Record<string, unknown>
   createdAt: string
 }
 
@@ -23,8 +33,13 @@ export interface CreateItemPayload {
   prefixId?: number
   newPrefix?: string
   unitOfMeasure: string
+  alternateUnitOfMeasure?: string | null
+  unitsPerAlternate?: number | null
+  hsnCode?: string | null
+  barcode?: string | null
   description?: string
   active?: boolean
+  customFields?: Record<string, unknown>
 }
 
 export interface ItemPrefix {
@@ -57,8 +72,18 @@ export interface ItemFilterParams {
   search?: string
   typeId?: number | null
   active?: boolean | null
+  parentItemId?: number | null
   page?: number
   size?: number
+}
+
+export interface VariantAttributeAxis {
+  name: string
+  values: string[]
+}
+
+export interface GenerateItemVariantsPayload {
+  attributes: VariantAttributeAxis[]
 }
 
 export interface ItemSummary {
@@ -171,6 +196,19 @@ export interface Customer {
   shippingAddress?: string
   taxId?: string
   active: boolean
+  creditLimit?: number
+  creditDays?: number
+  interestRatePercent?: number
+  graceDays?: number
+  creditEnforcement?: string
+  priceListId?: number | null
+  priceListCode?: string | null
+  priceListName?: string | null
+  parentCustomerId?: number | null
+  parentCustomerCode?: string | null
+  parentCustomerName?: string | null
+  territory?: string | null
+  customFields?: Record<string, unknown>
   createdAt: string
   updatedAt: string
 }
@@ -185,6 +223,10 @@ export interface CreateCustomerPayload {
   shippingAddress?: string
   taxId?: string
   active?: boolean
+  priceListId?: number | null
+  parentCustomerId?: number | null
+  territory?: string | null
+  customFields?: Record<string, unknown>
 }
 
 export interface UpdateCustomerPayload {
@@ -196,6 +238,60 @@ export interface UpdateCustomerPayload {
   shippingAddress?: string
   taxId?: string
   active?: boolean
+  priceListId?: number | null
+  parentCustomerId?: number | null
+  territory?: string | null
+  customFields?: Record<string, unknown>
+}
+
+export interface PriceListItem {
+  id: number
+  itemId: number
+  itemCode: string
+  itemName: string
+  unitOfMeasure: string
+  unitPrice: number
+}
+
+export interface PriceList {
+  id: number
+  code: string
+  name: string
+  notes?: string | null
+  active: boolean
+  itemsCount: number
+  items: PriceListItem[]
+  createdAt: string
+  updatedAt: string
+}
+
+export interface PriceListItemPayload {
+  itemId: number
+  unitPrice: number
+}
+
+export interface CreatePriceListPayload {
+  code?: string
+  name: string
+  notes?: string
+  active?: boolean
+  items?: PriceListItemPayload[]
+}
+
+export interface UpdatePriceListPayload {
+  name: string
+  notes?: string
+  active?: boolean
+  items?: PriceListItemPayload[]
+}
+
+export interface ItemPriceLookup {
+  itemId: number
+  customerId: number
+  priceListId?: number | null
+  priceListCode?: string | null
+  unitPrice?: number | null
+  fromPriceList: boolean
 }
 
 export interface CustomerFilterParams {

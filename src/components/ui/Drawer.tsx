@@ -17,8 +17,7 @@ const widthMap: Record<NonNullable<DrawerProps['width']>, string> = {
 }
 
 /**
- * Ramp-style right slide-over drawer for inspecting and acting on records
- * without losing list context.
+ * Linear slide-over panel on surface-1 with hairline-strong left edge.
  */
 export function Drawer({
   isOpen,
@@ -46,7 +45,7 @@ export function Drawer({
   return (
     <div className="fixed inset-0 z-[200] flex justify-end">
       <div
-        className="fixed inset-0 bg-ink/35 backdrop-blur-[1px] transition-opacity"
+        className="fixed inset-0 bg-black/40 dark:bg-black/70 backdrop-blur-[2px] transition-opacity"
         onClick={onClose}
         aria-hidden="true"
       />
@@ -54,7 +53,7 @@ export function Drawer({
         role="dialog"
         aria-modal="true"
         className={cn(
-          'relative z-10 flex h-full w-full flex-col border-l border-border bg-card text-foreground shadow-panel overflow-y-auto p-5 sm:p-6',
+          'relative z-10 flex h-full w-full flex-col border-l border-hairline-strong bg-surface-1 text-ink shadow-panel overflow-y-auto p-5 sm:p-6',
           widthMap[width],
           className
         )}
@@ -70,7 +69,7 @@ export function DrawerCloseButton({ onClick }: { onClick: () => void }) {
     <button
       type="button"
       onClick={onClick}
-      className="flex h-8 w-8 items-center justify-center rounded-md border border-border/80 bg-secondary/70 text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors cursor-pointer shrink-0"
+      className="flex h-8 w-8 items-center justify-center rounded-md border border-hairline bg-surface-2 text-ink-subtle hover:border-hairline-strong hover:bg-surface-3 hover:text-ink transition-colors cursor-pointer shrink-0"
       title="Close"
       aria-label="Close"
     >

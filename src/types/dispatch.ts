@@ -29,6 +29,7 @@ export interface DispatchOrder {
   transporterName?: string
   vehicleNumber?: string
   transportReference?: string
+  freightAmount?: number | null
   notes?: string
   status: DispatchOrderStatus
   postedAt?: string
@@ -53,6 +54,7 @@ export interface CreateDispatchOrderPayload {
   transporterName?: string
   vehicleNumber?: string
   transportReference?: string
+  freightAmount?: number | null
   notes?: string
   status?: DispatchOrderStatus
   items: CreateDispatchOrderItemPayload[]
@@ -64,6 +66,7 @@ export interface UpdateDispatchOrderPayload {
   transporterName?: string
   vehicleNumber?: string
   transportReference?: string
+  freightAmount?: number | null
   notes?: string
   items: CreateDispatchOrderItemPayload[]
 }

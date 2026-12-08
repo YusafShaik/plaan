@@ -32,5 +32,9 @@ public class CreateProductionReceiptRequest {
 
     private String notes;
 
+    private String lotCode;
+
+    private LocalDate expiryDate;
+
     private boolean postImmediately;
 }

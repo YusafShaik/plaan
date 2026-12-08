@@ -11,6 +11,7 @@ public record EligibleDispatchResponse(
     Long customerId,
     String customerCode,
     String customerName,
+    String customerTaxId,
     String billingAddress,
     String shippingAddress,
     Long warehouseId,

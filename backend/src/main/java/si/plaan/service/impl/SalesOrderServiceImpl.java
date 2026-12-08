@@ -53,6 +53,9 @@ public class SalesOrderServiceImpl implements SalesOrderService {
     private final CustomerRepository customerRepository;
     private final WarehouseRepository warehouseRepository;
     private final ItemRepository itemRepository;
+    private final si.plaan.service.ApprovalSubmissionService approvalSubmissionService;
+    private final si.plaan.service.CustomerCreditService customerCreditService;
+    private final si.plaan.service.CustomFieldService customFieldService;
     private final StockMovementRepository stockMovementRepository;
     private final StockAvailabilityService stockAvailabilityService;
 
@@ -185,9 +188,10 @@ public class SalesOrderServiceImpl implements SalesOrderService {
                 .billingAddress(billingAddr)
                 .shippingAddress(shippingAddr)
                 .notes(cleanString(request.notes()))
-                .status(initialStatus)
+                .status(SalesOrderStatus.DRAFT)
                 .currency(org.getBaseCurrency() != null ? org.getBaseCurrency() : "INR")
                 .totalAmount(BigDecimal.ZERO)
+                .customFields(customFieldService.validateAndNormalize(orgId, "SALES_ORDER", request.customFields()))
                 .build();
 
         validateAndAttachItems(order, request.items(), orgId);
@@ -197,6 +201,23 @@ public class SalesOrderServiceImpl implements SalesOrderService {
         }
 
         SalesOrder saved = salesOrderRepository.save(order);
+        if (initialStatus == SalesOrderStatus.CONFIRMED) {
+            if (approvalSubmissionService.submitIfRequired(
+                            orgId,
+                            si.plaan.entity.ApprovalEntityType.SALES_ORDER,
+                            saved.getId(),
+                            saved.getOrderNumber(),
+                            "Sales Order " + saved.getOrderNumber() + " · " + customer.getName(),
+                            saved.getTotalAmount(),
+                            saved.getCustomFields()).isPresent()) {
+                saved.setApprovalState(si.plaan.entity.ApprovalState.PENDING_APPROVAL);
+                saved = salesOrderRepository.save(saved);
+            } else {
+                customerCreditService.validateCreditForOrder(orgId, customer.getId(), saved.getTotalAmount());
+                saved.setStatus(SalesOrderStatus.CONFIRMED);
+                saved = salesOrderRepository.save(saved);
+            }
+        }
         log.info("Sales Order created: id={}, orderNumber={}, orgId={}, status={}", saved.getId(), saved.getOrderNumber(), orgId, saved.getStatus());
         return mapToResponse(saved);
     }
@@ -241,6 +262,9 @@ public class SalesOrderServiceImpl implements SalesOrderService {
             order.setShippingAddress(cleanString(request.shippingAddress()));
         }
         order.setNotes(cleanString(request.notes()));
+        if (request.customFields() != null) {
+            order.setCustomFields(customFieldService.validateAndNormalize(orgId, "SALES_ORDER", request.customFields()));
+        }
 
         order.clearItems();
         validateAndAttachItems(order, request.items(), orgId);
@@ -281,6 +305,21 @@ public class SalesOrderServiceImpl implements SalesOrderService {
                 throw new IllegalStateException("Item is inactive: " + item.getItem().getName());
             }
         }
+
+        if (order.getApprovalState() != si.plaan.entity.ApprovalState.APPROVED
+                && approvalSubmissionService.submitIfRequired(
+                        orgId,
+                        si.plaan.entity.ApprovalEntityType.SALES_ORDER,
+                        order.getId(),
+                        order.getOrderNumber(),
+                        "Sales Order " + order.getOrderNumber() + " · " + order.getCustomer().getName(),
+                        order.getTotalAmount(),
+                        order.getCustomFields()).isPresent()) {
+            order.setApprovalState(si.plaan.entity.ApprovalState.PENDING_APPROVAL);
+            return mapToResponse(salesOrderRepository.save(order));
+        }
+
+        customerCreditService.validateCreditForOrder(orgId, order.getCustomer().getId(), order.getTotalAmount());
 
         order.setStatus(SalesOrderStatus.CONFIRMED);
         SalesOrder saved = salesOrderRepository.save(order);
@@ -507,10 +546,12 @@ public class SalesOrderServiceImpl implements SalesOrderService {
                 o.getShippingAddress(),
                 o.getNotes(),
                 o.getStatus(),
+                o.getApprovalState() != null ? o.getApprovalState() : si.plaan.entity.ApprovalState.NOT_REQUIRED,
                 o.getTotalAmount(),
                 o.getCurrency(),
                 o.getItems().size(),
                 itemResponses,
+                o.getCustomFields() != null ? o.getCustomFields() : java.util.Map.of(),
                 o.getCreatedAt(),
                 o.getUpdatedAt()
         );

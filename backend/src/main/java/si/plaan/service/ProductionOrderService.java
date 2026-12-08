@@ -49,4 +49,6 @@ public interface ProductionOrderService {
     ProductionOrderClosureValidationResponse getClosureValidation(Long orgId, Long id);
 
     byte[] generateProductionOrderPdf(Long orgId, Long id);
+
+    ProductionOrderResponse completeOperation(Long orgId, Long orderId, Long operationId, String userEmail);
 }

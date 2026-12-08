@@ -257,7 +257,7 @@ export function RejectionReport({ onBack }: RejectionReportProps) {
               />
             </div>
             <div>
-              <p className="text-xs font-medium text-muted-foreground mb-2">Inspection Type</p>
+              <p className="text-xs font-medium text-ink-subtle mb-2">Inspection Type</p>
               <UnderlineTabs
                 items={[
                   { id: 'all', label: 'All Types' },
@@ -293,14 +293,14 @@ export function RejectionReport({ onBack }: RejectionReportProps) {
         }
         footer={
           report && report.rejections.totalElements > 0 ? (
-            <div className="flex items-center justify-between border-t border-border pt-4 text-xs text-muted-foreground">
+            <div className="flex items-center justify-between border-t border-hairline pt-4 text-xs text-ink-subtle">
               <div>
                 Showing {report.rejections.content.length} of {report.rejections.totalElements}{' '}
                 rejections
               </div>
               <div className="flex items-center gap-2">
                 <Button
-                  variant="outline"
+                  variant="secondary"
                   size="sm"
                   onClick={() => setPage((p) => Math.max(0, p - 1))}
                   disabled={page === 0 || isLoading}
@@ -313,7 +313,7 @@ export function RejectionReport({ onBack }: RejectionReportProps) {
                   Page {page + 1} of {Math.max(1, report.rejections.totalPages)}
                 </span>
                 <Button
-                  variant="outline"
+                  variant="secondary"
                   size="sm"
                   onClick={() => setPage((p) => p + 1)}
                   disabled={page + 1 >= report.rejections.totalPages || isLoading}
@@ -330,7 +330,7 @@ export function RejectionReport({ onBack }: RejectionReportProps) {
         {error && <Alert variant="destructive">{error}</Alert>}
 
         <section className="space-y-2">
-          <div className="overflow-hidden rounded-md border border-border bg-card shadow-xs">
+          <div className="overflow-hidden rounded-lg border border-hairline bg-surface-1">
             <Table className="border-0 rounded-none shadow-none bg-transparent">
               <THead>
                 <tr>
@@ -343,13 +343,13 @@ export function RejectionReport({ onBack }: RejectionReportProps) {
               <TBody>
                 {isLoading && !report ? (
                   <TR>
-                    <TD colSpan={4} className="py-14 text-center text-muted-foreground">
+                    <TD colSpan={4} className="py-14 text-center text-ink-subtle">
                       Loading rejection report...
                     </TD>
                   </TR>
                 ) : !report || report.rejections.content.length === 0 ? (
                   <TR>
-                    <TD colSpan={4} className="py-14 text-center text-muted-foreground">
+                    <TD colSpan={4} className="py-14 text-center text-ink-subtle">
                       No rejections match the selected filters.
                     </TD>
                   </TR>
@@ -361,8 +361,8 @@ export function RejectionReport({ onBack }: RejectionReportProps) {
                       onClick={() => openInspection(row)}
                     >
                       <TD>
-                        <div className="text-sm font-medium text-foreground">{row.itemName}</div>
-                        <div className="text-xs text-muted-foreground">
+                        <div className="text-sm font-medium text-ink">{row.itemName}</div>
+                        <div className="text-xs text-ink-subtle">
                           <RefLink className="text-xs">{row.inspectionNumber}</RefLink>
                           <span> · {sourceParty(row)}</span>
                         </div>
@@ -386,32 +386,32 @@ export function RejectionReport({ onBack }: RejectionReportProps) {
 
         {report && report.remarks.length > 0 && (
           <section className="space-y-3 pt-2">
-            <h2 className="text-sm font-semibold text-foreground">Rejection remarks</h2>
-            <div className="rounded-md border border-border bg-card shadow-xs divide-y divide-border/80">
+            <h2 className="text-sm font-semibold text-ink">Rejection remarks</h2>
+            <div className="rounded-lg border border-hairline bg-surface-1 divide-y divide-hairline">
               {report.remarks.map((row) => (
                 <button
                   key={`remark-${row.inspectionType}-${row.id}`}
                   type="button"
                   onClick={() => openInspection(row)}
-                  className="flex w-full items-start gap-3 px-4 py-3.5 text-left hover:bg-secondary/50 transition-colors cursor-pointer"
+                  className="flex w-full items-start gap-3 px-4 py-3.5 text-left hover:bg-surface-2 transition-colors cursor-pointer"
                 >
                   <AlertTriangle className="h-4 w-4 text-destructive shrink-0 mt-0.5" />
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <p className="text-sm font-medium text-foreground">{row.itemName}</p>
-                        <p className="mt-0.5 text-sm text-muted-foreground">
+                        <p className="text-sm font-medium text-ink">{row.itemName}</p>
+                        <p className="mt-0.5 text-sm text-ink-subtle">
                           {row.remarks ||
                             (row.failedParameters.length > 0
                               ? `Failed: ${row.failedParameters.join(', ')}`
                               : 'No remarks recorded')}
                         </p>
                         {row.remarks && row.failedParameters.length > 0 && (
-                          <p className="mt-0.5 text-xs text-muted-foreground">
+                          <p className="mt-0.5 text-xs text-ink-subtle">
                             Failed: {row.failedParameters.join(', ')}
                           </p>
                         )}
-                        <p className="mt-1 text-xs text-muted-foreground">
+                        <p className="mt-1 text-xs text-ink-subtle">
                           <RefCode className="text-xs">{row.inspectionNumber}</RefCode>
                           {row.sourceReference ? ` · ${row.sourceReference}` : ''}
                         </p>

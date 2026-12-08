@@ -95,24 +95,24 @@ export function CreateSupplierModal({
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-xl font-semibold tracking-tight text-foreground">
+          <h2 className="text-xl font-semibold tracking-[-0.4px] text-ink">
             Add New Supplier
           </h2>
-          <p className="mt-0.5 text-xs text-muted-foreground">
+          <p className="mt-0.5 text-xs text-ink-subtle">
             Register a vendor or procurement supplier in master directory.
           </p>
         </div>
         <button
           type="button"
           onClick={onClose}
-          className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-secondary cursor-pointer transition-colors"
+          className="p-1.5 rounded-md text-ink-subtle hover:text-ink hover:bg-surface-2 cursor-pointer transition-colors"
           title="Close"
         >
           <X className="h-4 w-4" />
         </button>
       </div>
 
-      <div className="my-4 border-t border-border" />
+      <div className="my-4 border-t border-hairline" />
 
       {error && (
         <Alert variant="destructive" className="mb-4">
@@ -121,7 +121,7 @@ export function CreateSupplierModal({
       )}
 
       <form onSubmit={handleSubmit} className="space-y-3.5">
-        {/* Field 1: Supplier Code (Auto-generated with hardcoded SUP- prefix, unique within org) */}
+        {/* Supplier code — next value uses Settings workspace prefix */}
         <Input
           label="Supplier code *"
           placeholder="e.g. SUP-001"
@@ -130,7 +130,7 @@ export function CreateSupplierModal({
           disabled={isLoading}
           className="tabular-nums font-medium"
           rightElement={
-            <span className="text-xs font-sans font-medium text-brand-deep flex items-center gap-1">
+            <span className="text-xs font-sans font-medium text-primary-hover flex items-center gap-1">
               <Sparkles className="h-3 w-3" /> Auto
             </span>
           }
@@ -206,12 +206,12 @@ export function CreateSupplierModal({
         />
 
         {/* Footer Actions (Matching Link by Stripe: Outlined Cancel + Solid Black Confirm) */}
-        <div className="mt-6 pt-4 flex items-center justify-end gap-3 border-t border-border">
+        <div className="mt-6 pt-4 flex items-center justify-end gap-3 border-t border-hairline">
           <button
             type="button"
             onClick={onClose}
             disabled={isLoading}
-            className="border border-border bg-card text-foreground hover:bg-secondary rounded-md px-4 py-2 text-sm font-medium transition-colors cursor-pointer disabled:opacity-50"
+            className="border border-hairline bg-surface-1 text-ink hover:bg-surface-2 rounded-md px-4 py-2 text-sm font-medium transition-colors cursor-pointer disabled:opacity-50"
           >
             Cancel
           </button>
@@ -219,7 +219,7 @@ export function CreateSupplierModal({
             type="submit"
             variant="primary"
             isLoading={isLoading}
-            className="bg-ink text-ink-foreground hover:opacity-90 rounded-md px-5 py-2 text-sm font-medium shadow-sm"
+            className="bg-primary text-primary-foreground hover:bg-primary-hover rounded-md px-5 py-2 text-sm font-medium"
           >
             Save Supplier
           </Button>

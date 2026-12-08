@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react'
 import {
   Ban,
   ChevronRight,
+  Download,
   Pencil,
   Plus,
   RefreshCw,
@@ -9,12 +10,14 @@ import {
   Truck,
 } from 'lucide-react'
 import { Drawer, DrawerCloseButton } from '../../components/ui/Drawer'
+import { DocumentPreviewModal } from '../../components/ui/DocumentPreviewModal'
 import { Button } from '../../components/ui/Button'
 import { Badge, type BadgeProps } from '../../components/ui/Badge'
 import { Alert } from '../../components/ui/Alert'
 import { Table, THead, TBody, TR, TH, TD } from '../../components/ui/Table'
 import { salesService } from '../../services/salesService'
 import { dispatchService } from '../../services/dispatchService'
+import { toSalesOrderPreview } from '../../lib/documentPreviews'
 import { useAuth } from '../../hooks/useAuth'
 import { confirmAction, toast } from '../../lib/feedback'
 import { formatMoney, formatQuantity, formatShortDate } from '../../lib/format'
@@ -58,6 +61,7 @@ export function SalesOrderDetailsModal({
   const baseCurrency = organization?.baseCurrency || 'INR'
 
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [isPreviewOpen, setIsPreviewOpen] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
   const [currentOrder, setCurrentOrder] = useState<SalesOrder | null>(order)
 
@@ -208,15 +212,15 @@ export function SalesOrderDetailsModal({
   return (
     <Drawer isOpen={isOpen} onClose={onClose} width="lg">
       <div className="space-y-5">
-        <div className="flex items-start justify-between gap-4 border-b border-border/80 pb-4">
+        <div className="flex items-start justify-between gap-4 border-b border-hairline pb-4">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2.5">
-              <h2 className="tabular-nums text-xl font-semibold tracking-tight text-foreground">
+              <h2 className="tabular-nums text-xl font-semibold tracking-[-0.4px] text-ink">
                 {displayOrder.orderNumber}
               </h2>
               <Badge variant={badge.variant}>{badge.label}</Badge>
             </div>
-            <p className="mt-1 text-sm font-medium text-foreground">
+            <p className="mt-1 text-sm font-medium text-ink">
               {displayOrder.customerName} · {formatMoney(displayOrder.totalAmount, orderCurrency)}
             </p>
           </div>
@@ -226,7 +230,7 @@ export function SalesOrderDetailsModal({
               <>
                 <Button
                   type="button"
-                  variant="outline"
+                  variant="secondary"
                   size="sm"
                   disabled={isSubmitting}
                   className="text-destructive hover:text-destructive"
@@ -238,7 +242,7 @@ export function SalesOrderDetailsModal({
                 {onEdit && (
                   <Button
                     type="button"
-                    variant="outline"
+                    variant="secondary"
                     size="sm"
                     disabled={isSubmitting}
                     onClick={() => {
@@ -265,7 +269,7 @@ export function SalesOrderDetailsModal({
             {displayOrder.status === 'CONFIRMED' && (
               <Button
                 type="button"
-                variant="outline"
+                variant="secondary"
                 size="sm"
                 disabled={isSubmitting || hasPostedDispatch}
                 title={
@@ -294,34 +298,46 @@ export function SalesOrderDetailsModal({
               </Button>
             )}
 
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={isSubmitting}
+              title="Preview Sales Order & Download PDF"
+              onClick={() => setIsPreviewOpen(true)}
+            >
+              <Download className="h-3.5 w-3.5 text-ink-subtle" />
+              PDF
+            </Button>
+
             <DrawerCloseButton onClick={onClose} />
           </div>
         </div>
 
         {actionError && <Alert variant="destructive">{actionError}</Alert>}
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 rounded-md border border-border/80 bg-surface-subtle p-3.5">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 rounded-md border border-hairline bg-surface-2 p-3.5">
           <div>
-            <p className="text-xs font-medium text-muted-foreground">Order date</p>
-            <p className="mt-1 text-sm font-semibold tabular-nums text-foreground">
+            <p className="text-xs font-medium text-ink-subtle">Order date</p>
+            <p className="mt-1 text-sm font-semibold tabular-nums text-ink">
               {formatShortDate(displayOrder.orderDate)}
             </p>
           </div>
           <div>
-            <p className="text-xs font-medium text-muted-foreground">Expected delivery</p>
-            <p className="mt-1 text-sm font-semibold tabular-nums text-foreground">
+            <p className="text-xs font-medium text-ink-subtle">Expected delivery</p>
+            <p className="mt-1 text-sm font-semibold tabular-nums text-ink">
               {formatShortDate(displayOrder.expectedDeliveryDate)}
             </p>
           </div>
           <div>
-            <p className="text-xs font-medium text-muted-foreground">PO reference</p>
-            <p className="mt-1 text-sm font-medium tabular-nums text-foreground truncate">
+            <p className="text-xs font-medium text-ink-subtle">PO reference</p>
+            <p className="mt-1 text-sm font-medium tabular-nums text-ink truncate">
               {displayOrder.customerPoReference || '—'}
             </p>
           </div>
           <div>
-            <p className="text-xs font-medium text-muted-foreground">Dispatch warehouse</p>
-            <p className="mt-1 text-sm font-semibold text-foreground truncate">
+            <p className="text-xs font-medium text-ink-subtle">Dispatch warehouse</p>
+            <p className="mt-1 text-sm font-semibold text-ink truncate">
               {displayOrder.warehouseName}
             </p>
           </div>
@@ -329,15 +345,15 @@ export function SalesOrderDetailsModal({
 
         {(displayOrder.billingAddress || displayOrder.shippingAddress) && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-            <div className="rounded-md border border-border/80 bg-surface-subtle p-3.5 space-y-1">
-              <p className="font-medium text-muted-foreground">Billing address</p>
-              <p className="text-foreground whitespace-pre-wrap">
+            <div className="rounded-md border border-hairline bg-surface-2 p-3.5 space-y-1">
+              <p className="font-medium text-ink-subtle">Billing address</p>
+              <p className="text-ink whitespace-pre-wrap">
                 {displayOrder.billingAddress || 'No billing address specified.'}
               </p>
             </div>
-            <div className="rounded-md border border-border/80 bg-surface-subtle p-3.5 space-y-1">
-              <p className="font-medium text-muted-foreground">Shipping address</p>
-              <p className="text-foreground whitespace-pre-wrap">
+            <div className="rounded-md border border-hairline bg-surface-2 p-3.5 space-y-1">
+              <p className="font-medium text-ink-subtle">Shipping address</p>
+              <p className="text-ink whitespace-pre-wrap">
                 {displayOrder.shippingAddress || 'No shipping address specified.'}
               </p>
             </div>
@@ -345,7 +361,7 @@ export function SalesOrderDetailsModal({
         )}
 
         <section className="space-y-2.5">
-          <h3 className="text-sm font-semibold text-foreground">Order fulfillment</h3>
+          <h3 className="text-sm font-semibold text-ink">Order fulfillment</h3>
           <Table tableClassName="table-fixed">
             <THead>
               <tr>
@@ -367,26 +383,26 @@ export function SalesOrderDetailsModal({
                 return (
                   <TR key={it.id}>
                     <TD>
-                      <p className="font-medium text-foreground truncate">{it.itemName}</p>
-                      <p className="text-ref text-muted-foreground">{it.itemCode}</p>
+                      <p className="font-medium text-ink truncate">{it.itemName}</p>
+                      <p className="text-ref text-ink-subtle">{it.itemCode}</p>
                     </TD>
-                    <TD className="text-right tabular-nums text-muted-foreground">
+                    <TD className="text-right tabular-nums text-ink-subtle">
                       {formatQuantity(ordered)}
                     </TD>
-                    <TD className="text-right tabular-nums font-medium text-foreground">
+                    <TD className="text-right tabular-nums font-medium text-ink">
                       {formatQuantity(dispatched)}
                     </TD>
                     <TD
                       className={cn(
                         'text-right tabular-nums font-medium',
-                        pending > 0 ? 'text-warning' : 'text-muted-foreground'
+                        pending > 0 ? 'text-warning' : 'text-ink-subtle'
                       )}
                     >
                       {formatQuantity(pending)}
                     </TD>
                     <TD className="text-right">
                       <div className="inline-flex items-center justify-end gap-2 w-full">
-                        <div className="h-1.5 w-16 rounded-md bg-secondary overflow-hidden">
+                        <div className="h-1.5 w-16 rounded-md bg-surface-2 overflow-hidden">
                           <div
                             className={cn(
                               'h-full rounded-md transition-all duration-300',
@@ -395,7 +411,7 @@ export function SalesOrderDetailsModal({
                             style={{ width: `${percent}%` }}
                           />
                         </div>
-                        <span className="text-xs font-medium tabular-nums text-muted-foreground w-9 text-right">
+                        <span className="text-xs font-medium tabular-nums text-ink-subtle w-9 text-right">
                           {percent}%
                         </span>
                       </div>
@@ -409,18 +425,18 @@ export function SalesOrderDetailsModal({
 
         <section className="space-y-2.5">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-foreground">Dispatch history</h3>
-            <span className="text-xs text-muted-foreground tabular-nums">
+            <h3 className="text-sm font-semibold text-ink">Dispatch history</h3>
+            <span className="text-xs text-ink-subtle tabular-nums">
               {dispatches.length} {dispatches.length === 1 ? 'dispatch' : 'dispatches'}
             </span>
           </div>
 
           {isLoadingDispatches ? (
-            <div className="py-5 text-center text-xs text-muted-foreground rounded-md border border-border/80 bg-card">
+            <div className="py-5 text-center text-xs text-ink-subtle rounded-lg border border-hairline bg-surface-1">
               Loading dispatch history...
             </div>
           ) : dispatches.length === 0 ? (
-            <div className="p-4 rounded-md border border-border/80 bg-surface-subtle text-center text-xs text-muted-foreground">
+            <div className="p-4 rounded-md border border-hairline bg-surface-2 text-center text-xs text-ink-subtle">
               No dispatches recorded yet for this order.
             </div>
           ) : (
@@ -432,17 +448,17 @@ export function SalesOrderDetailsModal({
                     setSelectedDispatch(d)
                     setIsDispatchDetailsOpen(true)
                   }}
-                  className="flex items-center justify-between p-3 rounded-md border border-border/80 bg-card hover:bg-secondary/40 transition-colors cursor-pointer"
+                  className="flex items-center justify-between p-3 rounded-lg border border-hairline bg-surface-1 hover:bg-surface-2 transition-colors cursor-pointer"
                 >
                   <div className="flex items-center gap-3">
-                    <div className="flex h-8 w-8 items-center justify-center rounded-md border border-border/80 bg-secondary/50 text-muted-foreground">
-                      <Truck className="h-4 w-4 text-foreground" />
+                    <div className="flex h-8 w-8 items-center justify-center rounded-md border border-hairline bg-surface-2 text-ink-subtle">
+                      <Truck className="h-4 w-4 text-ink" />
                     </div>
                     <div>
-                      <p className="tabular-nums font-medium text-foreground text-xs">
+                      <p className="tabular-nums font-medium text-ink text-xs">
                         {d.dispatchNumber}
                       </p>
-                      <p className="text-xs text-muted-foreground">
+                      <p className="text-xs text-ink-subtle">
                         {formatShortDate(d.dispatchDate)}
                       </p>
                     </div>
@@ -452,7 +468,7 @@ export function SalesOrderDetailsModal({
                     <Badge variant={d.status === 'POSTED' ? 'success' : 'neutral'}>
                       {d.status === 'POSTED' ? 'Posted' : 'Draft'}
                     </Badge>
-                    <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                    <ChevronRight className="h-4 w-4 text-ink-subtle" />
                   </div>
                 </div>
               ))}
@@ -464,7 +480,7 @@ export function SalesOrderDetailsModal({
           <section className="space-y-2.5">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
-                <h3 className="text-sm font-semibold text-foreground">Stock availability</h3>
+                <h3 className="text-sm font-semibold text-ink">Stock availability</h3>
                 {availability && (
                   <Badge
                     variant={
@@ -479,7 +495,7 @@ export function SalesOrderDetailsModal({
               </div>
               <Button
                 type="button"
-                variant="outline"
+                variant="secondary"
                 size="sm"
                 onClick={() => fetchAvailability(displayOrder.id)}
                 disabled={isLoadingAvailability}
@@ -507,7 +523,7 @@ export function SalesOrderDetailsModal({
                 <TBody>
                   {isLoadingAvailability && !availability ? (
                     <TR>
-                      <TD colSpan={5} className="py-6 text-center text-muted-foreground">
+                      <TD colSpan={5} className="py-6 text-center text-ink-subtle">
                         Checking warehouse stock levels...
                       </TD>
                     </TR>
@@ -515,8 +531,8 @@ export function SalesOrderDetailsModal({
                     availability.items.map((it) => (
                       <TR key={it.itemId}>
                         <TD>
-                          <p className="font-medium text-foreground truncate">{it.itemName}</p>
-                          <p className="text-ref text-muted-foreground">{it.itemCode}</p>
+                          <p className="font-medium text-ink truncate">{it.itemName}</p>
+                          <p className="text-ref text-ink-subtle">{it.itemCode}</p>
                         </TD>
                         <TD className="text-right tabular-nums font-medium">
                           {formatQuantity(it.orderedQuantity)}
@@ -527,7 +543,7 @@ export function SalesOrderDetailsModal({
                         <TD
                           className={cn(
                             'text-right tabular-nums font-medium',
-                            it.shortageQuantity > 0 ? 'text-destructive' : 'text-muted-foreground'
+                            it.shortageQuantity > 0 ? 'text-destructive' : 'text-ink-subtle'
                           )}
                         >
                           {formatQuantity(it.shortageQuantity)}
@@ -545,7 +561,7 @@ export function SalesOrderDetailsModal({
                     ))
                   ) : (
                     <TR>
-                      <TD colSpan={5} className="py-4 text-center text-muted-foreground">
+                      <TD colSpan={5} className="py-4 text-center text-ink-subtle">
                         No items to evaluate.
                       </TD>
                     </TR>
@@ -557,7 +573,7 @@ export function SalesOrderDetailsModal({
         )}
 
         <section className="space-y-2.5">
-          <h3 className="text-sm font-semibold text-foreground">Ordered items</h3>
+          <h3 className="text-sm font-semibold text-ink">Ordered items</h3>
           <Table tableClassName="table-fixed">
             <THead>
               <tr>
@@ -572,17 +588,17 @@ export function SalesOrderDetailsModal({
               {displayOrder.items.map((it) => (
                 <TR key={it.id}>
                   <TD>
-                    <p className="font-medium text-foreground truncate">{it.itemName}</p>
-                    <p className="text-ref text-muted-foreground">{it.itemCode}</p>
+                    <p className="font-medium text-ink truncate">{it.itemName}</p>
+                    <p className="text-ref text-ink-subtle">{it.itemCode}</p>
                   </TD>
                   <TD className="text-right tabular-nums font-medium">
                     {formatQuantity(it.orderedQuantity)}
                   </TD>
-                  <TD className="text-xs text-muted-foreground uppercase">{it.unitOfMeasure}</TD>
-                  <TD className="text-right tabular-nums text-muted-foreground">
+                  <TD className="text-xs text-ink-subtle uppercase">{it.unitOfMeasure}</TD>
+                  <TD className="text-right tabular-nums text-ink-subtle">
                     {formatMoney(it.unitPrice, orderCurrency)}
                   </TD>
-                  <TD className="text-right tabular-nums font-medium text-foreground">
+                  <TD className="text-right tabular-nums font-medium text-ink">
                     {formatMoney(it.lineAmount, orderCurrency)}
                   </TD>
                 </TR>
@@ -590,18 +606,18 @@ export function SalesOrderDetailsModal({
             </TBody>
           </Table>
 
-          <div className="flex items-center justify-between px-4 py-3 rounded-md border border-border/80 bg-surface-subtle">
-            <span className="text-sm font-medium text-foreground">Order total</span>
-            <span className="text-lg font-semibold tabular-nums text-foreground">
+          <div className="flex items-center justify-between px-4 py-3 rounded-md border border-hairline bg-surface-2">
+            <span className="text-sm font-medium text-ink">Order total</span>
+            <span className="text-lg font-semibold tabular-nums text-ink">
               {formatMoney(displayOrder.totalAmount, orderCurrency)}
             </span>
           </div>
         </section>
 
         {displayOrder.notes && (
-          <div className="rounded-md border border-border/80 bg-surface-subtle p-3.5">
-            <p className="text-xs font-medium text-muted-foreground mb-1">Notes</p>
-            <p className="text-sm text-foreground whitespace-pre-wrap">{displayOrder.notes}</p>
+          <div className="rounded-md border border-hairline bg-surface-2 p-3.5">
+            <p className="text-xs font-medium text-ink-subtle mb-1">Notes</p>
+            <p className="text-sm text-ink whitespace-pre-wrap">{displayOrder.notes}</p>
           </div>
         )}
 
@@ -622,6 +638,16 @@ export function SalesOrderDetailsModal({
           onDispatchUpdated={() => refreshOrder(displayOrder.id)}
         />
       </div>
+
+      <DocumentPreviewModal
+        isOpen={isPreviewOpen}
+        document={
+          isPreviewOpen
+            ? toSalesOrderPreview(displayOrder, organization?.name || 'Plaan', baseCurrency)
+            : null
+        }
+        onClose={() => setIsPreviewOpen(false)}
+      />
     </Drawer>
   )
 }

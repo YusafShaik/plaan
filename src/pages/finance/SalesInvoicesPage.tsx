@@ -1,10 +1,16 @@
 import { useState, useEffect, useCallback } from 'react'
 import {
+  Activity,
+  Building2,
+  Calendar,
   CheckCircle2,
+  CircleDollarSign,
   Download,
   Edit,
   Eye,
   FileText,
+  Gauge,
+  Hash,
   MoreHorizontal,
   RefreshCw,
   RotateCcw,
@@ -13,20 +19,24 @@ import {
 } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { SearchInput } from '../../components/ui/Input'
+import { SummaryStrip } from '../../components/ui/SummaryStrip'
 import { Badge } from '../../components/ui/Badge'
 import {
   Table,
   THead,
   TBody,
+  TFoot,
   TR,
   TH,
   TD,
+  InlineProgress,
   TableEmptyState,
   TablePagination,
 } from '../../components/ui/Table'
 import { Alert } from '../../components/ui/Alert'
 import { CreateSalesInvoiceModal } from './CreateSalesInvoiceModal'
 import { CreateCustomerReceiptModal } from './CreateCustomerReceiptModal'
+import { CreateSalesCreditNoteModal } from './CreateSalesCreditNoteModal'
 import { SalesInvoiceDetailsModal } from './SalesInvoiceDetailsModal'
 import { financeService } from '../../services/financeService'
 import { useAuth } from '../../hooks/useAuth'
@@ -52,7 +62,7 @@ export function SalesInvoicesPage({
   const [invoices, setInvoices] = useState<SalesInvoice[]>([])
   const [pageData, setPageData] = useState<PageResponse<SalesInvoice> | null>(null)
   const [currentPage, setCurrentPage] = useState(0)
-  const [pageSize] = useState(10)
+  const [pageSize, setPageSize] = useState(10)
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<SalesInvoiceStatus | ''>('')
 
@@ -70,6 +80,8 @@ export function SalesInvoicesPage({
   const [isDetailsModalOpen, setIsDetailsModalOpen] = useState(false)
   const [isReceiptModalOpen, setIsReceiptModalOpen] = useState(false)
   const [receiptInvoiceId, setReceiptInvoiceId] = useState<number | null>(null)
+  const [isCreditNoteModalOpen, setIsCreditNoteModalOpen] = useState(false)
+  const [creditNoteInvoiceId, setCreditNoteInvoiceId] = useState<number | null>(null)
 
   const loadInvoices = useCallback(
     (page = 0) => {
@@ -183,8 +195,8 @@ export function SalesInvoicesPage({
                 className={cn(
                   'h-8 px-3 rounded-md text-xs font-medium border transition-colors cursor-pointer whitespace-nowrap',
                   active
-                    ? 'bg-primary text-primary-foreground border-primary'
-                    : 'bg-card text-muted-foreground border-border/80 hover:text-foreground hover:bg-secondary/50'
+                    ? 'bg-surface-3 text-ink border-hairline-strong'
+                    : 'bg-surface-1 text-ink-subtle border-hairline hover:text-ink hover:bg-surface-2'
                 )}
               >
                 {pill.label}
@@ -203,33 +215,71 @@ export function SalesInvoicesPage({
 
       {error && <Alert variant="destructive">{error}</Alert>}
 
-      <div className="rounded-md border border-border/80 bg-card shadow-xs overflow-visible">
+      <SummaryStrip
+        variant="cards"
+        items={[
+          {
+            label: 'Total invoices',
+            value: pageData?.totalElements ?? invoices.length,
+            hint: `${invoices.length} shown on page`,
+          },
+          {
+            label: 'Posted receivables',
+            value: invoices.filter((i) => i.status === 'POSTED').length,
+            tone: 'success',
+            hint: 'In AR ledger',
+          },
+          {
+            label: 'Page billed',
+            value: formatMoney(
+              invoices.reduce((sum, i) => sum + (i.totalAmount ?? 0), 0),
+              currency
+            ),
+            hint: 'Gross invoice value',
+          },
+          {
+            label: 'Page balance due',
+            value: formatMoney(
+              invoices.reduce((sum, i) => sum + (i.outstandingAmount ?? 0), 0),
+              currency
+            ),
+            tone:
+              invoices.some((i) => (i.outstandingAmount ?? 0) > 0) ? 'info' : 'default',
+            hint: 'Open collections',
+          },
+        ]}
+      />
+
+      <div className="rounded-lg border border-hairline bg-surface-1 overflow-visible">
         <Table
+          variant="grid"
           className="border-0 rounded-none shadow-none bg-transparent overflow-visible"
           tableClassName="table-fixed"
         >
           <THead>
             <tr>
-              <TH className="w-[13%]">Invoice no.</TH>
-              <TH className="w-[25%]">Customer</TH>
-              <TH className="w-[11%]">Date</TH>
-              <TH className="w-[13%] text-right">Amount</TH>
-              <TH className="w-[13%] text-right">Outstanding</TH>
-              <TH className="w-[12%] pl-6">Status</TH>
-              <TH className="w-[13%] px-3 text-right">Actions</TH>
+              <TH className="w-10 text-center">#</TH>
+              <TH className="w-[12%]" icon={<Hash />}>Invoice no.</TH>
+              <TH className="w-[23%]" icon={<Building2 />}>Customer &amp; ref</TH>
+              <TH className="w-[10%]" icon={<Calendar />}>Date</TH>
+              <TH className="w-[12%] text-right" icon={<CircleDollarSign />}>Amount</TH>
+              <TH className="w-[12%] text-right" icon={<Wallet />}>Outstanding</TH>
+              <TH className="w-[11%]" icon={<Gauge />}>Collected</TH>
+              <TH className="w-[9%]" icon={<Activity />}>Status</TH>
+              <TH className="w-[12%] text-right">Actions</TH>
             </tr>
           </THead>
           <TBody>
             {isLoading && invoices.length === 0 ? (
               <TR>
-                <TD colSpan={7} className="py-16 text-center text-muted-foreground">
-                  <RefreshCw className="h-4 w-4 animate-spin mx-auto mb-2 text-foreground" />
+                <TD colSpan={9} className="py-16 text-center text-ink-subtle">
+                  <RefreshCw className="h-4 w-4 animate-spin mx-auto mb-2 text-ink" />
                   Loading invoices...
                 </TD>
               </TR>
             ) : invoices.length === 0 ? (
               <TR>
-                <TD colSpan={7} className="p-0">
+                <TD colSpan={9} className="p-0">
                   <TableEmptyState
                     icon={<FileText className="h-5 w-5" />}
                     title="No sales invoices found"
@@ -240,7 +290,7 @@ export function SalesInvoicesPage({
                     }
                     action={
                       hasFilters ? (
-                        <Button variant="outline" size="sm" onClick={clearFilters}>
+                        <Button variant="secondary" size="sm" onClick={clearFilters}>
                           <RotateCcw className="h-3.5 w-3.5" />
                           Reset filters
                         </Button>
@@ -250,25 +300,34 @@ export function SalesInvoicesPage({
                 </TD>
               </TR>
             ) : (
-              invoices.map((inv) => {
+              invoices.map((inv, idx) => {
                 const isPosted = inv.status === 'POSTED'
                 const isBusy = processingId === inv.id
                 const hasBalance = isPosted && inv.outstandingAmount > 0
+                const collectedPct =
+                  inv.totalAmount > 0
+                    ? Math.round(((inv.receivedAmount ?? 0) / inv.totalAmount) * 100)
+                    : 0
 
                 return (
                   <TR key={inv.id} clickable onClick={() => handleOpenDetails(inv)}>
+                    <TD className="text-center font-mono text-[11px] text-ink-tertiary">
+                      {currentPage * 10 + idx + 1}
+                    </TD>
                     <TD>
                       <span className="text-ref-link">{inv.invoiceNumber}</span>
                     </TD>
 
                     <TD>
-                      <p className="font-medium text-foreground truncate">{inv.customerName}</p>
-                      <p className="text-xs text-muted-foreground mt-0.5 truncate">
-                        {inv.dispatchNumber} · {inv.salesOrderNumber}
-                      </p>
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="font-medium text-ink truncate">{inv.customerName}</span>
+                        <span className="text-[11px] font-mono text-ink-tertiary truncate shrink-0">
+                          {inv.salesOrderNumber}
+                        </span>
+                      </div>
                     </TD>
 
-                    <TD className="text-muted-foreground tabular-nums">
+                    <TD className="text-ink-subtle tabular-nums">
                       {formatShortDate(inv.invoiceDate)}
                     </TD>
 
@@ -278,21 +337,28 @@ export function SalesInvoicesPage({
 
                     <TD className="text-right tabular-nums">
                       {!isPosted ? (
-                        <span className="text-muted-foreground">—</span>
+                        <span className="text-ink-subtle">—</span>
                       ) : inv.outstandingAmount <= 0 ? (
-                        <span className="text-xs font-medium text-muted-foreground">Settled</span>
+                        <span className="text-xs font-medium text-success">Settled</span>
                       ) : (
-                        <span className="font-medium text-foreground">
+                        <span className="font-medium text-ink">
                           {formatMoney(inv.outstandingAmount, currency, 2)}
                         </span>
                       )}
                     </TD>
 
-                    <TD className="pl-6">
+                    <TD>
+                      <InlineProgress
+                        value={isPosted ? collectedPct : 0}
+                        tone={collectedPct >= 100 ? 'success' : 'brand'}
+                      />
+                    </TD>
+
+                    <TD>
                       {isPosted ? (
-                        <Badge variant="success">Posted</Badge>
+                        <Badge variant="success" size="sm">Posted</Badge>
                       ) : (
-                        <Badge variant="neutral">Draft</Badge>
+                        <Badge variant="neutral" size="sm">Draft</Badge>
                       )}
                     </TD>
 
@@ -304,7 +370,7 @@ export function SalesInvoicesPage({
                         {!isPosted ? (
                           <Button
                             type="button"
-                            variant="outline"
+                            variant="secondary"
                             size="sm"
                             disabled={isBusy}
                             onClick={() => void handlePostInvoice(inv.id)}
@@ -314,7 +380,7 @@ export function SalesInvoicesPage({
                         ) : hasBalance ? (
                           <Button
                             type="button"
-                            variant="outline"
+                            variant="secondary"
                             size="sm"
                             onClick={() => {
                               setOpenMenuId(null)
@@ -327,7 +393,7 @@ export function SalesInvoicesPage({
                         ) : (
                           <Button
                             type="button"
-                            variant="outline"
+                            variant="secondary"
                             size="sm"
                             onClick={() => handleOpenDetails(inv)}
                           >
@@ -339,19 +405,19 @@ export function SalesInvoicesPage({
                           type="button"
                           onClick={() => setOpenMenuId(openMenuId === inv.id ? null : inv.id)}
                           aria-label="Invoice actions"
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-transparent text-muted-foreground hover:border-border hover:bg-secondary hover:text-foreground transition-colors cursor-pointer"
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-transparent text-ink-subtle hover:border-hairline hover:bg-surface-2 hover:text-ink transition-colors cursor-pointer"
                         >
                           <MoreHorizontal className="h-4 w-4" />
                         </button>
 
                         {openMenuId === inv.id && (
-                          <div className="absolute right-0 top-9 z-40 w-44 rounded-md border border-border bg-card shadow-md py-1 text-left">
+                          <div className="absolute right-0 top-9 z-40 w-44 rounded-lg border border-hairline-strong bg-surface-4 shadow-panel py-1 text-left">
                             <button
                               type="button"
                               onClick={() => handleOpenDetails(inv)}
-                              className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-foreground hover:bg-secondary/70 cursor-pointer"
+                              className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer"
                             >
-                              <Eye className="h-3.5 w-3.5 text-muted-foreground" />
+                              <Eye className="h-3.5 w-3.5 text-ink-subtle" />
                               View details
                             </button>
 
@@ -363,9 +429,9 @@ export function SalesInvoicesPage({
                                   setReceiptInvoiceId(inv.id)
                                   setIsReceiptModalOpen(true)
                                 }}
-                                className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-foreground hover:bg-secondary/70 cursor-pointer"
+                                className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer"
                               >
-                                <Wallet className="h-3.5 w-3.5 text-muted-foreground" />
+                                <Wallet className="h-3.5 w-3.5 text-ink-subtle" />
                                 Record receipt
                               </button>
                             )}
@@ -376,9 +442,9 @@ export function SalesInvoicesPage({
                                 setOpenMenuId(null)
                                 void financeService.downloadSalesInvoicePdf(inv.id, inv.invoiceNumber)
                               }}
-                              className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-foreground hover:bg-secondary/70 cursor-pointer"
+                              className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer"
                             >
-                              <Download className="h-3.5 w-3.5 text-muted-foreground" />
+                              <Download className="h-3.5 w-3.5 text-ink-subtle" />
                               Download PDF
                             </button>
 
@@ -387,23 +453,23 @@ export function SalesInvoicesPage({
                                 <button
                                   type="button"
                                   onClick={() => handleOpenEdit(inv)}
-                                  className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-foreground hover:bg-secondary/70 cursor-pointer"
+                                  className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer"
                                 >
-                                  <Edit className="h-3.5 w-3.5 text-muted-foreground" />
+                                  <Edit className="h-3.5 w-3.5 text-ink-subtle" />
                                   Edit draft
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => void handlePostInvoice(inv.id)}
-                                  className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-foreground hover:bg-secondary/70 cursor-pointer"
+                                  className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer"
                                 >
-                                  <CheckCircle2 className="h-3.5 w-3.5 text-muted-foreground" />
+                                  <CheckCircle2 className="h-3.5 w-3.5 text-ink-subtle" />
                                   Post invoice
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => void handleDeleteInvoice(inv)}
-                                  className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-destructive hover:bg-destructive/10 cursor-pointer"
+                                  className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-destructive hover:bg-destructive-soft cursor-pointer"
                                 >
                                   <Trash2 className="h-3.5 w-3.5" />
                                   Delete draft
@@ -419,6 +485,30 @@ export function SalesInvoicesPage({
               })
             )}
           </TBody>
+          {invoices.length > 0 && (
+            <TFoot>
+              <tr>
+                <TD colSpan={4} className="text-xs text-ink-subtle">
+                  Page summary · {invoices.length} invoice{invoices.length === 1 ? '' : 's'}
+                </TD>
+                <TD className="text-right tabular-nums font-semibold text-ink">
+                  {formatMoney(
+                    invoices.reduce((s, i) => s + (i.totalAmount ?? 0), 0),
+                    currency,
+                    2
+                  )}
+                </TD>
+                <TD className="text-right tabular-nums font-semibold text-ink">
+                  {formatMoney(
+                    invoices.reduce((s, i) => s + (i.outstandingAmount ?? 0), 0),
+                    currency,
+                    2
+                  )}
+                </TD>
+                <TD colSpan={3} />
+              </tr>
+            </TFoot>
+          )}
         </Table>
 
         {pageData && (
@@ -428,6 +518,11 @@ export function SalesInvoicesPage({
             totalElements={pageData.totalElements}
             count={invoices.length}
             itemLabel="invoices"
+            pageSize={pageSize}
+            onPageSizeChange={(sz) => {
+              setPageSize(sz)
+              setCurrentPage(0)
+            }}
             onPageChange={(nextPage) => loadInvoices(nextPage)}
           />
         )}
@@ -461,6 +556,11 @@ export function SalesInvoicesPage({
           setReceiptInvoiceId(inv.id)
           setIsReceiptModalOpen(true)
         }}
+        onIssueCreditNote={(inv) => {
+          setIsDetailsModalOpen(false)
+          setCreditNoteInvoiceId(inv.id)
+          setIsCreditNoteModalOpen(true)
+        }}
       />
 
       <CreateCustomerReceiptModal
@@ -471,6 +571,16 @@ export function SalesInvoicesPage({
         }}
         onSuccess={() => loadInvoices(currentPage)}
         preselectedInvoiceId={receiptInvoiceId}
+      />
+
+      <CreateSalesCreditNoteModal
+        isOpen={isCreditNoteModalOpen}
+        onClose={() => {
+          setIsCreditNoteModalOpen(false)
+          setCreditNoteInvoiceId(null)
+        }}
+        onSuccess={() => loadInvoices(currentPage)}
+        preselectedInvoiceId={creditNoteInvoiceId}
       />
     </div>
   )

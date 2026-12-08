@@ -58,6 +58,7 @@ export function CreateDispatchModal({
   const [transporterName, setTransporterName] = useState('')
   const [vehicleNumber, setVehicleNumber] = useState('')
   const [transportReference, setTransportReference] = useState('')
+  const [freightAmount, setFreightAmount] = useState('')
   const [notes, setNotes] = useState('')
 
   const [items, setItems] = useState<DispatchLineForm[]>([])
@@ -147,6 +148,9 @@ export function CreateDispatchModal({
         setTransporterName(editingDispatch.transporterName || '')
         setVehicleNumber(editingDispatch.vehicleNumber || '')
         setTransportReference(editingDispatch.transportReference || '')
+        setFreightAmount(
+          editingDispatch.freightAmount != null ? String(editingDispatch.freightAmount) : ''
+        )
         setNotes(editingDispatch.notes || '')
         handleSelectSalesOrder(editingDispatch.salesOrderId, editingDispatch)
       } else {
@@ -163,6 +167,7 @@ export function CreateDispatchModal({
         setTransporterName('')
         setVehicleNumber('')
         setTransportReference('')
+        setFreightAmount('')
         setNotes('')
 
         if (preselectedSalesOrder) {
@@ -269,6 +274,9 @@ export function CreateDispatchModal({
         transporterName: transporterName.trim() || undefined,
         vehicleNumber: vehicleNumber.trim() || undefined,
         transportReference: transportReference.trim() || undefined,
+        freightAmount: freightAmount.trim() !== '' && Number.isFinite(Number(freightAmount))
+          ? Number(freightAmount)
+          : null,
         notes: notes.trim() || undefined,
         status: postDirectly ? 'POSTED' : 'DRAFT',
         items: items.map((it) => ({
@@ -285,6 +293,7 @@ export function CreateDispatchModal({
           transporterName: payload.transporterName,
           vehicleNumber: payload.vehicleNumber,
           transportReference: payload.transportReference,
+          freightAmount: payload.freightAmount,
           notes: payload.notes,
           items: payload.items,
         })
@@ -325,14 +334,14 @@ export function CreateDispatchModal({
       className="!max-w-[820px] max-h-[90vh] overflow-y-auto p-5 sm:p-6"
     >
       <div className="space-y-4">
-        <div className="flex items-start justify-between border-b border-border/80 pb-3">
+        <div className="flex items-start justify-between border-b border-hairline pb-3">
           <div>
-            <h2 className="text-lg font-semibold tracking-tight text-foreground">
+            <h2 className="text-lg font-semibold tracking-[-0.3px] text-ink">
               {editingDispatch
                 ? `Edit dispatch · ${editingDispatch.dispatchNumber}`
                 : 'Create dispatch'}
             </h2>
-            <p className="mt-0.5 text-xs text-muted-foreground">
+            <p className="mt-0.5 text-xs text-ink-subtle">
               Prepare outbound shipment quantities, destination address, and transport details.
             </p>
           </div>
@@ -340,7 +349,7 @@ export function CreateDispatchModal({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="flex h-8 w-8 items-center justify-center rounded-md border border-border/80 bg-secondary/70 text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors cursor-pointer"
+            className="flex h-8 w-8 items-center justify-center rounded-md border border-hairline bg-surface-2 text-ink-subtle hover:bg-surface-2 hover:text-ink transition-colors cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
@@ -350,16 +359,16 @@ export function CreateDispatchModal({
 
         <div className="space-y-3">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="flex min-h-14 flex-col justify-center rounded-md border border-border/80 bg-secondary px-3.5 py-2">
-              <span className="text-xs font-medium text-muted-foreground select-none leading-none mb-1.5">
+            <div className="flex min-h-14 flex-col justify-center rounded-md border border-hairline bg-surface-2 px-3.5 py-2">
+              <span className="text-xs font-medium text-ink-subtle select-none leading-none mb-1.5">
                 Dispatch number
               </span>
               <div className="flex items-center justify-between gap-2">
-                <span className="tabular-nums text-sm font-medium text-foreground">
+                <span className="tabular-nums text-sm font-medium text-ink">
                   {dispatchNumber}
                 </span>
                 {!editingDispatch && (
-                  <span className="text-xs text-muted-foreground select-none">Auto</span>
+                  <span className="text-xs text-ink-subtle select-none">Auto</span>
                 )}
               </div>
             </div>
@@ -371,11 +380,11 @@ export function CreateDispatchModal({
               disabled={isSubmitting}
             />
 
-            <div className="flex min-h-14 flex-col justify-center rounded-md border border-border/80 bg-secondary px-3.5 py-2">
-              <span className="text-xs font-medium text-muted-foreground select-none leading-none mb-1.5">
+            <div className="flex min-h-14 flex-col justify-center rounded-md border border-hairline bg-surface-2 px-3.5 py-2">
+              <span className="text-xs font-medium text-ink-subtle select-none leading-none mb-1.5">
                 Dispatch warehouse
               </span>
-              <span className="text-sm font-medium text-foreground truncate">
+              <span className="text-sm font-medium text-ink truncate">
                 {warehouseDisplay}
               </span>
             </div>
@@ -402,11 +411,11 @@ export function CreateDispatchModal({
               />
             </div>
 
-            <div className="flex min-h-14 flex-col justify-center rounded-md border border-border/80 bg-secondary px-3.5 py-2">
-              <span className="text-xs font-medium text-muted-foreground select-none leading-none mb-1.5">
+            <div className="flex min-h-14 flex-col justify-center rounded-md border border-hairline bg-surface-2 px-3.5 py-2">
+              <span className="text-xs font-medium text-ink-subtle select-none leading-none mb-1.5">
                 Customer
               </span>
-              <span className="text-sm font-medium text-foreground truncate">
+              <span className="text-sm font-medium text-ink truncate">
                 {customerDisplay}
               </span>
             </div>
@@ -433,11 +442,11 @@ export function CreateDispatchModal({
 
         <div className="space-y-2">
           <div className="flex items-center justify-between">
-            <h3 className="text-xs font-semibold text-foreground">Items to dispatch</h3>
+            <h3 className="text-xs font-semibold text-ink">Items to dispatch</h3>
             {items.length > 0 && (
               <Button
                 type="button"
-                variant="outline"
+                variant="secondary"
                 size="sm"
                 onClick={handleFillAvailable}
                 disabled={isSubmitting}
@@ -447,7 +456,7 @@ export function CreateDispatchModal({
             )}
           </div>
 
-          <div className="rounded-md border border-border/80 bg-card overflow-hidden">
+          <div className="rounded-lg border border-hairline bg-surface-1 overflow-hidden">
             <Table className="border-0 rounded-none" tableClassName="table-fixed">
               <THead>
                 <tr>
@@ -461,7 +470,7 @@ export function CreateDispatchModal({
               <TBody>
                 {isLoading ? (
                   <TR>
-                    <TD colSpan={5} className="py-8 text-center text-muted-foreground">
+                    <TD colSpan={5} className="py-8 text-center text-ink-subtle">
                       Loading order items and warehouse stock...
                     </TD>
                   </TR>
@@ -476,13 +485,13 @@ export function CreateDispatchModal({
                     return (
                       <TR key={line.salesOrderItemId}>
                         <TD>
-                          <p className="font-medium text-foreground truncate">{line.itemName}</p>
-                          <p className="text-ref text-muted-foreground">{line.itemCode}</p>
+                          <p className="font-medium text-ink truncate">{line.itemName}</p>
+                          <p className="text-ref text-ink-subtle">{line.itemCode}</p>
                         </TD>
                         <TD className="text-right tabular-nums font-medium">
                           {formatQuantity(line.pendingQuantity)}
                         </TD>
-                        <TD className="text-right tabular-nums text-muted-foreground">
+                        <TD className="text-right tabular-nums text-ink-subtle">
                           {formatQuantity(line.onHandQuantity)}
                         </TD>
                         <TD className="text-right">
@@ -500,12 +509,12 @@ export function CreateDispatchModal({
                             className={cn(
                               'h-9 w-full rounded-md border px-2.5 text-right text-sm tabular-nums focus:outline-none focus:ring-1',
                               isExceeded
-                                ? 'border-destructive bg-destructive/10 text-destructive focus:ring-destructive'
-                                : 'border-border/80 bg-card text-foreground focus:border-foreground focus:ring-foreground'
+                                ? 'border-destructive bg-destructive-soft text-destructive focus:ring-destructive'
+                                : 'border-hairline bg-surface-1 text-ink focus:border-primary focus:ring-primary'
                             )}
                           />
                         </TD>
-                        <TD className="pl-4 text-xs text-muted-foreground uppercase">
+                        <TD className="pl-4 text-xs text-ink-subtle uppercase">
                           {line.unitOfMeasure}
                         </TD>
                       </TR>
@@ -513,7 +522,7 @@ export function CreateDispatchModal({
                   })
                 ) : (
                   <TR>
-                    <TD colSpan={5} className="py-6 text-center text-muted-foreground">
+                    <TD colSpan={5} className="py-6 text-center text-ink-subtle">
                       {selectedSalesOrderId
                         ? 'No pending items found for this order.'
                         : 'Select a sales order above to load pending items.'}
@@ -526,8 +535,8 @@ export function CreateDispatchModal({
         </div>
 
         <div className="space-y-2">
-          <h3 className="text-xs font-semibold text-foreground">Transportation details</h3>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <h3 className="text-xs font-semibold text-ink">Transportation details</h3>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Input
               label="Transporter name"
               value={transporterName}
@@ -549,16 +558,25 @@ export function CreateDispatchModal({
               disabled={isSubmitting}
               placeholder="Optional reference"
             />
+            <Input
+              label="Freight amount"
+              type="number"
+              inputMode="decimal"
+              value={freightAmount}
+              onChange={(e) => setFreightAmount(e.target.value)}
+              disabled={isSubmitting}
+              placeholder="0.00"
+            />
           </div>
         </div>
 
-        <div className="flex items-center justify-end gap-2.5 border-t border-border/80 pt-4">
+        <div className="flex items-center justify-end gap-2.5 border-t border-hairline pt-4">
           <Button type="button" variant="ghost" onClick={onClose} disabled={isSubmitting}>
             Cancel
           </Button>
           <Button
             type="button"
-            variant="outline"
+            variant="secondary"
             onClick={() => void handleSubmit(false)}
             disabled={isSubmitting || items.length === 0}
           >

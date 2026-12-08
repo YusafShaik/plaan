@@ -11,6 +11,7 @@ public record EligibleGrnResponse(
     Long supplierId,
     String supplierCode,
     String supplierName,
+    String supplierTaxId,
     Long warehouseId,
     String warehouseCode,
     String warehouseName,

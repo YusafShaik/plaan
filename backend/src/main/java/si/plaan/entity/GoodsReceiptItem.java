@@ -4,6 +4,7 @@ import jakarta.persistence.*;
 import lombok.*;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 
 @Getter
 @Setter
@@ -41,4 +42,10 @@ public class GoodsReceiptItem extends BaseEntity {
 
     @Column(name = "remaining_quantity", nullable = false, precision = 12, scale = 3)
     private BigDecimal remainingQuantity;
+
+    @Column(name = "lot_code", length = 60)
+    private String lotCode;
+
+    @Column(name = "expiry_date")
+    private LocalDate expiryDate;
 }

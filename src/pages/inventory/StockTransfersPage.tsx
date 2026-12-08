@@ -1,12 +1,27 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { ArrowRight, Eye, MoreHorizontal, PackageCheck, Pencil, Ban, RotateCcw } from 'lucide-react'
+import {
+  Activity,
+  ArrowRight,
+  Ban,
+  Calendar,
+  Eye,
+  Hash,
+  Layers,
+  MoreHorizontal,
+  PackageCheck,
+  Pencil,
+  RotateCcw,
+  Warehouse,
+} from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { SearchInput } from '../../components/ui/Input'
 import { Badge, type BadgeVariant } from '../../components/ui/Badge'
+import { SummaryStrip } from '../../components/ui/SummaryStrip'
 import {
   Table,
   THead,
   TBody,
+  TFoot,
   TR,
   TH,
   TD,
@@ -38,16 +53,18 @@ const STATUS_BADGE: Record<StockTransferStatus, { variant: BadgeVariant; label: 
 export interface StockTransfersPageProps {
   isModalOpen?: boolean
   setIsModalOpen?: (open: boolean) => void
+  preselect?: { itemId?: number; warehouseId?: number } | null
 }
 
 export function StockTransfersPage({
   isModalOpen: controlledModalOpen,
   setIsModalOpen: setControlledModalOpen,
+  preselect = null,
 }: StockTransfersPageProps = {}) {
   const [transfers, setTransfers] = useState<StockTransfer[]>([])
   const [pageData, setPageData] = useState<PageResponse<StockTransfer> | null>(null)
   const [currentPage, setCurrentPage] = useState(0)
-  const [pageSize] = useState(10)
+  const [pageSize, setPageSize] = useState(10)
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<StockTransferStatus | ''>('')
   const [openMenuId, setOpenMenuId] = useState<number | null>(null)
@@ -168,10 +185,10 @@ export function StockTransfersPage({
                 type="button"
                 onClick={() => setStatusFilter(opt.id)}
                 className={cn(
-                  'h-8 rounded-md px-2.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap',
+                  'h-8 rounded-md px-2.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap border',
                   active
-                    ? 'bg-ink text-ink-foreground'
-                    : 'border border-border bg-card text-muted-foreground hover:text-foreground hover:bg-secondary/60'
+                    ? 'bg-surface-3 border-hairline-strong text-ink'
+                    : 'border-hairline bg-surface-1 text-ink-subtle hover:text-ink hover:bg-surface-2'
                 )}
               >
                 {opt.label}
@@ -184,7 +201,7 @@ export function StockTransfersPage({
           <button
             type="button"
             onClick={clearAllFilters}
-            className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground underline underline-offset-4 cursor-pointer px-1"
+            className="inline-flex items-center gap-1 text-xs text-ink-subtle hover:text-ink underline underline-offset-4 cursor-pointer px-1"
           >
             <RotateCcw className="h-3 w-3" />
             Reset
@@ -194,15 +211,15 @@ export function StockTransfersPage({
 
       <div className="w-full" ref={menuContainerRef}>
         {isLoading && transfers.length === 0 ? (
-          <div className="py-20 text-center rounded-md border border-border bg-card">
-            <div className="mx-auto h-6 w-6 animate-spin rounded-full border-2 border-foreground border-t-transparent" />
-            <p className="mt-3 text-xs text-muted-foreground">Loading stock transfers...</p>
+          <div className="py-20 text-center rounded-lg border border-hairline bg-surface-1">
+            <div className="mx-auto h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+            <p className="mt-3 text-xs text-ink-subtle">Loading stock transfers...</p>
           </div>
         ) : error ? (
-          <div className="py-16 text-center rounded-md border border-border bg-card">
+          <div className="py-16 text-center rounded-lg border border-hairline bg-surface-1">
             <p className="text-sm font-medium text-destructive">{error}</p>
             <Button
-              variant="outline"
+              variant="secondary"
               size="sm"
               onClick={() => loadTransfers(0)}
               className="mt-3"
@@ -211,23 +228,55 @@ export function StockTransfersPage({
             </Button>
           </div>
         ) : (
-          <div className="rounded-md border border-border/80 bg-card overflow-visible">
-            <Table className="border-0 rounded-none overflow-visible" tableClassName="table-fixed">
+          <div className="space-y-4">
+            <SummaryStrip
+              variant="cards"
+              items={[
+                {
+                  label: 'Total transfers',
+                  value: pageData?.totalElements ?? transfers.length,
+                  hint: `${transfers.length} shown on page`,
+                },
+                {
+                  label: 'Posted',
+                  value: transfers.filter((t) => t.status === 'POSTED').length,
+                  hint: 'Stock moved',
+                  tone: 'success',
+                },
+                {
+                  label: 'Drafts',
+                  value: transfers.filter((t) => t.status === 'DRAFT').length,
+                  hint: 'Awaiting posting',
+                  tone: transfers.some((t) => t.status === 'DRAFT') ? 'warning' : 'default',
+                },
+                {
+                  label: 'Units moved',
+                  value: formatQuantity(
+                    transfers.reduce((s, t) => s + Number(t.totalQuantity || 0), 0)
+                  ),
+                  hint: 'Current page total',
+                  tone: 'info',
+                },
+              ]}
+            />
+            <div className="rounded-lg border border-hairline bg-surface-1 overflow-visible">
+              <Table className="border-0 rounded-none overflow-visible" tableClassName="table-fixed">
               <THead>
                 <tr>
-                  <TH className="w-[14%]">Reference</TH>
-                  <TH className="w-[20%]">From</TH>
-                  <TH className="w-[20%]">To</TH>
-                  <TH className="w-[12%]">Transfer date</TH>
-                  <TH className="w-[10%] text-right">Items</TH>
-                  <TH className="w-[11%] pl-6">Status</TH>
-                  <TH className="w-[13%] px-3 text-right">Actions</TH>
+                  <TH className="w-[4%] text-center">#</TH>
+                  <TH icon={<Hash />} className="w-[12%]">Reference</TH>
+                  <TH icon={<Warehouse />} className="w-[18%]">From</TH>
+                  <TH icon={<Warehouse />} className="w-[18%]">To</TH>
+                  <TH icon={<Calendar />} className="w-[11%]">Date</TH>
+                  <TH icon={<Layers />} className="w-[11%] text-right">Items / Qty</TH>
+                  <TH icon={<Activity />} className="w-[12%] pl-6">Status</TH>
+                  <TH className="w-[14%] px-3 text-right">Actions</TH>
                 </tr>
               </THead>
               <TBody>
                 {transfers.length === 0 ? (
                   <TR>
-                    <TD colSpan={7} className="p-0">
+                    <TD colSpan={8} className="p-0">
                       <TableEmptyState
                         icon={<ArrowRight className="h-5 w-5" />}
                         title="No stock transfers found"
@@ -238,7 +287,7 @@ export function StockTransfersPage({
                         }
                         action={
                           hasActiveFilters ? (
-                            <Button variant="outline" size="sm" onClick={clearAllFilters}>
+                            <Button variant="secondary" size="sm" onClick={clearAllFilters}>
                               <RotateCcw className="h-3.5 w-3.5" />
                               Reset filters
                             </Button>
@@ -248,7 +297,7 @@ export function StockTransfersPage({
                     </TD>
                   </TR>
                 ) : (
-                  transfers.map((t) => {
+                  transfers.map((t, idx) => {
                     const badge = STATUS_BADGE[t.status] ?? {
                       variant: 'neutral',
                       label: t.status,
@@ -269,37 +318,45 @@ export function StockTransfersPage({
                           }
                         }}
                       >
+                        <TD className="text-center font-mono text-xs text-ink-tertiary">
+                          {currentPage * pageSize + idx + 1}
+                        </TD>
+
                         <TD>
                           <span className="text-ref-link">{t.transferNumber}</span>
                         </TD>
 
                         <TD>
-                          <p className="font-medium truncate">{t.fromWarehouseName}</p>
-                          <p className="text-ref text-muted-foreground">
-                            {t.fromWarehouseCode}
+                          <p className="truncate">
+                            <span className="font-medium text-ink">{t.fromWarehouseName}</span>
+                            <span className="ml-1.5 text-xs font-mono text-ink-subtle">
+                              {t.fromWarehouseCode}
+                            </span>
                           </p>
                         </TD>
 
                         <TD>
-                          <p className="font-medium truncate">{t.toWarehouseName}</p>
-                          <p className="text-ref text-muted-foreground">
-                            {t.toWarehouseCode}
+                          <p className="truncate">
+                            <span className="font-medium text-ink">{t.toWarehouseName}</span>
+                            <span className="ml-1.5 text-xs font-mono text-ink-subtle">
+                              {t.toWarehouseCode}
+                            </span>
                           </p>
                         </TD>
 
-                        <TD className="tabular-nums text-muted-foreground font-normal whitespace-nowrap">
+                        <TD className="tabular-nums text-ink-subtle font-normal whitespace-nowrap">
                           {formatShortDate(t.transferDate)}
                         </TD>
 
-                        <TD className="text-right tabular-nums">
-                          <span className="font-medium text-foreground">{t.totalItems}</span>
-                          <span className="text-xs text-muted-foreground ml-1">
+                        <TD className="text-right tabular-nums whitespace-nowrap">
+                          <span className="font-medium text-ink">{t.totalItems}</span>
+                          <span className="text-xs text-ink-subtle ml-1">
                             ({formatQuantity(t.totalQuantity)})
                           </span>
                         </TD>
 
                         <TD className="pl-6">
-                          <Badge variant={badge.variant}>{badge.label}</Badge>
+                          <Badge variant={badge.variant} size="sm">{badge.label}</Badge>
                         </TD>
 
                         <TD className="px-3 text-right whitespace-nowrap">
@@ -311,10 +368,10 @@ export function StockTransfersPage({
                               <button
                                 type="button"
                                 onClick={() => handlePostTransfer(t.id)}
-                                className="inline-flex h-7 items-center gap-1 rounded-md border border-border bg-card px-2 text-xs font-medium text-foreground hover:bg-secondary cursor-pointer transition-colors"
+                                className="inline-flex h-7 items-center gap-1 rounded-md border border-hairline bg-surface-1 px-2 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer transition-colors"
                                 title="Post transfer"
                               >
-                                <PackageCheck className="h-3 w-3 text-muted-foreground" />
+                                <PackageCheck className="h-3 w-3 text-ink-subtle" />
                                 Post
                               </button>
                             )}
@@ -324,7 +381,7 @@ export function StockTransfersPage({
                               onClick={() =>
                                 setOpenMenuId((prev) => (prev === t.id ? null : t.id))
                               }
-                              className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground cursor-pointer transition-colors"
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-md text-ink-subtle hover:bg-surface-2 hover:text-ink cursor-pointer transition-colors"
                               aria-label="More transfer actions"
                               aria-expanded={openMenuId === t.id}
                             >
@@ -332,7 +389,7 @@ export function StockTransfersPage({
                             </button>
 
                             {openMenuId === t.id && (
-                              <div className="absolute right-0 top-full z-40 mt-1 w-40 rounded-md border border-border bg-card py-1 shadow-panel text-left">
+                              <div className="absolute right-0 top-full z-40 mt-1 w-40 rounded-lg border border-hairline-strong bg-surface-4 py-1 shadow-panel text-left">
                                 <button
                                   type="button"
                                   onClick={() => {
@@ -340,9 +397,9 @@ export function StockTransfersPage({
                                     setSelectedTransfer(t)
                                     setIsDetailsModalOpen(true)
                                   }}
-                                  className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-foreground hover:bg-secondary cursor-pointer"
+                                  className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer"
                                 >
-                                  <Eye className="h-3.5 w-3.5 text-muted-foreground" />
+                                  <Eye className="h-3.5 w-3.5 text-ink-subtle" />
                                   View details
                                 </button>
                                 {t.status === 'DRAFT' && (
@@ -354,9 +411,9 @@ export function StockTransfersPage({
                                         setEditingDraft(t)
                                         setIsCreateModalOpen(true)
                                       }}
-                                      className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-foreground hover:bg-secondary cursor-pointer"
+                                      className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer"
                                     >
-                                      <Pencil className="h-3.5 w-3.5 text-muted-foreground" />
+                                      <Pencil className="h-3.5 w-3.5 text-ink-subtle" />
                                       Edit draft
                                     </button>
                                     <button
@@ -365,7 +422,7 @@ export function StockTransfersPage({
                                         setOpenMenuId(null)
                                         handleCancelTransfer(t.id)
                                       }}
-                                      className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-destructive hover:bg-destructive/10 cursor-pointer"
+                                      className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-destructive hover:bg-destructive-soft cursor-pointer"
                                     >
                                       <Ban className="h-3.5 w-3.5" />
                                       Cancel draft
@@ -381,6 +438,21 @@ export function StockTransfersPage({
                   })
                 )}
               </TBody>
+              {transfers.length > 0 && (
+                <TFoot>
+                  <tr>
+                    <td colSpan={5} className="text-ink-subtle">
+                      Page summary · {transfers.length} {transfers.length === 1 ? 'transfer' : 'transfers'}
+                    </td>
+                    <td className="text-right tabular-nums font-medium text-ink">
+                      {formatQuantity(
+                        transfers.reduce((s, t) => s + Number(t.totalQuantity || 0), 0)
+                      )}
+                    </td>
+                    <td colSpan={2} />
+                  </tr>
+                </TFoot>
+              )}
             </Table>
 
             {pageData && (
@@ -390,9 +462,15 @@ export function StockTransfersPage({
                 totalElements={pageData.totalElements}
                 count={transfers.length}
                 itemLabel="transfers"
+                pageSize={pageSize}
+                onPageSizeChange={(sz) => {
+                  setPageSize(sz)
+                  setCurrentPage(0)
+                }}
                 onPageChange={loadTransfers}
               />
             )}
+            </div>
           </div>
         )}
       </div>
@@ -400,6 +478,7 @@ export function StockTransfersPage({
       <CreateStockTransferModal
         isOpen={isCreateModalOpen}
         initialDraft={editingDraft}
+        initialPreselect={preselect}
         onClose={() => {
           setIsCreateModalOpen(false)
           setEditingDraft(null)

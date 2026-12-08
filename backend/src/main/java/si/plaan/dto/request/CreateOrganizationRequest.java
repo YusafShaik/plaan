@@ -21,5 +21,19 @@ public record CreateOrganizationRequest(
 
     @NotBlank(message = "Administrator work email is required")
     @Email(message = "Invalid work email format")
-    String adminEmail
-) {}
+    String adminEmail,
+
+    String flowPreset,
+
+    Boolean allowOrgAdminCustomization
+) {
+    public CreateOrganizationRequest(
+            String organizationName,
+            String country,
+            String baseCurrency,
+            String timeZone,
+            String adminFullName,
+            String adminEmail) {
+        this(organizationName, country, baseCurrency, timeZone, adminFullName, adminEmail, null, null);
+    }
+}

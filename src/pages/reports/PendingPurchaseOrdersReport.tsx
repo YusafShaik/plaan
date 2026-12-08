@@ -1,12 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { ReportPageLayout, ReportSummaryCards } from './ReportPageLayout'
 import { DateField } from '../../components/ui/DateField'
 import { Select } from '../../components/ui/Select'
-import { Button } from '../../components/ui/Button'
 import { Badge } from '../../components/ui/Badge'
 import { Alert } from '../../components/ui/Alert'
-import { Table, THead, TBody, TR, TH, TD, RefLink } from '../../components/ui/Table'
+import { Table, THead, TBody, TR, TH, TD, RefLink, TablePagination } from '../../components/ui/Table'
 import { PurchaseOrderDetailsModal } from '../procurement/PurchaseOrderDetailsModal'
 import { masterDataService } from '../../services/masterDataService'
 import { procurementService } from '../../services/procurementService'
@@ -63,7 +61,7 @@ export function PendingPurchaseOrdersReport({ onBack }: PendingPurchaseOrdersRep
   const [expectedFrom, setExpectedFrom] = useState('')
   const [expectedTo, setExpectedTo] = useState('')
   const [page, setPage] = useState(0)
-  const [pageSize] = useState(20)
+  const [pageSize, setPageSize] = useState(10)
 
   const [suppliers, setSuppliers] = useState<Supplier[]>([])
   const [items, setItems] = useState<Item[]>([])
@@ -247,44 +245,10 @@ export function PendingPurchaseOrdersReport({ onBack }: PendingPurchaseOrdersRep
             />
           ) : null
         }
-        footer={
-          report && report.lines.totalElements > 0 ? (
-            <div className="flex items-center justify-between border-t border-border pt-4 text-xs text-muted-foreground">
-              <div>
-                Showing {report.lines.content.length} of {report.lines.totalElements} pending lines
-              </div>
-              <div className="flex items-center gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setPage((p) => Math.max(0, p - 1))}
-                  disabled={page === 0 || isLoading}
-                  className="h-8 gap-1 text-xs"
-                >
-                  <ChevronLeft className="h-3.5 w-3.5" />
-                  Prev
-                </Button>
-                <span>
-                  Page {page + 1} of {Math.max(1, report.lines.totalPages)}
-                </span>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setPage((p) => p + 1)}
-                  disabled={page + 1 >= report.lines.totalPages || isLoading}
-                  className="h-8 gap-1 text-xs"
-                >
-                  Next
-                  <ChevronRight className="h-3.5 w-3.5" />
-                </Button>
-              </div>
-            </div>
-          ) : null
-        }
       >
         {error && <Alert variant="destructive">{error}</Alert>}
 
-        <div className="overflow-hidden rounded-md border border-border bg-card shadow-xs">
+        <div className="overflow-hidden rounded-lg border border-hairline bg-surface-1">
           <Table className="border-0 rounded-none shadow-none bg-transparent">
             <THead>
               <tr>
@@ -305,13 +269,13 @@ export function PendingPurchaseOrdersReport({ onBack }: PendingPurchaseOrdersRep
             <TBody>
               {isLoading && !report ? (
                 <TR>
-                  <TD colSpan={12} className="py-14 text-center text-muted-foreground">
+                  <TD colSpan={12} className="py-14 text-center text-ink-subtle">
                     Loading pending purchase orders...
                   </TD>
                 </TR>
               ) : !report || report.lines.content.length === 0 ? (
                 <TR>
-                  <TD colSpan={12} className="py-14 text-center text-muted-foreground">
+                  <TD colSpan={12} className="py-14 text-center text-ink-subtle">
                     No pending purchase order lines match the selected filters.
                   </TD>
                 </TR>
@@ -325,34 +289,34 @@ export function PendingPurchaseOrdersReport({ onBack }: PendingPurchaseOrdersRep
                     <TD>
                       <RefLink>{row.poNumber}</RefLink>
                     </TD>
-                    <TD className="text-xs text-muted-foreground">
+                    <TD className="text-xs text-ink-subtle">
                       {formatDate(row.orderDate)}
                     </TD>
-                    <TD className="text-sm text-foreground">{row.supplierName}</TD>
+                    <TD className="text-sm text-ink">{row.supplierName}</TD>
                     <TD>
-                      <div className="text-sm text-foreground">{row.itemName}</div>
-                      <div className="text-xs text-ref text-muted-foreground">
+                      <div className="text-sm text-ink">{row.itemName}</div>
+                      <div className="text-xs text-ref text-ink-subtle">
                         {row.itemCode}
                       </div>
                     </TD>
-                    <TD className="text-xs text-muted-foreground">{row.warehouseName}</TD>
+                    <TD className="text-xs text-ink-subtle">{row.warehouseName}</TD>
                     <TD className="tabular-nums text-xs tabular-nums">
                       {formatQty(row.orderedQuantity)} {row.unitOfMeasure}
                     </TD>
                     <TD className="tabular-nums text-xs tabular-nums">
                       {formatQty(row.receivedQuantity)} {row.unitOfMeasure}
                     </TD>
-                    <TD className="tabular-nums text-xs tabular-nums font-medium text-foreground">
+                    <TD className="tabular-nums text-xs tabular-nums font-medium text-ink">
                       {formatQty(row.pendingQuantity)} {row.unitOfMeasure}
                     </TD>
                     <TD className="tabular-nums text-xs tabular-nums">
                       {formatMoney(row.pendingValue, currency)}
                     </TD>
-                    <TD className="text-xs text-muted-foreground">
+                    <TD className="text-xs text-ink-subtle">
                       {formatDate(row.expectedDeliveryDate)}
                     </TD>
                     <TD>{deliveryBadge(row.deliveryStatus)}</TD>
-                    <TD className="tabular-nums text-xs tabular-nums text-muted-foreground">
+                    <TD className="tabular-nums text-xs tabular-nums text-ink-subtle">
                       {row.daysOverdue != null ? row.daysOverdue : '—'}
                     </TD>
                   </TR>
@@ -360,6 +324,21 @@ export function PendingPurchaseOrdersReport({ onBack }: PendingPurchaseOrdersRep
               )}
             </TBody>
           </Table>
+          {report && (
+            <TablePagination
+              page={page}
+              totalPages={report.lines.totalPages}
+              totalElements={report.lines.totalElements}
+              count={report.lines.content.length}
+              itemLabel="pending lines"
+              pageSize={pageSize}
+              onPageSizeChange={(sz) => {
+                setPageSize(sz)
+                setPage(0)
+              }}
+              onPageChange={setPage}
+            />
+          )}
         </div>
       </ReportPageLayout>
 

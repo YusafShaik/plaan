@@ -37,6 +37,7 @@ public class OpeningStockServiceImpl implements OpeningStockService {
     private final OrganizationRepository organizationRepository;
     private final WarehouseRepository warehouseRepository;
     private final ItemRepository itemRepository;
+    private final si.plaan.service.OrganizationConfigService organizationConfigService;
 
     private static final String OS_PREFIX = "OS-";
 
@@ -239,6 +240,8 @@ public class OpeningStockServiceImpl implements OpeningStockService {
                     .unitOfMeasure(item.getUnitOfMeasure())
                     .movementDate(openingStock.getOpeningDate())
                     .referenceNumber(openingStock.getOpeningStockNumber())
+                    .lotCode(item.getLotCode())
+                    .expiryDate(item.getExpiryDate())
                     .build();
             movements.add(movement);
         }
@@ -299,10 +302,19 @@ public class OpeningStockServiceImpl implements OpeningStockService {
                 throw new IllegalArgumentException("Opening stock can only be initialized once per item-warehouse combination before any other posted stock movements exist. Movements already exist for item " + item.getItemCode() + " (" + item.getName() + ") in warehouse " + warehouse.getName() + ".");
             }
 
+            String lotCode = si.plaan.service.support.LotTrackingSupport.normalizeLotCode(itemReq.getLotCode());
+            si.plaan.service.support.LotTrackingSupport.requireLotIfNeeded(
+                    organizationConfigService.getFlowPolicies(orgId),
+                    lotCode,
+                    itemReq.getExpiryDate(),
+                    "item '" + item.getName() + "'");
+
             OpeningStockItem stockItem = OpeningStockItem.builder()
                     .item(item)
                     .quantity(itemReq.getQuantity())
                     .unitOfMeasure(item.getUnitOfMeasure())
+                    .lotCode(lotCode)
+                    .expiryDate(itemReq.getExpiryDate())
                     .build();
 
             openingStock.addItem(stockItem);
@@ -318,6 +330,8 @@ public class OpeningStockServiceImpl implements OpeningStockService {
                         .itemName(item.getItem().getName())
                         .unitOfMeasure(item.getUnitOfMeasure())
                         .quantity(item.getQuantity())
+                        .lotCode(item.getLotCode())
+                        .expiryDate(item.getExpiryDate())
                         .build())
                 .collect(Collectors.toList());
 

@@ -69,6 +69,12 @@ public class ProductionReceipt extends BaseEntity {
     @Column(length = 1000)
     private String notes;
 
+    @Column(name = "lot_code", length = 60)
+    private String lotCode;
+
+    @Column(name = "expiry_date")
+    private LocalDate expiryDate;
+
     @Version
     @Column(name = "version")
     private Long version;

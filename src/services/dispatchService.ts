@@ -1,4 +1,5 @@
 import { apiClient } from '../lib/api'
+import { downloadPdf } from '../lib/export'
 import type { PageResponse } from '../types/masterData'
 import type {
   DispatchOrder,
@@ -63,5 +64,13 @@ export const dispatchService = {
     return apiClient<void>(`/dispatch/orders/${id}`, {
       method: 'DELETE',
     })
+  },
+
+  downloadDispatchOrderPdf: async (id: number, dispatchNumber: string): Promise<void> => {
+    return downloadPdf(
+      `/dispatch/orders/${id}/pdf`,
+      dispatchNumber || `dispatch-${id}`,
+      'Failed to download dispatch challan PDF.'
+    )
   },
 }

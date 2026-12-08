@@ -1,4 +1,5 @@
 import { apiClient } from '../lib/api'
+import { downloadPdf } from '../lib/export'
 import type { PageResponse } from '../types/masterData'
 import type {
   Bom,
@@ -33,6 +34,16 @@ import type {
   NextProductionReceiptNumberResponse,
   CloseProductionOrderPayload,
   ProductionOrderClosureValidation,
+  SubcontractOrder,
+  CreateSubcontractOrderPayload,
+  UpdateSubcontractOrderPayload,
+  ReceiveSubcontractOrderPayload,
+  WorkCenter,
+  CreateWorkCenterPayload,
+  Routing,
+  RoutingStatus,
+  CreateRoutingPayload,
+  UpdateRoutingPayload,
 } from '../types/manufacturing'
 
 export const manufacturingService = {
@@ -181,6 +192,14 @@ export const manufacturingService = {
 
   getMaterialAvailability: async (id: number): Promise<ProductionOrderAvailability> => {
     return apiClient<ProductionOrderAvailability>(`/manufacturing/production-orders/${id}/availability`)
+  },
+
+  downloadProductionOrderPdf: async (id: number, orderNumber: string): Promise<void> => {
+    return downloadPdf(
+      `/manufacturing/production-orders/${id}/pdf`,
+      orderNumber || `job-traveler-${id}`,
+      'Failed to download job traveler PDF.'
+    )
   },
 
   // Material Issue APIs
@@ -380,5 +399,149 @@ export const manufacturingService = {
 
   getClosureValidation: async (id: number): Promise<ProductionOrderClosureValidation> => {
     return apiClient<ProductionOrderClosureValidation>(`/manufacturing/production-orders/${id}/closure-validation`)
+  },
+
+  getSubcontractOrders: async (params: {
+    search?: string
+    status?: string
+    page?: number
+    size?: number
+  } = {}): Promise<PageResponse<SubcontractOrder>> => {
+    const query = new URLSearchParams()
+    if (params.search) query.set('search', params.search)
+    if (params.status) query.set('status', params.status)
+    if (params.page !== undefined) query.set('page', String(params.page))
+    if (params.size !== undefined) query.set('size', String(params.size))
+    const qs = query.toString() ? `?${query.toString()}` : ''
+    return apiClient(`/manufacturing/subcontract-orders${qs}`)
+  },
+
+  getNextSubcontractJobNumber: async (): Promise<{ nextCode: string }> => {
+    return apiClient('/manufacturing/subcontract-orders/next-number')
+  },
+
+  getSubcontractOrder: async (id: number): Promise<SubcontractOrder> => {
+    return apiClient(`/manufacturing/subcontract-orders/${id}`)
+  },
+
+  createSubcontractOrder: async (payload: CreateSubcontractOrderPayload): Promise<SubcontractOrder> => {
+    return apiClient('/manufacturing/subcontract-orders', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
+
+  updateSubcontractOrder: async (
+    id: number,
+    payload: UpdateSubcontractOrderPayload
+  ): Promise<SubcontractOrder> => {
+    return apiClient(`/manufacturing/subcontract-orders/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    })
+  },
+
+  issueSubcontractOrder: async (id: number): Promise<SubcontractOrder> => {
+    return apiClient(`/manufacturing/subcontract-orders/${id}/issue`, { method: 'POST' })
+  },
+
+  receiveSubcontractOrder: async (
+    id: number,
+    payload: ReceiveSubcontractOrderPayload
+  ): Promise<SubcontractOrder> => {
+    return apiClient(`/manufacturing/subcontract-orders/${id}/receive`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
+
+  cancelSubcontractOrder: async (id: number): Promise<void> => {
+    await apiClient(`/manufacturing/subcontract-orders/${id}/cancel`, { method: 'POST' })
+  },
+
+  // Work centers
+  getWorkCenters: async (params: {
+    search?: string
+    active?: boolean
+    page?: number
+    size?: number
+  } = {}): Promise<PageResponse<WorkCenter>> => {
+    const query = new URLSearchParams()
+    if (params.search) query.set('search', params.search)
+    if (params.active !== undefined) query.set('active', String(params.active))
+    if (params.page !== undefined) query.set('page', String(params.page))
+    if (params.size !== undefined) query.set('size', String(params.size))
+    const qs = query.toString() ? `?${query.toString()}` : ''
+    return apiClient(`/manufacturing/work-centers${qs}`)
+  },
+
+  listActiveWorkCenters: async (): Promise<WorkCenter[]> => {
+    return apiClient('/manufacturing/work-centers/active')
+  },
+
+  createWorkCenter: async (payload: CreateWorkCenterPayload): Promise<WorkCenter> => {
+    return apiClient('/manufacturing/work-centers', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
+
+  // Routings
+  getRoutings: async (params: {
+    search?: string
+    status?: RoutingStatus | ''
+    page?: number
+    size?: number
+  } = {}): Promise<PageResponse<Routing>> => {
+    const query = new URLSearchParams()
+    if (params.search) query.set('search', params.search)
+    if (params.status) query.set('status', params.status)
+    if (params.page !== undefined) query.set('page', String(params.page))
+    if (params.size !== undefined) query.set('size', String(params.size))
+    const qs = query.toString() ? `?${query.toString()}` : ''
+    return apiClient(`/manufacturing/routings${qs}`)
+  },
+
+  getRoutingById: async (id: number): Promise<Routing> => {
+    return apiClient(`/manufacturing/routings/${id}`)
+  },
+
+  getNextRoutingCode: async (): Promise<{ nextCode: string }> => {
+    return apiClient('/manufacturing/routings/next-code')
+  },
+
+  createRouting: async (payload: CreateRoutingPayload): Promise<Routing> => {
+    return apiClient('/manufacturing/routings', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
+
+  updateRouting: async (id: number, payload: UpdateRoutingPayload): Promise<Routing> => {
+    return apiClient(`/manufacturing/routings/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    })
+  },
+
+  activateRouting: async (id: number): Promise<Routing> => {
+    return apiClient(`/manufacturing/routings/${id}/activate`, { method: 'POST' })
+  },
+
+  deactivateRouting: async (id: number): Promise<Routing> => {
+    return apiClient(`/manufacturing/routings/${id}/deactivate`, { method: 'POST' })
+  },
+
+  deleteDraftRouting: async (id: number): Promise<void> => {
+    await apiClient(`/manufacturing/routings/${id}`, { method: 'DELETE' })
+  },
+
+  completeProductionOrderOperation: async (
+    orderId: number,
+    operationId: number
+  ): Promise<ProductionOrder> => {
+    return apiClient(`/manufacturing/production-orders/${orderId}/operations/${operationId}/complete`, {
+      method: 'POST',
+    })
   },
 }

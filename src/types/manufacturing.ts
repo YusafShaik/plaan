@@ -19,6 +19,7 @@ export interface Bom {
   productCode: string
   productName: string
   outputQuantity: number
+  expectedYieldPercent?: number
   unitOfMeasure: string
   notes?: string | null
   status: BomStatus
@@ -38,6 +39,7 @@ export interface CreateBomPayload {
   bomCode?: string
   productId: number
   outputQuantity: number
+  expectedYieldPercent?: number
   notes?: string
   saveAndActivate?: boolean
   items: BomItemPayload[]
@@ -46,6 +48,7 @@ export interface CreateBomPayload {
 export interface UpdateBomPayload {
   productId?: number
   outputQuantity: number
+  expectedYieldPercent?: number
   notes?: string
   saveAndActivate?: boolean
   items: BomItemPayload[]
@@ -122,6 +125,9 @@ export interface ProductionOrder {
   bomCode: string
   bomOutputQuantity: number
   productionQuantity: number
+  expectedYieldPercent?: number
+  expectedOutputQuantity?: number
+  actualYieldPercent?: number
   receivedQuantity?: number
   pendingProductionQuantity?: number
   productionProgress?: number
@@ -150,6 +156,86 @@ export interface ProductionOrder {
   createdAt: string
   updatedAt: string
   items: ProductionOrderItem[]
+  operations?: ProductionOrderOperation[]
+}
+
+export type ProductionOrderOperationStatus = 'PENDING' | 'COMPLETED'
+
+export interface ProductionOrderOperation {
+  id: number
+  sequenceNo: number
+  operationName: string
+  workCenterCode?: string | null
+  workCenterName?: string | null
+  standardMinutes: number
+  status: ProductionOrderOperationStatus
+  completedAt?: string | null
+  completedBy?: string | null
+}
+
+export type RoutingStatus = 'DRAFT' | 'ACTIVE' | 'INACTIVE'
+
+export interface WorkCenter {
+  id: number
+  code: string
+  name: string
+  description?: string | null
+  active: boolean
+  createdAt: string
+}
+
+export interface RoutingOperation {
+  id: number
+  sequenceNo: number
+  operationName: string
+  workCenterId: number
+  workCenterCode: string
+  workCenterName: string
+  standardMinutes: number
+  notes?: string | null
+}
+
+export interface Routing {
+  id: number
+  routingCode: string
+  productId: number
+  productCode: string
+  productName: string
+  status: RoutingStatus
+  notes?: string | null
+  totalOperations: number
+  createdAt: string
+  updatedAt: string
+  operations: RoutingOperation[]
+}
+
+export interface RoutingOperationPayload {
+  sequenceNo?: number
+  operationName: string
+  workCenterId: number
+  standardMinutes?: number
+  notes?: string
+}
+
+export interface CreateRoutingPayload {
+  routingCode?: string
+  productId: number
+  notes?: string
+  saveAndActivate?: boolean
+  operations: RoutingOperationPayload[]
+}
+
+export interface UpdateRoutingPayload {
+  productId: number
+  notes?: string
+  saveAndActivate?: boolean
+  operations: RoutingOperationPayload[]
+}
+
+export interface CreateWorkCenterPayload {
+  code?: string
+  name: string
+  description?: string
 }
 
 export interface CreateProductionOrderPayload {
@@ -415,6 +501,8 @@ export interface ProductionReceipt {
   unitOfMeasure: string
   status: ProductionReceiptStatus
   notes?: string | null
+  lotCode?: string | null
+  expiryDate?: string | null
   createdAt: string
   updatedAt: string
 }
@@ -425,6 +513,8 @@ export interface CreateProductionReceiptPayload {
   productionOrderId: number
   receiptQuantity: number
   notes?: string
+  lotCode?: string | null
+  expiryDate?: string | null
   postImmediately?: boolean
 }
 
@@ -432,6 +522,8 @@ export interface UpdateProductionReceiptPayload {
   receiptDate: string
   receiptQuantity: number
   notes?: string
+  lotCode?: string | null
+  expiryDate?: string | null
   postImmediately?: boolean
 }
 
@@ -473,4 +565,81 @@ export interface ProductionOrderClosureValidation {
   unreconciledMaterialsCount: number
   pendingQualityInspectionsCount: number
   materials: MaterialReconciliationItem[]
+}
+
+export type SubcontractOrderStatus = 'DRAFT' | 'ISSUED' | 'RECEIVED' | 'CANCELLED'
+
+export interface SubcontractMaterialLine {
+  id: number
+  itemId: number
+  itemCode: string
+  itemName: string
+  quantity: number
+  unitOfMeasure: string
+}
+
+export interface SubcontractOutputLine {
+  id: number
+  itemId: number
+  itemCode: string
+  itemName: string
+  expectedQuantity: number
+  receivedQuantity?: number | null
+  unitOfMeasure: string
+}
+
+export interface SubcontractOrder {
+  id: number
+  jobNumber: string
+  supplierId: number
+  supplierCode: string
+  supplierName: string
+  issueWarehouseId: number
+  issueWarehouseCode: string
+  issueWarehouseName: string
+  receiveWarehouseId: number
+  receiveWarehouseCode: string
+  receiveWarehouseName: string
+  jobDate: string
+  expectedReturnDate?: string | null
+  notes?: string | null
+  status: SubcontractOrderStatus
+  issuedAt?: string | null
+  receivedAt?: string | null
+  materials: SubcontractMaterialLine[]
+  outputs: SubcontractOutputLine[]
+  createdAt: string
+  updatedAt: string
+}
+
+export interface SubcontractLinePayload {
+  itemId: number
+  quantity: number
+}
+
+export interface CreateSubcontractOrderPayload {
+  jobNumber?: string
+  supplierId: number
+  issueWarehouseId: number
+  receiveWarehouseId: number
+  jobDate: string
+  expectedReturnDate?: string
+  notes?: string
+  materials: SubcontractLinePayload[]
+  outputs: SubcontractLinePayload[]
+}
+
+export interface UpdateSubcontractOrderPayload {
+  supplierId: number
+  issueWarehouseId: number
+  receiveWarehouseId: number
+  jobDate: string
+  expectedReturnDate?: string
+  notes?: string
+  materials: SubcontractLinePayload[]
+  outputs: SubcontractLinePayload[]
+}
+
+export interface ReceiveSubcontractOrderPayload {
+  outputs: Array<{ outputLineId: number; receivedQuantity: number }>
 }

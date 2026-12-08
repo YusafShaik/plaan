@@ -271,13 +271,13 @@ export function ProductionSummaryReport({ onBack }: ProductionSummaryReportProps
         }
         footer={
           report && report.orders.totalElements > 0 ? (
-            <div className="flex items-center justify-between border-t border-border pt-4 text-xs text-muted-foreground">
+            <div className="flex items-center justify-between border-t border-hairline pt-4 text-xs text-ink-subtle">
               <div>
                 Showing {report.orders.content.length} of {report.orders.totalElements} orders
               </div>
               <div className="flex items-center gap-2">
                 <Button
-                  variant="outline"
+                  variant="secondary"
                   size="sm"
                   onClick={() => setPage((p) => Math.max(0, p - 1))}
                   disabled={page === 0 || isLoading}
@@ -290,7 +290,7 @@ export function ProductionSummaryReport({ onBack }: ProductionSummaryReportProps
                   Page {page + 1} of {Math.max(1, report.orders.totalPages)}
                 </span>
                 <Button
-                  variant="outline"
+                  variant="secondary"
                   size="sm"
                   onClick={() => setPage((p) => p + 1)}
                   disabled={page + 1 >= report.orders.totalPages || isLoading}
@@ -307,7 +307,7 @@ export function ProductionSummaryReport({ onBack }: ProductionSummaryReportProps
         {error && <Alert variant="destructive">{error}</Alert>}
 
         <section className="space-y-2">
-          <div className="overflow-hidden rounded-md border border-border bg-card shadow-xs">
+          <div className="overflow-hidden rounded-lg border border-hairline bg-surface-1">
             <Table className="border-0 rounded-none shadow-none bg-transparent">
               <THead>
                 <tr>
@@ -325,13 +325,13 @@ export function ProductionSummaryReport({ onBack }: ProductionSummaryReportProps
               <TBody>
                 {isLoading && !report ? (
                   <TR>
-                    <TD colSpan={9} className="py-14 text-center text-muted-foreground">
+                    <TD colSpan={9} className="py-14 text-center text-ink-subtle">
                       Loading production summary...
                     </TD>
                   </TR>
                 ) : !report || report.orders.content.length === 0 ? (
                   <TR>
-                    <TD colSpan={9} className="py-14 text-center text-muted-foreground">
+                    <TD colSpan={9} className="py-14 text-center text-ink-subtle">
                       No production orders match the selected filters.
                     </TD>
                   </TR>
@@ -343,15 +343,15 @@ export function ProductionSummaryReport({ onBack }: ProductionSummaryReportProps
                       onClick={() => void openOrder(row)}
                     >
                       <TD>
-                        <div className="text-sm font-medium text-foreground">{row.productName}</div>
+                        <div className="text-sm font-medium text-ink">{row.productName}</div>
                         <RefLink className="text-xs">{row.orderNumber}</RefLink>
                         <div>
-                          <RefCode className="text-xs text-muted-foreground">
+                          <RefCode className="text-xs text-ink-subtle">
                             {row.productCode}
                           </RefCode>
                         </div>
                       </TD>
-                      <TD className="text-xs text-muted-foreground whitespace-nowrap">
+                      <TD className="text-xs text-ink-subtle whitespace-nowrap">
                         {formatDate(row.orderDate)}
                       </TD>
                       <TD className="text-right tabular-nums text-xs tabular-nums">
@@ -363,11 +363,11 @@ export function ProductionSummaryReport({ onBack }: ProductionSummaryReportProps
                       <TD className="text-right tabular-nums text-xs tabular-nums">
                         {formatQty(row.pendingQuantity)}
                       </TD>
-                      <TD className="text-xs text-muted-foreground">{row.unitOfMeasure}</TD>
+                      <TD className="text-xs text-ink-subtle">{row.unitOfMeasure}</TD>
                       <TD className="text-right tabular-nums text-xs tabular-nums">
                         {formatPercent(row.completionPercent)}
                       </TD>
-                      <TD className="text-xs text-muted-foreground whitespace-nowrap">
+                      <TD className="text-xs text-ink-subtle whitespace-nowrap">
                         {formatDate(row.plannedCompletionDate)}
                       </TD>
                       <TD>{statusBadge(row.status)}</TD>
@@ -381,10 +381,10 @@ export function ProductionSummaryReport({ onBack }: ProductionSummaryReportProps
 
         {report && report.byProduct.length > 0 && (
           <section className="space-y-3 pt-2">
-            <h2 className="text-sm font-semibold text-foreground">
+            <h2 className="text-sm font-semibold text-ink">
               Production progress by product
             </h2>
-            <div className="rounded-md border border-border bg-card px-4 py-4 shadow-xs space-y-4">
+            <div className="rounded-lg border border-hairline bg-surface-1 px-4 py-4 space-y-4">
               {report.byProduct.map((product) => {
                 const pct =
                   product.plannedQuantity > 0
@@ -396,15 +396,15 @@ export function ProductionSummaryReport({ onBack }: ProductionSummaryReportProps
                 return (
                   <div key={product.productId} className="space-y-1.5">
                     <div className="flex items-center justify-between gap-3">
-                      <span className="text-sm font-medium text-foreground">
+                      <span className="text-sm font-medium text-ink">
                         {product.productName}
                       </span>
-                      <span className="text-sm font-semibold tabular-nums text-foreground">
+                      <span className="text-sm font-semibold tabular-nums text-ink">
                         {formatQty(product.producedQuantity)} / {formatQty(product.plannedQuantity)}{' '}
                         {product.unitOfMeasure}
                       </span>
                     </div>
-                    <div className="h-2 w-full rounded-md bg-secondary overflow-hidden">
+                    <div className="h-2 w-full rounded-full bg-surface-2 overflow-hidden">
                       <div
                         className="h-full rounded-md bg-success"
                         style={{ width: `${Math.max(pct > 0 ? 4 : 0, pct)}%` }}

@@ -40,6 +40,10 @@ public class User extends BaseEntity {
     @Column(nullable = false, length = 30)
     private Role role;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "org_role_id")
+    private OrgRole orgRole;
+
     @Builder.Default
     @Column(nullable = false)
     private boolean active = true;

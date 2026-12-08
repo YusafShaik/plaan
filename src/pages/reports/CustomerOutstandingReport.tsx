@@ -1,13 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { ReportPageLayout, ReportSummaryCards } from './ReportPageLayout'
 import { DateField } from '../../components/ui/DateField'
 import { Select } from '../../components/ui/Select'
-import { Button } from '../../components/ui/Button'
 import { Badge } from '../../components/ui/Badge'
 import { Alert } from '../../components/ui/Alert'
 import { UnderlineTabs } from '../../components/ui/Tabs'
-import { Table, THead, TBody, TR, TH, TD, RefLink } from '../../components/ui/Table'
+import { Table, THead, TBody, TR, TH, TD, RefLink, TablePagination } from '../../components/ui/Table'
 import { SalesInvoiceDetailsModal } from '../finance/SalesInvoiceDetailsModal'
 import { CreateCustomerReceiptModal } from '../finance/CreateCustomerReceiptModal'
 import { masterDataService } from '../../services/masterDataService'
@@ -67,7 +65,7 @@ export function CustomerOutstandingReport({ onBack }: CustomerOutstandingReportP
   const [paymentStatus, setPaymentStatus] = useState<PaymentFilter>('')
   const [dueStatus, setDueStatus] = useState<DueFilter>('all')
   const [page, setPage] = useState(0)
-  const [pageSize] = useState(20)
+  const [pageSize, setPageSize] = useState(10)
 
   const [customers, setCustomers] = useState<Customer[]>([])
   const [report, setReport] = useState<CustomerOutstandingReportData | null>(null)
@@ -173,7 +171,7 @@ export function CustomerOutstandingReport({ onBack }: CustomerOutstandingReportP
         filters={
           <div className="space-y-4">
             <div>
-              <p className="text-xs font-medium text-muted-foreground mb-2">Due Status</p>
+              <p className="text-xs font-medium text-ink-subtle mb-2">Due Status</p>
               <UnderlineTabs
                 items={[
                   { id: 'all', label: 'All' },
@@ -274,48 +272,13 @@ export function CustomerOutstandingReport({ onBack }: CustomerOutstandingReportP
             />
           ) : null
         }
-        footer={
-          report && report.invoices.totalElements > 0 ? (
-            <div className="flex items-center justify-between border-t border-border pt-4 text-xs text-muted-foreground">
-              <div>
-                Showing {report.invoices.content.length} of {report.invoices.totalElements}{' '}
-                invoices
-              </div>
-              <div className="flex items-center gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setPage((p) => Math.max(0, p - 1))}
-                  disabled={page === 0 || isLoading}
-                  className="h-8 gap-1 text-xs"
-                >
-                  <ChevronLeft className="h-3.5 w-3.5" />
-                  Prev
-                </Button>
-                <span>
-                  Page {page + 1} of {Math.max(1, report.invoices.totalPages)}
-                </span>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setPage((p) => p + 1)}
-                  disabled={page + 1 >= report.invoices.totalPages || isLoading}
-                  className="h-8 gap-1 text-xs"
-                >
-                  Next
-                  <ChevronRight className="h-3.5 w-3.5" />
-                </Button>
-              </div>
-            </div>
-          ) : null
-        }
       >
         {error && <Alert variant="destructive">{error}</Alert>}
 
         {report && report.byCustomer.length > 0 && (
           <section className="space-y-3 mb-5">
-            <h2 className="text-sm font-semibold text-foreground">Customer-wise outstanding</h2>
-            <div className="rounded-md border border-border bg-card px-4 py-4 shadow-xs space-y-4">
+            <h2 className="text-sm font-semibold text-ink">Customer-wise outstanding</h2>
+            <div className="rounded-lg border border-hairline bg-surface-1 px-4 py-4 space-y-4">
               {report.byCustomer.map((customer) => {
                 const pct =
                   maxCustomerValue > 0
@@ -327,16 +290,16 @@ export function CustomerOutstandingReport({ onBack }: CustomerOutstandingReportP
                 return (
                   <div key={customer.customerId} className="space-y-1.5">
                     <div className="flex items-center justify-between gap-3">
-                      <span className="text-sm font-medium text-foreground">
+                      <span className="text-sm font-medium text-ink">
                         {customer.customerName}
                       </span>
-                      <span className="text-sm font-semibold tabular-nums text-foreground">
+                      <span className="text-sm font-semibold tabular-nums text-ink">
                         {formatMoney(customer.outstandingAmount, currency)}
                       </span>
                     </div>
-                    <div className="h-2 w-full rounded-md bg-secondary overflow-hidden">
+                    <div className="h-2 w-full rounded-full bg-surface-2 overflow-hidden">
                       <div
-                        className="h-full rounded-md bg-foreground"
+                        className="h-full rounded-full bg-primary"
                         style={{ width: `${pct}%` }}
                       />
                     </div>
@@ -348,8 +311,8 @@ export function CustomerOutstandingReport({ onBack }: CustomerOutstandingReportP
         )}
 
         <section className="space-y-2">
-          <h2 className="text-sm font-semibold text-foreground">Outstanding invoice details</h2>
-          <div className="overflow-hidden rounded-md border border-border bg-card shadow-xs">
+          <h2 className="text-sm font-semibold text-ink">Outstanding invoice details</h2>
+          <div className="overflow-hidden rounded-lg border border-hairline bg-surface-1">
             <Table className="border-0 rounded-none shadow-none bg-transparent">
               <THead>
                 <tr>
@@ -366,13 +329,13 @@ export function CustomerOutstandingReport({ onBack }: CustomerOutstandingReportP
               <TBody>
                 {isLoading && !report ? (
                   <TR>
-                    <TD colSpan={8} className="py-14 text-center text-muted-foreground">
+                    <TD colSpan={8} className="py-14 text-center text-ink-subtle">
                       Loading customer outstanding...
                     </TD>
                   </TR>
                 ) : !report || report.invoices.content.length === 0 ? (
                   <TR>
-                    <TD colSpan={8} className="py-14 text-center text-muted-foreground">
+                    <TD colSpan={8} className="py-14 text-center text-ink-subtle">
                       No outstanding sales invoices match the selected filters.
                     </TD>
                   </TR>
@@ -388,9 +351,9 @@ export function CustomerOutstandingReport({ onBack }: CustomerOutstandingReportP
                           <RefLink>{row.invoiceNumber}</RefLink>
                           {dueBadge(row.dueStatus)}
                         </div>
-                        <div className="text-sm text-foreground mt-0.5">{row.customerName}</div>
+                        <div className="text-sm text-ink mt-0.5">{row.customerName}</div>
                       </TD>
-                      <TD className="text-xs text-muted-foreground">
+                      <TD className="text-xs text-ink-subtle">
                         {formatDate(row.invoiceDate)}
                       </TD>
                       <TD className="tabular-nums text-xs tabular-nums">
@@ -399,14 +362,14 @@ export function CustomerOutstandingReport({ onBack }: CustomerOutstandingReportP
                       <TD className="tabular-nums text-xs tabular-nums">
                         {formatMoney(row.receivedAmount, currency)}
                       </TD>
-                      <TD className="tabular-nums text-xs tabular-nums font-medium text-foreground">
+                      <TD className="tabular-nums text-xs tabular-nums font-medium text-ink">
                         {formatMoney(row.outstandingAmount, currency)}
                       </TD>
-                      <TD className="text-xs text-muted-foreground">
+                      <TD className="text-xs text-ink-subtle">
                         {formatDate(row.dueDate)}
                       </TD>
                       <TD>{paymentBadge(row.paymentStatus)}</TD>
-                      <TD className="tabular-nums text-xs tabular-nums text-muted-foreground">
+                      <TD className="tabular-nums text-xs tabular-nums text-ink-subtle">
                         {row.daysOverdue != null ? row.daysOverdue : '—'}
                       </TD>
                     </TR>
@@ -414,6 +377,21 @@ export function CustomerOutstandingReport({ onBack }: CustomerOutstandingReportP
                 )}
               </TBody>
             </Table>
+            {report && (
+              <TablePagination
+                page={page}
+                totalPages={report.invoices.totalPages}
+                totalElements={report.invoices.totalElements}
+                count={report.invoices.content.length}
+                itemLabel="invoices"
+                pageSize={pageSize}
+                onPageSizeChange={(sz) => {
+                  setPageSize(sz)
+                  setPage(0)
+                }}
+                onPageChange={setPage}
+              />
+            )}
           </div>
         </section>
       </ReportPageLayout>

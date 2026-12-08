@@ -1,21 +1,37 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ClipboardCheck, RefreshCw, RotateCcw } from 'lucide-react'
+import {
+  Activity,
+  Calendar,
+  ClipboardCheck,
+  Download,
+  Gauge,
+  Hash,
+  Layers,
+  Package,
+  RefreshCw,
+  RotateCcw,
+  Warehouse,
+} from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { Badge } from '../../components/ui/Badge'
 import { SearchInput } from '../../components/ui/Input'
+import { SummaryStrip } from '../../components/ui/SummaryStrip'
 import {
   Table,
   THead,
   TBody,
+  TFoot,
   TR,
   TH,
   TD,
+  InlineProgress,
   TableEmptyState,
   TablePagination,
 } from '../../components/ui/Table'
 import { Alert } from '../../components/ui/Alert'
 import { FinishedGoodsInspectionForm } from './FinishedGoodsInspectionForm'
 import { qualityService } from '../../services/qualityService'
+import { toast } from '../../lib/feedback'
 import { formatQuantity, formatShortDate } from '../../lib/format'
 import { cn } from '../../lib/cn'
 import type {
@@ -41,7 +57,7 @@ export function FinishedGoodsInspectionsPage() {
   const [inspections, setInspections] = useState<FinishedGoodsInspection[]>([])
   const [pageData, setPageData] = useState<PageResponse<FinishedGoodsInspection> | null>(null)
   const [currentPage, setCurrentPage] = useState(0)
-  const [pageSize] = useState(10)
+  const [pageSize, setPageSize] = useState(10)
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<FinishedGoodsInspectionStatus | ''>('')
   const [isLoading, setIsLoading] = useState(true)
@@ -106,8 +122,8 @@ export function FinishedGoodsInspectionsPage() {
                   className={cn(
                     'h-8 px-3 rounded-md text-xs font-medium border transition-colors cursor-pointer whitespace-nowrap',
                     active
-                      ? 'bg-primary text-primary-foreground border-primary'
-                      : 'bg-card text-muted-foreground border-border/80 hover:text-foreground hover:bg-secondary/50'
+                      ? 'bg-surface-3 text-ink border-hairline-strong'
+                      : 'bg-surface-1 text-ink-subtle border-hairline hover:text-ink hover:bg-surface-2'
                   )}
                 >
                   {pill.label}
@@ -126,30 +142,64 @@ export function FinishedGoodsInspectionsPage() {
 
       {error && <Alert variant="destructive">{error}</Alert>}
 
-      <div className="rounded-md border border-border/80 bg-card overflow-visible">
-        <Table className="border-0 rounded-none overflow-visible" tableClassName="table-fixed">
+      <SummaryStrip
+        variant="cards"
+        items={[
+          {
+            label: 'Total FG inspections',
+            value: pageData?.totalElements ?? inspections.length,
+            hint: `${inspections.length} shown on page`,
+          },
+          {
+            label: 'Pending / Draft',
+            value: inspections.filter((r) => r.status !== 'COMPLETED').length,
+            tone:
+              inspections.some((r) => r.status !== 'COMPLETED') ? 'warning' : 'default',
+            hint: 'Awaiting QA release',
+          },
+          {
+            label: 'Completed',
+            value: inspections.filter((r) => r.status === 'COMPLETED').length,
+            tone: 'success',
+            hint: 'CoA clearance issued',
+          },
+          {
+            label: 'Total batch qty',
+            value: formatQuantity(
+              inspections.reduce((s, r) => s + (r.receivedQuantity ?? 0), 0)
+            ),
+            tone: 'info',
+            hint: 'Production receipt batches',
+          },
+        ]}
+      />
+
+      <div className="rounded-lg border border-hairline bg-surface-1 overflow-visible">
+        <Table variant="grid" className="border-0 rounded-none overflow-visible" tableClassName="table-fixed">
           <THead>
             <tr>
-              <TH className="w-[17%]">Production receipt</TH>
-              <TH className="w-[25%]">Item</TH>
-              <TH className="w-[17%]">Warehouse</TH>
-              <TH className="w-[12%]">Date</TH>
-              <TH className="w-[10%] text-right">Quantity</TH>
-              <TH className="w-[10%] pl-4">Status</TH>
-              <TH className="w-[9%] px-3 text-right">Actions</TH>
+              <TH className="w-10 text-center">#</TH>
+              <TH className="w-[15%]" icon={<Hash />}>QC / Receipt</TH>
+              <TH className="w-[22%]" icon={<Package />}>Product</TH>
+              <TH className="w-[16%]" icon={<Warehouse />}>Warehouse</TH>
+              <TH className="w-[10%]" icon={<Calendar />}>Date</TH>
+              <TH className="w-[9%] text-right" icon={<Layers />}>Qty</TH>
+              <TH className="w-[11%]" icon={<Gauge />}>Pass yield</TH>
+              <TH className="w-[8%]" icon={<Activity />}>Status</TH>
+              <TH className="w-[10%] text-right">Actions</TH>
             </tr>
           </THead>
           <TBody>
             {isLoading && inspections.length === 0 ? (
               <TR>
-                <TD colSpan={7} className="py-16 text-center text-muted-foreground">
-                  <RefreshCw className="h-4 w-4 animate-spin mx-auto mb-2 text-foreground" />
+                <TD colSpan={9} className="py-16 text-center text-ink-subtle">
+                  <RefreshCw className="h-4 w-4 animate-spin mx-auto mb-2 text-ink" />
                   Loading finished goods inspections...
                 </TD>
               </TR>
             ) : inspections.length === 0 ? (
               <TR>
-                <TD colSpan={7} className="p-0">
+                <TD colSpan={9} className="p-0">
                   <TableEmptyState
                     icon={<ClipboardCheck className="h-5 w-5" />}
                     title="No finished goods inspections found"
@@ -160,7 +210,7 @@ export function FinishedGoodsInspectionsPage() {
                     }
                     action={
                       hasFilters ? (
-                        <Button variant="outline" size="sm" onClick={clearFilters}>
+                        <Button variant="secondary" size="sm" onClick={clearFilters}>
                           <RotateCcw className="h-3.5 w-3.5" />
                           Reset filters
                         </Button>
@@ -170,48 +220,104 @@ export function FinishedGoodsInspectionsPage() {
                 </TD>
               </TR>
             ) : (
-              inspections.map((row) => (
-                <TR key={row.id} clickable onClick={() => setSelectedId(row.id)}>
-                  <TD>
-                    <span className="text-ref-link">{row.productionReceiptNumber}</span>
-                    <p className="text-xs text-muted-foreground mt-0.5 truncate">
-                      {row.inspectionNumber} · {row.productionOrderNumber}
-                    </p>
-                  </TD>
-                  <TD>
-                    <p className="font-medium text-foreground truncate">{row.itemName}</p>
-                    <p className="text-ref text-muted-foreground truncate">{row.itemCode}</p>
-                  </TD>
-                  <TD>
-                    <p className="text-foreground truncate">{row.warehouseName}</p>
-                    <p className="text-xs text-muted-foreground truncate">{row.warehouseCode}</p>
-                  </TD>
-                  <TD className="text-muted-foreground tabular-nums">
-                    {formatShortDate(row.inspectionDate)}
-                  </TD>
-                  <TD className="text-right tabular-nums font-medium">
-                    {formatQuantity(row.receivedQuantity)}{' '}
-                    <span className="text-xs font-normal text-muted-foreground uppercase">
-                      {row.unitOfMeasure}
-                    </span>
-                  </TD>
-                  <TD className="pl-4">{statusBadge(row.status)}</TD>
-                  <TD className="px-3 text-right">
-                    <div onClick={(e) => e.stopPropagation()}>
-                      <Button
-                        type="button"
-                        variant={row.status === 'COMPLETED' ? 'ghost' : 'outline'}
-                        size="sm"
-                        onClick={() => setSelectedId(row.id)}
-                      >
-                        {row.status === 'COMPLETED' ? 'View' : 'Inspect'}
-                      </Button>
-                    </div>
-                  </TD>
-                </TR>
-              ))
+              inspections.map((row, idx) => {
+                const yieldPct =
+                  row.receivedQuantity > 0 && row.acceptedQuantity != null
+                    ? Math.round((row.acceptedQuantity / row.receivedQuantity) * 100)
+                    : 0
+                return (
+                  <TR key={row.id} clickable onClick={() => setSelectedId(row.id)}>
+                    <TD className="text-center font-mono text-[11px] text-ink-tertiary">
+                      {currentPage * pageSize + idx + 1}
+                    </TD>
+                    <TD>
+                      <span className="text-ref-link">{row.inspectionNumber}</span>
+                      <span className="ml-1.5 text-[11px] font-mono text-ink-tertiary">
+                        {row.productionReceiptNumber}
+                      </span>
+                    </TD>
+                    <TD>
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="font-medium text-ink truncate">{row.itemName}</span>
+                        <span className="text-[11px] font-mono text-ink-tertiary shrink-0">
+                          {row.itemCode}
+                        </span>
+                      </div>
+                    </TD>
+                    <TD className="text-ink truncate">{row.warehouseName}</TD>
+                    <TD className="text-ink-subtle tabular-nums">
+                      {formatShortDate(row.inspectionDate)}
+                    </TD>
+                    <TD className="text-right tabular-nums font-medium">
+                      {formatQuantity(row.receivedQuantity)}{' '}
+                      <span className="text-[11px] font-normal text-ink-subtle uppercase">
+                        {row.unitOfMeasure}
+                      </span>
+                    </TD>
+                    <TD>
+                      <InlineProgress
+                        value={row.status === 'COMPLETED' ? yieldPct : 0}
+                        tone={
+                          row.status !== 'COMPLETED'
+                            ? 'brand'
+                            : yieldPct >= 95
+                              ? 'success'
+                              : yieldPct >= 75
+                                ? 'warning'
+                                : 'destructive'
+                        }
+                      />
+                    </TD>
+                    <TD>{statusBadge(row.status)}</TD>
+                    <TD className="px-3 text-right">
+                      <div className="inline-flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          title="Download QC / CoA PDF"
+                          onClick={() => {
+                            void qualityService
+                              .downloadFinishedGoodsInspectionPdf(row.id, row.inspectionNumber)
+                              .catch((err: unknown) =>
+                                toast.error(
+                                  err instanceof Error ? err.message : 'Failed to download PDF.'
+                                )
+                              )
+                          }}
+                        >
+                          <Download className="h-3.5 w-3.5 text-ink-subtle" />
+                        </Button>
+                        <Button
+                          type="button"
+                          variant={row.status === 'COMPLETED' ? 'ghost' : 'outline'}
+                          size="sm"
+                          onClick={() => setSelectedId(row.id)}
+                        >
+                          {row.status === 'COMPLETED' ? 'View' : 'Inspect'}
+                        </Button>
+                      </div>
+                    </TD>
+                  </TR>
+                )
+              })
             )}
           </TBody>
+          {inspections.length > 0 && (
+            <TFoot>
+              <tr>
+                <TD colSpan={5} className="text-xs text-ink-subtle">
+                  Page summary · {inspections.length} inspection{inspections.length === 1 ? '' : 's'}
+                </TD>
+                <TD className="text-right tabular-nums font-semibold text-ink">
+                  {formatQuantity(
+                    inspections.reduce((s, r) => s + (r.receivedQuantity ?? 0), 0)
+                  )}
+                </TD>
+                <TD colSpan={3} />
+              </tr>
+            </TFoot>
+          )}
         </Table>
 
         {pageData && (
@@ -221,6 +327,11 @@ export function FinishedGoodsInspectionsPage() {
             totalElements={pageData.totalElements}
             count={inspections.length}
             itemLabel="inspections"
+            pageSize={pageSize}
+            onPageSizeChange={(sz) => {
+              setPageSize(sz)
+              setCurrentPage(0)
+            }}
             onPageChange={(nextPage) => load(nextPage)}
           />
         )}

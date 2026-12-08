@@ -36,6 +36,7 @@ export interface CreateStockAdjustmentModalProps {
   onClose: () => void
   onSuccess: () => void
   initialDraft?: StockAdjustment | null
+  initialPreselect?: { itemId?: number; warehouseId?: number } | null
 }
 
 interface AdjustmentItemRowState {
@@ -63,6 +64,7 @@ export function CreateStockAdjustmentModal({
   onClose,
   onSuccess,
   initialDraft,
+  initialPreselect = null,
 }: CreateStockAdjustmentModalProps) {
   // Form states
   const [adjustmentNumber, setAdjustmentNumber] = useState('SA-...')
@@ -144,7 +146,26 @@ export function CreateStockAdjustmentModal({
     if (!isOpen) return
 
     if (!initialDraft) {
-      Promise.resolve().then(resetForm)
+      Promise.resolve().then(() => {
+        resetForm()
+        if (initialPreselect?.warehouseId) {
+          setWarehouseId(initialPreselect.warehouseId)
+        }
+        if (initialPreselect?.itemId) {
+          setRows([
+            {
+              id: `pre-${Date.now()}`,
+              itemId: initialPreselect.itemId,
+              systemQuantity: '',
+              physicalQuantity: '',
+              difference: '',
+              unitOfMeasure: '',
+              isDropdownOpen: false,
+              searchQuery: '',
+            },
+          ])
+        }
+      })
       inventoryService
         .getNextAdjustmentNumber()
         .then((res) => setAdjustmentNumber(res.nextCode))
@@ -178,9 +199,23 @@ export function CreateStockAdjustmentModal({
 
     masterDataService
       .getItems({ active: true, size: 200 })
-      .then((res) => setItems(res.content))
+      .then((res) => {
+        setItems(res.content)
+        if (!initialDraft && initialPreselect?.itemId) {
+          const matched = res.content.find((i) => i.id === initialPreselect.itemId)
+          if (matched) {
+            setRows((prev) =>
+              prev.map((r) =>
+                r.itemId === matched.id
+                  ? { ...r, unitOfMeasure: matched.unitOfMeasure }
+                  : r
+              )
+            )
+          }
+        }
+      })
       .catch(console.error)
-  }, [isOpen, initialDraft])
+  }, [isOpen, initialDraft, initialPreselect])
 
   // Load on-hand stock map whenever warehouseId changes
   useEffect(() => {
@@ -441,12 +476,12 @@ export function CreateStockAdjustmentModal({
       className="!max-w-[740px] max-h-[92vh] overflow-y-auto p-5 sm:p-7"
     >
       <div className="space-y-4">
-        <div className="flex items-center justify-between pb-3 border-b border-border/80">
+        <div className="flex items-center justify-between pb-3 border-b border-hairline">
           <div>
-            <p className="text-xs font-medium text-muted-foreground">
+            <p className="text-xs font-medium text-ink-subtle">
               Inventory / Stock adjustments / {initialDraft ? 'Edit draft' : 'New'}
             </p>
-            <h2 className="text-xl font-semibold tracking-tight text-foreground mt-0.5">
+            <h2 className="text-xl font-semibold tracking-[-0.4px] text-ink mt-0.5">
               {initialDraft ? `Edit stock adjustment (${adjustmentNumber})` : 'Create stock adjustment'}
             </h2>
           </div>
@@ -454,7 +489,7 @@ export function CreateStockAdjustmentModal({
           <button
             type="button"
             onClick={handleClose}
-            className="rounded-md p-1.5 text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors cursor-pointer"
+            className="rounded-md p-1.5 text-ink-subtle hover:bg-surface-2 hover:text-ink transition-colors cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
@@ -462,7 +497,7 @@ export function CreateStockAdjustmentModal({
 
         {/* Feedback banners */}
         {error && (
-          <div className="flex items-start gap-2.5 rounded-md border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive">
+          <div className="flex items-start gap-2.5 rounded-md border border-destructive/30 bg-destructive-soft p-3 text-xs text-destructive">
             <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
             <p className="flex-1 font-medium">{error}</p>
           </div>
@@ -477,7 +512,7 @@ export function CreateStockAdjustmentModal({
               value={adjustmentNumber}
               disabled
               hint="Auto-generated"
-              className="[&_input]:tabular-nums [&_input]:text-muted-foreground"
+              className="[&_input]:tabular-nums [&_input]:text-ink-subtle"
             />
 
             <DateField
@@ -500,41 +535,41 @@ export function CreateStockAdjustmentModal({
                   isWarehouseOpen ? fieldChromeFocus : fieldChromeIdle
                 )}
               >
-                <span className="text-xs font-medium text-muted-foreground select-none leading-none">
+                <span className="text-xs font-medium text-ink-subtle select-none leading-none">
                   Warehouse <span className="text-destructive">*</span>
                 </span>
                 <span className="mt-1 flex w-full items-center justify-between gap-2 text-sm font-medium min-w-0">
                   <span
                     className={cn(
                       'truncate',
-                      selectedWarehouse ? 'text-foreground' : 'text-muted-foreground/60'
+                      selectedWarehouse ? 'text-ink' : 'text-ink-tertiary'
                     )}
                   >
                     {selectedWarehouse
                       ? `${selectedWarehouse.name} (${selectedWarehouse.warehouseCode})`
                       : 'Select warehouse...'}
                   </span>
-                  <ChevronDown className="h-4 w-4 text-muted-foreground shrink-0" />
+                  <ChevronDown className="h-4 w-4 text-ink-subtle shrink-0" />
                 </span>
               </button>
 
               {isWarehouseOpen && (
-                <div className="absolute left-0 top-[calc(100%+4px)] z-50 w-full rounded-md border border-border bg-card p-2 shadow-panel animate-in fade-in-50 zoom-in-95 duration-100">
+                <div className="absolute left-0 top-[calc(100%+4px)] z-50 w-full rounded-lg border border-hairline-strong bg-surface-4 p-2 shadow-panel animate-in fade-in-50 zoom-in-95 duration-100">
                   <div className="relative mb-1.5">
-                    <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+                    <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-ink-subtle" />
                     <input
                       type="text"
                       placeholder="Search warehouse..."
                       value={warehouseSearch}
                       onChange={(e) => setWarehouseSearch(e.target.value)}
-                      className="flex h-8 w-full rounded-md border border-border/60 bg-secondary/50 pl-8 pr-2.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-foreground"
+                      className="flex h-8 w-full rounded-md border border-hairline bg-surface-2 pl-8 pr-2.5 text-xs text-ink placeholder:text-ink-subtle focus:outline-none focus:border-primary"
                       autoFocus
                       onClick={(e) => e.stopPropagation()}
                     />
                   </div>
                   <div className="max-h-48 overflow-y-auto space-y-0.5">
                     {filteredWarehouses.length === 0 ? (
-                      <p className="p-2.5 text-center text-xs text-muted-foreground">
+                      <p className="p-2.5 text-center text-xs text-ink-subtle">
                         No warehouses found
                       </p>
                     ) : (
@@ -552,18 +587,18 @@ export function CreateStockAdjustmentModal({
                             }}
                             className={`flex w-full items-center justify-between rounded-md px-3 py-2 text-xs cursor-pointer transition-colors ${
                               isSelected
-                                ? 'bg-secondary text-foreground font-semibold'
-                                : 'text-muted-foreground hover:bg-secondary/60 hover:text-foreground'
+                                ? 'bg-surface-2 text-ink font-semibold'
+                                : 'text-ink-subtle hover:bg-surface-2 hover:text-ink'
                             }`}
                           >
                             <div className="text-left">
-                              <p className="font-medium text-foreground">{w.name}</p>
-                              <p className="text-xs text-muted-foreground tabular-nums">
+                              <p className="font-medium text-ink">{w.name}</p>
+                              <p className="text-xs text-ink-subtle tabular-nums">
                                 {w.warehouseCode}
                               </p>
                             </div>
                             {isSelected && (
-                              <Check className="h-4 w-4 text-foreground stroke-[2.5]" />
+                              <Check className="h-4 w-4 text-ink stroke-[2.5]" />
                             )}
                           </div>
                         )
@@ -584,9 +619,9 @@ export function CreateStockAdjustmentModal({
           </div>
 
           {/* Adjustment items Section */}
-          <div className="space-y-2 pt-2 border-t border-border/70" ref={itemsContainerRef}>
+          <div className="space-y-2 pt-2 border-t border-hairline" ref={itemsContainerRef}>
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-foreground">
+              <h3 className="text-sm font-semibold text-ink">
                 Adjustment items
               </h3>
               {!warehouseId && (
@@ -597,7 +632,7 @@ export function CreateStockAdjustmentModal({
             </div>
 
             {/* Column Headers matching screenshot: Item | System qty | Physical qty | Difference */}
-            <div className="flex items-center gap-3 px-1 text-xs font-medium text-muted-foreground">
+            <div className="flex items-center gap-3 px-1 text-xs font-medium text-ink-subtle">
               <div className="flex-1">Item</div>
               <div className="w-20 text-center">System qty</div>
               <div className="w-32 sm:w-36 text-center">Physical qty</div>
@@ -630,31 +665,31 @@ export function CreateStockAdjustmentModal({
                       <button
                         type="button"
                         onClick={() => handleToggleRowDropdown(row.id, !row.isDropdownOpen)}
-                        className="flex h-10 w-full items-center justify-between rounded-md border border-border/80 bg-secondary/30 px-3 text-xs text-foreground hover:border-foreground transition-colors cursor-pointer"
+                        className="flex h-10 w-full items-center justify-between rounded-md border border-hairline bg-surface-2 px-3 text-xs text-ink hover:border-primary transition-colors cursor-pointer"
                       >
-                        <span className={itemObj ? 'font-medium truncate' : 'text-muted-foreground'}>
+                        <span className={itemObj ? 'font-medium truncate' : 'text-ink-subtle'}>
                           {itemObj ? `${itemObj.name} (${itemObj.itemCode})` : 'Select item...'}
                         </span>
-                        <ChevronDown className="h-4 w-4 text-muted-foreground shrink-0 ml-1" />
+                        <ChevronDown className="h-4 w-4 text-ink-subtle shrink-0 ml-1" />
                       </button>
 
                       {row.isDropdownOpen && (
-                        <div className="absolute left-0 top-[calc(100%+4px)] z-50 w-full min-w-[280px] rounded-md border border-border bg-card p-2 shadow-panel animate-in fade-in-50 zoom-in-95 duration-100">
+                        <div className="absolute left-0 top-[calc(100%+4px)] z-50 w-full min-w-[280px] rounded-lg border border-hairline-strong bg-surface-4 p-2 shadow-panel animate-in fade-in-50 zoom-in-95 duration-100">
                           <div className="relative mb-1.5">
-                            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+                            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-ink-subtle" />
                             <input
                               type="text"
                               placeholder="Search item code or name..."
                               value={row.searchQuery}
                               onChange={(e) => handleRowSearchChange(row.id, e.target.value)}
-                              className="flex h-8 w-full rounded-md border border-border/60 bg-secondary/50 pl-8 pr-2.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-foreground"
+                              className="flex h-8 w-full rounded-md border border-hairline bg-surface-2 pl-8 pr-2.5 text-xs text-ink placeholder:text-ink-subtle focus:outline-none focus:border-primary"
                               autoFocus
                               onClick={(e) => e.stopPropagation()}
                             />
                           </div>
                           <div className="max-h-48 overflow-y-auto space-y-0.5">
                             {filteredRowItems.length === 0 ? (
-                              <p className="p-3 text-center text-xs text-muted-foreground">
+                              <p className="p-3 text-center text-xs text-ink-subtle">
                                 No matching items
                               </p>
                             ) : (
@@ -671,13 +706,13 @@ export function CreateStockAdjustmentModal({
                                     }}
                                     className={`flex w-full items-center justify-between rounded-md p-2 text-xs cursor-pointer transition-colors ${
                                       isSelected
-                                        ? 'bg-secondary text-foreground font-semibold'
-                                        : 'text-muted-foreground hover:bg-secondary/60 hover:text-foreground'
+                                        ? 'bg-surface-2 text-ink font-semibold'
+                                        : 'text-ink-subtle hover:bg-surface-2 hover:text-ink'
                                     }`}
                                   >
                                     <div className="text-left">
-                                      <p className="font-medium text-foreground">{it.name}</p>
-                                      <p className="text-xs text-muted-foreground tabular-nums">
+                                      <p className="font-medium text-ink">{it.name}</p>
+                                      <p className="text-xs text-ink-subtle tabular-nums">
                                         {it.itemCode}
                                         {itemStock !== null && (
                                           <span className="ml-1 text-success font-medium">
@@ -687,7 +722,7 @@ export function CreateStockAdjustmentModal({
                                       </p>
                                     </div>
                                     {isSelected && (
-                                      <Check className="h-4 w-4 text-foreground stroke-[2.5]" />
+                                      <Check className="h-4 w-4 text-ink stroke-[2.5]" />
                                     )}
                                   </div>
                                 )
@@ -700,7 +735,7 @@ export function CreateStockAdjustmentModal({
 
                     {/* System Qty Column */}
                     <div className="w-20 shrink-0 text-center">
-                      <span className="text-xs tabular-nums font-medium text-foreground">
+                      <span className="text-xs tabular-nums font-medium text-ink">
                         {sysQty !== null ? sysQty : '—'}
                       </span>
                     </div>
@@ -722,13 +757,13 @@ export function CreateStockAdjustmentModal({
                     {/* Difference Column */}
                     <div className="w-20 shrink-0 text-center tabular-nums text-xs font-medium">
                       {diff === null ? (
-                        <span className="text-muted-foreground">—</span>
+                        <span className="text-ink-subtle">—</span>
                       ) : diff > 0 ? (
                         <span className="text-success">+{formatQuantity(diff)}</span>
                       ) : diff < 0 ? (
                         <span className="text-destructive">{formatQuantity(diff)}</span>
                       ) : (
-                        <span className="text-muted-foreground">0</span>
+                        <span className="text-ink-subtle">0</span>
                       )}
                     </div>
 
@@ -737,7 +772,7 @@ export function CreateStockAdjustmentModal({
                       <button
                         type="button"
                         onClick={() => handleRemoveRow(row.id)}
-                        className="rounded-md p-2 text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors cursor-pointer"
+                        className="rounded-md p-2 text-ink-subtle hover:text-destructive hover:bg-destructive-soft transition-colors cursor-pointer"
                         title="Remove line item"
                       >
                         <Trash2 className="h-4 w-4" />
@@ -753,7 +788,7 @@ export function CreateStockAdjustmentModal({
               <button
                 type="button"
                 onClick={handleAddRow}
-                className="inline-flex items-center gap-1.5 rounded-md border border-border/80 bg-secondary/40 px-3.5 py-2 text-xs font-semibold text-foreground hover:bg-secondary transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-md border border-hairline bg-surface-2 px-3.5 py-2 text-xs font-semibold text-ink hover:bg-surface-2 transition-colors cursor-pointer"
               >
                 <Plus className="h-3.5 w-3.5" />
                 <span>Add item</span>
@@ -769,7 +804,7 @@ export function CreateStockAdjustmentModal({
               fieldChromeIdle
             )}
           >
-            <span className="text-xs font-medium text-muted-foreground leading-none">
+            <span className="text-xs font-medium text-ink-subtle leading-none">
               Notes{' '}
               {reason === 'Other' ? (
                 <span className="text-destructive">*</span>
@@ -782,14 +817,14 @@ export function CreateStockAdjustmentModal({
               placeholder="Explain the reason for the stock difference..."
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              className="mt-1 w-full resize-none border-0 bg-transparent p-0 text-sm font-medium text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:ring-0"
+              className="mt-1 w-full resize-none border-0 bg-transparent p-0 text-sm font-medium text-ink placeholder:text-ink-tertiary focus:outline-none focus:ring-0"
             />
           </div>
 
-          <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-border/80">
+          <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-hairline">
             <Button
               type="button"
-              variant="outline"
+              variant="secondary"
               size="sm"
               disabled={isSubmitting}
               onClick={() => handleSubmit(false)}

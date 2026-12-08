@@ -34,7 +34,7 @@ public class AuthServiceImpl implements AuthService {
         log.info("Attempting login for email: {}", request.email());
 
         Authentication authentication = authenticationManager.authenticate(
-                new UsernamePasswordAuthenticationToken(request.email(), request.password())
+                new UsernamePasswordAuthenticationToken(request.email().trim().toLowerCase(), request.password())
         );
 
         CustomUserDetails userDetails = (CustomUserDetails) authentication.getPrincipal();
@@ -44,14 +44,7 @@ public class AuthServiceImpl implements AuthService {
                 .orElseThrow(() -> new ResourceNotFoundException("User not found with email: " + userDetails.getEmail()));
 
         Organization organization = user.getOrganization();
-
-        UserSummaryResponse userSummary = new UserSummaryResponse(
-                user.getId(),
-                user.getEmail(),
-                user.getFullName(),
-                user.getRole(),
-                organization.getId()
-        );
+        UserSummaryResponse userSummary = toUserSummary(user, userDetails);
 
         OrganizationSummaryResponse orgSummary = new OrganizationSummaryResponse(
                 organization.getId(),
@@ -76,12 +69,19 @@ public class AuthServiceImpl implements AuthService {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + userId));
 
+        return toUserSummary(user, new CustomUserDetails(user));
+    }
+
+    private UserSummaryResponse toUserSummary(User user, CustomUserDetails details) {
         return new UserSummaryResponse(
                 user.getId(),
                 user.getEmail(),
                 user.getFullName(),
                 user.getRole(),
-                user.getOrganization().getId()
+                user.getOrganization().getId(),
+                details.getOrgRoleId(),
+                details.getOrgRoleName(),
+                details.getAllowedModules()
         );
     }
 }

@@ -16,26 +16,26 @@ function PlatformSettingsView() {
   return (
     <ContentCanvas className="space-y-6 pt-2">
       <div>
-        <h1 className="text-[26px] leading-8 font-semibold tracking-tight text-foreground">
+        <h1 className="text-headline text-foreground">
           Platform Settings
         </h1>
-        <p className="mt-1.5 text-sm text-muted-foreground">
+        <p className="mt-1.5 text-sm text-ink-subtle">
           Global operator preferences.
         </p>
       </div>
-      <div className="rounded-md border border-border bg-card p-5 max-w-lg space-y-4">
+      <div className="rounded-lg border border-hairline bg-surface-1 p-6 max-w-lg space-y-4">
         <div className="flex justify-between text-sm">
-          <span className="text-muted-foreground">Operator</span>
+          <span className="text-ink-subtle">Operator</span>
           <span className="font-medium text-foreground">{user?.email || '—'}</span>
         </div>
-        <div className="flex items-center justify-between border-t border-border pt-4">
+        <div className="flex items-center justify-between border-t border-hairline pt-4">
           <div>
             <p className="text-sm font-medium text-foreground">Appearance</p>
-            <p className="text-xs text-muted-foreground">
+            <p className="text-xs text-ink-subtle">
               Currently using {isDark ? 'Dark' : 'Light'} mode
             </p>
           </div>
-          <Button variant="outline" size="sm" onClick={toggle}>
+          <Button variant="secondary" size="sm" onClick={toggle}>
             Switch to {isDark ? 'Light' : 'Dark'}
           </Button>
         </div>
@@ -45,14 +45,23 @@ function PlatformSettingsView() {
 }
 
 function PlatformLayout() {
-  const [activeTab, setActiveTab] = useState<string>('organizations')
+  const [activeTab, setActiveTab] = useState<string>(() =>
+    window.location.hash.includes('settings') ? 'settings' : 'organizations'
+  )
+
+  useEffect(() => {
+    const targetHash = `#/${activeTab}`
+    if (window.location.hash !== targetHash) {
+      window.history.replaceState(null, '', targetHash)
+    }
+  }, [activeTab])
 
   return (
-    <div className="flex h-screen w-full bg-background text-foreground overflow-hidden">
+    <div className="flex h-screen w-full bg-canvas text-foreground overflow-hidden">
       <PlatformSidebar activeTab={activeTab} onTabChange={setActiveTab} />
 
-      <main className="flex-1 flex flex-col h-screen overflow-y-auto bg-card/40">
-        <section className="flex-1 px-8 py-8 w-full">
+      <main className="flex-1 flex flex-col h-screen overflow-y-auto bg-canvas min-w-0">
+        <section className="flex-1 px-4 sm:px-6 lg:px-8 py-6 w-full">
           {activeTab === 'organizations' ? (
             <OrganizationsPage />
           ) : (
@@ -81,9 +90,7 @@ function MainContent() {
 export default function App() {
   useEffect(() => {
     const saved = localStorage.getItem('plaan_theme')
-    if (saved === 'dark') {
-      document.documentElement.classList.add('dark')
-    }
+    document.documentElement.classList.toggle('dark', saved !== 'light')
   }, [])
 
   return (

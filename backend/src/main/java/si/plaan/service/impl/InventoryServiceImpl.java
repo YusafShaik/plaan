@@ -289,7 +289,9 @@ public class InventoryServiceImpl implements InventoryService {
                     pending,
                     rejected,
                     available,
-                    row.unitOfMeasure()));
+                    row.unitOfMeasure(),
+                    row.lotCode(),
+                    row.expiryDate()));
         }
         return enriched;
     }

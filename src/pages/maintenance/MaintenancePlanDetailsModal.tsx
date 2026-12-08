@@ -70,13 +70,13 @@ export function MaintenancePlanDetailsModal({
       className="!max-w-[640px] max-h-[92vh] overflow-y-auto p-5 sm:p-7"
     >
       <div className="space-y-5">
-        <div className="flex items-start justify-between border-b border-border/80 pb-3.5">
+        <div className="flex items-start justify-between border-b border-hairline pb-3.5">
           <div>
-            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-0.5">
+            <p className="text-xs font-semibold text-ink-subtle uppercase tracking-wider mb-0.5">
               Maintenance / Maintenance Plans / {plan.planNumber}
             </p>
             <div className="flex items-center gap-2.5 flex-wrap">
-              <h2 className="text-xl font-semibold tracking-tight text-foreground">
+              <h2 className="text-xl font-semibold tracking-[-0.4px] text-ink">
                 {plan.planName}
               </h2>
               {plan.status === 'ACTIVE' ? (
@@ -85,8 +85,8 @@ export function MaintenancePlanDetailsModal({
                 <Badge variant="neutral">Inactive</Badge>
               )}
             </div>
-            <p className="mt-1 text-xs text-muted-foreground">
-              <span className="text-ref text-foreground">{plan.equipmentCode}</span>
+            <p className="mt-1 text-xs text-ink-subtle">
+              <span className="text-ref text-ink">{plan.equipmentCode}</span>
               {' · '}
               {plan.equipmentName}
             </p>
@@ -94,7 +94,7 @@ export function MaintenancePlanDetailsModal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-md p-1.5 text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors cursor-pointer"
+            className="rounded-md p-1.5 text-ink-subtle hover:bg-surface-2 hover:text-ink transition-colors cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
@@ -115,26 +115,26 @@ export function MaintenancePlanDetailsModal({
         </div>
 
         <div>
-          <p className="text-xs font-medium text-muted-foreground mb-1">
+          <p className="text-xs font-medium text-ink-subtle mb-1">
             Maintenance Instructions
           </p>
-          <div className="rounded-md border border-border/80 bg-secondary/40 px-3.5 py-3 text-sm text-foreground whitespace-pre-wrap">
+          <div className="rounded-md border border-hairline bg-surface-2 px-3.5 py-3 text-sm text-ink whitespace-pre-wrap">
             {plan.instructions}
           </div>
         </div>
 
         {plan.notes && (
           <div>
-            <p className="text-xs font-medium text-muted-foreground mb-1">Notes</p>
-            <p className="text-sm text-foreground whitespace-pre-wrap">{plan.notes}</p>
+            <p className="text-xs font-medium text-ink-subtle mb-1">Notes</p>
+            <p className="text-sm text-ink whitespace-pre-wrap">{plan.notes}</p>
           </div>
         )}
 
-        <div className="flex items-center justify-end gap-2.5 border-t border-border/80 pt-4">
+        <div className="flex items-center justify-end gap-2.5 border-t border-hairline pt-4">
           {plan.status === 'ACTIVE' ? (
             <Button
               type="button"
-              variant="outline"
+              variant="secondary"
               disabled={isProcessing}
               onClick={() =>
                 run(() => maintenanceService.deactivateMaintenancePlan(plan.id))
@@ -147,7 +147,7 @@ export function MaintenancePlanDetailsModal({
           ) : (
             <Button
               type="button"
-              variant="outline"
+              variant="secondary"
               disabled={isProcessing}
               onClick={() =>
                 run(() => maintenanceService.activateMaintenancePlan(plan.id))
@@ -161,7 +161,7 @@ export function MaintenancePlanDetailsModal({
           {plan.status === 'ACTIVE' && (
             <Button
               type="button"
-              variant="outline"
+              variant="secondary"
               disabled={isProcessing}
               onClick={() => setIsCreateWoOpen(true)}
               className="gap-1.5"
@@ -205,8 +205,8 @@ export function MaintenancePlanDetailsModal({
 function MetaRow({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      <p className="text-xs font-medium text-muted-foreground">{label}</p>
-      <p className="mt-0.5 text-sm font-medium text-foreground">{value}</p>
+      <p className="text-xs font-medium text-ink-subtle">{label}</p>
+      <p className="mt-0.5 text-sm font-medium text-ink">{value}</p>
     </div>
   )
 }

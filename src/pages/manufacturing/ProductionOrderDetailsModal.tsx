@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react'
 import {
   CheckCircle2,
   Ban,
+  Download,
   Pencil,
   Trash2,
   PackageCheck,
@@ -12,11 +13,15 @@ import {
   Package,
 } from 'lucide-react'
 import { Drawer, DrawerCloseButton } from '../../components/ui/Drawer'
+import { DocumentPreviewModal } from '../../components/ui/DocumentPreviewModal'
 import { Button } from '../../components/ui/Button'
 import { Badge, type BadgeVariant } from '../../components/ui/Badge'
 import { Table, THead, TBody, TR, TH, TD } from '../../components/ui/Table'
+import { useAuth } from '../../hooks/useAuth'
+import { toProductionOrderPreview } from '../../lib/documentPreviews'
 import { formatQuantity, formatShortDate } from '../../lib/format'
 import { cn } from '../../lib/cn'
+import { toast } from '../../lib/feedback'
 import { manufacturingService } from '../../services/manufacturingService'
 import { CreateMaterialIssueModal } from './CreateMaterialIssueModal'
 import { RecordMaterialConsumptionModal } from './RecordMaterialConsumptionModal'
@@ -64,8 +69,10 @@ export function ProductionOrderDetailsModal({
   onDelete,
   onOrderUpdated,
 }: ProductionOrderDetailsModalProps) {
+  const { organization } = useAuth()
   const [currentOrder, setCurrentOrder] = useState<ProductionOrder | null>(order)
   const [availability, setAvailability] = useState<ProductionOrderAvailability | null>(null)
+  const [isPreviewOpen, setIsPreviewOpen] = useState(false)
 
   const [transactions, setTransactions] = useState<MaterialTransaction[]>([])
   const [isLoadingTransactions, setIsLoadingTransactions] = useState(false)
@@ -270,16 +277,16 @@ export function ProductionOrderDetailsModal({
       <Drawer isOpen={isOpen} onClose={onClose} width="lg">
         <div className="space-y-5 pb-4">
           {/* Header */}
-          <div className="flex flex-col gap-3 pb-4 border-b border-border/80 sm:flex-row sm:items-start sm:justify-between">
+          <div className="flex flex-col gap-3 pb-4 border-b border-hairline sm:flex-row sm:items-start sm:justify-between">
             <div>
               <div className="flex items-center gap-2.5">
-                <h2 className="text-xl font-semibold tracking-tight text-foreground tabular-nums">
+                <h2 className="text-xl font-semibold tracking-[-0.4px] text-ink tabular-nums">
                   {effectiveOrder.orderNumber}
                 </h2>
                 <Badge variant={badge.variant}>{badge.label}</Badge>
               </div>
-              <p className="mt-1 text-xs text-muted-foreground">
-                <span className="font-semibold text-foreground">
+              <p className="mt-1 text-xs text-ink-subtle">
+                <span className="font-semibold text-ink">
                   {effectiveOrder.productName}
                 </span>
                 {' · '}BOM: {effectiveOrder.bomCode}
@@ -288,7 +295,7 @@ export function ProductionOrderDetailsModal({
 
             <div className="flex flex-wrap items-center gap-2">
               {effectiveOrder.status === 'DRAFT' && onEdit && (
-                <Button variant="outline" size="sm" onClick={() => onEdit(effectiveOrder)}>
+                <Button variant="secondary" size="sm" onClick={() => onEdit(effectiveOrder)}>
                   <Pencil className="h-3.5 w-3.5" />
                   Edit draft
                 </Button>
@@ -305,10 +312,10 @@ export function ProductionOrderDetailsModal({
               )}
               {canCancelOrder && (
                 <Button
-                  variant="outline"
+                  variant="secondary"
                   size="sm"
                   onClick={() => onCancel!(effectiveOrder.id)}
-                  className="text-destructive border-destructive/25 hover:bg-destructive/10"
+                  className="text-destructive border-destructive/25 hover:bg-destructive-soft"
                 >
                   <Ban className="h-3.5 w-3.5" />
                   Cancel order
@@ -316,55 +323,82 @@ export function ProductionOrderDetailsModal({
               )}
               {effectiveOrder.status === 'DRAFT' && onDelete && (
                 <Button
-                  variant="outline"
+                  variant="secondary"
                   size="sm"
                   onClick={() => onDelete(effectiveOrder.id)}
-                  className="text-destructive border-destructive/25 hover:bg-destructive/10"
+                  className="text-destructive border-destructive/25 hover:bg-destructive-soft"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                   Delete draft
                 </Button>
               )}
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                title="Preview Shop-Floor Job Traveler & Download PDF"
+                onClick={() => setIsPreviewOpen(true)}
+              >
+                <Download className="h-3.5 w-3.5 text-ink-subtle" />
+                Job Traveler PDF
+              </Button>
               <DrawerCloseButton onClick={onClose} />
             </div>
           </div>
 
           {actionError && (
-            <div className="flex items-center gap-2 rounded-md border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive">
+            <div className="flex items-center gap-2 rounded-md border border-destructive/30 bg-destructive-soft p-3 text-xs text-destructive">
               <AlertTriangle className="h-4 w-4 shrink-0" />
               <span>{actionError}</span>
             </div>
           )}
 
-          {/* Summary KPIs: Ordered | Received | Pending */}
-          <div className="grid grid-cols-3 gap-3">
-            <div className="rounded-md border border-border/80 bg-surface-subtle dark:bg-secondary/30 p-3.5">
-              <p className="text-xs font-medium text-muted-foreground">Ordered</p>
-              <p className="mt-1 text-2xl font-semibold text-foreground tabular-nums">
+          {/* Summary KPIs: Ordered | Expected | Received | Yield */}
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="rounded-lg border border-hairline bg-surface-2 p-3.5">
+              <p className="text-xs font-medium text-ink-subtle">Ordered</p>
+              <p className="mt-1 text-2xl font-semibold text-ink tabular-nums">
                 {formatQuantity(orderedQty)}
               </p>
-              <p className="mt-0.5 text-xs uppercase text-muted-foreground">
+              <p className="mt-0.5 text-xs uppercase text-ink-subtle">
                 {effectiveOrder.unitOfMeasure}
               </p>
             </div>
 
-            <div className="rounded-md border border-border/80 bg-surface-subtle dark:bg-secondary/30 p-3.5">
-              <p className="text-xs font-medium text-muted-foreground">Received</p>
+            <div className="rounded-lg border border-hairline bg-surface-2 p-3.5">
+              <p className="text-xs font-medium text-ink-subtle">Expected</p>
+              <p className="mt-1 text-2xl font-semibold text-ink tabular-nums">
+                {formatQuantity(
+                  effectiveOrder.expectedOutputQuantity ??
+                    (orderedQty * (effectiveOrder.expectedYieldPercent ?? 100)) / 100
+                )}
+              </p>
+              <p className="mt-0.5 text-xs text-ink-subtle tabular-nums">
+                @ {formatQuantity(effectiveOrder.expectedYieldPercent ?? 100)}% yield
+              </p>
+            </div>
+
+            <div className="rounded-lg border border-hairline bg-surface-2 p-3.5">
+              <p className="text-xs font-medium text-ink-subtle">Received</p>
               <p className="mt-1 text-2xl font-semibold text-success tabular-nums">
                 {formatQuantity(receivedQty)}
               </p>
-              <p className="mt-0.5 text-xs uppercase text-muted-foreground">
+              <p className="mt-0.5 text-xs uppercase text-ink-subtle">
                 {effectiveOrder.unitOfMeasure}
               </p>
             </div>
 
-            <div className="rounded-md border border-border/80 bg-surface-subtle dark:bg-secondary/30 p-3.5">
-              <p className="text-xs font-medium text-muted-foreground">Pending</p>
-              <p className="mt-1 text-2xl font-semibold text-foreground tabular-nums">
-                {formatQuantity(pendingQty)}
+            <div className="rounded-lg border border-hairline bg-surface-2 p-3.5">
+              <p className="text-xs font-medium text-ink-subtle">Actual yield</p>
+              <p className="mt-1 text-2xl font-semibold text-ink tabular-nums">
+                {formatQuantity(
+                  effectiveOrder.actualYieldPercent ??
+                    (orderedQty > 0 ? (receivedQty / orderedQty) * 100 : 0)
+                )}
+                %
               </p>
-              <p className="mt-0.5 text-xs uppercase text-muted-foreground">
-                {effectiveOrder.unitOfMeasure}
+              <p className="mt-0.5 text-xs text-ink-subtle tabular-nums">
+                Pending {formatQuantity(pendingQty)}
               </p>
             </div>
           </div>
@@ -373,20 +407,20 @@ export function ProductionOrderDetailsModal({
             (effectiveOrder.qualityAcceptedQuantity ?? 0) > 0 ||
             (effectiveOrder.qualityRejectedQuantity ?? 0) > 0) && (
             <div className="grid grid-cols-3 gap-3">
-              <div className="rounded-md border border-border/80 bg-surface-subtle dark:bg-secondary/30 p-3.5">
-                <p className="text-xs font-medium text-muted-foreground">Quality pending</p>
+              <div className="rounded-lg border border-hairline bg-surface-2 p-3.5">
+                <p className="text-xs font-medium text-ink-subtle">Quality pending</p>
                 <p className="mt-1 text-lg font-semibold text-warning tabular-nums">
                   {formatQuantity(effectiveOrder.qualityPendingQuantity ?? 0)}
                 </p>
               </div>
-              <div className="rounded-md border border-border/80 bg-surface-subtle dark:bg-secondary/30 p-3.5">
-                <p className="text-xs font-medium text-muted-foreground">Quality accepted</p>
+              <div className="rounded-lg border border-hairline bg-surface-2 p-3.5">
+                <p className="text-xs font-medium text-ink-subtle">Quality accepted</p>
                 <p className="mt-1 text-lg font-semibold text-success tabular-nums">
                   {formatQuantity(effectiveOrder.qualityAcceptedQuantity ?? 0)}
                 </p>
               </div>
-              <div className="rounded-md border border-border/80 bg-surface-subtle dark:bg-secondary/30 p-3.5">
-                <p className="text-xs font-medium text-muted-foreground">Quality rejected</p>
+              <div className="rounded-lg border border-hairline bg-surface-2 p-3.5">
+                <p className="text-xs font-medium text-ink-subtle">Quality rejected</p>
                 <p className="mt-1 text-lg font-semibold text-destructive tabular-nums">
                   {formatQuantity(effectiveOrder.qualityRejectedQuantity ?? 0)}
                 </p>
@@ -397,12 +431,12 @@ export function ProductionOrderDetailsModal({
           {/* Production Progress */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between text-xs">
-              <span className="text-muted-foreground">Production progress</span>
-              <span className="font-semibold text-foreground tabular-nums">
+              <span className="text-ink-subtle">Production progress</span>
+              <span className="font-semibold text-ink tabular-nums">
                 {Math.round(progressPercent)}%
               </span>
             </div>
-            <div className="h-1.5 w-full rounded-md bg-secondary overflow-hidden">
+            <div className="h-1.5 w-full rounded-md bg-surface-2 overflow-hidden">
               <div
                 className="h-full bg-success rounded-md transition-all duration-300"
                 style={{ width: `${Math.min(100, Math.max(0, progressPercent))}%` }}
@@ -430,13 +464,13 @@ export function ProductionOrderDetailsModal({
 
           {effectiveOrder.status === 'COMPLETED' && (
             <div className="flex items-center justify-between gap-3 p-3.5 rounded-md border border-brand/30 bg-brand-soft">
-              <div className="flex items-center gap-2.5 text-foreground">
+              <div className="flex items-center gap-2.5 text-ink">
                 <CheckCircle2 className="h-4 w-4 text-brand shrink-0" />
                 <div>
-                  <p className="text-xs font-semibold text-foreground">
+                  <p className="text-xs font-semibold text-ink">
                     Production completed
                   </p>
-                  <p className="text-xs text-muted-foreground">
+                  <p className="text-xs text-ink-subtle">
                     Reconcile remaining materials to finalize order.
                   </p>
                 </div>
@@ -453,12 +487,12 @@ export function ProductionOrderDetailsModal({
           )}
 
           {effectiveOrder.status === 'CLOSED' && (
-            <div className="p-3.5 rounded-md border border-border bg-surface-subtle space-y-1">
-              <div className="flex items-center gap-2 text-foreground font-semibold text-xs">
-                <CheckCircle2 className="h-4 w-4 text-muted-foreground" />
+            <div className="p-3.5 rounded-md border border-hairline bg-surface-2 space-y-1">
+              <div className="flex items-center gap-2 text-ink font-semibold text-xs">
+                <CheckCircle2 className="h-4 w-4 text-ink-subtle" />
                 <span>Order finalized &amp; closed</span>
               </div>
-              <p className="text-muted-foreground text-xs">
+              <p className="text-ink-subtle text-xs">
                 Closed
                 {effectiveOrder.closedDate
                   ? ` on ${formatShortDate(effectiveOrder.closedDate)}`
@@ -466,7 +500,7 @@ export function ProductionOrderDetailsModal({
                 {effectiveOrder.closedBy ? ` by ${effectiveOrder.closedBy}` : ''}.
               </p>
               {effectiveOrder.closureNotes && (
-                <p className="text-xs italic text-muted-foreground pt-0.5">
+                <p className="text-xs italic text-ink-subtle pt-0.5">
                   &ldquo;{effectiveOrder.closureNotes}&rdquo;
                 </p>
               )}
@@ -474,31 +508,31 @@ export function ProductionOrderDetailsModal({
           )}
 
           {/* Warehouses Info */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs border-t border-border/80 pt-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs border-t border-hairline pt-3">
             <div>
-              <span className="text-muted-foreground">Source warehouse: </span>
-              <span className="font-semibold text-foreground">
+              <span className="text-ink-subtle">Source warehouse: </span>
+              <span className="font-semibold text-ink">
                 {effectiveOrder.sourceWarehouseName}
               </span>
-              <span className="text-ref text-muted-foreground ml-1">
+              <span className="text-ref text-ink-subtle ml-1">
                 ({effectiveOrder.sourceWarehouseCode})
               </span>
             </div>
             <div>
-              <span className="text-muted-foreground">Output warehouse: </span>
-              <span className="font-semibold text-foreground">
+              <span className="text-ink-subtle">Output warehouse: </span>
+              <span className="font-semibold text-ink">
                 {effectiveOrder.finishedGoodsWarehouseName}
               </span>
-              <span className="text-ref text-muted-foreground ml-1">
+              <span className="text-ref text-ink-subtle ml-1">
                 ({effectiveOrder.finishedGoodsWarehouseCode})
               </span>
             </div>
           </div>
 
           {/* Section: Production Receipts */}
-          <div className="space-y-2.5 pt-2 border-t border-border/80">
+          <div className="space-y-2.5 pt-2 border-t border-hairline">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-foreground">Production receipts</h3>
+              <h3 className="text-sm font-semibold text-ink">Production receipts</h3>
 
               {effectiveOrder.status === 'IN_PROGRESS' && (
                 <Button
@@ -536,14 +570,14 @@ export function ProductionOrderDetailsModal({
               <TBody>
                 {isLoadingReceipts ? (
                   <TR>
-                    <TD colSpan={5} className="py-6 text-center text-xs text-muted-foreground">
-                      <RefreshCw className="h-4 w-4 animate-spin mx-auto mb-1 text-foreground" />
+                    <TD colSpan={5} className="py-6 text-center text-xs text-ink-subtle">
+                      <RefreshCw className="h-4 w-4 animate-spin mx-auto mb-1 text-ink" />
                       Loading production receipts...
                     </TD>
                   </TR>
                 ) : receipts.length === 0 ? (
                   <TR>
-                    <TD colSpan={5} className="py-6 text-center text-xs text-muted-foreground">
+                    <TD colSpan={5} className="py-6 text-center text-xs text-ink-subtle">
                       No production receipts recorded yet.
                     </TD>
                   </TR>
@@ -564,22 +598,22 @@ export function ProductionOrderDetailsModal({
                           className={cn(
                             pr.status === 'DRAFT'
                               ? 'text-ref-link'
-                              : 'text-ref text-foreground'
+                              : 'text-ref text-ink'
                           )}
                         >
                           {pr.receiptNumber}
                         </span>
                       </TD>
-                      <TD className="py-2.5 px-2.5 text-xs tabular-nums text-muted-foreground">
+                      <TD className="py-2.5 px-2.5 text-xs tabular-nums text-ink-subtle">
                         {formatShortDate(pr.receiptDate)}
                       </TD>
-                      <TD className="py-2.5 px-2.5 text-right text-xs tabular-nums font-medium text-foreground">
+                      <TD className="py-2.5 px-2.5 text-right text-xs tabular-nums font-medium text-ink">
                         {formatQuantity(pr.receiptQuantity)}{' '}
-                        <span className="uppercase text-muted-foreground">
+                        <span className="uppercase text-ink-subtle">
                           {pr.unitOfMeasure}
                         </span>
                       </TD>
-                      <TD className="py-2.5 px-2.5 pl-4 text-xs text-muted-foreground truncate">
+                      <TD className="py-2.5 px-2.5 pl-4 text-xs text-ink-subtle truncate">
                         {pr.receivingWarehouseName}
                       </TD>
                       <TD className="py-2.5 px-3">
@@ -597,16 +631,16 @@ export function ProductionOrderDetailsModal({
           </div>
 
           {/* Section: Materials */}
-          <div className="space-y-2.5 pt-2 border-t border-border/80">
+          <div className="space-y-2.5 pt-2 border-t border-hairline">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold text-foreground">Materials</h3>
+              <h3 className="text-sm font-semibold text-ink">Materials</h3>
 
               <div className="flex flex-wrap items-center gap-2">
                 {(effectiveOrder.status === 'RELEASED' ||
                   effectiveOrder.status === 'IN_PROGRESS') && (
                   <Button
                     type="button"
-                    variant="outline"
+                    variant="secondary"
                     size="sm"
                     onClick={() => {
                       setEditingDraftIssue(null)
@@ -622,7 +656,7 @@ export function ProductionOrderDetailsModal({
                   <>
                     <Button
                       type="button"
-                      variant="outline"
+                      variant="secondary"
                       size="sm"
                       disabled={!hasRemainingMaterials}
                       onClick={() => {
@@ -663,7 +697,7 @@ export function ProductionOrderDetailsModal({
               <TBody>
                 {displayItems.length === 0 ? (
                   <TR>
-                    <TD colSpan={6} className="py-6 text-center text-xs text-muted-foreground">
+                    <TD colSpan={6} className="py-6 text-center text-xs text-ink-subtle">
                       No materials required for this production order
                     </TD>
                   </TR>
@@ -671,29 +705,29 @@ export function ProductionOrderDetailsModal({
                   displayItems.map((it) => (
                     <TR key={it.materialId}>
                       <TD className="py-2.5 px-3">
-                        <p className="text-xs font-medium text-foreground truncate">
+                        <p className="text-xs font-medium text-ink truncate">
                           {it.materialName}
                         </p>
-                        <p className="text-xs text-ref text-muted-foreground">
+                        <p className="text-xs text-ref text-ink-subtle">
                           {it.materialCode}
                         </p>
                       </TD>
-                      <TD className="py-2.5 px-2.5 text-right text-xs tabular-nums text-muted-foreground">
+                      <TD className="py-2.5 px-2.5 text-right text-xs tabular-nums text-ink-subtle">
                         {formatQuantity(it.requiredQuantity)}
                       </TD>
-                      <TD className="py-2.5 px-2.5 text-right text-xs tabular-nums font-medium text-foreground">
+                      <TD className="py-2.5 px-2.5 text-right text-xs tabular-nums font-medium text-ink">
                         {formatQuantity(it.issuedQuantity)}
                       </TD>
-                      <TD className="py-2.5 px-2.5 text-right text-xs tabular-nums font-medium text-foreground">
+                      <TD className="py-2.5 px-2.5 text-right text-xs tabular-nums font-medium text-ink">
                         {formatQuantity(it.consumedQuantity)}
                       </TD>
-                      <TD className="py-2.5 px-2.5 text-right text-xs tabular-nums text-muted-foreground">
+                      <TD className="py-2.5 px-2.5 text-right text-xs tabular-nums text-ink-subtle">
                         {formatQuantity(it.returnedQuantity)}
                       </TD>
                       <TD className="py-2.5 px-3 text-right text-xs tabular-nums font-medium">
                         <span
                           className={
-                            it.remainingQuantity > 0 ? 'text-warning' : 'text-foreground'
+                            it.remainingQuantity > 0 ? 'text-warning' : 'text-ink'
                           }
                         >
                           {formatQuantity(it.remainingQuantity)}
@@ -706,14 +740,90 @@ export function ProductionOrderDetailsModal({
             </Table>
           </div>
 
+          {(effectiveOrder.operations?.length ?? 0) > 0 && (
+            <div className="space-y-2.5 pt-2 border-t border-hairline">
+              <h3 className="text-sm font-semibold text-ink">Routing operations</h3>
+              <Table tableClassName="table-fixed">
+                <THead>
+                  <tr>
+                    <TH className="py-2.5 px-3 w-10">#</TH>
+                    <TH className="py-2.5 px-3">Operation</TH>
+                    <TH className="py-2.5 px-3">Work center</TH>
+                    <TH className="py-2.5 px-3 text-right">Std min</TH>
+                    <TH className="py-2.5 px-3">Status</TH>
+                    <TH className="py-2.5 px-3 w-28" />
+                  </tr>
+                </THead>
+                <TBody>
+                  {effectiveOrder.operations!.map((op) => (
+                    <TR key={op.id}>
+                      <TD className="py-2.5 px-3 text-xs tabular-nums text-ink-subtle">
+                        {op.sequenceNo}
+                      </TD>
+                      <TD className="py-2.5 px-3 text-sm text-ink">{op.operationName}</TD>
+                      <TD className="py-2.5 px-3">
+                        <span className="text-sm text-ink">{op.workCenterName}</span>
+                        {op.workCenterCode && (
+                          <span className="block text-xs text-ref text-ink-subtle tabular-nums">
+                            {op.workCenterCode}
+                          </span>
+                        )}
+                      </TD>
+                      <TD className="py-2.5 px-3 text-right text-sm tabular-nums text-ink">
+                        {op.standardMinutes}
+                      </TD>
+                      <TD className="py-2.5 px-3">
+                        <Badge
+                          variant={op.status === 'COMPLETED' ? 'success' : 'neutral'}
+                          size="sm"
+                        >
+                          {op.status === 'COMPLETED' ? 'Completed' : 'Pending'}
+                        </Badge>
+                      </TD>
+                      <TD className="py-2.5 px-3 text-right">
+                        {op.status === 'PENDING' &&
+                          (effectiveOrder.status === 'RELEASED' ||
+                            effectiveOrder.status === 'IN_PROGRESS') && (
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              size="sm"
+                              onClick={async () => {
+                                try {
+                                  const updated =
+                                    await manufacturingService.completeProductionOrderOperation(
+                                      effectiveOrder.id,
+                                      op.id
+                                    )
+                                  setCurrentOrder(updated)
+                                  onOrderUpdated?.()
+                                  toast.success('Operation completed')
+                                } catch (err: unknown) {
+                                  toast.error(
+                                    err instanceof Error ? err.message : 'Failed to complete'
+                                  )
+                                }
+                              }}
+                            >
+                              Complete
+                            </Button>
+                          )}
+                      </TD>
+                    </TR>
+                  ))}
+                </TBody>
+              </Table>
+            </div>
+          )}
+
           {/* Section: Material Transaction History */}
-          <div className="space-y-2.5 pt-2 border-t border-border/80">
+          <div className="space-y-2.5 pt-2 border-t border-hairline">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-foreground">
+              <h3 className="text-sm font-semibold text-ink">
                 Material transaction history
               </h3>
               {transactions.length > 0 && (
-                <span className="text-xs text-muted-foreground tabular-nums">
+                <span className="text-xs text-ink-subtle tabular-nums">
                   {transactions.length}{' '}
                   {transactions.length === 1 ? 'transaction' : 'transactions'}
                 </span>
@@ -721,14 +831,14 @@ export function ProductionOrderDetailsModal({
             </div>
 
             {isLoadingTransactions ? (
-              <div className="py-8 text-center text-xs text-muted-foreground">
-                <RefreshCw className="h-4 w-4 animate-spin mx-auto mb-2 text-foreground" />
+              <div className="py-8 text-center text-xs text-ink-subtle">
+                <RefreshCw className="h-4 w-4 animate-spin mx-auto mb-2 text-ink" />
                 Loading transaction history...
               </div>
             ) : transactions.length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-8 rounded-md border border-border/80 bg-surface-subtle text-center">
-                <Package className="h-7 w-7 text-muted-foreground/60 mb-2 stroke-[1.5]" />
-                <p className="text-xs text-muted-foreground">
+              <div className="flex flex-col items-center justify-center py-8 rounded-md border border-hairline bg-surface-2 text-center">
+                <Package className="h-7 w-7 text-ink-tertiary mb-2 stroke-[1.5]" />
+                <p className="text-xs text-ink-subtle">
                   No material transactions recorded yet.
                 </p>
               </div>
@@ -741,24 +851,24 @@ export function ProductionOrderDetailsModal({
                       key={`${tx.transactionType}-${tx.id}`}
                       onClick={isDraft ? () => handleTransactionClick(tx) : undefined}
                       className={cn(
-                        'flex items-center justify-between p-3 rounded-md border border-border/80 bg-surface-subtle',
-                        isDraft && 'hover:bg-secondary/60 transition-colors cursor-pointer'
+                        'flex items-center justify-between p-3 rounded-md border border-hairline bg-surface-2',
+                        isDraft && 'hover:bg-surface-2 transition-colors cursor-pointer'
                       )}
                     >
                       <div className="flex items-center gap-3">
-                        <div className="flex h-8 w-8 items-center justify-center rounded-md bg-card border border-border/80 text-muted-foreground">
+                        <div className="flex h-8 w-8 items-center justify-center rounded-md bg-surface-1 border border-hairline text-ink-subtle">
                           <FileText className="h-4 w-4" />
                         </div>
                         <div>
                           <p
                             className={cn(
                               'tabular-nums text-sm font-medium',
-                              isDraft ? 'text-ref-link' : 'text-foreground'
+                              isDraft ? 'text-ref-link' : 'text-ink'
                             )}
                           >
                             {tx.referenceNumber}
                           </p>
-                          <p className="text-xs text-muted-foreground">
+                          <p className="text-xs text-ink-subtle">
                             {tx.transactionTypeLabel} ·{' '}
                             {formatShortDate(tx.transactionDate)}
                           </p>
@@ -770,7 +880,7 @@ export function ProductionOrderDetailsModal({
                           {tx.status === 'POSTED' ? 'Posted' : 'Draft'}
                         </Badge>
                         {isDraft && (
-                          <ChevronRight className="h-4 w-4 text-muted-foreground/70" />
+                          <ChevronRight className="h-4 w-4 text-ink-tertiary" />
                         )}
                       </div>
                     </div>
@@ -848,6 +958,16 @@ export function ProductionOrderDetailsModal({
           reloadAll(effectiveOrder.id)
           onOrderUpdated?.()
         }}
+      />
+
+      <DocumentPreviewModal
+        isOpen={isPreviewOpen}
+        document={
+          isPreviewOpen
+            ? toProductionOrderPreview(effectiveOrder, organization?.name || 'Plaan')
+            : null
+        }
+        onClose={() => setIsPreviewOpen(false)}
       />
     </>
   )

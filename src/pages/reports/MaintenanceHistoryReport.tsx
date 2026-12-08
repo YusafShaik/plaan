@@ -284,14 +284,14 @@ export function MaintenanceHistoryReport({ onBack }: MaintenanceHistoryReportPro
         }
         footer={
           report && report.workOrders.totalElements > 0 ? (
-            <div className="flex items-center justify-between border-t border-border pt-4 text-xs text-muted-foreground">
+            <div className="flex items-center justify-between border-t border-hairline pt-4 text-xs text-ink-subtle">
               <div>
                 Showing {report.workOrders.content.length} of {report.workOrders.totalElements}{' '}
                 work orders
               </div>
               <div className="flex items-center gap-2">
                 <Button
-                  variant="outline"
+                  variant="secondary"
                   size="sm"
                   onClick={() => setPage((p) => Math.max(0, p - 1))}
                   disabled={page === 0 || isLoading}
@@ -304,7 +304,7 @@ export function MaintenanceHistoryReport({ onBack }: MaintenanceHistoryReportPro
                   Page {page + 1} of {Math.max(1, report.workOrders.totalPages)}
                 </span>
                 <Button
-                  variant="outline"
+                  variant="secondary"
                   size="sm"
                   onClick={() => setPage((p) => p + 1)}
                   disabled={page + 1 >= report.workOrders.totalPages || isLoading}
@@ -321,8 +321,8 @@ export function MaintenanceHistoryReport({ onBack }: MaintenanceHistoryReportPro
         {error && <Alert variant="destructive">{error}</Alert>}
 
         <section className="space-y-2 mb-5">
-          <h2 className="text-sm font-semibold text-foreground">Maintenance records</h2>
-          <div className="overflow-hidden rounded-md border border-border bg-card shadow-xs">
+          <h2 className="text-sm font-semibold text-ink">Maintenance records</h2>
+          <div className="overflow-hidden rounded-lg border border-hairline bg-surface-1">
             <Table className="border-0 rounded-none shadow-none bg-transparent">
               <THead>
                 <tr>
@@ -339,13 +339,13 @@ export function MaintenanceHistoryReport({ onBack }: MaintenanceHistoryReportPro
               <TBody>
                 {isLoading && !report ? (
                   <TR>
-                    <TD colSpan={8} className="py-14 text-center text-muted-foreground">
+                    <TD colSpan={8} className="py-14 text-center text-ink-subtle">
                       Loading maintenance history...
                     </TD>
                   </TR>
                 ) : !report || report.workOrders.content.length === 0 ? (
                   <TR>
-                    <TD colSpan={8} className="py-14 text-center text-muted-foreground">
+                    <TD colSpan={8} className="py-14 text-center text-ink-subtle">
                       No completed work orders match the selected filters.
                     </TD>
                   </TR>
@@ -357,27 +357,27 @@ export function MaintenanceHistoryReport({ onBack }: MaintenanceHistoryReportPro
                       onClick={() => void openWorkOrder(row)}
                     >
                       <TD>
-                        <div className="text-sm text-foreground">{row.equipmentName}</div>
+                        <div className="text-sm text-ink">{row.equipmentName}</div>
                         <div className="mt-0.5 flex flex-wrap items-center gap-2">
                           <RefLink>{row.workOrderNumber}</RefLink>
-                          <span className="text-xs text-muted-foreground">
+                          <span className="text-xs text-ink-subtle">
                             · {formatDate(row.actualEndAt)}
                           </span>
                         </div>
-                        <div className="text-xs text-ref text-muted-foreground mt-0.5">
+                        <div className="text-xs text-ref text-ink-subtle mt-0.5">
                           {row.equipmentCode}
                           {row.maintenancePlanName ? ` · ${row.maintenancePlanName}` : ''}
                         </div>
                       </TD>
                       <TD>{typeBadge(row.maintenanceType)}</TD>
                       <TD>{priorityBadge(row.priority)}</TD>
-                      <TD className="text-sm text-muted-foreground">
+                      <TD className="text-sm text-ink-subtle">
                         {row.technician?.trim() ? row.technician : '—'}
                       </TD>
-                      <TD className="text-xs text-muted-foreground">
+                      <TD className="text-xs text-ink-subtle">
                         {formatDateTime(row.actualStartAt)}
                       </TD>
-                      <TD className="text-xs text-muted-foreground">
+                      <TD className="text-xs text-ink-subtle">
                         {formatDateTime(row.actualEndAt)}
                       </TD>
                       <TD className="tabular-nums text-xs tabular-nums">
@@ -404,10 +404,10 @@ export function MaintenanceHistoryReport({ onBack }: MaintenanceHistoryReportPro
 
         {report && report.byEquipment.length > 0 && (
           <section className="space-y-3">
-            <h2 className="text-sm font-semibold text-foreground">
+            <h2 className="text-sm font-semibold text-ink">
               Maintenance work orders by equipment
             </h2>
-            <div className="rounded-md border border-border bg-card px-4 py-4 shadow-xs space-y-4">
+            <div className="rounded-lg border border-hairline bg-surface-1 px-4 py-4 space-y-4">
               {report.byEquipment.map((item) => {
                 const widthPct =
                   maxEquipmentOrders > 0
@@ -424,16 +424,16 @@ export function MaintenanceHistoryReport({ onBack }: MaintenanceHistoryReportPro
                 return (
                   <div key={item.equipmentId} className="space-y-1.5">
                     <div className="flex items-center justify-between gap-3">
-                      <span className="text-sm font-medium text-foreground">
+                      <span className="text-sm font-medium text-ink">
                         {item.equipmentName}
                       </span>
-                      <span className="text-sm tabular-nums text-muted-foreground">
+                      <span className="text-sm tabular-nums text-ink-subtle">
                         {item.totalWorkOrders} work order
                         {item.totalWorkOrders === 1 ? '' : 's'}
                       </span>
                     </div>
                     <div
-                      className="h-2 rounded-md bg-secondary overflow-hidden flex"
+                      className="h-2 rounded-md bg-surface-2 overflow-hidden flex"
                       style={{ width: `${widthPct}%` }}
                     >
                       <div
@@ -448,7 +448,7 @@ export function MaintenanceHistoryReport({ onBack }: MaintenanceHistoryReportPro
                   </div>
                 )
               })}
-              <div className="flex items-center gap-4 pt-1 text-xs text-muted-foreground">
+              <div className="flex items-center gap-4 pt-1 text-xs text-ink-subtle">
                 <span className="inline-flex items-center gap-1.5">
                   <span className="h-2 w-2 rounded-md bg-success" />
                   Preventive

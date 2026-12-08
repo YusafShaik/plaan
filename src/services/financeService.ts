@@ -1,4 +1,5 @@
 import { apiClient } from '../lib/api'
+import { downloadPdf } from '../lib/export'
 import type { PageResponse } from '../types/masterData'
 import type {
   PurchaseInvoice,
@@ -23,6 +24,11 @@ import type {
   UpdateCustomerReceiptPayload,
   CustomerReceiptFilterParams,
   EligibleSalesInvoice,
+  EligibleCreditInvoice,
+  SalesCreditNote,
+  CreateSalesCreditNotePayload,
+  UpdateSalesCreditNotePayload,
+  SalesCreditNoteFilterParams,
   Expense,
   ExpenseCategory,
   ExpenseOverview,
@@ -97,24 +103,11 @@ export const financeService = {
   },
 
   downloadPdf: async (id: number, invoiceNumber: string): Promise<void> => {
-    const token = localStorage.getItem('plaan_token')
-    const response = await fetch(`/api/v1/finance/purchase-invoices/${id}/pdf`, {
-      headers: {
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-    })
-    if (!response.ok) {
-      throw new Error('Failed to download purchase invoice PDF.')
-    }
-    const blob = await response.blob()
-    const url = window.URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `${invoiceNumber || 'purchase-invoice'}.pdf`
-    document.body.appendChild(a)
-    a.click()
-    window.URL.revokeObjectURL(url)
-    document.body.removeChild(a)
+    return downloadPdf(
+      `/finance/purchase-invoices/${id}/pdf`,
+      invoiceNumber || 'purchase-invoice',
+      'Failed to download purchase invoice PDF.'
+    )
   },
 
   downloadAttachment: async (id: number, fileName?: string): Promise<void> => {
@@ -203,24 +196,27 @@ export const financeService = {
   },
 
   downloadSalesInvoicePdf: async (id: number, invoiceNumber: string): Promise<void> => {
-    const token = localStorage.getItem('plaan_token')
-    const response = await fetch(`/api/v1/finance/sales-invoices/${id}/pdf`, {
-      headers: {
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-    })
-    if (!response.ok) {
-      throw new Error('Failed to download sales invoice PDF.')
-    }
-    const blob = await response.blob()
-    const url = window.URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `${invoiceNumber || 'sales-invoice'}.pdf`
-    document.body.appendChild(a)
-    a.click()
-    window.URL.revokeObjectURL(url)
-    document.body.removeChild(a)
+    return downloadPdf(
+      `/finance/sales-invoices/${id}/pdf`,
+      invoiceNumber || 'sales-invoice',
+      'Failed to download sales invoice PDF.'
+    )
+  },
+
+  downloadSupplierPaymentPdf: async (id: number, paymentNumber: string): Promise<void> => {
+    return downloadPdf(
+      `/finance/supplier-payments/${id}/pdf`,
+      paymentNumber || `payment-${id}`,
+      'Failed to download remittance advice PDF.'
+    )
+  },
+
+  downloadCustomerReceiptPdf: async (id: number, receiptNumber: string): Promise<void> => {
+    return downloadPdf(
+      `/finance/customer-receipts/${id}/pdf`,
+      receiptNumber || `receipt-${id}`,
+      'Failed to download receipt advice PDF.'
+    )
   },
 
   // ── Supplier Payments ───────────────────────────────────────────
@@ -345,6 +341,69 @@ export const financeService = {
 
   deleteCustomerReceipt: async (id: number): Promise<void> => {
     return apiClient<void>(`/finance/customer-receipts/${id}`, {
+      method: 'DELETE',
+    })
+  },
+
+  // ── Sales credit notes ──────────────────────────────────────────
+
+  getSalesCreditNotes: async (
+    params: SalesCreditNoteFilterParams = {}
+  ): Promise<PageResponse<SalesCreditNote>> => {
+    const query = new URLSearchParams()
+    if (params.search) query.set('search', params.search)
+    if (params.status) query.set('status', params.status)
+    if (params.page !== undefined) query.set('page', String(params.page))
+    if (params.size !== undefined) query.set('size', String(params.size))
+    const queryString = query.toString() ? `?${query.toString()}` : ''
+    return apiClient<PageResponse<SalesCreditNote>>(`/finance/sales-credit-notes${queryString}`)
+  },
+
+  getSalesCreditNoteById: async (id: number): Promise<SalesCreditNote> => {
+    return apiClient<SalesCreditNote>(`/finance/sales-credit-notes/${id}`)
+  },
+
+  getNextCreditNoteNumber: async (): Promise<{ nextCode: string }> => {
+    return apiClient<{ nextCode: string }>('/finance/sales-credit-notes/next-number')
+  },
+
+  getEligibleInvoicesForCreditNote: async (): Promise<EligibleCreditInvoice[]> => {
+    return apiClient<EligibleCreditInvoice[]>('/finance/sales-credit-notes/eligible-invoices')
+  },
+
+  getSalesInvoiceForCreditNote: async (invoiceId: number): Promise<EligibleCreditInvoice> => {
+    return apiClient<EligibleCreditInvoice>(
+      `/finance/sales-credit-notes/invoice-details/${invoiceId}`
+    )
+  },
+
+  createSalesCreditNote: async (
+    payload: CreateSalesCreditNotePayload
+  ): Promise<SalesCreditNote> => {
+    return apiClient<SalesCreditNote>('/finance/sales-credit-notes', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
+
+  updateSalesCreditNote: async (
+    id: number,
+    payload: UpdateSalesCreditNotePayload
+  ): Promise<SalesCreditNote> => {
+    return apiClient<SalesCreditNote>(`/finance/sales-credit-notes/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    })
+  },
+
+  postSalesCreditNote: async (id: number): Promise<SalesCreditNote> => {
+    return apiClient<SalesCreditNote>(`/finance/sales-credit-notes/${id}/post`, {
+      method: 'POST',
+    })
+  },
+
+  deleteSalesCreditNote: async (id: number): Promise<void> => {
+    return apiClient<void>(`/finance/sales-credit-notes/${id}`, {
       method: 'DELETE',
     })
   },

@@ -1,4 +1,5 @@
 import { formatQuantity } from '../../lib/format'
+import { toFinishedGoodsInspectionPreview } from '../../lib/documentPreviews'
 import { qualityService } from '../../services/qualityService'
 import { InspectionWorkbenchDrawer } from './InspectionWorkbenchDrawer'
 import type { FinishedGoodsInspection } from '../../types/quality'
@@ -18,6 +19,8 @@ export function FinishedGoodsInspectionForm(props: FinishedGoodsInspectionFormPr
       fetchById={qualityService.getFinishedGoodsInspectionById}
       saveDraft={qualityService.updateFinishedGoodsInspection}
       completeInspection={qualityService.completeFinishedGoodsInspection}
+      onDownloadPdf={qualityService.downloadFinishedGoodsInspectionPdf}
+      buildPreview={toFinishedGoodsInspectionPreview}
       getMetaItems={(record) => [
         { label: 'Production receipt', value: record.productionReceiptNumber, mono: true },
         { label: 'Production order', value: record.productionOrderNumber, mono: true },

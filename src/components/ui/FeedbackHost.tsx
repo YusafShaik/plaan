@@ -12,15 +12,15 @@ import {
 import { cn } from '../../lib/cn'
 
 const toneClasses: Record<ToastTone, string> = {
-  error: 'border-destructive/40 bg-card text-foreground',
-  success: 'border-success/40 bg-card text-foreground',
-  info: 'border-border bg-card text-foreground',
+  error: 'border-destructive/40 bg-surface-3 text-ink',
+  success: 'border-success/40 bg-surface-3 text-ink',
+  info: 'border-hairline-strong bg-surface-3 text-ink',
 }
 
 function ToneIcon({ tone }: { tone: ToastTone }) {
   if (tone === 'error') return <AlertCircle className="h-4 w-4 text-destructive shrink-0" />
   if (tone === 'success') return <CheckCircle2 className="h-4 w-4 text-success shrink-0" />
-  return <Info className="h-4 w-4 text-muted-foreground shrink-0" />
+  return <Info className="h-4 w-4 text-primary-hover shrink-0" />
 }
 
 interface PendingConfirm extends ConfirmOptions {
@@ -66,18 +66,18 @@ export function FeedbackHost() {
               key={item.id}
               role="status"
               className={cn(
-                'pointer-events-auto flex items-start gap-2.5 rounded-md border px-3.5 py-3 text-sm shadow-panel',
+                'pointer-events-auto flex items-start gap-2.5 rounded-lg border px-3.5 py-3 text-sm shadow-panel',
                 toneClasses[item.tone]
               )}
             >
               <ToneIcon tone={item.tone} />
-              <p className="flex-1 text-sm font-medium leading-5 text-foreground">
+              <p className="flex-1 text-sm font-medium leading-5 text-ink">
                 {item.message}
               </p>
               <button
                 type="button"
                 onClick={() => setToasts((prev) => prev.filter((t) => t.id !== item.id))}
-                className="rounded-md p-0.5 text-muted-foreground hover:bg-secondary hover:text-foreground cursor-pointer"
+                className="rounded-sm p-0.5 text-ink-subtle hover:bg-surface-4 hover:text-ink cursor-pointer"
                 aria-label="Dismiss notification"
               >
                 <X className="h-3.5 w-3.5" />
@@ -96,11 +96,11 @@ export function FeedbackHost() {
           <div className="space-y-4">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h2 className="text-base font-semibold tracking-tight text-foreground">
+                <h2 className="text-base font-semibold tracking-tight text-ink">
                   {confirmReq.title}
                 </h2>
                 {confirmReq.description && (
-                  <p className="mt-1.5 text-sm text-muted-foreground">
+                  <p className="mt-1.5 text-sm text-ink-subtle">
                     {confirmReq.description}
                   </p>
                 )}
@@ -108,14 +108,14 @@ export function FeedbackHost() {
               <button
                 type="button"
                 onClick={() => closeConfirm(false)}
-                className="rounded-md p-1.5 text-muted-foreground hover:bg-secondary hover:text-foreground cursor-pointer"
+                className="rounded-md p-1.5 text-ink-subtle hover:bg-surface-3 hover:text-ink cursor-pointer"
                 aria-label="Close dialog"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-border">
-              <Button variant="outline" size="sm" onClick={() => closeConfirm(false)}>
+            <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-hairline">
+              <Button variant="secondary" size="sm" onClick={() => closeConfirm(false)}>
                 {confirmReq.cancelLabel || 'Cancel'}
               </Button>
               <Button

@@ -61,26 +61,27 @@ export function BomDetailsModal({
     <Drawer isOpen={isOpen} onClose={onClose} width="lg">
       <div className="space-y-5 pb-4">
         {/* Header */}
-        <div className="flex flex-col gap-3 pb-4 border-b border-border/80 sm:flex-row sm:items-start sm:justify-between">
+        <div className="flex flex-col gap-3 pb-4 border-b border-hairline sm:flex-row sm:items-start sm:justify-between">
           <div>
             <div className="flex items-center gap-2.5">
-              <h2 className="text-xl font-semibold tracking-tight text-foreground tabular-nums">
+              <h2 className="text-xl font-semibold tracking-[-0.4px] text-ink tabular-nums">
                 {bom.bomCode}
               </h2>
               <Badge variant={badge.variant}>{badge.label}</Badge>
             </div>
-            <p className="mt-1 text-xs text-muted-foreground">
-              <span className="font-semibold text-foreground">{bom.productName}</span>
-              <span className="ml-1.5 text-ref text-muted-foreground">
+            <p className="mt-1 text-xs text-ink-subtle">
+              <span className="font-semibold text-ink">{bom.productName}</span>
+              <span className="ml-1.5 text-ref text-ink-subtle">
                 ({bom.productCode})
               </span>
               {' · '}Output: {formatQuantity(bom.outputQuantity)} {bom.unitOfMeasure}
+              {' · '}Yield: {formatQuantity(bom.expectedYieldPercent ?? 100)}%
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             {bom.status === 'DRAFT' && onEdit && (
-              <Button variant="outline" size="sm" onClick={() => onEdit(bom)}>
+              <Button variant="secondary" size="sm" onClick={() => onEdit(bom)}>
                 <Pencil className="h-3.5 w-3.5" />
                 Edit draft
               </Button>
@@ -99,10 +100,10 @@ export function BomDetailsModal({
             )}
             {bom.status === 'ACTIVE' && onDeactivate && (
               <Button
-                variant="outline"
+                variant="secondary"
                 size="sm"
                 onClick={() => onDeactivate(bom.id)}
-                className="text-destructive border-destructive/25 hover:bg-destructive/10"
+                className="text-destructive border-destructive/25 hover:bg-destructive-soft"
               >
                 <Ban className="h-3.5 w-3.5" />
                 Deactivate
@@ -110,10 +111,10 @@ export function BomDetailsModal({
             )}
             {bom.status === 'DRAFT' && onDelete && (
               <Button
-                variant="outline"
+                variant="secondary"
                 size="sm"
                 onClick={() => onDelete(bom.id)}
-                className="text-destructive border-destructive/25 hover:bg-destructive/10"
+                className="text-destructive border-destructive/25 hover:bg-destructive-soft"
               >
                 <Trash2 className="h-3.5 w-3.5" />
                 Delete draft
@@ -125,22 +126,22 @@ export function BomDetailsModal({
 
         {/* Metadata Strip */}
         <div className="grid grid-cols-3 gap-3">
-          <div className="rounded-md border border-border/80 bg-surface-subtle dark:bg-secondary/30 p-3.5">
-            <p className="text-xs font-medium text-muted-foreground">Output batch</p>
-            <p className="mt-1 text-sm font-semibold text-foreground tabular-nums">
+          <div className="rounded-lg border border-hairline bg-surface-2 p-3.5">
+            <p className="text-xs font-medium text-ink-subtle">Output batch</p>
+            <p className="mt-1 text-sm font-semibold text-ink tabular-nums">
               {formatQuantity(bom.outputQuantity)}{' '}
               <span className="uppercase">{bom.unitOfMeasure}</span>
             </p>
           </div>
-          <div className="rounded-md border border-border/80 bg-surface-subtle dark:bg-secondary/30 p-3.5">
-            <p className="text-xs font-medium text-muted-foreground">Components</p>
-            <p className="mt-1 text-sm font-semibold text-foreground tabular-nums">
+          <div className="rounded-lg border border-hairline bg-surface-2 p-3.5">
+            <p className="text-xs font-medium text-ink-subtle">Components</p>
+            <p className="mt-1 text-sm font-semibold text-ink tabular-nums">
               {bom.totalComponents} {bom.totalComponents === 1 ? 'material' : 'materials'}
             </p>
           </div>
-          <div className="rounded-md border border-border/80 bg-surface-subtle dark:bg-secondary/30 p-3.5">
-            <p className="text-xs font-medium text-muted-foreground">Created date</p>
-            <p className="mt-1 text-sm font-semibold text-foreground">
+          <div className="rounded-lg border border-hairline bg-surface-2 p-3.5">
+            <p className="text-xs font-medium text-ink-subtle">Created date</p>
+            <p className="mt-1 text-sm font-semibold text-ink">
               {formatShortDate(bom.createdAt)}
             </p>
           </div>
@@ -150,14 +151,14 @@ export function BomDetailsModal({
         <div className="space-y-2.5">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-2">
-              <Calculator className="h-3.5 w-3.5 text-muted-foreground" />
-              <span className="text-xs font-semibold text-muted-foreground">
+              <Calculator className="h-3.5 w-3.5 text-ink-subtle" />
+              <span className="text-xs font-semibold text-ink-subtle">
                 Components &amp; batch calculator ({bom.items.length})
               </span>
             </div>
 
             <div className="flex items-center gap-2">
-              <span className="text-xs text-muted-foreground whitespace-nowrap">
+              <span className="text-xs text-ink-subtle whitespace-nowrap">
                 Planned batch:
               </span>
               <input
@@ -171,9 +172,9 @@ export function BomDetailsModal({
                   setPlannedQty(val)
                 }}
                 aria-label="Planned batch quantity"
-                className="h-8 w-24 rounded-md border border-border bg-card px-2.5 text-right text-xs tabular-nums font-medium text-foreground focus:outline-none focus:border-foreground focus:ring-1 focus:ring-foreground"
+                className="h-8 w-24 rounded-lg border border-hairline bg-surface-1 px-2.5 text-right text-xs tabular-nums font-medium text-ink focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/25"
               />
-              <span className="text-xs font-medium uppercase text-muted-foreground">
+              <span className="text-xs font-medium uppercase text-ink-subtle">
                 {bom.unitOfMeasure}
               </span>
             </div>
@@ -194,20 +195,20 @@ export function BomDetailsModal({
                 return (
                   <TR key={it.id}>
                     <TD className="py-2.5 px-3">
-                      <p className="text-xs font-medium text-foreground truncate">
+                      <p className="text-xs font-medium text-ink truncate">
                         {it.materialName}
                       </p>
-                      <p className="text-xs text-ref text-muted-foreground">
+                      <p className="text-xs text-ref text-ink-subtle">
                         {it.materialCode}
                       </p>
                     </TD>
-                    <TD className="py-2.5 px-2.5 text-right text-xs tabular-nums text-muted-foreground">
+                    <TD className="py-2.5 px-2.5 text-right text-xs tabular-nums text-ink-subtle">
                       {formatQuantity(it.quantity)}
                     </TD>
-                    <TD className="py-2.5 px-2.5 text-right text-xs tabular-nums font-semibold text-foreground">
+                    <TD className="py-2.5 px-2.5 text-right text-xs tabular-nums font-semibold text-ink">
                       {formatQuantity(requiredQty)}
                     </TD>
-                    <TD className="py-2.5 px-3 pl-5 text-xs text-muted-foreground uppercase">
+                    <TD className="py-2.5 px-3 pl-5 text-xs text-ink-subtle uppercase">
                       {it.unitOfMeasure}
                     </TD>
                   </TR>
@@ -218,12 +219,12 @@ export function BomDetailsModal({
         </div>
 
         {/* Notes */}
-        <div className="rounded-md border border-border/80 bg-surface-subtle dark:bg-secondary/30 p-3.5 space-y-1">
-          <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+        <div className="rounded-lg border border-hairline bg-surface-2 p-3.5 space-y-1">
+          <div className="flex items-center gap-1.5 text-xs font-medium text-ink-subtle">
             <FileText className="h-3.5 w-3.5" />
             <span>Manufacturing notes</span>
           </div>
-          <p className="text-xs text-foreground whitespace-pre-wrap">
+          <p className="text-xs text-ink whitespace-pre-wrap">
             {bom.notes || 'No manufacturing notes recorded.'}
           </p>
         </div>

@@ -73,7 +73,7 @@ public class CustomerReceiptTests {
         so = salesOrderService.confirmSalesOrder(org1.getId(), so.id());
 
         DispatchOrderResponse dispatch = dispatchOrderService.createDispatchOrder(org1.getId(), new CreateDispatchOrderRequest(
-                null, so.id(), LocalDate.now(), "Ship Addr", null, null, null, null, DispatchOrderStatus.POSTED,
+                null, so.id(), LocalDate.now(), "Ship Addr", null, null, null, null, null, DispatchOrderStatus.POSTED,
                 List.of(new DispatchOrderItemRequest(so.items().get(0).id(), table.id(), new BigDecimal("8.000")))));
 
         postedInvoice = salesInvoiceService.createSalesInvoice(org1.getId(), new CreateSalesInvoiceRequest(

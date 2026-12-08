@@ -19,4 +19,8 @@ public interface ItemRepository extends JpaRepository<Item, Long>, JpaSpecificat
     long countByOrganizationIdAndActive(Long organizationId, boolean active);
 
     java.util.List<Item> findByOrganizationIdAndActiveTrue(Long organizationId);
+
+    long countByParentItemId(Long parentItemId);
+
+    java.util.List<Item> findByOrganizationIdAndParentItemId(Long organizationId, Long parentItemId);
 }

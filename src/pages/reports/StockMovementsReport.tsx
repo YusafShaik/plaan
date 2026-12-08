@@ -78,6 +78,7 @@ const MOVEMENT_TYPE_OPTIONS: Array<{ value: MovementTypeFilter; label: string }>
   { value: 'MATERIAL_RETURN', label: 'Material Return' },
   { value: 'PRODUCTION_RECEIPT', label: 'Production Receipt' },
   { value: 'SALES_DISPATCH', label: 'Sales Dispatch' },
+  { value: 'SALES_RETURN', label: 'Sales Return' },
 ]
 
 export function StockMovementsReport({ onBack }: StockMovementsReportProps) {
@@ -343,14 +344,14 @@ export function StockMovementsReport({ onBack }: StockMovementsReportProps) {
         summary={summaryCards}
         footer={
           report && report.movements.totalElements > 0 ? (
-            <div className="flex items-center justify-between border-t border-border pt-4 text-xs text-muted-foreground">
+            <div className="flex items-center justify-between border-t border-hairline pt-4 text-xs text-ink-subtle">
               <div>
                 Showing {report.movements.content.length} of {report.movements.totalElements}{' '}
                 rows
               </div>
               <div className="flex items-center gap-2">
                 <Button
-                  variant="outline"
+                  variant="secondary"
                   size="sm"
                   onClick={() => setPage((p) => Math.max(0, p - 1))}
                   disabled={page === 0 || isLoading}
@@ -363,7 +364,7 @@ export function StockMovementsReport({ onBack }: StockMovementsReportProps) {
                   Page {page + 1} of {Math.max(1, report.movements.totalPages)}
                 </span>
                 <Button
-                  variant="outline"
+                  variant="secondary"
                   size="sm"
                   onClick={() => setPage((p) => p + 1)}
                   disabled={page + 1 >= report.movements.totalPages || isLoading}
@@ -379,7 +380,7 @@ export function StockMovementsReport({ onBack }: StockMovementsReportProps) {
       >
         {error && <Alert variant="destructive">{error}</Alert>}
 
-        <div className="overflow-hidden rounded-md border border-border bg-card shadow-xs">
+        <div className="overflow-hidden rounded-lg border border-hairline bg-surface-1">
           <Table className="border-0 rounded-none shadow-none bg-transparent">
             <THead>
               <tr>
@@ -396,13 +397,13 @@ export function StockMovementsReport({ onBack }: StockMovementsReportProps) {
             <TBody>
               {isLoading && !report ? (
                 <TR>
-                  <TD colSpan={8} className="py-14 text-center text-muted-foreground">
+                  <TD colSpan={8} className="py-14 text-center text-ink-subtle">
                     Loading stock movements...
                   </TD>
                 </TR>
               ) : !report || report.movements.content.length === 0 ? (
                 <TR>
-                  <TD colSpan={8} className="py-14 text-center text-muted-foreground">
+                  <TD colSpan={8} className="py-14 text-center text-ink-subtle">
                     No stock movements match the selected filters.
                   </TD>
                 </TR>
@@ -433,9 +434,9 @@ export function StockMovementsReport({ onBack }: StockMovementsReportProps) {
                       onClick={openable ? () => void openReference(row) : undefined}
                     >
                       <TD className="whitespace-nowrap">
-                        <div className="text-sm text-foreground">{formatDate(row.movementDate)}</div>
+                        <div className="text-sm text-ink">{formatDate(row.movementDate)}</div>
                         {row.openingBalanceRow ? (
-                          <span className="text-xs text-muted-foreground">—</span>
+                          <span className="text-xs text-ink-subtle">—</span>
                         ) : openable ? (
                           <RefLink className="text-xs inline-flex items-center gap-1">
                             {row.referenceNumber || '—'}
@@ -444,27 +445,27 @@ export function StockMovementsReport({ onBack }: StockMovementsReportProps) {
                             )}
                           </RefLink>
                         ) : (
-                          <RefCode className="text-xs text-muted-foreground">
+                          <RefCode className="text-xs text-ink-subtle">
                             {row.referenceNumber || '—'}
                           </RefCode>
                         )}
                       </TD>
                       <TD>
-                        <div className="text-sm font-medium text-foreground">{row.itemName}</div>
-                        <RefCode className="text-xs text-muted-foreground">{row.itemCode}</RefCode>
+                        <div className="text-sm font-medium text-ink">{row.itemName}</div>
+                        <RefCode className="text-xs text-ink-subtle">{row.itemCode}</RefCode>
                       </TD>
-                      <TD className="text-sm text-foreground">{row.warehouseName}</TD>
-                      <TD className="text-sm text-foreground">{row.movementTypeLabel}</TD>
+                      <TD className="text-sm text-ink">{row.warehouseName}</TD>
+                      <TD className="text-sm text-ink">{row.movementTypeLabel}</TD>
                       <TD className="text-right tabular-nums text-xs tabular-nums text-success">
                         {row.quantityIn != null ? formatQty(row.quantityIn) : '—'}
                       </TD>
                       <TD className="text-right tabular-nums text-xs tabular-nums text-destructive">
                         {row.quantityOut != null ? formatQty(row.quantityOut) : '—'}
                       </TD>
-                      <TD className="text-right tabular-nums text-xs tabular-nums font-medium text-foreground">
+                      <TD className="text-right tabular-nums text-xs tabular-nums font-medium text-ink">
                         {formatQty(row.runningBalance)}
                       </TD>
-                      <TD className="text-xs text-muted-foreground">{row.unitOfMeasure}</TD>
+                      <TD className="text-xs text-ink-subtle">{row.unitOfMeasure}</TD>
                     </TR>
                   )
                 })

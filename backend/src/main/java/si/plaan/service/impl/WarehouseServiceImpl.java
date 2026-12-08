@@ -15,8 +15,10 @@ import si.plaan.dto.response.PageResponse;
 import si.plaan.dto.response.WarehouseResponse;
 import si.plaan.dto.response.WarehouseSummaryResponse;
 import si.plaan.entity.Organization;
+import si.plaan.entity.OrganizationConfig;
 import si.plaan.entity.Warehouse;
 import si.plaan.exception.ResourceNotFoundException;
+import si.plaan.repository.OrganizationConfigRepository;
 import si.plaan.repository.OrganizationRepository;
 import si.plaan.repository.WarehouseRepository;
 import si.plaan.service.WarehouseService;
@@ -31,8 +33,7 @@ public class WarehouseServiceImpl implements WarehouseService {
 
     private final WarehouseRepository warehouseRepository;
     private final OrganizationRepository organizationRepository;
-
-    private static final String WAREHOUSE_PREFIX = "WH-";
+    private final OrganizationConfigRepository organizationConfigRepository;
 
     @Override
     @Transactional(readOnly = true)
@@ -94,8 +95,35 @@ public class WarehouseServiceImpl implements WarehouseService {
         if (orgId == null) {
             throw new AccessDeniedException("Organization context required");
         }
-        int maxNum = warehouseRepository.findMaxWarehouseNumberByOrganizationId(orgId);
-        return String.format("%s%03d", WAREHOUSE_PREFIX, maxNum + 1);
+        String prefix = resolveWarehousePrefix(orgId);
+        int maxNum = maxTrailingNumber(
+                warehouseRepository.findCodesByOrganizationIdAndPrefix(orgId, prefix),
+                prefix);
+        return String.format("%s%03d", prefix, maxNum + 1);
+    }
+
+    private String resolveWarehousePrefix(Long orgId) {
+        return organizationConfigRepository.findByOrganizationId(orgId)
+                .map(OrganizationConfig::getWorkspaceSettings)
+                .map(OrganizationConfig.WorkspaceSettings::getWarehouseCodePrefix)
+                .filter(p -> p != null && !p.isBlank())
+                .map(p -> p.trim().toUpperCase())
+                .orElse("WH-");
+    }
+
+    private int maxTrailingNumber(List<String> codes, String prefix) {
+        int max = 0;
+        String upperPrefix = prefix.toUpperCase();
+        for (String code : codes) {
+            if (code == null) continue;
+            String upper = code.trim().toUpperCase();
+            if (!upper.startsWith(upperPrefix)) continue;
+            String tail = upper.substring(upperPrefix.length());
+            if (tail.matches("\\d+")) {
+                max = Math.max(max, Integer.parseInt(tail));
+            }
+        }
+        return max;
     }
 
     @Override

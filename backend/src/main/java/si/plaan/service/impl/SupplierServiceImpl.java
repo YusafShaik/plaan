@@ -15,8 +15,10 @@ import si.plaan.dto.response.PageResponse;
 import si.plaan.dto.response.SupplierResponse;
 import si.plaan.dto.response.SupplierSummaryResponse;
 import si.plaan.entity.Organization;
+import si.plaan.entity.OrganizationConfig;
 import si.plaan.entity.Supplier;
 import si.plaan.exception.ResourceNotFoundException;
+import si.plaan.repository.OrganizationConfigRepository;
 import si.plaan.repository.OrganizationRepository;
 import si.plaan.repository.SupplierRepository;
 import si.plaan.service.SupplierService;
@@ -31,8 +33,7 @@ public class SupplierServiceImpl implements SupplierService {
 
     private final SupplierRepository supplierRepository;
     private final OrganizationRepository organizationRepository;
-
-    private static final String SUPPLIER_PREFIX = "SUP-";
+    private final OrganizationConfigRepository organizationConfigRepository;
 
     @Override
     @Transactional(readOnly = true)
@@ -96,8 +97,35 @@ public class SupplierServiceImpl implements SupplierService {
         if (orgId == null) {
             throw new AccessDeniedException("Organization context required");
         }
-        int maxNum = supplierRepository.findMaxSupplierNumberByOrganizationId(orgId);
-        return String.format("%s%03d", SUPPLIER_PREFIX, maxNum + 1);
+        String prefix = resolveSupplierPrefix(orgId);
+        int maxNum = maxTrailingNumber(
+                supplierRepository.findCodesByOrganizationIdAndPrefix(orgId, prefix),
+                prefix);
+        return String.format("%s%03d", prefix, maxNum + 1);
+    }
+
+    private String resolveSupplierPrefix(Long orgId) {
+        return organizationConfigRepository.findByOrganizationId(orgId)
+                .map(OrganizationConfig::getWorkspaceSettings)
+                .map(OrganizationConfig.WorkspaceSettings::getSupplierCodePrefix)
+                .filter(p -> p != null && !p.isBlank())
+                .map(p -> p.trim().toUpperCase())
+                .orElse("SUP-");
+    }
+
+    private int maxTrailingNumber(List<String> codes, String prefix) {
+        int max = 0;
+        String upperPrefix = prefix.toUpperCase();
+        for (String code : codes) {
+            if (code == null) continue;
+            String upper = code.trim().toUpperCase();
+            if (!upper.startsWith(upperPrefix)) continue;
+            String tail = upper.substring(upperPrefix.length());
+            if (tail.matches("\\d+")) {
+                max = Math.max(max, Integer.parseInt(tail));
+            }
+        }
+        return max;
     }
 
     @Override

@@ -23,6 +23,7 @@ public record DispatchOrderResponse(
     String transporterName,
     String vehicleNumber,
     String transportReference,
+    BigDecimal freightAmount,
     String notes,
     DispatchOrderStatus status,
     LocalDateTime postedAt,

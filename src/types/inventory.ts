@@ -12,6 +12,8 @@ export interface StockOverviewItem {
   rejectedQuantity: number
   availableQuantity: number
   unitOfMeasure: string
+  lotCode?: string | null
+  expiryDate?: string | null
 }
 
 export interface StockOverviewSummary {
@@ -72,6 +74,8 @@ export interface OpeningStockItem {
   itemName: string
   unitOfMeasure: string
   quantity: number
+  lotCode?: string | null
+  expiryDate?: string | null
 }
 
 export interface OpeningStock {
@@ -92,6 +96,8 @@ export interface OpeningStock {
 export interface OpeningStockItemPayload {
   itemId: number
   quantity: number
+  lotCode?: string | null
+  expiryDate?: string | null
 }
 
 export interface CreateOpeningStockPayload {

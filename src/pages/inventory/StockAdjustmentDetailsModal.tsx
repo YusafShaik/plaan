@@ -54,17 +54,17 @@ export function StockAdjustmentDetailsModal({
   return (
     <Drawer isOpen={isOpen} onClose={onClose} width="lg">
       <div className="space-y-5 pb-4">
-        <div className="flex flex-col gap-3 pb-4 border-b border-border/80 sm:flex-row sm:items-start sm:justify-between">
+        <div className="flex flex-col gap-3 pb-4 border-b border-hairline sm:flex-row sm:items-start sm:justify-between">
           <div>
             <div className="flex items-center gap-2.5">
-              <h2 className="text-xl font-semibold tracking-tight text-foreground tabular-nums">
+              <h2 className="text-xl font-semibold tracking-[-0.4px] text-ink tabular-nums">
                 {adjustment.adjustmentNumber}
               </h2>
               <Badge variant={badge.variant}>{badge.label}</Badge>
             </div>
-            <p className="mt-1 text-xs text-muted-foreground">
+            <p className="mt-1 text-xs text-ink-subtle">
               Adjustment date:{' '}
-              <span className="text-foreground font-medium">
+              <span className="text-ink font-medium">
                 {formatShortDate(adjustment.adjustmentDate)}
               </span>
               {' · Created '}
@@ -81,10 +81,10 @@ export function StockAdjustmentDetailsModal({
             )}
             {adjustment.status === 'DRAFT' && onCancel && (
               <Button
-                variant="outline"
+                variant="secondary"
                 size="sm"
                 onClick={() => onCancel(adjustment.id)}
-                className="text-destructive border-destructive/25 hover:bg-destructive/10"
+                className="text-destructive border-destructive/25 hover:bg-destructive-soft"
               >
                 <Ban className="h-3.5 w-3.5" />
                 Cancel draft
@@ -95,39 +95,39 @@ export function StockAdjustmentDetailsModal({
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <div className="rounded-md border border-border/80 bg-surface-subtle dark:bg-secondary/30 p-3.5">
-            <span className="text-xs font-medium text-muted-foreground flex items-center gap-1.5">
+          <div className="rounded-lg border border-hairline bg-surface-2 p-3.5">
+            <span className="text-xs font-medium text-ink-subtle flex items-center gap-1.5">
               <WarehouseIcon className="h-3.5 w-3.5" />
               Warehouse
             </span>
-            <p className="mt-1 text-sm font-semibold text-foreground">
+            <p className="mt-1 text-sm font-semibold text-ink">
               {adjustment.warehouseName}
             </p>
-            <p className="text-xs text-ref text-muted-foreground mt-0.5">
+            <p className="text-xs text-ref text-ink-subtle mt-0.5">
               {adjustment.warehouseCode}
             </p>
           </div>
 
-          <div className="rounded-md border border-border/80 bg-surface-subtle dark:bg-secondary/30 p-3.5">
-            <span className="text-xs font-medium text-muted-foreground flex items-center gap-1.5">
+          <div className="rounded-lg border border-hairline bg-surface-2 p-3.5">
+            <span className="text-xs font-medium text-ink-subtle flex items-center gap-1.5">
               <Calendar className="h-3.5 w-3.5" />
               Date &amp; reason
             </span>
-            <p className="mt-1 text-sm font-semibold text-foreground">
+            <p className="mt-1 text-sm font-semibold text-ink">
               {formatShortDate(adjustment.adjustmentDate)}
             </p>
-            <p className="text-xs text-muted-foreground mt-0.5">{adjustment.reason}</p>
+            <p className="text-xs text-ink-subtle mt-0.5">{adjustment.reason}</p>
           </div>
 
-          <div className="rounded-md border border-border/80 bg-surface-subtle dark:bg-secondary/30 p-3.5">
-            <span className="text-xs font-medium text-muted-foreground flex items-center gap-1.5">
+          <div className="rounded-lg border border-hairline bg-surface-2 p-3.5">
+            <span className="text-xs font-medium text-ink-subtle flex items-center gap-1.5">
               <PackageCheck className="h-3.5 w-3.5" />
               Summary
             </span>
-            <p className="mt-1 text-sm font-semibold text-foreground tabular-nums">
+            <p className="mt-1 text-sm font-semibold text-ink tabular-nums">
               {adjustment.totalItems} {adjustment.totalItems === 1 ? 'item' : 'items'}
             </p>
-            <p className="text-xs text-muted-foreground tabular-nums mt-0.5">
+            <p className="text-xs text-ink-subtle tabular-nums mt-0.5">
               Net difference:{' '}
               {adjustment.totalDifference > 0
                 ? `+${formatQuantity(adjustment.totalDifference)}`
@@ -137,29 +137,29 @@ export function StockAdjustmentDetailsModal({
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div className="rounded-md border border-border/80 bg-card p-3.5">
-            <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+          <div className="rounded-lg border border-hairline bg-surface-1 p-3.5">
+            <div className="flex items-center gap-1.5 text-xs font-medium text-ink-subtle">
               <TrendingUp className="h-3.5 w-3.5 text-success" />
               <span>Positive adjustment</span>
             </div>
             <p className="mt-1.5 text-2xl font-semibold tabular-nums text-success">
               +{formatQuantity(totalPositiveQty)}
             </p>
-            <p className="text-xs text-muted-foreground mt-0.5">
+            <p className="text-xs text-ink-subtle mt-0.5">
               Adjustment in · {positiveDiffs.length}{' '}
               {positiveDiffs.length === 1 ? 'item' : 'items'}
             </p>
           </div>
 
-          <div className="rounded-md border border-border/80 bg-card p-3.5">
-            <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+          <div className="rounded-lg border border-hairline bg-surface-1 p-3.5">
+            <div className="flex items-center gap-1.5 text-xs font-medium text-ink-subtle">
               <TrendingDown className="h-3.5 w-3.5 text-destructive" />
               <span>Negative adjustment</span>
             </div>
             <p className="mt-1.5 text-2xl font-semibold tabular-nums text-destructive">
               -{formatQuantity(totalNegativeQty)}
             </p>
-            <p className="text-xs text-muted-foreground mt-0.5">
+            <p className="text-xs text-ink-subtle mt-0.5">
               Adjustment out · {negativeDiffs.length}{' '}
               {negativeDiffs.length === 1 ? 'item' : 'items'}
             </p>
@@ -167,7 +167,7 @@ export function StockAdjustmentDetailsModal({
         </div>
 
         <div className="space-y-2">
-          <h4 className="text-xs font-semibold text-muted-foreground">
+          <h4 className="text-xs font-semibold text-ink-subtle">
             Adjusted items ({adjustment.items.length})
           </h4>
           <Table tableClassName="table-fixed">
@@ -184,15 +184,15 @@ export function StockAdjustmentDetailsModal({
               {adjustment.items.map((it) => (
                 <TR key={it.id}>
                   <TD className="py-2.5 px-3">
-                    <p className="text-xs font-medium text-foreground truncate">
+                    <p className="text-xs font-medium text-ink truncate">
                       {it.itemName}
                     </p>
-                    <p className="text-xs text-ref text-muted-foreground">{it.itemCode}</p>
+                    <p className="text-xs text-ref text-ink-subtle">{it.itemCode}</p>
                   </TD>
-                  <TD className="py-2.5 px-2.5 text-right text-xs tabular-nums text-muted-foreground">
+                  <TD className="py-2.5 px-2.5 text-right text-xs tabular-nums text-ink-subtle">
                     {formatQuantity(it.systemQuantity)} {it.unitOfMeasure}
                   </TD>
-                  <TD className="py-2.5 px-2.5 text-right text-xs tabular-nums font-medium text-foreground">
+                  <TD className="py-2.5 px-2.5 text-right text-xs tabular-nums font-medium text-ink">
                     {formatQuantity(it.physicalQuantity)} {it.unitOfMeasure}
                   </TD>
                   <TD className="py-2.5 px-2.5 text-right text-xs tabular-nums font-medium">
@@ -205,7 +205,7 @@ export function StockAdjustmentDetailsModal({
                         {formatQuantity(it.adjustmentQuantity)}
                       </span>
                     ) : (
-                      <span className="text-muted-foreground">0</span>
+                      <span className="text-ink-subtle">0</span>
                     )}
                   </TD>
                   <TD className="py-2.5 px-3 pl-5">
@@ -223,12 +223,12 @@ export function StockAdjustmentDetailsModal({
           </Table>
         </div>
 
-        <div className="rounded-md border border-border/80 bg-surface-subtle dark:bg-secondary/30 p-3.5 space-y-1">
-          <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+        <div className="rounded-lg border border-hairline bg-surface-2 p-3.5 space-y-1">
+          <div className="flex items-center gap-1.5 text-xs font-medium text-ink-subtle">
             <FileText className="h-3.5 w-3.5" />
             <span>Notes</span>
           </div>
-          <p className="text-xs text-foreground whitespace-pre-wrap">
+          <p className="text-xs text-ink whitespace-pre-wrap">
             {adjustment.notes || 'No adjustment notes provided.'}
           </p>
         </div>

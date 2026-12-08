@@ -159,7 +159,7 @@ export function DueOverdueMaintenanceReport({ onBack }: DueOverdueMaintenanceRep
         filters={
           <div className="space-y-4">
             <div>
-              <p className="text-xs font-medium text-muted-foreground mb-2">Due Status</p>
+              <p className="text-xs font-medium text-ink-subtle mb-2">Due Status</p>
               <UnderlineTabs
                 items={[
                   { id: 'all', label: 'All' },
@@ -237,13 +237,13 @@ export function DueOverdueMaintenanceReport({ onBack }: DueOverdueMaintenanceRep
         }
         footer={
           report && report.plans.totalElements > 0 ? (
-            <div className="flex items-center justify-between border-t border-border pt-4 text-xs text-muted-foreground">
+            <div className="flex items-center justify-between border-t border-hairline pt-4 text-xs text-ink-subtle">
               <div>
                 Showing {report.plans.content.length} of {report.plans.totalElements} plans
               </div>
               <div className="flex items-center gap-2">
                 <Button
-                  variant="outline"
+                  variant="secondary"
                   size="sm"
                   onClick={() => setPage((p) => Math.max(0, p - 1))}
                   disabled={page === 0 || isLoading}
@@ -256,7 +256,7 @@ export function DueOverdueMaintenanceReport({ onBack }: DueOverdueMaintenanceRep
                   Page {page + 1} of {Math.max(1, report.plans.totalPages)}
                 </span>
                 <Button
-                  variant="outline"
+                  variant="secondary"
                   size="sm"
                   onClick={() => setPage((p) => p + 1)}
                   disabled={page + 1 >= report.plans.totalPages || isLoading}
@@ -272,7 +272,7 @@ export function DueOverdueMaintenanceReport({ onBack }: DueOverdueMaintenanceRep
       >
         {error && <Alert variant="destructive">{error}</Alert>}
 
-        <div className="overflow-hidden rounded-md border border-border bg-card shadow-xs">
+        <div className="overflow-hidden rounded-lg border border-hairline bg-surface-1">
           <Table className="border-0 rounded-none shadow-none bg-transparent">
             <THead>
               <tr>
@@ -287,13 +287,13 @@ export function DueOverdueMaintenanceReport({ onBack }: DueOverdueMaintenanceRep
             <TBody>
               {isLoading && !report ? (
                 <TR>
-                  <TD colSpan={6} className="py-14 text-center text-muted-foreground">
+                  <TD colSpan={6} className="py-14 text-center text-ink-subtle">
                     Loading due & overdue maintenance...
                   </TD>
                 </TR>
               ) : !report || report.plans.content.length === 0 ? (
                 <TR>
-                  <TD colSpan={6} className="py-14 text-center text-muted-foreground">
+                  <TD colSpan={6} className="py-14 text-center text-ink-subtle">
                     No active maintenance plans match the selected filters.
                   </TD>
                 </TR>
@@ -305,22 +305,22 @@ export function DueOverdueMaintenanceReport({ onBack }: DueOverdueMaintenanceRep
                     onClick={() => void openPlan(row)}
                   >
                     <TD>
-                      <div className="text-sm text-foreground">{row.equipmentName}</div>
-                      <div className="text-sm text-muted-foreground mt-0.5">{row.planName}</div>
+                      <div className="text-sm text-ink">{row.equipmentName}</div>
+                      <div className="text-sm text-ink-subtle mt-0.5">{row.planName}</div>
                       <div className="mt-0.5 flex flex-wrap items-center gap-2">
                         <RefLink>{row.planNumber}</RefLink>
-                        <span className="text-xs text-ref text-muted-foreground">
+                        <span className="text-xs text-ref text-ink-subtle">
                           {row.equipmentCode}
                         </span>
                       </div>
                     </TD>
-                    <TD className="text-xs text-muted-foreground">
+                    <TD className="text-xs text-ink-subtle">
                       Every {row.frequencyDays} days
                     </TD>
-                    <TD className="text-xs text-muted-foreground">
+                    <TD className="text-xs text-ink-subtle">
                       {formatDate(row.lastCompletedDate)}
                     </TD>
-                    <TD className="text-xs text-muted-foreground">
+                    <TD className="text-xs text-ink-subtle">
                       {formatDate(row.nextDueDate)}
                     </TD>
                     <TD>
@@ -343,12 +343,12 @@ export function DueOverdueMaintenanceReport({ onBack }: DueOverdueMaintenanceRep
                           >
                             {row.workOrderNumber}
                           </button>
-                          <div className="text-xs text-muted-foreground">
+                          <div className="text-xs text-ink-subtle">
                             {workOrderStatusLabel(row)}
                           </div>
                         </div>
                       ) : (
-                        <span className="text-sm text-muted-foreground">Not Created</span>
+                        <span className="text-sm text-ink-subtle">Not Created</span>
                       )}
                     </TD>
                   </TR>

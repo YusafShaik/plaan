@@ -1,8 +1,11 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
+import { PageHeader } from '../../components/ui/PageHeader'
 import { UnderlineTabs } from '../../components/ui/Tabs'
 import { ContentCanvas } from '../../components/layout/ContentCanvas'
+import { consumeNavIntent, onNavIntent } from '../../lib/navigate'
+import { useCreateHotkey } from '../../hooks/useWorkspaceHotkeys'
 import { PurchaseOrdersPage } from './PurchaseOrdersPage'
 import { GoodsReceiptsPage } from './GoodsReceiptsPage'
 
@@ -13,11 +16,52 @@ const TABS = [
   { id: 'grn', label: 'Goods receipts (GRN)' },
 ]
 
+const TAB_KEY = 'plaan_tab_procurement'
+
 export function ProcurementPage() {
-  const [activeTab, setActiveTab] = useState<ProcurementTab>('orders')
-  const [isPoModalOpen, setIsPoModalOpen] = useState(false)
-  const [isGrnModalOpen, setIsGrnModalOpen] = useState(false)
+  const [initialIntent] = useState(() => consumeNavIntent('procurement'))
+  const [navFilter, setNavFilter] = useState<Record<string, string> | undefined>(
+    () => initialIntent?.filter
+  )
+  const [navOpenId, setNavOpenId] = useState<number | undefined>(() => initialIntent?.openId)
+  const [activeTab, setActiveTab] = useState<ProcurementTab>(() => {
+    if (initialIntent?.section === 'grn') return 'grn'
+    if (initialIntent?.section === 'orders') return 'orders'
+    return sessionStorage.getItem(TAB_KEY) === 'grn' ? 'grn' : 'orders'
+  })
+  const [isPoModalOpen, setIsPoModalOpen] = useState(
+    () => initialIntent?.action === 'create' && initialIntent?.section !== 'grn'
+  )
+  const [isGrnModalOpen, setIsGrnModalOpen] = useState(
+    () => initialIntent?.action === 'create' && initialIntent?.section === 'grn'
+  )
   const [preselectedPoId, setPreselectedPoId] = useState<number | undefined>(undefined)
+
+  useEffect(() => {
+    return onNavIntent('procurement', (detail) => {
+      if (detail.section === 'grn' || detail.section === 'orders') {
+        setActiveTab(detail.section)
+      }
+      if (detail.filter) setNavFilter({ ...detail.filter })
+      if (detail.openId) setNavOpenId(detail.openId)
+      if (detail.action === 'create') {
+        if (detail.section === 'grn') setIsGrnModalOpen(true)
+        else {
+          setActiveTab('orders')
+          setIsPoModalOpen(true)
+        }
+      }
+    })
+  }, [])
+
+  useEffect(() => {
+    sessionStorage.setItem(TAB_KEY, activeTab)
+  }, [activeTab])
+
+  useCreateHotkey(() => {
+    if (activeTab === 'grn') setIsGrnModalOpen(true)
+    else setIsPoModalOpen(true)
+  })
 
   const handleReceiveGoods = (poId: number) => {
     setPreselectedPoId(poId)
@@ -31,31 +75,25 @@ export function ProcurementPage() {
   }
 
   return (
-    <ContentCanvas className="space-y-6 pt-1">
+    <ContentCanvas className="space-y-5 pt-1">
       <header className="space-y-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <h1 className="text-[26px] leading-[28px] font-semibold tracking-tight text-foreground">
-              Procurement
-            </h1>
-            <p className="mt-1 text-sm text-muted-foreground max-w-xl">
-              Orders, receipts, and inbound stock.
-            </p>
-          </div>
-
-          {activeTab === 'orders' && (
-            <Button variant="primary" size="sm" onClick={() => setIsPoModalOpen(true)}>
-              <Plus className="h-3.5 w-3.5" />
-              Create purchase order
-            </Button>
-          )}
-          {activeTab === 'grn' && (
-            <Button variant="primary" size="sm" onClick={() => setIsGrnModalOpen(true)}>
-              <Plus className="h-3.5 w-3.5" />
-              Create goods receipt
-            </Button>
-          )}
-        </div>
+        <PageHeader
+          title="Procurement"
+          description="Orders, receipts, and inbound stock."
+          actions={
+            activeTab === 'orders' ? (
+              <Button variant="primary" size="sm" onClick={() => setIsPoModalOpen(true)}>
+                <Plus className="h-3.5 w-3.5" />
+                Create purchase order
+              </Button>
+            ) : (
+              <Button variant="primary" size="sm" onClick={() => setIsGrnModalOpen(true)}>
+                <Plus className="h-3.5 w-3.5" />
+                Create goods receipt
+              </Button>
+            )
+          }
+        />
 
         <UnderlineTabs
           items={TABS}
@@ -74,6 +112,8 @@ export function ProcurementPage() {
             setIsModalOpen={setIsPoModalOpen}
             onReceiveGoods={handleReceiveGoods}
             showHeader={false}
+            initialFilter={navFilter}
+            initialOpenId={navOpenId}
           />
         )}
         {activeTab === 'grn' && (

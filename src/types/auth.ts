@@ -11,6 +11,9 @@ export interface User {
   fullName: string
   role: string
   organizationId: number
+  orgRoleId?: number | null
+  orgRoleName?: string | null
+  allowedModules?: string[] | null
 }
 
 export interface Organization {

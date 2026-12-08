@@ -22,6 +22,7 @@ import si.plaan.util.LinearPdfBuilder;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -38,6 +39,8 @@ public class GoodsReceiptServiceImpl implements GoodsReceiptService {
     private final PurchaseOrderRepository purchaseOrderRepository;
     private final OrganizationRepository organizationRepository;
     private final IncomingInspectionService incomingInspectionService;
+    private final si.plaan.service.OrganizationConfigService organizationConfigService;
+    private final si.plaan.service.ApprovalSubmissionService approvalSubmissionService;
 
     private static final String GRN_PREFIX = "GRN-";
 
@@ -296,6 +299,14 @@ public class GoodsReceiptServiceImpl implements GoodsReceiptService {
             BigDecimal newRemaining = availableRemaining.subtract(receivingNow);
             totalReceivedInGrn = totalReceivedInGrn.add(receivingNow);
 
+            String lotCode = si.plaan.service.support.LotTrackingSupport.normalizeLotCode(itemReq.lotCode());
+            LocalDate expiryDate = itemReq.expiryDate();
+            si.plaan.service.support.LotTrackingSupport.requireLotIfNeeded(
+                    organizationConfigService.getFlowPolicies(orgId),
+                    lotCode,
+                    expiryDate,
+                    "item '" + poItem.getItem().getName() + "'");
+
             GoodsReceiptItem grnItem = GoodsReceiptItem.builder()
                     .goodsReceipt(grn)
                     .purchaseOrderItem(poItem)
@@ -305,6 +316,8 @@ public class GoodsReceiptServiceImpl implements GoodsReceiptService {
                     .previouslyReceivedQuantity(previouslyReceived)
                     .receivedQuantity(receivingNow)
                     .remainingQuantity(newRemaining)
+                    .lotCode(lotCode)
+                    .expiryDate(expiryDate)
                     .build();
 
             grn.addItem(grnItem);
@@ -312,9 +325,22 @@ public class GoodsReceiptServiceImpl implements GoodsReceiptService {
 
         GoodsReceipt savedGrn = goodsReceiptRepository.save(grn);
 
-        // If POSTED directly upon creation, record stock movements and update PO status!
+        // If POSTED directly upon creation, check approval first, then record stock movements
         if (targetStatus == GoodsReceiptStatus.POSTED) {
-            applyStockMovementsAndPoStatus(savedGrn, po);
+            if (approvalSubmissionService.submitIfRequired(
+                    orgId,
+                    si.plaan.entity.ApprovalEntityType.GOODS_RECEIPT,
+                    savedGrn.getId(),
+                    savedGrn.getGrnNumber(),
+                    "GRN " + savedGrn.getGrnNumber() + " · PO " + po.getPoNumber(),
+                    null,
+                    java.util.Map.of()).isPresent()) {
+                savedGrn.setStatus(GoodsReceiptStatus.DRAFT);
+                savedGrn.setApprovalState(si.plaan.entity.ApprovalState.PENDING_APPROVAL);
+                savedGrn = goodsReceiptRepository.save(savedGrn);
+            } else {
+                applyStockMovementsAndPoStatus(savedGrn, po);
+            }
         }
 
         return mapToResponse(savedGrn);
@@ -359,6 +385,19 @@ public class GoodsReceiptServiceImpl implements GoodsReceiptService {
             }
         }
 
+        if (grn.getApprovalState() != si.plaan.entity.ApprovalState.APPROVED
+                && approvalSubmissionService.submitIfRequired(
+                        orgId,
+                        si.plaan.entity.ApprovalEntityType.GOODS_RECEIPT,
+                        grn.getId(),
+                        grn.getGrnNumber(),
+                        "GRN " + grn.getGrnNumber() + " · PO " + po.getPoNumber(),
+                        null,
+                        java.util.Map.of()).isPresent()) {
+            grn.setApprovalState(si.plaan.entity.ApprovalState.PENDING_APPROVAL);
+            return mapToResponse(goodsReceiptRepository.save(grn));
+        }
+
         grn.setStatus(GoodsReceiptStatus.POSTED);
         GoodsReceipt savedGrn = goodsReceiptRepository.save(grn);
 
@@ -401,6 +440,8 @@ public class GoodsReceiptServiceImpl implements GoodsReceiptService {
                         .unitOfMeasure(item.getUnitOfMeasure())
                         .movementDate(grn.getReceiptDate())
                         .referenceNumber(grn.getGrnNumber())
+                        .lotCode(item.getLotCode())
+                        .expiryDate(item.getExpiryDate())
                         .build();
 
                 stockMovementRepository.save(movement);
@@ -433,8 +474,12 @@ public class GoodsReceiptServiceImpl implements GoodsReceiptService {
         purchaseOrderRepository.save(po);
         log.info("Updated PO {} status to {}", po.getPoNumber(), po.getStatus());
 
-        // Hold stock for lines that require Incoming Quality Inspection
-        incomingInspectionService.createPendingFromPostedGrn(grn.getOrganization().getId(), grn, po);
+        // Hold stock for lines that require Incoming Quality Inspection when QC is enabled in org flow
+        Long orgId = grn.getOrganization().getId();
+        if (organizationConfigService.isModuleEnabled(orgId, "QUALITY")
+                && organizationConfigService.getFlowPolicies(orgId).isIncomingQcRequired()) {
+            incomingInspectionService.createPendingFromPostedGrn(orgId, grn, po);
+        }
     }
 
     @Override
@@ -561,7 +606,9 @@ public class GoodsReceiptServiceImpl implements GoodsReceiptService {
                         i.getOrderedQuantity(),
                         i.getPreviouslyReceivedQuantity(),
                         i.getReceivedQuantity(),
-                        i.getRemainingQuantity()
+                        i.getRemainingQuantity(),
+                        i.getLotCode(),
+                        i.getExpiryDate()
                 ))
                 .toList();
 
@@ -583,6 +630,7 @@ public class GoodsReceiptServiceImpl implements GoodsReceiptService {
                 grn.getDeliveryNoteNumber(),
                 grn.getNotes(),
                 grn.getStatus(),
+                grn.getApprovalState() != null ? grn.getApprovalState() : si.plaan.entity.ApprovalState.NOT_REQUIRED,
                 items.size(),
                 items,
                 grn.getCreatedAt(),

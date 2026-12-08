@@ -3,6 +3,9 @@ package si.plaan.dto.request;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
+import java.math.BigDecimal;
+import java.util.Map;
+
 public record CreateCustomerRequest(
     @Size(max = 50, message = "Customer code cannot exceed 50 characters")
     String customerCode,
@@ -29,5 +32,23 @@ public record CreateCustomerRequest(
     @Size(max = 50, message = "GSTIN / Tax ID cannot exceed 50 characters")
     String taxId,
 
-    Boolean active
-) {}
+    Boolean active,
+
+    BigDecimal creditLimit,
+    Integer creditDays,
+    BigDecimal interestRatePercent,
+    Integer graceDays,
+    String creditEnforcement,
+    Long priceListId,
+    Long parentCustomerId,
+    @Size(max = 100, message = "Territory cannot exceed 100 characters")
+    String territory,
+    Map<String, Object> customFields
+) {
+    public CreateCustomerRequest(
+            String customerCode, String name, String contactPerson, String phone, String email,
+            String billingAddress, String shippingAddress, String taxId, Boolean active) {
+        this(customerCode, name, contactPerson, phone, email, billingAddress, shippingAddress, taxId, active,
+                null, null, null, null, null, null, null, null, null);
+    }
+}

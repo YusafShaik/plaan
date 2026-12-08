@@ -1,16 +1,29 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
+  Activity,
+  Calendar,
   CalendarClock,
-  ChevronLeft,
-  ChevronRight,
+  Clock,
   Edit,
   Eye,
+  Layers,
   RotateCcw,
+  Wrench,
 } from 'lucide-react'
-import { Button } from '../../components/ui/Button'
 import { SearchInput } from '../../components/ui/Input'
 import { Badge } from '../../components/ui/Badge'
-import { Table, THead, TBody, TR, TH, TD, RefLink } from '../../components/ui/Table'
+import { SummaryStrip } from '../../components/ui/SummaryStrip'
+import {
+  Table,
+  THead,
+  TBody,
+  TR,
+  TH,
+  TD,
+  RefLink,
+  TableEmptyState,
+  TablePagination,
+} from '../../components/ui/Table'
 import { NativeSelect } from '../../components/ui/NativeSelect'
 import { Alert } from '../../components/ui/Alert'
 import { CreateMaintenancePlanModal } from './CreateMaintenancePlanModal'
@@ -30,9 +43,9 @@ const SCHEDULE_LABEL: Record<MaintenanceScheduleStatus, string> = {
 }
 
 function scheduleBadge(status: MaintenanceScheduleStatus) {
-  if (status === 'OVERDUE') return <Badge variant="destructive">{SCHEDULE_LABEL[status]}</Badge>
-  if (status === 'DUE_TODAY') return <Badge variant="warning">{SCHEDULE_LABEL[status]}</Badge>
-  return <Badge variant="success">{SCHEDULE_LABEL[status]}</Badge>
+  if (status === 'OVERDUE') return <Badge variant="destructive" size="sm">{SCHEDULE_LABEL[status]}</Badge>
+  if (status === 'DUE_TODAY') return <Badge variant="warning" size="sm">{SCHEDULE_LABEL[status]}</Badge>
+  return <Badge variant="success" size="sm">{SCHEDULE_LABEL[status]}</Badge>
 }
 
 function formatDueDate(value: string) {
@@ -53,7 +66,7 @@ export function MaintenancePlansPage({
   const [plans, setPlans] = useState<MaintenancePlan[]>([])
   const [pageData, setPageData] = useState<PageResponse<MaintenancePlan> | null>(null)
   const [currentPage, setCurrentPage] = useState(0)
-  const [pageSize] = useState(10)
+  const [pageSize, setPageSize] = useState(10)
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<MaintenancePlanStatus | ''>('ACTIVE')
   const [scheduleFilter, setScheduleFilter] = useState<MaintenanceScheduleStatus | ''>('')
@@ -146,7 +159,7 @@ export function MaintenancePlansPage({
                 setScheduleFilter('')
                 setStatusFilter('ACTIVE')
               }}
-              className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground underline cursor-pointer ml-1"
+              className="inline-flex items-center gap-1.5 text-xs text-ink-subtle hover:text-ink underline cursor-pointer ml-1"
             >
               <RotateCcw className="h-3 w-3" />
               Reset
@@ -157,63 +170,102 @@ export function MaintenancePlansPage({
 
       {error && <Alert variant="destructive">{error}</Alert>}
 
-      <div className="overflow-hidden rounded-md border border-border bg-card shadow-xs">
-        <Table className="border-0 rounded-none shadow-none bg-transparent">
+      <SummaryStrip
+        variant="cards"
+        items={[
+          {
+            label: 'Total plans',
+            value: pageData?.totalElements ?? plans.length,
+            hint: `${plans.length} shown on page`,
+          },
+          {
+            label: 'Upcoming',
+            value: plans.filter((p) => p.status === 'ACTIVE' && p.scheduleStatus === 'UPCOMING').length,
+            hint: 'On schedule',
+            tone: 'success',
+          },
+          {
+            label: 'Due today',
+            value: plans.filter((p) => p.status === 'ACTIVE' && p.scheduleStatus === 'DUE_TODAY').length,
+            hint: 'Service scheduled today',
+            tone: plans.some((p) => p.status === 'ACTIVE' && p.scheduleStatus === 'DUE_TODAY')
+              ? 'warning'
+              : 'default',
+          },
+          {
+            label: 'Overdue',
+            value: plans.filter((p) => p.status === 'ACTIVE' && p.scheduleStatus === 'OVERDUE').length,
+            hint: 'Requires action',
+            tone: plans.some((p) => p.status === 'ACTIVE' && p.scheduleStatus === 'OVERDUE')
+              ? 'destructive'
+              : 'default',
+          },
+        ]}
+      />
+
+      <div className="rounded-lg border border-hairline bg-surface-1 overflow-hidden">
+        <Table className="border-0 rounded-none overflow-visible" tableClassName="table-fixed">
           <THead>
             <tr>
-              <TH>Activity</TH>
-              <TH>Equipment</TH>
-              <TH>Frequency</TH>
-              <TH>Next Due</TH>
-              <TH>Schedule</TH>
-              <TH className="text-right">Actions</TH>
+              <TH className="w-[4%] text-center">#</TH>
+              <TH icon={<Layers />} className="w-[28%]">Activity</TH>
+              <TH icon={<Wrench />} className="w-[24%]">Equipment</TH>
+              <TH icon={<Clock />} className="w-[12%]">Frequency</TH>
+              <TH icon={<Calendar />} className="w-[10%]">Next due</TH>
+              <TH icon={<Activity />} className="w-[12%]">Schedule</TH>
+              <TH className="w-[10%] text-right">Actions</TH>
             </tr>
           </THead>
           <TBody>
             {isLoading && plans.length === 0 ? (
               <TR>
-                <TD colSpan={6} className="py-16 text-center text-muted-foreground">
+                <TD colSpan={7} className="py-16 text-center text-ink-subtle">
                   Loading maintenance plans...
                 </TD>
               </TR>
             ) : plans.length === 0 ? (
               <TR>
-                <TD colSpan={6} className="py-16 text-center text-muted-foreground">
-                  <div className="flex flex-col items-center gap-2">
-                    <CalendarClock className="h-8 w-8 text-muted-foreground/60" />
-                    <p className="text-sm font-medium text-foreground">No maintenance plans found.</p>
-                    <p className="text-xs text-muted-foreground">
-                      Configure recurring maintenance activities for your equipment.
-                    </p>
-                  </div>
+                <TD colSpan={7} className="p-0">
+                  <TableEmptyState
+                    icon={<CalendarClock className="h-5 w-5" />}
+                    title="No maintenance plans found"
+                    description="Configure recurring maintenance activities for your equipment."
+                  />
                 </TD>
               </TR>
             ) : (
-              plans.map((plan) => (
+              plans.map((plan, idx) => (
                 <TR
                   key={plan.id}
-                  className="cursor-pointer"
+                  clickable
                   onClick={() => openDetails(plan)}
                 >
-                  <TD>
-                    <div className="text-sm font-medium text-foreground">{plan.planName}</div>
-                    <RefLink className="text-xs">{plan.planNumber}</RefLink>
+                  <TD className="text-center font-mono text-xs text-ink-tertiary">
+                    {currentPage * pageSize + idx + 1}
                   </TD>
                   <TD>
-                    <div className="text-sm text-foreground">{plan.equipmentName}</div>
-                    <div className="text-xs text-ref text-muted-foreground">
-                      {plan.equipmentCode}
-                    </div>
+                    <p className="truncate">
+                      <RefLink className="mr-1.5">{plan.planNumber}</RefLink>
+                      <span className="font-medium text-ink">{plan.planName}</span>
+                    </p>
                   </TD>
-                  <TD>{plan.frequencyDays} days</TD>
-                  <TD className="tabular-nums text-xs tabular-nums">
+                  <TD>
+                    <p className="truncate">
+                      <span className="font-medium text-ink">{plan.equipmentName}</span>
+                      <span className="ml-1.5 text-xs font-mono text-ink-subtle">
+                        {plan.equipmentCode}
+                      </span>
+                    </p>
+                  </TD>
+                  <TD className="tabular-nums text-ink-subtle">{plan.frequencyDays} days</TD>
+                  <TD className="tabular-nums text-ink-subtle">
                     {formatDueDate(plan.nextDueDate)}
                   </TD>
                   <TD>
                     {plan.status === 'ACTIVE' ? (
                       scheduleBadge(plan.scheduleStatus)
                     ) : (
-                      <Badge variant="neutral">Inactive</Badge>
+                      <Badge variant="neutral" size="sm">Inactive</Badge>
                     )}
                   </TD>
                   <TD className="text-right">
@@ -225,7 +277,7 @@ export function MaintenancePlansPage({
                         type="button"
                         title="View"
                         onClick={() => openDetails(plan)}
-                        className="rounded-md p-1.5 text-muted-foreground hover:bg-secondary hover:text-foreground cursor-pointer"
+                        className="rounded-md p-1.5 text-ink-subtle hover:bg-surface-2 hover:text-ink cursor-pointer"
                       >
                         <Eye className="h-3.5 w-3.5" />
                       </button>
@@ -236,7 +288,7 @@ export function MaintenancePlansPage({
                           setPlanToEdit(plan)
                           setIsCreateOpen(true)
                         }}
-                        className="rounded-md p-1.5 text-muted-foreground hover:bg-secondary hover:text-foreground cursor-pointer"
+                        className="rounded-md p-1.5 text-ink-subtle hover:bg-surface-2 hover:text-ink cursor-pointer"
                       >
                         <Edit className="h-3.5 w-3.5" />
                       </button>
@@ -247,40 +299,23 @@ export function MaintenancePlansPage({
             )}
           </TBody>
         </Table>
-      </div>
 
-      {pageData && plans.length > 0 && (
-        <div className="flex items-center justify-between border-t border-border pt-4 text-xs text-muted-foreground">
-          <div>
-            Showing {plans.length} of {pageData.totalElements} plans
-          </div>
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => load(currentPage - 1)}
-              disabled={currentPage === 0}
-              className="h-8 gap-1 text-xs"
-            >
-              <ChevronLeft className="h-3.5 w-3.5" />
-              Previous
-            </Button>
-            <span className="px-2 text-foreground font-medium">
-              Page {pageData.page + 1} of {pageData.totalPages || 1}
-            </span>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => load(currentPage + 1)}
-              disabled={currentPage >= pageData.totalPages - 1}
-              className="h-8 gap-1 text-xs"
-            >
-              Next
-              <ChevronRight className="h-3.5 w-3.5" />
-            </Button>
-          </div>
-        </div>
-      )}
+        {pageData && (
+          <TablePagination
+            page={currentPage}
+            totalPages={pageData.totalPages}
+            totalElements={pageData.totalElements}
+            count={plans.length}
+            itemLabel="plans"
+            pageSize={pageSize}
+            onPageSizeChange={(sz) => {
+              setPageSize(sz)
+              setCurrentPage(0)
+            }}
+            onPageChange={load}
+          />
+        )}
+      </div>
 
       <CreateMaintenancePlanModal
         isOpen={isCreateOpen}

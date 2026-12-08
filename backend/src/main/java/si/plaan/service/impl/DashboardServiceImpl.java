@@ -62,6 +62,7 @@ public class DashboardServiceImpl implements DashboardService {
     private final PurchaseInvoiceRepository purchaseInvoiceRepository;
     private final ProductionOrderRepository productionOrderRepository;
     private final EquipmentRepository equipmentRepository;
+    private final si.plaan.repository.StockMovementRepository stockMovementRepository;
     private final CustomerOutstandingReportService customerOutstandingReportService;
     private final SupplierOutstandingReportService supplierOutstandingReportService;
     private final PendingPurchaseOrderReportService pendingPurchaseOrderReportService;
@@ -156,6 +157,12 @@ public class DashboardServiceImpl implements DashboardService {
                         orgId, null, null, null, null, null, null,
                         DeliveryScheduleStatus.OVERDUE, SUMMARY_PAGE);
 
+        LocalDate expiryHorizon = LocalDate.now().plusDays(30);
+        long lotsExpiringSoon = stockMovementRepository.aggregateStockOverview(orgId).stream()
+                .filter(row -> row.expiryDate() != null && !row.expiryDate().isAfter(expiryHorizon))
+                .filter(row -> row.onHandQuantity() != null && row.onHandQuantity().signum() > 0)
+                .count();
+
         return new DashboardAttentionResponse(
                 pendingPos.summary().overduePos(),
                 pendingDispatches.summary().overdueOrders(),
@@ -164,7 +171,8 @@ public class DashboardServiceImpl implements DashboardService {
                 overdueCustomerInvoices.summary().outstandingInvoices(),
                 overdueSupplierInvoices.summary().outstandingInvoices(),
                 maintenance.summary().overdue(),
-                equipmentBreakdowns
+                equipmentBreakdowns,
+                lotsExpiringSoon
         );
     }
 

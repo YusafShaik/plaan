@@ -47,7 +47,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
       return (
         <div className="w-full">
           {label && (
-            <span className="mb-1 block text-xs font-medium text-muted-foreground">
+            <span className="mb-1 block text-xs font-medium text-ink-subtle">
               {label}
             </span>
           )}
@@ -60,10 +60,10 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
             onFocus={onFocus}
             onBlur={onBlur}
             className={cn(
-              'flex h-9 w-full rounded-md border border-border/80 bg-secondary px-2.5 text-sm font-medium text-foreground',
-              'placeholder:text-muted-foreground/60 focus:outline-none focus:border-foreground focus:ring-1 focus:ring-foreground',
-              'disabled:cursor-not-allowed disabled:opacity-60',
-              error && 'border-destructive ring-1 ring-destructive',
+              'flex h-9 w-full rounded-md border border-hairline bg-surface-1 px-3 text-sm text-ink',
+              'placeholder:text-ink-tertiary focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/25',
+              'disabled:cursor-not-allowed disabled:opacity-50',
+              error && 'border-destructive ring-2 ring-destructive/25',
               className
             )}
             {...props}
@@ -73,7 +73,6 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
       )
     }
 
-    // Stacked label — design-system default
     if (label) {
       return (
         <div className="w-full">
@@ -86,14 +85,14 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
                 : isFocused
                   ? fieldChromeFocus
                   : fieldChromeIdle,
-              disabled && 'opacity-60 cursor-not-allowed',
+              disabled && 'opacity-50 cursor-not-allowed',
               className
             )}
           >
-            <span className="text-xs font-medium text-muted-foreground select-none leading-none">
+            <span className="text-xs font-medium text-ink-subtle select-none leading-none">
               {label}
             </span>
-            <div className="mt-1 flex items-center gap-2">
+            <div className="mt-1.5 flex items-center gap-2">
               <input
                 ref={ref}
                 type={type}
@@ -108,7 +107,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
                   setIsFocused(false)
                   onBlur?.(e)
                 }}
-                className="min-w-0 flex-1 border-0 bg-transparent p-0 text-sm font-medium text-foreground placeholder:text-muted-foreground/60 focus:border-0 focus:outline-none focus:ring-0 disabled:cursor-not-allowed"
+                className="min-w-0 flex-1 border-0 bg-transparent p-0 text-sm text-ink placeholder:text-ink-tertiary focus:border-0 focus:outline-none focus:ring-0 disabled:cursor-not-allowed"
                 {...props}
               />
               {rightElement && (
@@ -117,7 +116,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
             </div>
           </div>
           {hint && !error && (
-            <p className="mt-1 text-xs text-muted-foreground">{hint}</p>
+            <p className="mt-1 text-xs text-ink-subtle">{hint}</p>
           )}
           {error && <p className="mt-1.5 text-xs text-destructive">{error}</p>}
         </div>
@@ -135,9 +134,9 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
           onFocus={onFocus}
           onBlur={onBlur}
           className={cn(
-            'flex h-11 w-full px-3.5 py-2 text-sm font-medium text-foreground placeholder:text-muted-foreground/60',
-            'focus:outline-none focus:border-foreground focus:ring-1 focus:ring-foreground',
-            'disabled:cursor-not-allowed disabled:opacity-60',
+            'flex h-10 w-full px-3 py-2 text-sm text-ink placeholder:text-ink-tertiary',
+            'focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/25',
+            'disabled:cursor-not-allowed disabled:opacity-50',
             fieldChrome,
             error ? fieldChromeError : fieldChromeIdle,
             className
@@ -145,7 +144,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
           {...props}
         />
         {hint && !error && (
-          <p className="mt-1 text-xs text-muted-foreground">{hint}</p>
+          <p className="mt-1 text-xs text-ink-subtle">{hint}</p>
         )}
         {error && <p className="mt-1.5 text-xs text-destructive">{error}</p>}
       </div>
@@ -162,7 +161,7 @@ export interface SearchInputProps {
   className?: string
 }
 
-/** Standard toolbar search field (`h-10`, `text-sm`, clear button). */
+/** Standard toolbar search field */
 export function SearchInput({
   value,
   onChange,
@@ -171,23 +170,28 @@ export function SearchInput({
 }: SearchInputProps) {
   return (
     <div className={cn('relative w-64 sm:w-72', className)}>
-      <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
+      <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-ink-subtle pointer-events-none" />
       <input
         type="text"
+        data-plaan-search="true"
         placeholder={placeholder}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="flex h-9 w-full rounded-md border border-border bg-card pl-9 pr-8 text-sm font-medium text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-foreground focus:ring-1 focus:ring-foreground"
+        className="flex h-8 w-full rounded-md border border-hairline bg-surface-1 pl-9 pr-8 text-[13px] text-ink placeholder:text-ink-tertiary hover:border-hairline-strong focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/25 transition-colors"
       />
-      {value && (
+      {value ? (
         <button
           type="button"
           onClick={() => onChange('')}
           aria-label="Clear search"
-          className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
+          className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-sm p-0.5 text-ink-subtle hover:bg-surface-2 hover:text-ink cursor-pointer"
         >
           <X className="h-3.5 w-3.5" />
         </button>
+      ) : (
+        <kbd className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 rounded-xs border border-hairline bg-surface-2 px-1.5 py-0.5 font-mono text-xs text-ink-tertiary tabular-nums">
+          /
+        </kbd>
       )}
     </div>
   )

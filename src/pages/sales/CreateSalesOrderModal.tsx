@@ -1,15 +1,16 @@
-import { useState, useEffect, useMemo, type FormEvent } from 'react'
+import { useState, useEffect, useMemo, useRef, type FormEvent, type KeyboardEvent } from 'react'
 import { Plus, Trash2, X } from 'lucide-react'
 import { Modal } from '../../components/ui/Modal'
 import { Button } from '../../components/ui/Button'
 import { Input } from '../../components/ui/Input'
 import { Select } from '../../components/ui/Select'
-import { NativeSelect } from '../../components/ui/NativeSelect'
 import { DateField } from '../../components/ui/DateField'
 import { Alert } from '../../components/ui/Alert'
+import { CustomFieldsSection } from '../../components/ui/CustomFieldsSection'
 import { Table, THead, TBody, TR, TH, TD } from '../../components/ui/Table'
 import { masterDataService } from '../../services/masterDataService'
 import { salesService } from '../../services/salesService'
+import { orgConfigService } from '../../services/orgConfigService'
 import { useAuth } from '../../hooks/useAuth'
 import { toast } from '../../lib/feedback'
 import { formatMoney } from '../../lib/format'
@@ -26,6 +27,8 @@ export interface CreateSalesOrderModalProps {
   onClose: () => void
   onSuccess: () => void
   orderToEdit?: SalesOrder | null
+  /** Counter / quick-sale: focus barcode, leaner copy */
+  quickSale?: boolean
 }
 
 interface OrderItemRow {
@@ -40,6 +43,7 @@ export function CreateSalesOrderModal({
   onClose,
   onSuccess,
   orderToEdit,
+  quickSale = false,
 }: CreateSalesOrderModalProps) {
   const { organization } = useAuth()
   const currency = organization?.baseCurrency || 'INR'
@@ -57,10 +61,15 @@ export function CreateSalesOrderModal({
   const [billingAddress, setBillingAddress] = useState('')
   const [shippingAddress, setShippingAddress] = useState('')
   const [notes, setNotes] = useState('')
+  const [customFields, setCustomFields] = useState<Record<string, unknown>>({})
+  const [creditInfo, setCreditInfo] = useState<{ limit?: number; used: number; available?: number } | null>(null)
 
   const [orderItems, setOrderItems] = useState<OrderItemRow[]>([
     { rowId: 'row-1', itemId: '', orderedQuantity: '', unitPrice: '' },
   ])
+  const [barcodeScan, setBarcodeScan] = useState('')
+  const [scanBusy, setScanBusy] = useState(false)
+  const barcodeRef = useRef<HTMLInputElement>(null)
 
   const [isLoading, setIsLoading] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -75,6 +84,7 @@ export function CreateSalesOrderModal({
     Promise.resolve().then(() => {
       if (!isMounted) return
       setIsLoading(true)
+      setBarcodeScan('')
       Promise.all([
         masterDataService.getCustomers({ active: true, size: 200 }),
         masterDataService.getWarehouses({ active: true, size: 100 }),
@@ -100,6 +110,13 @@ export function CreateSalesOrderModal({
   }, [isOpen])
 
   useEffect(() => {
+    if (!isOpen || isEditing || isLoading) return
+    if (!quickSale) return
+    const t = window.setTimeout(() => barcodeRef.current?.focus(), 80)
+    return () => window.clearTimeout(t)
+  }, [isOpen, isEditing, isLoading, quickSale])
+
+  useEffect(() => {
     if (!isOpen) return
     let isMounted = true
 
@@ -117,6 +134,7 @@ export function CreateSalesOrderModal({
         setBillingAddress(orderToEdit.billingAddress || '')
         setShippingAddress(orderToEdit.shippingAddress || '')
         setNotes(orderToEdit.notes || '')
+        setCustomFields(orderToEdit.customFields || {})
 
         if (orderToEdit.items && orderToEdit.items.length > 0) {
           setOrderItems(
@@ -139,6 +157,8 @@ export function CreateSalesOrderModal({
         setBillingAddress('')
         setShippingAddress('')
         setNotes('')
+        setCustomFields({})
+        setCreditInfo(null)
         setOrderItems([{ rowId: 'row-1', itemId: '', orderedQuantity: '', unitPrice: '' }])
 
         salesService
@@ -175,6 +195,18 @@ export function CreateSalesOrderModal({
     if (cust) {
       setBillingAddress(cust.billingAddress || '')
       setShippingAddress(cust.shippingAddress || cust.billingAddress || '')
+      orgConfigService
+        .getCustomerCreditSummary(cust.id)
+        .then((res) =>
+          setCreditInfo({
+            limit: res.creditLimit,
+            used: res.creditUsed,
+            available: res.availableCredit,
+          })
+        )
+        .catch(() => setCreditInfo(null))
+    } else {
+      setCreditInfo(null)
     }
   }
 
@@ -193,6 +225,28 @@ export function CreateSalesOrderModal({
     setOrderItems((prev) => prev.filter((r) => r.rowId !== rowId))
   }
 
+  const applyPriceLookup = (rowId: string, itemIdVal: string) => {
+    if (!itemIdVal || !customerId) return
+    const itemIdNum = Number(itemIdVal)
+    const custIdNum = Number(customerId)
+    if (!Number.isFinite(itemIdNum) || !Number.isFinite(custIdNum)) return
+    masterDataService
+      .lookupItemPrice(custIdNum, itemIdNum)
+      .then((res) => {
+        if (res.unitPrice == null) return
+        setOrderItems((prev) =>
+          prev.map((r) =>
+            r.rowId === rowId && r.itemId === itemIdVal
+              ? { ...r, unitPrice: String(res.unitPrice) }
+              : r
+          )
+        )
+      })
+      .catch(() => {
+        /* keep manual price */
+      })
+  }
+
   const handleRowChange = (
     rowId: string,
     field: 'itemId' | 'orderedQuantity' | 'unitPrice',
@@ -201,6 +255,73 @@ export function CreateSalesOrderModal({
     setOrderItems((prev) =>
       prev.map((r) => (r.rowId === rowId ? { ...r, [field]: val } : r))
     )
+
+    if (field === 'itemId' && val) {
+      applyPriceLookup(rowId, val)
+    }
+  }
+
+  const upsertScannedItem = (item: Item) => {
+    setItems((prev) => (prev.some((i) => i.id === item.id) ? prev : [...prev, item]))
+    const idStr = String(item.id)
+    setOrderItems((prev) => {
+      const existing = prev.find((r) => r.itemId === idStr)
+      if (existing) {
+        const nextQty = String((Number(existing.orderedQuantity) || 0) + 1)
+        return prev.map((r) =>
+          r.rowId === existing.rowId ? { ...r, orderedQuantity: nextQty } : r
+        )
+      }
+      const empty = prev.find((r) => !r.itemId)
+      if (empty) {
+        applyPriceLookup(empty.rowId, idStr)
+        return prev.map((r) =>
+          r.rowId === empty.rowId
+            ? { ...r, itemId: idStr, orderedQuantity: r.orderedQuantity || '1' }
+            : r
+        )
+      }
+      const rowId = `row-${Date.now()}`
+      applyPriceLookup(rowId, idStr)
+      return [...prev, { rowId, itemId: idStr, orderedQuantity: '1', unitPrice: '' }]
+    })
+  }
+
+  const handleBarcodeKeyDown = async (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key !== 'Enter') return
+    e.preventDefault()
+    const code = barcodeScan.trim()
+    if (!code || scanBusy) return
+
+    setScanBusy(true)
+    setError(null)
+    try {
+      const local =
+        items.find((it) => it.barcode?.toLowerCase() === code.toLowerCase()) ||
+        items.find((it) => it.itemCode.toLowerCase() === code.toLowerCase())
+      if (local) {
+        upsertScannedItem(local)
+        setBarcodeScan('')
+        return
+      }
+
+      const page = await masterDataService.getItems({ search: code, active: true, size: 25 })
+      const match =
+        page.content.find((it) => it.barcode?.toLowerCase() === code.toLowerCase()) ||
+        page.content.find((it) => it.itemCode.toLowerCase() === code.toLowerCase()) ||
+        page.content[0]
+      if (!match) {
+        setError(`No item found for barcode / code “${code}”.`)
+        return
+      }
+      upsertScannedItem(match)
+      setBarcodeScan('')
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Barcode lookup failed.')
+    } finally {
+      setScanBusy(false)
+      barcodeRef.current?.focus()
+    }
   }
 
   const parsedNum = (raw: string) => {
@@ -271,17 +392,19 @@ export function CreateSalesOrderModal({
           shippingAddress: shippingAddress.trim() || undefined,
           notes: notes.trim() || undefined,
           items: payloadItems,
+          customFields,
         }
         await salesService.updateSalesOrder(orderToEdit.id, updatePayload)
 
+        let msg = `Sales order ${orderToEdit.orderNumber} updated`
         if (targetStatus === 'CONFIRMED') {
-          await salesService.confirmSalesOrder(orderToEdit.id)
+          const confirmed = await salesService.confirmSalesOrder(orderToEdit.id)
+          msg =
+            confirmed.approvalState === 'PENDING_APPROVAL'
+              ? `Sales order ${orderToEdit.orderNumber} submitted for approval`
+              : `Sales order ${orderToEdit.orderNumber} updated and confirmed`
         }
-        toast.success(
-          targetStatus === 'CONFIRMED'
-            ? `Sales order ${orderToEdit.orderNumber} updated and confirmed`
-            : `Sales order ${orderToEdit.orderNumber} updated`
-        )
+        toast.success(msg)
       } else {
         const createPayload: CreateSalesOrderPayload = {
           orderNumber: orderNumber.trim() || undefined,
@@ -295,12 +418,15 @@ export function CreateSalesOrderModal({
           notes: notes.trim() || undefined,
           status: targetStatus,
           items: payloadItems,
+          customFields,
         }
         const created = await salesService.createSalesOrder(createPayload)
         toast.success(
-          targetStatus === 'CONFIRMED'
-            ? `Sales order ${created.orderNumber} confirmed`
-            : `Sales order ${created.orderNumber} saved as draft`
+          created.approvalState === 'PENDING_APPROVAL'
+            ? `Sales order ${created.orderNumber} submitted for approval`
+            : targetStatus === 'CONFIRMED'
+              ? `Sales order ${created.orderNumber} confirmed`
+              : `Sales order ${created.orderNumber} saved as draft`
         )
       }
 
@@ -321,21 +447,27 @@ export function CreateSalesOrderModal({
       onClose={onClose}
       className="!max-w-[780px] max-h-[90vh] overflow-y-auto p-5 sm:p-6"
     >
-      <form onSubmit={(e) => handleSave('DRAFT', e)} className="space-y-4">
-        <div className="flex items-start justify-between border-b border-border/80 pb-3">
+      <form onSubmit={(e) => e.preventDefault()} className="space-y-4">
+        <div className="flex items-start justify-between border-b border-hairline pb-3">
           <div>
-            <h2 className="text-lg font-semibold tracking-tight text-foreground">
-              {isEditing ? `Edit sales order · ${orderNumber}` : 'Create sales order'}
+            <h2 className="text-lg font-semibold tracking-[-0.3px] text-ink">
+              {isEditing
+                ? `Edit sales order · ${orderNumber}`
+                : quickSale
+                  ? 'Quick sale'
+                  : 'Create sales order'}
             </h2>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              Select customer, dispatch warehouse, delivery schedule, and line items.
+            <p className="mt-0.5 text-xs text-ink-subtle">
+              {quickSale
+                ? 'Scan barcodes, set qty and price, confirm the counter sale.'
+                : 'Select customer, dispatch warehouse, delivery schedule, and line items.'}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="flex h-8 w-8 items-center justify-center rounded-md border border-border/80 bg-secondary/70 text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors cursor-pointer"
+            className="flex h-8 w-8 items-center justify-center rounded-md border border-hairline bg-surface-2 text-ink-subtle hover:bg-surface-2 hover:text-ink transition-colors cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
@@ -345,16 +477,16 @@ export function CreateSalesOrderModal({
 
         <div className="space-y-3">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="flex min-h-14 flex-col justify-center rounded-md border border-border/80 bg-secondary px-3.5 py-2">
-              <span className="text-xs font-medium text-muted-foreground select-none leading-none mb-1.5">
+            <div className="flex min-h-14 flex-col justify-center rounded-md border border-hairline bg-surface-2 px-3.5 py-2">
+              <span className="text-xs font-medium text-ink-subtle select-none leading-none mb-1.5">
                 Sales order number
               </span>
               <div className="flex items-center justify-between gap-2">
-                <span className="tabular-nums text-sm font-medium text-foreground">
+                <span className="tabular-nums text-sm font-medium text-ink">
                   {orderNumber}
                 </span>
                 {!isEditing && (
-                  <span className="text-xs text-muted-foreground select-none">Auto</span>
+                  <span className="text-xs text-ink-subtle select-none">Auto</span>
                 )}
               </div>
             </div>
@@ -424,15 +556,26 @@ export function CreateSalesOrderModal({
         </div>
 
         <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-semibold text-foreground">Order items</p>
-            <span className="text-xs text-muted-foreground tabular-nums">
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-xs font-semibold text-ink">Order items</p>
+            <span className="text-xs text-ink-subtle tabular-nums">
               {addedCount} {addedCount === 1 ? 'item' : 'items'} added
             </span>
           </div>
 
-          <div className="rounded-md border border-border/80 bg-card overflow-hidden">
-            <Table className="border-0 rounded-none" tableClassName="table-fixed">
+          <Input
+            ref={barcodeRef}
+            label="Scan barcode"
+            value={barcodeScan}
+            onChange={(e) => setBarcodeScan(e.target.value)}
+            onKeyDown={(e) => void handleBarcodeKeyDown(e)}
+            placeholder="Scan or type barcode / item code, then Enter"
+            disabled={isSubmitting || scanBusy}
+            className="tabular-nums"
+          />
+
+          <div className="rounded-lg border border-hairline bg-surface-1 overflow-visible">
+            <Table className="border-0 rounded-none overflow-visible" tableClassName="table-fixed">
               <THead>
                 <tr>
                   <TH className="w-[37%]">Item</TH>
@@ -454,18 +597,18 @@ export function CreateSalesOrderModal({
                   return (
                     <TR key={row.rowId}>
                       <TD className="py-2 px-3">
-                        <NativeSelect
+                        <Select
                           dense
+                          searchable
                           value={row.itemId}
-                          onChange={(e) => handleRowChange(row.rowId, 'itemId', e.target.value)}
-                        >
-                          <option value="">Select item...</option>
-                          {items.map((it) => (
-                            <option key={it.id} value={it.id}>
-                              {it.name} ({it.itemCode})
-                            </option>
-                          ))}
-                        </NativeSelect>
+                          onChange={(val) => handleRowChange(row.rowId, 'itemId', val)}
+                          placeholder="Select item..."
+                          options={items.map((it) => ({
+                            value: it.id,
+                            label: it.name,
+                            meta: [it.itemCode, it.barcode].filter(Boolean).join(' · '),
+                          }))}
+                        />
                       </TD>
 
                       <TD className="py-2 px-2">
@@ -478,11 +621,11 @@ export function CreateSalesOrderModal({
                             handleRowChange(row.rowId, 'orderedQuantity', e.target.value)
                           }
                           placeholder="1"
-                          className="h-9 w-full rounded-md border border-border/80 bg-card px-2.5 text-right text-sm tabular-nums text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:border-foreground focus:ring-1 focus:ring-foreground"
+                          className="h-9 w-full rounded-lg border border-hairline bg-surface-1 px-2.5 text-right text-sm tabular-nums text-ink placeholder:text-ink-tertiary focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/25"
                         />
                       </TD>
 
-                      <TD className="py-2 px-2 text-xs text-muted-foreground uppercase">
+                      <TD className="py-2 px-2 text-xs text-ink-subtle uppercase">
                         {selItem?.unitOfMeasure || '—'}
                       </TD>
 
@@ -494,11 +637,11 @@ export function CreateSalesOrderModal({
                           value={row.unitPrice}
                           onChange={(e) => handleRowChange(row.rowId, 'unitPrice', e.target.value)}
                           placeholder="0.00"
-                          className="h-9 w-full rounded-md border border-border/80 bg-card px-2.5 text-right text-sm tabular-nums text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:border-foreground focus:ring-1 focus:ring-foreground"
+                          className="h-9 w-full rounded-lg border border-hairline bg-surface-1 px-2.5 text-right text-sm tabular-nums text-ink placeholder:text-ink-tertiary focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/25"
                         />
                       </TD>
 
-                      <TD className="py-2 px-3 text-right tabular-nums font-medium text-foreground">
+                      <TD className="py-2 px-3 text-right tabular-nums font-medium text-ink">
                         {formatMoney(lineAmount, currency)}
                       </TD>
 
@@ -507,7 +650,7 @@ export function CreateSalesOrderModal({
                           type="button"
                           onClick={() => handleRemoveItemRow(row.rowId)}
                           aria-label="Remove item"
-                          className="rounded-md p-1.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors cursor-pointer"
+                          className="rounded-md p-1.5 text-ink-subtle hover:bg-destructive-soft hover:text-destructive transition-colors cursor-pointer"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -518,14 +661,14 @@ export function CreateSalesOrderModal({
               </TBody>
             </Table>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/80 bg-surface-muted/50 px-3 py-2.5">
-              <Button type="button" variant="outline" size="sm" onClick={handleAddItemRow}>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-hairline bg-surface-2/50 px-3 py-2.5">
+              <Button type="button" variant="secondary" size="sm" onClick={handleAddItemRow}>
                 <Plus className="h-3.5 w-3.5" />
                 Add item
               </Button>
               <div className="flex items-center gap-3">
-                <span className="text-xs font-medium text-muted-foreground">Order total</span>
-                <span className="text-base font-semibold tabular-nums text-foreground">
+                <span className="text-xs font-medium text-ink-subtle">Order total</span>
+                <span className="text-base font-semibold tabular-nums text-ink">
                   {formatMoney(calculatedTotal, currency)}
                 </span>
               </div>
@@ -533,13 +676,31 @@ export function CreateSalesOrderModal({
           </div>
         </div>
 
-        <div className="flex items-center justify-end gap-2.5 border-t border-border/80 pt-4">
+        <CustomFieldsSection
+          entityType="SALES_ORDER"
+          values={customFields}
+          onChange={setCustomFields}
+        />
+
+        {creditInfo && creditInfo.limit != null && creditInfo.limit > 0 && (
+          <Alert
+            variant={
+              creditInfo.used + calculatedTotal > creditInfo.limit ? 'warning' : 'info'
+            }
+          >
+            Customer credit: {formatMoney(creditInfo.used, currency)} used of{' '}
+            {formatMoney(creditInfo.limit, currency)} limit (Available:{' '}
+            {formatMoney(creditInfo.available ?? 0, currency)})
+          </Alert>
+        )}
+
+        <div className="flex items-center justify-end gap-2.5 border-t border-hairline pt-4">
           <Button type="button" variant="ghost" onClick={onClose} disabled={isSubmitting}>
             Cancel
           </Button>
           <Button
             type="button"
-            variant="outline"
+            variant="secondary"
             onClick={(e) => handleSave('DRAFT', e)}
             disabled={isSubmitting || isLoading}
           >

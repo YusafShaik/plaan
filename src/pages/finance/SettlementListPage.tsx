@@ -1,8 +1,15 @@
 import { useState, useEffect, useCallback, type ReactNode } from 'react'
 import {
+  Activity,
+  Building2,
+  Calendar,
   CheckCircle2,
+  CircleDollarSign,
+  CreditCard,
   Edit,
   Eye,
+  FileText,
+  Hash,
   MoreHorizontal,
   RefreshCw,
   RotateCcw,
@@ -11,11 +18,13 @@ import {
 } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { SearchInput } from '../../components/ui/Input'
+import { SummaryStrip } from '../../components/ui/SummaryStrip'
 import { Badge } from '../../components/ui/Badge'
 import {
   Table,
   THead,
   TBody,
+  TFoot,
   TR,
   TH,
   TD,
@@ -37,7 +46,7 @@ export interface SettlementRecord {
   date: string
   invoiceNumber: string
   partyName: string
-  paymentMethod: PaymentMethod
+  paymentMethod?: PaymentMethod
   amount: number
   status: 'DRAFT' | 'POSTED'
 }
@@ -56,6 +65,8 @@ export interface SettlementListPageProps<T> {
   deleteTitle: string
   deleteDescription: string
   postVerb: string
+  /** Show Method column (receipts/payments). Default true. */
+  showPaymentColumn?: boolean
   fetchList: (params: {
     search?: string
     status?: 'DRAFT' | 'POSTED'
@@ -92,6 +103,7 @@ export function SettlementListPage<T>({
   deleteTitle,
   deleteDescription,
   postVerb,
+  showPaymentColumn = true,
   fetchList,
   postItem,
   deleteItem,
@@ -104,7 +116,7 @@ export function SettlementListPage<T>({
   const [rows, setRows] = useState<T[]>([])
   const [pageData, setPageData] = useState<PageResponse<T> | null>(null)
   const [currentPage, setCurrentPage] = useState(0)
-  const [pageSize] = useState(10)
+  const [pageSize, setPageSize] = useState(10)
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<'' | 'DRAFT' | 'POSTED'>('')
   const [isLoading, setIsLoading] = useState(true)
@@ -241,8 +253,8 @@ export function SettlementListPage<T>({
                 className={cn(
                   'h-8 px-3 rounded-md text-xs font-medium border transition-colors cursor-pointer whitespace-nowrap',
                   active
-                    ? 'bg-primary text-primary-foreground border-primary'
-                    : 'bg-card text-muted-foreground border-border/80 hover:text-foreground hover:bg-secondary/50'
+                    ? 'bg-surface-3 text-ink border-hairline-strong'
+                    : 'bg-surface-1 text-ink-subtle border-hairline hover:text-ink hover:bg-surface-2'
                 )}
               >
                 {pill.label}
@@ -261,34 +273,69 @@ export function SettlementListPage<T>({
 
       {error && <Alert variant="destructive">{error}</Alert>}
 
-      <div className="rounded-md border border-border/80 bg-card shadow-xs overflow-visible">
+      <SummaryStrip
+        variant="cards"
+        items={[
+          {
+            label: 'Total records',
+            value: pageData?.totalElements ?? rows.length,
+            hint: `${rows.length} shown on page`,
+          },
+          {
+            label: 'Posted',
+            value: rows.filter((r) => toRow(r).status === 'POSTED').length,
+            tone: 'success',
+            hint: 'Invoices updated',
+          },
+          {
+            label: 'Drafts',
+            value: rows.filter((r) => toRow(r).status === 'DRAFT').length,
+            hint: 'Pending post',
+          },
+          {
+            label: 'Page total settled',
+            value: formatMoney(
+              rows.reduce((sum, r) => sum + (toRow(r).amount ?? 0), 0),
+              currency
+            ),
+            tone: 'info',
+            hint: 'Current view volume',
+          },
+        ]}
+      />
+
+      <div className="rounded-lg border border-hairline bg-surface-1 overflow-visible">
         <Table
+          variant="grid"
           className="border-0 rounded-none shadow-none bg-transparent overflow-visible"
           tableClassName="table-fixed"
         >
           <THead>
             <tr>
-              <TH className="w-[13%]">{numberHeader}</TH>
-              <TH className="w-[12%]">Invoice</TH>
-              <TH className="w-[21%]">{partyHeader}</TH>
-              <TH className="w-[11%]">Date</TH>
-              <TH className="w-[11%]">Method</TH>
-              <TH className="w-[11%] text-right">Amount</TH>
-              <TH className="w-[10%] pl-6">Status</TH>
-              <TH className="w-[11%] px-3 text-right">Actions</TH>
+              <TH className="w-10 text-center">#</TH>
+              <TH className="w-[12%]" icon={<Hash />}>{numberHeader}</TH>
+              <TH className="w-[12%]" icon={<FileText />}>Invoice</TH>
+              <TH className="w-[21%]" icon={<Building2 />}>{partyHeader}</TH>
+              <TH className="w-[10%]" icon={<Calendar />}>Date</TH>
+              {showPaymentColumn && (
+                <TH className="w-[11%]" icon={<CreditCard />}>Method</TH>
+              )}
+              <TH className="w-[12%] text-right" icon={<CircleDollarSign />}>Amount</TH>
+              <TH className="w-[10%]" icon={<Activity />}>Status</TH>
+              <TH className="w-[11%] text-right">Actions</TH>
             </tr>
           </THead>
           <TBody>
             {isLoading && rows.length === 0 ? (
               <TR>
-                <TD colSpan={8} className="py-16 text-center text-muted-foreground">
-                  <RefreshCw className="h-4 w-4 animate-spin mx-auto mb-2 text-foreground" />
+                <TD colSpan={showPaymentColumn ? 9 : 8} className="py-16 text-center text-ink-subtle">
+                  <RefreshCw className="h-4 w-4 animate-spin mx-auto mb-2 text-ink" />
                   Loading {itemLabel}...
                 </TD>
               </TR>
             ) : rows.length === 0 ? (
               <TR>
-                <TD colSpan={8} className="p-0">
+                <TD colSpan={showPaymentColumn ? 9 : 8} className="p-0">
                   <TableEmptyState
                     icon={<Wallet className="h-5 w-5" />}
                     title={emptyTitle}
@@ -299,7 +346,7 @@ export function SettlementListPage<T>({
                     }
                     action={
                       hasFilters ? (
-                        <Button variant="outline" size="sm" onClick={clearFilters}>
+                        <Button variant="secondary" size="sm" onClick={clearFilters}>
                           <RotateCcw className="h-3.5 w-3.5" />
                           Reset filters
                         </Button>
@@ -309,36 +356,43 @@ export function SettlementListPage<T>({
                 </TD>
               </TR>
             ) : (
-              rows.map((raw) => {
+              rows.map((raw, idx) => {
                 const row = toRow(raw)
                 const isPosted = row.status === 'POSTED'
                 const isBusy = processingId === row.id
 
                 return (
                   <TR key={row.id} clickable onClick={() => openDetails(raw)}>
+                    <TD className="text-center font-mono text-[11px] text-ink-tertiary">
+                      {currentPage * 10 + idx + 1}
+                    </TD>
                     <TD>
                       <span className="text-ref-link">{row.number}</span>
                     </TD>
                     <TD>
-                      <span className="text-ref text-foreground">{row.invoiceNumber}</span>
+                      <span className="text-ref text-ink">{row.invoiceNumber}</span>
                     </TD>
                     <TD>
-                      <p className="font-medium text-foreground truncate">{row.partyName}</p>
+                      <p className="font-medium text-ink truncate">{row.partyName}</p>
                     </TD>
-                    <TD className="text-muted-foreground tabular-nums">
+                    <TD className="text-ink-subtle tabular-nums">
                       {formatShortDate(row.date)}
                     </TD>
-                    <TD className="text-muted-foreground">
-                      {PAYMENT_METHOD_LABELS[row.paymentMethod]}
-                    </TD>
+                    {showPaymentColumn && (
+                      <TD className="text-ink-subtle">
+                        {row.paymentMethod
+                          ? PAYMENT_METHOD_LABELS[row.paymentMethod]
+                          : '—'}
+                      </TD>
+                    )}
                     <TD className="text-right tabular-nums font-medium">
                       {formatMoney(row.amount, currency, 2)}
                     </TD>
-                    <TD className="pl-6">
+                    <TD>
                       {isPosted ? (
-                        <Badge variant="success">Posted</Badge>
+                        <Badge variant="success" size="sm">Posted</Badge>
                       ) : (
-                        <Badge variant="neutral">Draft</Badge>
+                        <Badge variant="neutral" size="sm">Draft</Badge>
                       )}
                     </TD>
                     <TD className="px-3 text-right">
@@ -349,7 +403,7 @@ export function SettlementListPage<T>({
                         {!isPosted ? (
                           <Button
                             type="button"
-                            variant="outline"
+                            variant="secondary"
                             size="sm"
                             disabled={isBusy}
                             onClick={() => void handlePost(row)}
@@ -359,7 +413,7 @@ export function SettlementListPage<T>({
                         ) : (
                           <Button
                             type="button"
-                            variant="outline"
+                            variant="secondary"
                             size="sm"
                             onClick={() => openDetails(raw)}
                           >
@@ -371,19 +425,19 @@ export function SettlementListPage<T>({
                           type="button"
                           onClick={() => setOpenMenuId(openMenuId === row.id ? null : row.id)}
                           aria-label="Row actions"
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-transparent text-muted-foreground hover:border-border hover:bg-secondary hover:text-foreground transition-colors cursor-pointer"
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-transparent text-ink-subtle hover:border-hairline hover:bg-surface-2 hover:text-ink transition-colors cursor-pointer"
                         >
                           <MoreHorizontal className="h-4 w-4" />
                         </button>
 
                         {openMenuId === row.id && (
-                          <div className="absolute right-0 top-9 z-40 w-44 rounded-md border border-border bg-card shadow-md py-1 text-left">
+                          <div className="absolute right-0 top-9 z-40 w-44 rounded-lg border border-hairline-strong bg-surface-4 shadow-panel py-1 text-left">
                             <button
                               type="button"
                               onClick={() => openDetails(raw)}
-                              className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-foreground hover:bg-secondary/70 cursor-pointer"
+                              className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer"
                             >
-                              <Eye className="h-3.5 w-3.5 text-muted-foreground" />
+                              <Eye className="h-3.5 w-3.5 text-ink-subtle" />
                               View details
                             </button>
 
@@ -392,23 +446,23 @@ export function SettlementListPage<T>({
                                 <button
                                   type="button"
                                   onClick={() => openEdit(raw)}
-                                  className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-foreground hover:bg-secondary/70 cursor-pointer"
+                                  className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer"
                                 >
-                                  <Edit className="h-3.5 w-3.5 text-muted-foreground" />
+                                  <Edit className="h-3.5 w-3.5 text-ink-subtle" />
                                   Edit draft
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => void handlePost(row)}
-                                  className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-foreground hover:bg-secondary/70 cursor-pointer"
+                                  className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer"
                                 >
-                                  <CheckCircle2 className="h-3.5 w-3.5 text-muted-foreground" />
+                                  <CheckCircle2 className="h-3.5 w-3.5 text-ink-subtle" />
                                   {postVerb}
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => void handleDelete(row)}
-                                  className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-destructive hover:bg-destructive/10 cursor-pointer"
+                                  className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-destructive hover:bg-destructive-soft cursor-pointer"
                                 >
                                   <Trash2 className="h-3.5 w-3.5" />
                                   Delete draft
@@ -424,6 +478,23 @@ export function SettlementListPage<T>({
               })
             )}
           </TBody>
+          {rows.length > 0 && (
+            <TFoot>
+              <tr>
+                <TD colSpan={6} className="text-xs text-ink-subtle">
+                  Page summary · {rows.length} {itemLabel}
+                </TD>
+                <TD className="text-right tabular-nums font-semibold text-ink">
+                  {formatMoney(
+                    rows.reduce((s, r) => s + (toRow(r).amount ?? 0), 0),
+                    currency,
+                    2
+                  )}
+                </TD>
+                <TD colSpan={2} />
+              </tr>
+            </TFoot>
+          )}
         </Table>
 
         {pageData && (
@@ -433,6 +504,11 @@ export function SettlementListPage<T>({
             totalElements={pageData.totalElements}
             count={rows.length}
             itemLabel={itemLabel}
+            pageSize={pageSize}
+            onPageSizeChange={(sz) => {
+              setPageSize(sz)
+              setCurrentPage(0)
+            }}
             onPageChange={(nextPage) => loadRows(nextPage)}
           />
         )}

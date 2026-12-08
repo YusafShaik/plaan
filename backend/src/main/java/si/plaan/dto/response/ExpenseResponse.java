@@ -1,5 +1,6 @@
 package si.plaan.dto.response;
 
+import si.plaan.entity.ApprovalState;
 import si.plaan.entity.ExpenseStatus;
 import si.plaan.entity.PaymentMethod;
 
@@ -23,6 +24,7 @@ public record ExpenseResponse(
     boolean hasAttachment,
     String notes,
     ExpenseStatus status,
+    ApprovalState approvalState,
     LocalDateTime createdAt,
     LocalDateTime updatedAt
 ) {}

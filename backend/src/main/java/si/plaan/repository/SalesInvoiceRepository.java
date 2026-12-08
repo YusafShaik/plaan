@@ -75,4 +75,26 @@ public interface SalesInvoiceRepository extends JpaRepository<SalesInvoice, Long
             ORDER BY si.invoiceDate DESC, si.id DESC
             """)
     List<SalesInvoice> findPostedOutstandingByOrganizationId(@Param("orgId") Long orgId);
+
+    @Query("""
+            SELECT si FROM SalesInvoice si
+            WHERE si.organization.id = :orgId
+              AND si.customer.id = :customerId
+              AND si.status = si.plaan.entity.SalesInvoiceStatus.POSTED
+              AND si.outstandingAmount > 0
+            ORDER BY si.invoiceDate ASC, si.id ASC
+            """)
+    List<SalesInvoice> findPostedOutstandingByOrganizationIdAndCustomerId(
+            @Param("orgId") Long orgId,
+            @Param("customerId") Long customerId);
+
+    @Query("""
+            SELECT COALESCE(SUM(si.totalAmount), 0) FROM SalesInvoice si
+            WHERE si.organization.id = :orgId
+              AND si.salesOrder.id = :salesOrderId
+              AND si.status = si.plaan.entity.SalesInvoiceStatus.POSTED
+            """)
+    BigDecimal sumPostedTotalByOrganizationIdAndSalesOrderId(
+            @Param("orgId") Long orgId,
+            @Param("salesOrderId") Long salesOrderId);
 }

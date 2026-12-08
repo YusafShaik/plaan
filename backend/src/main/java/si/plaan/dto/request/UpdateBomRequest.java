@@ -27,6 +27,8 @@ public class UpdateBomRequest {
     @DecimalMin(value = "0.0001", message = "Output quantity must be greater than zero")
     private BigDecimal outputQuantity;
 
+    private BigDecimal expectedYieldPercent;
+
     private String notes;
 
     private boolean saveAndActivate;

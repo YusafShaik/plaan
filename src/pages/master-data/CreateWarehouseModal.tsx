@@ -86,24 +86,24 @@ export function CreateWarehouseModal({
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-xl font-semibold tracking-tight text-foreground">
+          <h2 className="text-xl font-semibold tracking-[-0.4px] text-ink">
             Add Warehouse
           </h2>
-          <p className="mt-0.5 text-xs text-muted-foreground">
+          <p className="mt-0.5 text-xs text-ink-subtle">
             Register a storage facility or depot in master directory.
           </p>
         </div>
         <button
           type="button"
           onClick={onClose}
-          className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-secondary cursor-pointer transition-colors"
+          className="p-1.5 rounded-md text-ink-subtle hover:text-ink hover:bg-surface-2 cursor-pointer transition-colors"
           title="Close"
         >
           <X className="h-4 w-4" />
         </button>
       </div>
 
-      <div className="my-4 border-t border-border" />
+      <div className="my-4 border-t border-hairline" />
 
       {error && (
         <Alert variant="destructive" className="mb-4">
@@ -112,7 +112,7 @@ export function CreateWarehouseModal({
       )}
 
       <form onSubmit={handleSubmit} className="space-y-3.5">
-        {/* Field 1: Warehouse Code (Required, auto-generated with hardcoded WH- prefix) */}
+        {/* Warehouse code — next value uses Settings workspace prefix */}
         <Input
           label="Warehouse code *"
           placeholder="e.g. WH-001"
@@ -121,7 +121,7 @@ export function CreateWarehouseModal({
           disabled={isLoading}
           className="tabular-nums font-medium"
           rightElement={
-            <span className="text-xs font-sans font-medium text-brand-deep flex items-center gap-1">
+            <span className="text-xs font-sans font-medium text-primary-hover flex items-center gap-1">
               <Sparkles className="h-3 w-3" /> Auto
             </span>
           }
@@ -168,10 +168,10 @@ export function CreateWarehouseModal({
         />
 
         {/* Footer Actions matching reference */}
-        <div className="mt-6 flex items-center justify-end gap-3 pt-3 border-t border-border">
+        <div className="mt-6 flex items-center justify-end gap-3 pt-3 border-t border-hairline">
           <Button
             type="button"
-            variant="outline"
+            variant="secondary"
             onClick={onClose}
             disabled={isLoading}
           >

@@ -35,6 +35,7 @@ export interface DashboardAttention {
   overdueSupplierInvoices: number
   overdueMaintenancePlans: number
   equipmentBreakdowns: number
+  lotsExpiringSoon?: number
 }
 
 export interface DashboardOverview {

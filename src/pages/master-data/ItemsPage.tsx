@@ -1,24 +1,41 @@
 import { useEffect, useState, useCallback, useMemo, useRef } from 'react'
 import {
+  Activity,
+  Check,
+  Download,
   Filter,
+  Hash,
+  Layers,
   MoreHorizontal,
   Package,
+  Plus,
   Power,
-  ChevronLeft,
-  ChevronRight,
-  X,
-  Download,
   RotateCcw,
-  Check,
+  Ruler,
+  X,
 } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { SearchInput } from '../../components/ui/Input'
-import { KpiCard, KpiCardGrid } from '../../components/ui/KpiCard'
+import { SummaryStrip } from '../../components/ui/SummaryStrip'
 import { Badge } from '../../components/ui/Badge'
-import { Table, THead, TBody, TR, TH, TD, TableEmptyState } from '../../components/ui/Table'
+import {
+  Table,
+  THead,
+  TBody,
+  TFoot,
+  TR,
+  TH,
+  TD,
+  TableEmptyState,
+  TablePagination,
+} from '../../components/ui/Table'
+import { useTableCursor } from '../../hooks/useWorkspaceHotkeys'
 import { CreateItemModal } from './CreateItemModal'
+import { CreateVariantsModal } from './CreateVariantsModal'
 import { masterDataService } from '../../services/masterDataService'
+import { downloadCsv, fetchAllForExport } from '../../lib/export'
 import { toast } from '../../lib/feedback'
+import { cn } from '../../lib/cn'
 import type {
   Item,
   ItemType,
@@ -43,7 +60,8 @@ export function ItemsPage({
   const [summary, setSummary] = useState<ItemSummary | null>(null)
   const [pageData, setPageData] = useState<PageResponse<Item> | null>(null)
   const [currentPage, setCurrentPage] = useState(0)
-  const [pageSize] = useState(10)
+  const [pageSize, setPageSize] = useState(10)
+  const [isExporting, setIsExporting] = useState(false)
   const [search, setSearch] = useState('')
   const [selectedTypeFilter, setSelectedTypeFilter] = useState<string>('all')
   const [selectedStatusFilter, setSelectedStatusFilter] = useState<string>('all')
@@ -52,6 +70,7 @@ export function ItemsPage({
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [activeMenuId, setActiveMenuId] = useState<number | null>(null)
+  const [variantsParent, setVariantsParent] = useState<Item | null>(null)
 
   const isModalOpen = controlledModalOpen !== undefined ? controlledModalOpen : internalModalOpen
   const setIsModalOpen = setControlledModalOpen || setInternalModalOpen
@@ -153,27 +172,47 @@ export function ItemsPage({
     }
   }
 
-  const handleExport = () => {
-    if (items.length === 0) return
-    const headers = ['Item Code', 'Item Name', 'Type', 'Unit of Measure', 'Status', 'Description']
-    const rows = items.map((i) => [
-      `"${i.itemCode.replace(/"/g, '""')}"`,
-      `"${i.name.replace(/"/g, '""')}"`,
-      `"${i.itemType.name.replace(/"/g, '""')}"`,
-      `"${i.unitOfMeasure.replace(/"/g, '""')}"`,
-      i.active ? 'Active' : 'Inactive',
-      `"${(i.description || '').replace(/"/g, '""')}"`,
-    ])
-    const csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n')
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.setAttribute('download', `plaan-items-${new Date().toISOString().slice(0, 10)}.csv`)
-    document.body.appendChild(link)
-    link.click()
-    document.body.removeChild(link)
-    URL.revokeObjectURL(url)
+  const { cursorIndex } = useTableCursor(items, undefined, isModalOpen)
+
+  const handleExport = async () => {
+    if (items.length === 0 || isExporting) return
+    setIsExporting(true)
+    try {
+      const typeId = selectedTypeFilter !== 'all' ? Number(selectedTypeFilter) : undefined
+      const active =
+        selectedStatusFilter === 'active'
+          ? true
+          : selectedStatusFilter === 'inactive'
+          ? false
+          : undefined
+      const all = await fetchAllForExport(
+        (size) =>
+          masterDataService.getItems({
+            search: search.trim() || undefined,
+            typeId,
+            active,
+            page: 0,
+            size,
+          }),
+        pageData?.totalElements
+      )
+      downloadCsv(
+        `plaan-items-${new Date().toISOString().slice(0, 10)}.csv`,
+        ['Item Code', 'Item Name', 'Type', 'Unit of Measure', 'Status', 'Description'],
+        all.map((i) => [
+          i.itemCode,
+          i.name,
+          i.itemType.name,
+          i.unitOfMeasure,
+          i.active ? 'Active' : 'Inactive',
+          i.description || '',
+        ])
+      )
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Failed to export items')
+    } finally {
+      setIsExporting(false)
+    }
   }
 
   const selectedTypeName = useMemo(() => {
@@ -196,10 +235,10 @@ export function ItemsPage({
       {showHeader && (
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h1 className="text-[26px] leading-[28px] font-semibold tracking-tight text-foreground">
+            <h1 className="text-headline text-ink">
               Items
             </h1>
-            <p className="text-sm font-normal text-muted-foreground mt-1">
+            <p className="text-sm font-normal text-ink-subtle mt-1">
               Manage materials, components and finished products.
             </p>
           </div>
@@ -213,17 +252,23 @@ export function ItemsPage({
         </div>
       )}
 
-      <KpiCardGrid columns={3}>
-        <KpiCard label="Total items" value={summary?.totalItems ?? items.length} />
-        <KpiCard
-          label="Active items"
-          value={summary?.activeItems ?? items.filter((i) => i.active).length}
-        />
-        <KpiCard
-          label="Inactive items"
-          value={summary?.inactiveItems ?? items.filter((i) => !i.active).length}
-        />
-      </KpiCardGrid>
+      <SummaryStrip
+        items={[
+          { label: 'Total items', value: summary?.totalItems ?? items.length },
+          {
+            label: 'Active',
+            value: summary?.activeItems ?? items.filter((i) => i.active).length,
+            tone:
+              (summary?.activeItems ?? items.filter((i) => i.active).length) > 0
+                ? 'success'
+                : 'default',
+          },
+          {
+            label: 'Inactive',
+            value: summary?.inactiveItems ?? items.filter((i) => !i.active).length,
+          },
+        ]}
+      />
 
       {/* 3. Toolbar: Search + Filter on Left, Export on Right */}
       <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
@@ -231,7 +276,7 @@ export function ItemsPage({
           <SearchInput
             value={search}
             onChange={setSearch}
-            placeholder="Search name or code..."
+            placeholder="Search name, code, barcode, HSN..."
           />
 
           {/* Filter Dropdown Button & Popover */}
@@ -239,30 +284,30 @@ export function ItemsPage({
             <button
               type="button"
               onClick={() => setIsFilterOpen(!isFilterOpen)}
-              className={`h-9 w-9 flex items-center justify-center rounded-md border transition-colors cursor-pointer relative ${
+              className={`h-8 w-8 flex items-center justify-center rounded-md border transition-colors cursor-pointer relative ${
                 isFilterOpen || hasActiveFilters
-                  ? 'border-foreground bg-secondary text-foreground'
-                  : 'border-border bg-card text-muted-foreground hover:text-foreground'
+                  ? 'border-primary bg-surface-2 text-ink'
+                  : 'border-hairline bg-surface-1 text-ink-subtle hover:text-ink'
               }`}
               title="Filter by type or status"
             >
-              <Filter className="h-4 w-4" />
+              <Filter className="h-3.5 w-3.5" />
               {hasActiveFilters && (
-                <span className="absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-md bg-foreground" />
+                <span className="absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full bg-primary" />
               )}
             </button>
 
             {isFilterOpen && (
-              <div className="absolute left-0 top-full mt-2 z-30 w-72 rounded-md border border-border bg-card p-3.5 shadow-panel animate-in fade-in-50 zoom-in-95 duration-150">
-                <div className="flex items-center justify-between pb-2.5 border-b border-border">
-                  <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+              <div className="absolute left-0 top-full mt-2 z-30 w-72 rounded-lg border border-hairline-strong bg-surface-4 p-3.5 shadow-panel animate-in fade-in-50 zoom-in-95 duration-150">
+                <div className="flex items-center justify-between pb-2.5 border-b border-hairline">
+                  <span className="text-xs font-semibold text-ink-subtle uppercase tracking-wider">
                     Filter by
                   </span>
                   {hasActiveFilters && (
                     <button
                       type="button"
                       onClick={clearAllFilters}
-                      className="text-xs font-medium text-muted-foreground hover:text-foreground flex items-center gap-1 cursor-pointer"
+                      className="text-xs font-medium text-ink-subtle hover:text-ink flex items-center gap-1 cursor-pointer"
                     >
                       <RotateCcw className="h-3 w-3" />
                       <span>Reset</span>
@@ -271,8 +316,8 @@ export function ItemsPage({
                 </div>
 
                 {/* Filter by Item Type */}
-                <div className="py-2.5 border-b border-border">
-                  <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">
+                <div className="py-2.5 border-b border-hairline">
+                  <p className="text-xs font-semibold text-ink-subtle uppercase tracking-wider mb-2">
                     Item Type
                   </p>
                   <div className="max-h-44 overflow-y-auto space-y-1">
@@ -284,13 +329,13 @@ export function ItemsPage({
                       }}
                       className={`flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-sm transition-colors cursor-pointer ${
                         selectedTypeFilter === 'all'
-                          ? 'bg-secondary font-medium text-foreground'
-                          : 'text-muted-foreground hover:bg-secondary/60 hover:text-foreground'
+                          ? 'bg-surface-2 font-medium text-ink'
+                          : 'text-ink-subtle hover:bg-surface-2 hover:text-ink'
                       }`}
                     >
                       <span>All Types</span>
                       {selectedTypeFilter === 'all' && (
-                        <Check className="h-4 w-4 text-brand-deep" />
+                        <Check className="h-4 w-4 text-primary-hover" />
                       )}
                     </button>
 
@@ -304,13 +349,13 @@ export function ItemsPage({
                         }}
                         className={`flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-sm transition-colors cursor-pointer ${
                           selectedTypeFilter === String(type.id)
-                            ? 'bg-secondary font-medium text-foreground'
-                            : 'text-muted-foreground hover:bg-secondary/60 hover:text-foreground'
+                            ? 'bg-surface-2 font-medium text-ink'
+                            : 'text-ink-subtle hover:bg-surface-2 hover:text-ink'
                         }`}
                       >
                         <span className="truncate">{type.name}</span>
                         {selectedTypeFilter === String(type.id) && (
-                          <Check className="h-4 w-4 text-brand-deep" />
+                          <Check className="h-4 w-4 text-primary-hover" />
                         )}
                       </button>
                     ))}
@@ -319,7 +364,7 @@ export function ItemsPage({
 
                 {/* Filter by Status */}
                 <div className="pt-2.5">
-                  <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">
+                  <p className="text-xs font-semibold text-ink-subtle uppercase tracking-wider mb-2">
                     Status
                   </p>
                   <div className="space-y-1">
@@ -337,13 +382,13 @@ export function ItemsPage({
                         }}
                         className={`flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-sm transition-colors cursor-pointer ${
                           selectedStatusFilter === s.value
-                            ? 'bg-secondary font-medium text-foreground'
-                            : 'text-muted-foreground hover:bg-secondary/60 hover:text-foreground'
+                            ? 'bg-surface-2 font-medium text-ink'
+                            : 'text-ink-subtle hover:bg-surface-2 hover:text-ink'
                         }`}
                       >
                         <span>{s.label}</span>
                         {selectedStatusFilter === s.value && (
-                          <Check className="h-4 w-4 text-brand-deep" />
+                          <Check className="h-4 w-4 text-primary-hover" />
                         )}
                       </button>
                     ))}
@@ -354,13 +399,13 @@ export function ItemsPage({
           </div>
 
           {selectedTypeName && (
-            <span className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1 text-xs text-foreground">
-              <span className="text-muted-foreground">Type:</span>
+            <span className="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-surface-1 px-2.5 py-1 text-xs text-ink">
+              <span className="text-ink-subtle">Type:</span>
               <span className="font-medium">{selectedTypeName}</span>
               <button
                 type="button"
                 onClick={() => setSelectedTypeFilter('all')}
-                className="p-0.5 rounded-md hover:bg-secondary text-muted-foreground hover:text-foreground cursor-pointer"
+                className="p-0.5 rounded-md hover:bg-surface-2 text-ink-subtle hover:text-ink cursor-pointer"
                 title="Clear type filter"
               >
                 <X className="h-3 w-3" />
@@ -369,15 +414,15 @@ export function ItemsPage({
           )}
 
           {selectedStatusFilter !== 'all' && (
-            <span className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1 text-xs text-foreground">
-              <span className="text-muted-foreground">Status:</span>
+            <span className="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-surface-1 px-2.5 py-1 text-xs text-ink">
+              <span className="text-ink-subtle">Status:</span>
               <span className="font-medium">
                 {selectedStatusFilter === 'active' ? 'Active' : 'Inactive'}
               </span>
               <button
                 type="button"
                 onClick={() => setSelectedStatusFilter('all')}
-                className="p-0.5 rounded-md hover:bg-secondary text-muted-foreground hover:text-foreground cursor-pointer"
+                className="p-0.5 rounded-md hover:bg-surface-2 text-ink-subtle hover:text-ink cursor-pointer"
                 title="Clear status filter"
               >
                 <X className="h-3 w-3" />
@@ -389,7 +434,7 @@ export function ItemsPage({
             <button
               type="button"
               onClick={clearAllFilters}
-              className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground underline underline-offset-4 cursor-pointer"
+              className="inline-flex items-center gap-1.5 text-xs text-ink-subtle hover:text-ink underline underline-offset-4 cursor-pointer"
             >
               <RotateCcw className="h-3 w-3" />
               Reset
@@ -401,77 +446,129 @@ export function ItemsPage({
           type="button"
           onClick={handleExport}
           disabled={items.length === 0}
-          className="ml-auto flex h-9 items-center gap-1.5 rounded-md border border-border bg-card px-3 text-xs font-medium text-foreground hover:bg-secondary disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
+          className="ml-auto flex h-9 items-center gap-1.5 rounded-lg border border-hairline bg-surface-1 px-3 text-xs font-medium text-ink hover:bg-surface-2 disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
         >
-          <Download className="h-3.5 w-3.5 text-muted-foreground" />
+          <Download className="h-3.5 w-3.5 text-ink-subtle" />
           <span className="hidden sm:inline">Export</span>
         </button>
       </div>
 
       {/* 4. Clean Enterprise Data Table */}
-      <Table tableClassName="table-fixed">
-        <THead>
-          <tr>
-            <TH className="w-[18%]">Item code</TH>
-            <TH className="w-[34%]">Item name</TH>
-            <TH className="w-[20%]">Type</TH>
-            <TH className="w-[10%]">UOM</TH>
-            <TH className="w-[12%]">Status</TH>
-            <TH className="w-[6%] text-right" />
-          </tr>
-        </THead>
-        <TBody>
+      <div className="rounded-lg border border-hairline bg-surface-1 overflow-visible">
+        <Table className="border-0 rounded-t-lg rounded-b-none overflow-visible" tableClassName="table-fixed">
+          <THead>
+            <tr>
+              <TH className="w-[4%] text-center">#</TH>
+              <TH icon={<Hash />} className="w-[17%]">Item code</TH>
+              <TH icon={<Package />} className="w-[33%]">Item name</TH>
+              <TH icon={<Layers />} className="w-[18%]">Type</TH>
+              <TH icon={<Ruler />} className="w-[10%]">UOM</TH>
+              <TH icon={<Activity />} className="w-[11%]">Status</TH>
+              <TH className="w-[7%] text-right" />
+            </tr>
+          </THead>
+          <TBody>
             {isLoading ? (
               <TR>
-                <TD colSpan={6} className="py-16 text-center text-muted-foreground font-normal">
+                <TD colSpan={7} className="py-16 text-center text-ink-subtle font-normal">
                   Loading items...
                 </TD>
               </TR>
             ) : error ? (
               <TR>
-                <TD colSpan={6} className="py-16 text-center text-destructive font-normal">
+                <TD colSpan={7} className="py-16 text-center text-destructive font-normal">
                   {error}
                 </TD>
               </TR>
             ) : items.length === 0 ? (
               <TR>
-                <TD colSpan={6} className="p-0">
+                <TD colSpan={7} className="p-0">
                   <TableEmptyState
                     icon={<Package className="h-5 w-5" />}
                     title="No items found"
                     description={
                       search || selectedTypeFilter !== 'all' || selectedStatusFilter !== 'all'
                         ? 'Try clearing your filters or changing your search terms.'
-                        : 'Create your first item using "+ Add item" above.'
+                        : 'Create your first raw material, component, or finished product.'
+                    }
+                    action={
+                      hasActiveFilters || search ? (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => {
+                            setSearch('')
+                            clearAllFilters()
+                          }}
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" />
+                          Reset filters
+                        </Button>
+                      ) : (
+                        <Button variant="primary" size="sm" onClick={() => setIsModalOpen(true)}>
+                          <Plus className="h-3.5 w-3.5" />
+                          Add item
+                        </Button>
+                      )
                     }
                   />
                 </TD>
               </TR>
             ) : (
-              items.map((item) => (
+              items.map((item, idx) => (
                 <TR
                   key={item.id}
                   clickable
-                  className="group"
+                  className={cn(
+                    'group',
+                    cursorIndex === idx && 'bg-surface-2 ring-1 ring-inset ring-primary/40'
+                  )}
                 >
-                  <TD className="text-ref text-foreground">
+                  <TD className="text-center font-mono text-xs text-ink-tertiary">
+                    {currentPage * pageSize + idx + 1}
+                  </TD>
+
+                  <TD className="text-ref text-ink">
                     {item.itemCode}
                   </TD>
 
                   <TD>
-                    <p className="font-medium text-foreground">{item.name}</p>
+                    <p className="font-medium text-ink truncate">{item.name}</p>
+                    {item.parentItemCode && (
+                      <span className="block text-xs text-ref text-ink-subtle tabular-nums">
+                        Variant of {item.parentItemCode}
+                      </span>
+                    )}
+                    {!item.parentItemId && (item.variantCount ?? 0) > 0 && (
+                      <span className="block text-xs text-ink-subtle tabular-nums">
+                        {item.variantCount} variant{item.variantCount === 1 ? '' : 's'}
+                      </span>
+                    )}
                   </TD>
 
-                  <TD className="font-normal">
+                  <TD className="font-normal truncate">
                     {item.itemType.name}
                   </TD>
 
                   <TD className="font-normal">
-                    {item.unitOfMeasure}
+                    <span className="text-ink">{item.unitOfMeasure}</span>
+                    {item.alternateUnitOfMeasure && item.unitsPerAlternate != null && (
+                      <span className="block text-xs text-ink-subtle tabular-nums">
+                        1 {item.alternateUnitOfMeasure} = {item.unitsPerAlternate}{' '}
+                        {item.unitOfMeasure}
+                      </span>
+                    )}
+                    {(item.hsnCode || item.barcode) && (
+                      <span className="block text-xs text-ref text-ink-subtle tabular-nums">
+                        {[item.hsnCode ? `HSN ${item.hsnCode}` : null, item.barcode ? `BC ${item.barcode}` : null]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </span>
+                    )}
                   </TD>
 
                   <TD>
-                    <Badge variant={item.active ? 'success' : 'neutral'}>
+                    <Badge variant={item.active ? 'success' : 'neutral'} size="sm">
                       {item.active ? 'Active' : 'Inactive'}
                     </Badge>
                   </TD>
@@ -483,7 +580,7 @@ export function ItemsPage({
                         e.stopPropagation()
                         setActiveMenuId(activeMenuId === item.id ? null : item.id)
                       }}
-                      className="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-secondary cursor-pointer transition-colors"
+                      className="p-1 rounded-md text-ink-subtle hover:text-ink hover:bg-surface-2 cursor-pointer transition-colors"
                       title="More actions"
                     >
                       <MoreHorizontal className="h-4 w-4" />
@@ -492,15 +589,28 @@ export function ItemsPage({
                     {activeMenuId === item.id && (
                       <div
                         ref={actionMenuRef}
-                        className="absolute right-4 top-10 z-20 w-40 rounded-md border border-border bg-card p-1 shadow-panel animate-in fade-in-50 zoom-in-95 duration-100"
+                        className="absolute right-4 top-10 z-20 w-44 rounded-lg border border-hairline-strong bg-surface-4 p-1 shadow-panel animate-in fade-in-50 zoom-in-95 duration-100"
                         onClick={(e) => e.stopPropagation()}
                       >
+                        {!item.parentItemId && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActiveMenuId(null)
+                              setVariantsParent(item)
+                            }}
+                            className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer transition-colors"
+                          >
+                            <Layers className="h-3.5 w-3.5 text-ink-subtle" />
+                            <span>Generate variants</span>
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => handleToggleStatus(item)}
-                          className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-xs font-medium text-foreground hover:bg-secondary cursor-pointer transition-colors"
+                          className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer transition-colors"
                         >
-                          <Power className="h-3.5 w-3.5 text-muted-foreground" />
+                          <Power className="h-3.5 w-3.5 text-ink-subtle" />
                           <span>{item.active ? 'Deactivate' : 'Activate'}</span>
                         </button>
                       </div>
@@ -509,55 +619,35 @@ export function ItemsPage({
                 </TR>
               ))
             )}
-        </TBody>
-      </Table>
+          </TBody>
+          {items.length > 0 && (
+            <TFoot>
+              <tr>
+                <td colSpan={7} className="text-ink-subtle">
+                  Page summary · {items.length} {items.length === 1 ? 'item' : 'items'}
+                </td>
+              </tr>
+            </TFoot>
+          )}
+        </Table>
 
-      {/* 5. Pagination Bar */}
-      {pageData && pageData.totalPages > 1 && (
-        <div className="flex items-center justify-between border-t border-border pt-4">
-          <p className="text-sm text-muted-foreground">
-            Showing{' '}
-            <span className="font-medium text-foreground">
-              {currentPage * pageSize + 1}
-            </span>{' '}
-            to{' '}
-            <span className="font-medium text-foreground">
-              {Math.min((currentPage + 1) * pageSize, pageData.totalElements)}
-            </span>{' '}
-            of{' '}
-            <span className="font-medium text-foreground">
-              {pageData.totalElements}
-            </span>{' '}
-            items
-          </p>
-
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={pageData.first || isLoading}
-              onClick={() => loadItems(currentPage - 1)}
-              className="gap-1 rounded-md px-3"
-            >
-              <ChevronLeft className="h-4 w-4" />
-              <span>Previous</span>
-            </Button>
-            <span className="text-xs text-muted-foreground px-2">
-              Page {currentPage + 1} of {pageData.totalPages}
-            </span>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={pageData.last || isLoading}
-              onClick={() => loadItems(currentPage + 1)}
-              className="gap-1 rounded-md px-3"
-            >
-              <span>Next</span>
-              <ChevronRight className="h-4 w-4" />
-            </Button>
-          </div>
-        </div>
-      )}
+        {/* 5. Pagination Bar */}
+        {pageData && (
+          <TablePagination
+            page={currentPage}
+            totalPages={pageData.totalPages}
+            totalElements={pageData.totalElements}
+            count={items.length}
+            itemLabel="items"
+            pageSize={pageSize}
+            onPageSizeChange={(sz) => {
+              setPageSize(sz)
+              setCurrentPage(0)
+            }}
+            onPageChange={loadItems}
+          />
+        )}
+      </div>
 
       {/* 6. Modal for Adding New Item */}
       <CreateItemModal
@@ -565,6 +655,16 @@ export function ItemsPage({
         onClose={() => setIsModalOpen(false)}
         itemTypes={itemTypes}
         onSubmit={handleCreateItem}
+      />
+
+      <CreateVariantsModal
+        isOpen={variantsParent != null}
+        parentItem={variantsParent}
+        onClose={() => setVariantsParent(null)}
+        onSuccess={() => {
+          loadItems(currentPage)
+          loadSummary()
+        }}
       />
     </div>
   )

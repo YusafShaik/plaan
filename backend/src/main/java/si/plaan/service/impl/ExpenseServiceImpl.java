@@ -35,6 +35,7 @@ public class ExpenseServiceImpl implements ExpenseService {
     private final ExpenseRepository expenseRepository;
     private final ExpenseCategoryRepository expenseCategoryRepository;
     private final OrganizationRepository organizationRepository;
+    private final si.plaan.service.ApprovalSubmissionService approvalSubmissionService;
 
     private static final String EXP_PREFIX = "EXP-";
     private static final List<String> DEFAULT_CATEGORIES = List.of(
@@ -179,6 +180,19 @@ public class ExpenseServiceImpl implements ExpenseService {
                 .build();
 
         Expense saved = expenseRepository.save(expense);
+        if (target == ExpenseStatus.POSTED
+                && approvalSubmissionService.submitIfRequired(
+                        orgId,
+                        si.plaan.entity.ApprovalEntityType.EXPENSE,
+                        saved.getId(),
+                        saved.getExpenseNumber(),
+                        "Expense " + saved.getExpenseNumber() + " · " + saved.getDescription(),
+                        saved.getAmount(),
+                        java.util.Map.of()).isPresent()) {
+            saved.setStatus(ExpenseStatus.DRAFT);
+            saved.setApprovalState(si.plaan.entity.ApprovalState.PENDING_APPROVAL);
+            saved = expenseRepository.save(saved);
+        }
         log.info("Created expense {} status {} for org {}", saved.getExpenseNumber(), saved.getStatus(), orgId);
         return mapToResponse(saved);
     }
@@ -233,6 +247,18 @@ public class ExpenseServiceImpl implements ExpenseService {
                 .orElseThrow(() -> new ResourceNotFoundException("Expense not found with id: " + id));
         if (expense.getStatus() == ExpenseStatus.POSTED) {
             throw new IllegalStateException("Expense " + expense.getExpenseNumber() + " is already posted");
+        }
+        if (expense.getApprovalState() != si.plaan.entity.ApprovalState.APPROVED
+                && approvalSubmissionService.submitIfRequired(
+                        orgId,
+                        si.plaan.entity.ApprovalEntityType.EXPENSE,
+                        expense.getId(),
+                        expense.getExpenseNumber(),
+                        "Expense " + expense.getExpenseNumber() + " · " + expense.getDescription(),
+                        expense.getAmount(),
+                        java.util.Map.of()).isPresent()) {
+            expense.setApprovalState(si.plaan.entity.ApprovalState.PENDING_APPROVAL);
+            return mapToResponse(expenseRepository.save(expense));
         }
         expense.setStatus(ExpenseStatus.POSTED);
         Expense saved = expenseRepository.save(expense);
@@ -365,6 +391,7 @@ public class ExpenseServiceImpl implements ExpenseService {
                 expense.getAttachmentData() != null && !expense.getAttachmentData().isBlank(),
                 expense.getNotes(),
                 expense.getStatus(),
+                expense.getApprovalState() != null ? expense.getApprovalState() : si.plaan.entity.ApprovalState.NOT_REQUIRED,
                 expense.getCreatedAt(),
                 expense.getUpdatedAt()
         );

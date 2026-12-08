@@ -1,16 +1,28 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
-  ChevronLeft,
-  ChevronRight,
+  Activity,
   Cog,
   Edit,
   Eye,
+  Hash,
+  MapPin,
   RotateCcw,
+  Wrench,
 } from 'lucide-react'
-import { Button } from '../../components/ui/Button'
 import { SearchInput } from '../../components/ui/Input'
 import { Badge } from '../../components/ui/Badge'
-import { Table, THead, TBody, TR, TH, TD, RefLink } from '../../components/ui/Table'
+import { SummaryStrip } from '../../components/ui/SummaryStrip'
+import {
+  Table,
+  THead,
+  TBody,
+  TR,
+  TH,
+  TD,
+  RefLink,
+  TableEmptyState,
+  TablePagination,
+} from '../../components/ui/Table'
 import { NativeSelect } from '../../components/ui/NativeSelect'
 import { Alert } from '../../components/ui/Alert'
 import { CreateEquipmentModal } from './CreateEquipmentModal'
@@ -30,9 +42,9 @@ const OPS_LABEL: Record<EquipmentOperationalStatus, string> = {
 }
 
 function operationalBadge(status: EquipmentOperationalStatus) {
-  if (status === 'OPERATIONAL') return <Badge variant="success">{OPS_LABEL[status]}</Badge>
-  if (status === 'UNDER_MAINTENANCE') return <Badge variant="warning">{OPS_LABEL[status]}</Badge>
-  return <Badge variant="destructive">{OPS_LABEL[status]}</Badge>
+  if (status === 'OPERATIONAL') return <Badge variant="success" size="sm">{OPS_LABEL[status]}</Badge>
+  if (status === 'UNDER_MAINTENANCE') return <Badge variant="warning" size="sm">{OPS_LABEL[status]}</Badge>
+  return <Badge variant="destructive" size="sm">{OPS_LABEL[status]}</Badge>
 }
 
 export interface EquipmentPageProps {
@@ -47,7 +59,7 @@ export function EquipmentPage({
   const [equipment, setEquipment] = useState<Equipment[]>([])
   const [pageData, setPageData] = useState<PageResponse<Equipment> | null>(null)
   const [currentPage, setCurrentPage] = useState(0)
-  const [pageSize] = useState(10)
+  const [pageSize, setPageSize] = useState(10)
   const [search, setSearch] = useState('')
   const [opsFilter, setOpsFilter] = useState<EquipmentOperationalStatus | ''>('')
   const [recordFilter, setRecordFilter] = useState<EquipmentRecordStatus | ''>('')
@@ -138,7 +150,7 @@ export function EquipmentPage({
                 setOpsFilter('')
                 setRecordFilter('')
               }}
-              className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground underline cursor-pointer ml-1"
+              className="inline-flex items-center gap-1.5 text-xs text-ink-subtle hover:text-ink underline cursor-pointer ml-1"
             >
               <RotateCcw className="h-3 w-3" />
               Reset
@@ -149,51 +161,86 @@ export function EquipmentPage({
 
       {error && <Alert variant="destructive">{error}</Alert>}
 
-      <div className="overflow-hidden rounded-md border border-border bg-card shadow-xs">
-        <Table className="border-0 rounded-none shadow-none bg-transparent" tableClassName="table-fixed">
+      <SummaryStrip
+        variant="cards"
+        items={[
+          {
+            label: 'Total equipment',
+            value: pageData?.totalElements ?? equipment.length,
+            hint: `${equipment.length} shown on page`,
+          },
+          {
+            label: 'Operational',
+            value: equipment.filter((e) => e.operationalStatus === 'OPERATIONAL').length,
+            hint: 'Available for production',
+            tone: 'success',
+          },
+          {
+            label: 'Under maintenance',
+            value: equipment.filter((e) => e.operationalStatus === 'UNDER_MAINTENANCE').length,
+            hint: 'Scheduled service',
+            tone: equipment.some((e) => e.operationalStatus === 'UNDER_MAINTENANCE')
+              ? 'warning'
+              : 'default',
+          },
+          {
+            label: 'Breakdowns',
+            value: equipment.filter((e) => e.operationalStatus === 'BREAKDOWN').length,
+            hint: 'Immediate attention',
+            tone: equipment.some((e) => e.operationalStatus === 'BREAKDOWN')
+              ? 'destructive'
+              : 'default',
+          },
+        ]}
+      />
+
+      <div className="rounded-lg border border-hairline bg-surface-1 overflow-hidden">
+        <Table className="border-0 rounded-none overflow-visible" tableClassName="table-fixed">
           <THead>
             <tr>
-              <TH className="w-[16%]">Code</TH>
-              <TH className="w-[32%]">Equipment</TH>
-              <TH className="w-[24%]">Location</TH>
-              <TH className="w-[16%]">Status</TH>
+              <TH className="w-[4%] text-center">#</TH>
+              <TH icon={<Hash />} className="w-[15%]">Code</TH>
+              <TH icon={<Wrench />} className="w-[31%]">Equipment</TH>
+              <TH icon={<MapPin />} className="w-[22%]">Location</TH>
+              <TH icon={<Activity />} className="w-[16%]">Status</TH>
               <TH className="w-[12%] text-right">Actions</TH>
             </tr>
           </THead>
           <TBody>
             {isLoading && equipment.length === 0 ? (
               <TR>
-                <TD colSpan={5} className="py-16 text-center text-muted-foreground">
+                <TD colSpan={6} className="py-16 text-center text-ink-subtle">
                   Loading equipment...
                 </TD>
               </TR>
             ) : equipment.length === 0 ? (
               <TR>
-                <TD colSpan={5} className="py-16 text-center text-muted-foreground">
-                  <div className="flex flex-col items-center gap-2">
-                    <Cog className="h-8 w-8 text-muted-foreground/60" />
-                    <p className="text-sm font-medium text-foreground">No equipment found.</p>
-                    <p className="text-xs text-muted-foreground">
-                      Register machines before creating maintenance plans or work orders.
-                    </p>
-                  </div>
+                <TD colSpan={6} className="p-0">
+                  <TableEmptyState
+                    icon={<Cog className="h-5 w-5" />}
+                    title="No equipment found"
+                    description="Register machines before creating maintenance plans or work orders."
+                  />
                 </TD>
               </TR>
             ) : (
-              equipment.map((row) => (
+              equipment.map((row, idx) => (
                 <TR
                   key={row.id}
-                  className="cursor-pointer"
+                  clickable
                   onClick={() => openDetails(row)}
                 >
+                  <TD className="text-center font-mono text-xs text-ink-tertiary">
+                    {currentPage * pageSize + idx + 1}
+                  </TD>
                   <TD>
                     <RefLink>{row.equipmentCode}</RefLink>
                     {row.recordStatus === 'INACTIVE' && (
-                      <span className="ml-2 text-xs text-muted-foreground">Inactive</span>
+                      <span className="ml-2 text-xs text-ink-subtle">Inactive</span>
                     )}
                   </TD>
-                  <TD className="font-medium text-foreground">{row.equipmentName}</TD>
-                  <TD>{row.location || '—'}</TD>
+                  <TD className="font-medium text-ink truncate">{row.equipmentName}</TD>
+                  <TD className="truncate text-ink-subtle">{row.location || '—'}</TD>
                   <TD>{operationalBadge(row.operationalStatus)}</TD>
                   <TD className="text-right">
                     <div
@@ -204,7 +251,7 @@ export function EquipmentPage({
                         type="button"
                         title="View"
                         onClick={() => openDetails(row)}
-                        className="rounded-md p-1.5 text-muted-foreground hover:bg-secondary hover:text-foreground cursor-pointer"
+                        className="rounded-md p-1.5 text-ink-subtle hover:bg-surface-2 hover:text-ink cursor-pointer"
                       >
                         <Eye className="h-3.5 w-3.5" />
                       </button>
@@ -215,7 +262,7 @@ export function EquipmentPage({
                           setEquipmentToEdit(row)
                           setIsCreateOpen(true)
                         }}
-                        className="rounded-md p-1.5 text-muted-foreground hover:bg-secondary hover:text-foreground cursor-pointer"
+                        className="rounded-md p-1.5 text-ink-subtle hover:bg-surface-2 hover:text-ink cursor-pointer"
                       >
                         <Edit className="h-3.5 w-3.5" />
                       </button>
@@ -226,40 +273,23 @@ export function EquipmentPage({
             )}
           </TBody>
         </Table>
-      </div>
 
-      {pageData && equipment.length > 0 && (
-        <div className="flex items-center justify-between border-t border-border pt-4 text-xs text-muted-foreground">
-          <div>
-            Showing {equipment.length} of {pageData.totalElements} equipment
-          </div>
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => load(currentPage - 1)}
-              disabled={currentPage === 0}
-              className="h-8 gap-1 text-xs"
-            >
-              <ChevronLeft className="h-3.5 w-3.5" />
-              Previous
-            </Button>
-            <span className="px-2 text-foreground font-medium">
-              Page {pageData.page + 1} of {pageData.totalPages || 1}
-            </span>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => load(currentPage + 1)}
-              disabled={currentPage >= pageData.totalPages - 1}
-              className="h-8 gap-1 text-xs"
-            >
-              Next
-              <ChevronRight className="h-3.5 w-3.5" />
-            </Button>
-          </div>
-        </div>
-      )}
+        {pageData && (
+          <TablePagination
+            page={currentPage}
+            totalPages={pageData.totalPages}
+            totalElements={pageData.totalElements}
+            count={equipment.length}
+            itemLabel="equipment"
+            pageSize={pageSize}
+            onPageSizeChange={(sz) => {
+              setPageSize(sz)
+              setCurrentPage(0)
+            }}
+            onPageChange={load}
+          />
+        )}
+      </div>
 
       <CreateEquipmentModal
         isOpen={isCreateOpen}

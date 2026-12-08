@@ -18,6 +18,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -70,6 +71,9 @@ public class DispatchOrder extends BaseEntity {
 
     @Column(name = "transport_reference", length = 100)
     private String transportReference;
+
+    @Column(name = "freight_amount", precision = 15, scale = 2)
+    private BigDecimal freightAmount;
 
     @Column(length = 1000)
     private String notes;

@@ -161,6 +161,7 @@ public class BomServiceImpl implements BomService {
                 .bomCode(bomCode)
                 .product(product)
                 .outputQuantity(outputQty)
+                .expectedYieldPercent(normalizeYield(request.getExpectedYieldPercent()))
                 .unitOfMeasure(product.getUnitOfMeasure())
                 .status(targetStatus)
                 .notes(request.getNotes() != null ? request.getNotes().trim() : null)
@@ -218,6 +219,7 @@ public class BomServiceImpl implements BomService {
 
         bom.setProduct(product);
         bom.setOutputQuantity(outputQty);
+        bom.setExpectedYieldPercent(normalizeYield(request.getExpectedYieldPercent()));
         bom.setUnitOfMeasure(product.getUnitOfMeasure());
         bom.setNotes(request.getNotes() != null ? request.getNotes().trim() : null);
         bom.setStatus(targetStatus);
@@ -373,6 +375,9 @@ public class BomServiceImpl implements BomService {
                 .productCode(bom.getProduct().getItemCode())
                 .productName(bom.getProduct().getName())
                 .outputQuantity(bom.getOutputQuantity())
+                .expectedYieldPercent(bom.getExpectedYieldPercent() != null
+                        ? bom.getExpectedYieldPercent()
+                        : new BigDecimal("100.00"))
                 .unitOfMeasure(bom.getUnitOfMeasure())
                 .status(bom.getStatus())
                 .notes(bom.getNotes())
@@ -381,5 +386,16 @@ public class BomServiceImpl implements BomService {
                 .updatedAt(bom.getUpdatedAt())
                 .items(itemResponses)
                 .build();
+    }
+
+    private static BigDecimal normalizeYield(BigDecimal raw) {
+        BigDecimal yield = raw != null ? raw : new BigDecimal("100.00");
+        if (yield.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException("Expected yield percent must be greater than zero.");
+        }
+        if (yield.compareTo(new BigDecimal("200")) > 0) {
+            throw new IllegalArgumentException("Expected yield percent cannot exceed 200.");
+        }
+        return yield.setScale(2, java.math.RoundingMode.HALF_UP);
     }
 }

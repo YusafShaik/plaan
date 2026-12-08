@@ -181,6 +181,21 @@ public class ProductionOrderController {
         return ResponseEntity.ok(ApiResponse.success("Production completed successfully", response));
     }
 
+    @PostMapping("/{id}/operations/{operationId}/complete")
+    public ResponseEntity<ApiResponse<ProductionOrderResponse>> completeOperation(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @PathVariable Long id,
+            @PathVariable Long operationId) {
+        String email = userDetails != null ? userDetails.getUsername() : "User";
+        ProductionOrderResponse response = productionOrderService.completeOperation(
+                userDetails.getOrganizationId(),
+                id,
+                operationId,
+                email
+        );
+        return ResponseEntity.ok(ApiResponse.success("Operation completed", response));
+    }
+
     @PostMapping("/{id}/close")
     public ResponseEntity<ApiResponse<ProductionOrderResponse>> closeProductionOrder(
             @AuthenticationPrincipal CustomUserDetails userDetails,

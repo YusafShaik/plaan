@@ -87,26 +87,26 @@ export function CloseProductionOrderModal({
     >
       <div className="space-y-4">
         {/* Header matching Screenshot 0 */}
-        <div className="flex items-start justify-between pb-3 border-b border-border/80">
+        <div className="flex items-start justify-between pb-3 border-b border-hairline">
           <div>
             <div className="flex items-center justify-between gap-4">
-              <h2 className="text-xl font-semibold tracking-tight text-foreground">
+              <h2 className="text-xl font-semibold tracking-[-0.4px] text-ink">
                 Close production order
               </h2>
             </div>
-            <p className="text-xs text-muted-foreground mt-0.5">
+            <p className="text-xs text-ink-subtle mt-0.5">
               Review all production transactions before closing.
             </p>
           </div>
 
           <div className="flex items-center gap-2">
-            <span className="tabular-nums text-sm font-medium text-muted-foreground">
+            <span className="tabular-nums text-sm font-medium text-ink-subtle">
               {order.orderNumber}
             </span>
             <button
               type="button"
               onClick={onClose}
-              className="flex h-8 w-8 items-center justify-center rounded-md border border-border/80 bg-secondary/80 text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors cursor-pointer ml-2"
+              className="flex h-8 w-8 items-center justify-center rounded-md border border-hairline bg-surface-2 text-ink-subtle hover:bg-surface-2 hover:text-ink transition-colors cursor-pointer ml-2"
             >
               <X className="h-4 w-4" />
             </button>
@@ -115,45 +115,45 @@ export function CloseProductionOrderModal({
 
         {/* Feedback banners */}
         {error && (
-          <div className="flex items-start gap-2.5 rounded-md border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive">
+          <div className="flex items-start gap-2.5 rounded-md border border-destructive/30 bg-destructive-soft p-3 text-xs text-destructive">
             <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
             <p className="flex-1 font-medium">{error}</p>
           </div>
         )}
 
         {isLoading ? (
-          <div className="py-12 text-center text-xs text-muted-foreground">
-            <RefreshCw className="h-5 w-5 animate-spin mx-auto mb-2 text-foreground" />
+          <div className="py-12 text-center text-xs text-ink-subtle">
+            <RefreshCw className="h-5 w-5 animate-spin mx-auto mb-2 text-ink" />
             Evaluating closure conditions...
           </div>
         ) : validation ? (
           <div className="space-y-4">
             {/* Production summary matching Screenshot 0 */}
             <div>
-              <h3 className="text-sm font-semibold text-foreground mb-2.5">
+              <h3 className="text-sm font-semibold text-ink mb-2.5">
                 Production summary
               </h3>
               <div className="space-y-1.5 text-xs">
                 <div>
-                  <span className="text-muted-foreground">Planned quantity</span>{' '}
-                  <span className="font-medium text-foreground tabular-nums ml-2">
+                  <span className="text-ink-subtle">Planned quantity</span>{' '}
+                  <span className="font-medium text-ink tabular-nums ml-2">
                     {formatQuantity(validation.plannedQuantity)} {validation.unitOfMeasure}
                   </span>
                 </div>
                 <div>
-                  <span className="text-muted-foreground">Received quantity</span>{' '}
-                  <span className="font-medium text-foreground tabular-nums ml-2">
+                  <span className="text-ink-subtle">Received quantity</span>{' '}
+                  <span className="font-medium text-ink tabular-nums ml-2">
                     {formatQuantity(validation.receivedQuantity)} {validation.unitOfMeasure}
                   </span>
                 </div>
               </div>
             </div>
 
-            <div className="border-t border-border/80 pt-1" />
+            <div className="border-t border-hairline pt-1" />
 
             {/* Material reconciliation table matching Screenshot 0 */}
             <div>
-              <h3 className="text-sm font-semibold text-foreground mb-2.5">
+              <h3 className="text-sm font-semibold text-ink mb-2.5">
                 Material reconciliation
               </h3>
 
@@ -167,23 +167,23 @@ export function CloseProductionOrderModal({
                       <TH className="py-2.5 text-right">Remaining</TH>
                     </tr>
                   </THead>
-                  <TBody className="divide-y divide-border/60">
+                  <TBody className="divide-y divide-hairline">
                     {validation.materials.map((mat) => (
-                      <TR key={mat.materialId} className="hover:bg-secondary/30 transition-colors">
-                        <TD className="py-3 px-3.5 font-medium text-foreground">
+                      <TR key={mat.materialId} className="hover:bg-surface-2 transition-colors">
+                        <TD className="py-3 px-3.5 font-medium text-ink">
                           {mat.materialName}
                         </TD>
-                        <TD className="py-3 px-3 text-right tabular-nums text-muted-foreground">
+                        <TD className="py-3 px-3 text-right tabular-nums text-ink-subtle">
                           {formatQuantity(mat.issuedQuantity)}
                         </TD>
-                        <TD className="py-3 px-3 text-right tabular-nums text-muted-foreground">
+                        <TD className="py-3 px-3 text-right tabular-nums text-ink-subtle">
                           {formatQuantity(mat.consumedQuantity)}
                         </TD>
-                        <TD className="py-3 px-3 text-right tabular-nums text-muted-foreground">
+                        <TD className="py-3 px-3 text-right tabular-nums text-ink-subtle">
                           {formatQuantity(mat.returnedQuantity)}
                         </TD>
                         <TD className="py-3 px-3.5 text-right tabular-nums font-medium">
-                          <span className={mat.remainingQuantity > 0 ? 'text-destructive' : 'text-foreground'}>
+                          <span className={mat.remainingQuantity > 0 ? 'text-destructive' : 'text-ink'}>
                             {formatQuantity(mat.remainingQuantity)}
                           </span>
                         </TD>
@@ -193,11 +193,11 @@ export function CloseProductionOrderModal({
             </Table>
             </div>
 
-            <div className="border-t border-border/80 pt-1" />
+            <div className="border-t border-hairline pt-1" />
 
             {/* Closure validation checklist matching Screenshot 0 */}
             <div>
-              <h3 className="text-sm font-semibold text-foreground mb-2.5">
+              <h3 className="text-sm font-semibold text-ink mb-2.5">
                 Closure validation
               </h3>
 
@@ -208,7 +208,7 @@ export function CloseProductionOrderModal({
                   ) : (
                     <XCircle className="h-4 w-4 text-destructive shrink-0" />
                   )}
-                  <span className={validation.productionCompleted ? 'text-foreground' : 'text-muted-foreground'}>
+                  <span className={validation.productionCompleted ? 'text-ink' : 'text-ink-subtle'}>
                     Production completed
                   </span>
                 </div>
@@ -219,7 +219,7 @@ export function CloseProductionOrderModal({
                   ) : (
                     <XCircle className="h-4 w-4 text-destructive shrink-0" />
                   )}
-                  <span className={validation.allPlannedQuantitiesReceived ? 'text-foreground' : 'text-muted-foreground'}>
+                  <span className={validation.allPlannedQuantitiesReceived ? 'text-ink' : 'text-ink-subtle'}>
                     All planned quantities received
                   </span>
                 </div>
@@ -230,7 +230,7 @@ export function CloseProductionOrderModal({
                   ) : (
                     <XCircle className="h-4 w-4 text-destructive shrink-0" />
                   )}
-                  <span className={validation.allMaterialsReconciled ? 'text-foreground' : 'text-muted-foreground'}>
+                  <span className={validation.allMaterialsReconciled ? 'text-ink' : 'text-ink-subtle'}>
                     All issued materials reconciled
                   </span>
                 </div>
@@ -241,7 +241,7 @@ export function CloseProductionOrderModal({
                   ) : (
                     <XCircle className="h-4 w-4 text-destructive shrink-0" />
                   )}
-                  <span className={validation.noPendingDraftTransactions ? 'text-foreground' : 'text-muted-foreground'}>
+                  <span className={validation.noPendingDraftTransactions ? 'text-ink' : 'text-ink-subtle'}>
                     No pending draft transactions
                   </span>
                 </div>
@@ -255,8 +255,8 @@ export function CloseProductionOrderModal({
                   <span
                     className={
                       validation.allQualityInspectionsCompleted
-                        ? 'text-foreground'
-                        : 'text-muted-foreground'
+                        ? 'text-ink'
+                        : 'text-ink-subtle'
                     }
                   >
                     All finished goods inspections completed
@@ -276,8 +276,8 @@ export function CloseProductionOrderModal({
             </div>
 
             {/* Closure Notes */}
-            <div className="flex min-h-14 w-full flex-col rounded-md border border-border bg-card px-3.5 py-2 focus-within:border-foreground focus-within:ring-1 focus-within:ring-foreground">
-              <span className="text-xs font-medium text-muted-foreground leading-none">
+            <div className="flex min-h-14 w-full flex-col rounded-lg border border-hairline bg-surface-1 px-3.5 py-2 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25">
+              <span className="text-xs font-medium text-ink-subtle leading-none">
                 Closure notes
               </span>
               <textarea
@@ -285,14 +285,14 @@ export function CloseProductionOrderModal({
                 onChange={(e) => setClosureNotes(e.target.value)}
                 placeholder="Optional closure notes..."
                 rows={2}
-                className="mt-1 w-full resize-none border-0 bg-transparent p-0 text-sm font-medium text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:ring-0"
+                className="mt-1 w-full resize-none border-0 bg-transparent p-0 text-sm font-medium text-ink placeholder:text-ink-tertiary focus:outline-none focus:ring-0"
               />
             </div>
           </div>
         ) : null}
 
         {/* Footer Actions */}
-        <div className="flex items-center justify-end pt-3 border-t border-border/80 gap-2">
+        <div className="flex items-center justify-end pt-3 border-t border-hairline gap-2">
           <Button
             type="button"
             variant="ghost"

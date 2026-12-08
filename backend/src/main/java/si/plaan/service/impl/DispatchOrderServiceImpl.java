@@ -250,6 +250,7 @@ public class DispatchOrderServiceImpl implements DispatchOrderService {
                 .transporterName(cleanString(request.transporterName()))
                 .vehicleNumber(cleanString(request.vehicleNumber()))
                 .transportReference(cleanString(request.transportReference()))
+                .freightAmount(request.freightAmount())
                 .notes(cleanString(request.notes()))
                 .status(DispatchOrderStatus.DRAFT)
                 .build();
@@ -294,6 +295,7 @@ public class DispatchOrderServiceImpl implements DispatchOrderService {
         dispatch.setTransporterName(cleanString(request.transporterName()));
         dispatch.setVehicleNumber(cleanString(request.vehicleNumber()));
         dispatch.setTransportReference(cleanString(request.transportReference()));
+        dispatch.setFreightAmount(request.freightAmount());
         dispatch.setNotes(cleanString(request.notes()));
 
         dispatch.clearItems();
@@ -533,6 +535,7 @@ public class DispatchOrderServiceImpl implements DispatchOrderService {
                 d.getTransporterName(),
                 d.getVehicleNumber(),
                 d.getTransportReference(),
+                d.getFreightAmount(),
                 d.getNotes(),
                 d.getStatus(),
                 d.getPostedAt(),

@@ -128,6 +128,7 @@ export type StockMovementTypeFilter =
   | 'MATERIAL_RETURN'
   | 'PRODUCTION_RECEIPT'
   | 'SALES_DISPATCH'
+  | 'SALES_RETURN'
 
 export interface StockMovementsSummary {
   focused: boolean
@@ -352,6 +353,7 @@ export interface InspectionSummaryFilterParams {
   itemId?: number
   warehouseId?: number
   status?: InspectionSummaryStatusFilter
+  rejectedOnly?: boolean
   page?: number
   size?: number
 }

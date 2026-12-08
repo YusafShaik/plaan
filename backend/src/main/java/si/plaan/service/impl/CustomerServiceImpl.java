@@ -16,6 +16,7 @@ import si.plaan.dto.response.CustomerSummaryResponse;
 import si.plaan.dto.response.PageResponse;
 import si.plaan.entity.Customer;
 import si.plaan.entity.Organization;
+import si.plaan.entity.PriceList;
 import si.plaan.exception.ResourceNotFoundException;
 import si.plaan.repository.CustomerRepository;
 import si.plaan.repository.OrganizationRepository;
@@ -32,7 +33,9 @@ public class CustomerServiceImpl implements CustomerService {
 
     private final CustomerRepository customerRepository;
     private final OrganizationRepository organizationRepository;
+    private final si.plaan.repository.PriceListRepository priceListRepository;
     private final si.plaan.repository.SalesOrderRepository salesOrderRepository;
+    private final si.plaan.service.CustomFieldService customFieldService;
 
     private static final String CUSTOMER_PREFIX = "CUS-";
     private static final Pattern EMAIL_PATTERN = Pattern.compile("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$");
@@ -141,6 +144,16 @@ public class CustomerServiceImpl implements CustomerService {
                 .shippingAddress(cleanString(request.shippingAddress()))
                 .taxId(request.taxId() != null && !request.taxId().isBlank() ? request.taxId().trim().toUpperCase() : null)
                 .active(request.active() == null || request.active())
+                .creditLimit(request.creditLimit())
+                .creditDays(request.creditDays())
+                .interestRatePercent(request.interestRatePercent())
+                .graceDays(request.graceDays())
+                .creditEnforcement(request.creditEnforcement() != null && !request.creditEnforcement().isBlank()
+                        ? request.creditEnforcement().trim().toUpperCase() : null)
+                .priceList(resolvePriceList(orgId, request.priceListId()))
+                .parentCustomer(resolveParentCustomer(orgId, null, request.parentCustomerId()))
+                .territory(cleanString(request.territory()))
+                .customFields(customFieldService.validateAndNormalize(orgId, "CUSTOMER", request.customFields()))
                 .build();
 
         Customer saved = customerRepository.save(customer);
@@ -174,6 +187,28 @@ public class CustomerServiceImpl implements CustomerService {
 
         if (request.active() != null) {
             customer.setActive(request.active());
+        }
+        if (request.creditLimit() != null) {
+            customer.setCreditLimit(request.creditLimit());
+        }
+        if (request.creditDays() != null) {
+            customer.setCreditDays(request.creditDays());
+        }
+        if (request.interestRatePercent() != null) {
+            customer.setInterestRatePercent(request.interestRatePercent());
+        }
+        if (request.graceDays() != null) {
+            customer.setGraceDays(request.graceDays());
+        }
+        if (request.creditEnforcement() != null && !request.creditEnforcement().isBlank()) {
+            customer.setCreditEnforcement(request.creditEnforcement().trim().toUpperCase());
+        }
+        // null clears; explicit id assigns
+        customer.setPriceList(resolvePriceList(orgId, request.priceListId()));
+        customer.setParentCustomer(resolveParentCustomer(orgId, id, request.parentCustomerId()));
+        customer.setTerritory(cleanString(request.territory()));
+        if (request.customFields() != null) {
+            customer.setCustomFields(customFieldService.validateAndNormalize(orgId, "CUSTOMER", request.customFields()));
         }
 
         Customer saved = customerRepository.save(customer);
@@ -231,7 +266,29 @@ public class CustomerServiceImpl implements CustomerService {
         return s.trim();
     }
 
+    private PriceList resolvePriceList(Long orgId, Long priceListId) {
+        if (priceListId == null) {
+            return null;
+        }
+        return priceListRepository.findByIdAndOrganizationId(priceListId, orgId)
+                .orElseThrow(() -> new ResourceNotFoundException("Price list not found with id: " + priceListId));
+    }
+
+    // shortcut: no deep cycle walk — only blocks self-parent; upgrade if multi-level trees get edits
+    private Customer resolveParentCustomer(Long orgId, Long selfId, Long parentCustomerId) {
+        if (parentCustomerId == null) {
+            return null;
+        }
+        if (selfId != null && selfId.equals(parentCustomerId)) {
+            throw new IllegalArgumentException("Customer cannot be its own parent");
+        }
+        return customerRepository.findByIdAndOrganizationId(parentCustomerId, orgId)
+                .orElseThrow(() -> new ResourceNotFoundException("Parent customer not found with id: " + parentCustomerId));
+    }
+
     private CustomerResponse mapToResponse(Customer c) {
+        PriceList pl = c.getPriceList();
+        Customer parent = c.getParentCustomer();
         return new CustomerResponse(
                 c.getId(),
                 c.getCustomerCode(),
@@ -243,8 +300,22 @@ public class CustomerServiceImpl implements CustomerService {
                 c.getShippingAddress(),
                 c.getTaxId(),
                 c.isActive(),
+                c.getCreditLimit(),
+                c.getCreditDays(),
+                c.getInterestRatePercent(),
+                c.getGraceDays(),
+                c.getCreditEnforcement(),
+                pl != null ? pl.getId() : null,
+                pl != null ? pl.getCode() : null,
+                pl != null ? pl.getName() : null,
+                parent != null ? parent.getId() : null,
+                parent != null ? parent.getCustomerCode() : null,
+                parent != null ? parent.getName() : null,
+                c.getTerritory(),
+                c.getCustomFields() != null ? c.getCustomFields() : java.util.Map.of(),
                 c.getCreatedAt(),
                 c.getUpdatedAt()
         );
     }
 }
+

@@ -45,6 +45,7 @@ export function CustomerReceiptDetailsModal({
       amountLabel="Receipt amount"
       outstandingLabel="Outstanding receivable"
       postButtonLabel="Post receipt"
+      kind="receipt"
       deleteConfirmTitle="Delete draft receipt?"
       deleteConfirmDescription="This draft customer receipt will be permanently deleted."
       onClose={onClose}
@@ -59,6 +60,7 @@ export function CustomerReceiptDetailsModal({
         await financeService.deleteCustomerReceipt(id)
         onDeleted?.()
       }}
+      onDownloadPdf={financeService.downloadCustomerReceiptPdf}
     />
   )
 }

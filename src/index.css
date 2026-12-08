@@ -3,13 +3,36 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
-  Plaan Design System tokens (approved)
-  Source of truth for agents: /Design.md
-  Use Tailwind token utilities only — no one-off hex / radii in product UI.
+  Linear Design System tokens
+  Source of truth: /linear.design.md
+  Dark-first near-black canvas (#010102), four-step surface ladder (#0f1011 -> #191a1b),
+  hairline borders (#23252a -> #3e3e44), single lavender-blue accent (#5e6ad2).
 */
 
 @theme {
-  /* Semantic surfaces */
+  /* Core Linear surface & ink tokens */
+  --color-canvas: var(--canvas);
+  --color-surface-1: var(--surface-1);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-surface-4: var(--surface-4);
+  --color-hairline: var(--hairline);
+  --color-hairline-strong: var(--hairline-strong);
+  --color-hairline-tertiary: var(--hairline-tertiary);
+
+  --color-ink-muted: var(--ink-muted);
+  --color-ink-subtle: var(--ink-subtle);
+  --color-ink-tertiary: var(--ink-tertiary);
+
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-focus: var(--primary-focus);
+  --color-inverse-canvas: #ffffff;
+  --color-inverse-surface-1: #f5f6f6;
+  --color-inverse-surface-2: #f6f7f7;
+  --color-inverse-ink: #000000;
+  --color-brand-secure: #7a7fad;
+
+  /* Semantic aliases mapped across all app components */
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -55,14 +78,14 @@
   --font-sans: var(--font-sans);
   --font-mono: var(--font-mono);
 
-  /* Ramp-sharp radius — 2px everywhere except full (avatars / logo) */
-  --radius-xs: 2px;
-  --radius-sm: 2px;
-  --radius-md: 2px;
-  --radius-lg: 2px;
-  --radius-xl: 2px;
-  --radius-2xl: 2px;
-  --radius-full: 999px;
+  /* Linear rounded scale */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-2xl: 24px;
+  --radius-full: 9999px;
 
   /* Control heights */
   --spacing-control-xs: 28px;
@@ -73,73 +96,92 @@
   --spacing-control-stacked: 56px;
 
   /* Layout */
-  --spacing-sidebar: 288px;
+  --spacing-sidebar: 256px;
   --spacing-page-x: 32px;
   --spacing-page-y: 24px;
   --spacing-modal-sm: 480px;
   --spacing-modal-md: 540px;
   --spacing-modal-lg: 780px;
 
-  --shadow-xs: 0 1px 2px rgba(23, 23, 23, 0.05);
-  --shadow-sm: 0 2px 4px rgba(23, 23, 23, 0.06);
-  --shadow-panel: 0 28px 56px rgba(23, 23, 23, 0.08);
-  --shadow-card: 0 12px 31px rgba(23, 23, 23, 0.08);
-  --shadow-subtle: 0 14px 28px rgba(23, 23, 23, 0.08);
-  --shadow-inset-border: inset 0 0 0 1px rgba(0, 0, 0, 0.12);
+  /* Linear trusts surface lift + hairline borders over heavy shadows */
+  --shadow-xs: 0 1px 0 rgba(255, 255, 255, 0.02);
+  --shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.35);
+  --shadow-panel: 0 16px 48px rgba(0, 0, 0, 0.65);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-subtle: 0 4px 16px rgba(0, 0, 0, 0.45);
+  --shadow-inset-border: inset 0 0 0 1px var(--hairline);
 
   --ease-standard: cubic-bezier(0.2, 0.8, 0.2, 1);
   --default-transition-duration: 150ms;
 }
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-  --card: #ffffff;
-  --card-foreground: #171717;
+/* Linear canonical dark theme (default + .dark) */
+:root,
+.dark {
+  --canvas: #010102;
+  --surface-1: #0f1011;
+  --surface-2: #141516;
+  --surface-3: #18191a;
+  --surface-4: #191a1b;
 
-  --ink: #171717;
-  --ink-hover: #262626;
-  --ink-foreground: #ffffff;
-  --primary: #171717;
+  --hairline: #23252a;
+  --hairline-strong: #34343a;
+  --hairline-tertiary: #3e3e44;
+
+  --ink: #f7f8f8;
+  --ink-hover: #d0d6e0;
+  --ink-foreground: #000000;
+  --ink-muted: #d0d6e0;
+  --ink-subtle: #8a8f98;
+  --ink-tertiary: #62666d;
+
+  --primary: #5e6ad2;
   --primary-foreground: #ffffff;
+  --primary-hover: #828fff;
+  --primary-focus: #5e69d1;
 
-  --brand: #107048;
-  --brand-hover: #0d603e;
-  --brand-deep: #011e0f;
+  --background: #010102;
+  --foreground: #f7f8f8;
+  --card: #0f1011;
+  --card-foreground: #f7f8f8;
+
+  --brand: #5e6ad2;
+  --brand-hover: #828fff;
+  --brand-deep: #5e6ad2;
   --brand-foreground: #ffffff;
-  --brand-soft: rgba(16, 112, 72, 0.1);
+  --brand-soft: rgba(94, 106, 210, 0.14);
 
-  --secondary: #f4f4f6;
-  --secondary-foreground: #171717;
-  --muted: #eaebee;
-  /* Darker muted text — Mercury/Stripe-level contrast for long reading */
-  --muted-foreground: #5c5c66;
-  --surface-subtle: #f7f7f8;
-  --surface-muted: #fafafa;
+  --secondary: #141516;
+  --secondary-foreground: #f7f8f8;
+  --muted: #18191a;
+  --muted-foreground: #8a8f98;
+  --surface-subtle: #141516;
+  --surface-muted: #141516;
 
-  --accent: #011e0f;
+  --accent: #5e6ad2;
   --accent-foreground: #ffffff;
 
-  --success: #048140;
+  /* Linear semantic success (#27a644) + product UI status tags */
+  --success: #27a644;
   --success-foreground: #ffffff;
-  --success-soft: rgba(4, 129, 64, 0.1);
-  --warning: #d97706;
-  --warning-foreground: #ffffff;
-  --warning-soft: rgba(217, 119, 6, 0.1);
-  --info: #3b82f6;
+  --success-soft: rgba(39, 166, 68, 0.14);
+  --warning: #e2a336;
+  --warning-foreground: #010102;
+  --warning-soft: rgba(226, 163, 54, 0.14);
+  --info: #828fff;
   --info-foreground: #ffffff;
-  --info-soft: rgba(59, 130, 246, 0.1);
-  --destructive: #dc2626;
+  --info-soft: rgba(94, 106, 210, 0.14);
+  --destructive: #e5484d;
   --destructive-foreground: #ffffff;
-  --destructive-soft: rgba(220, 38, 38, 0.1);
+  --destructive-soft: rgba(229, 72, 77, 0.14);
 
-  --border: #e4e4e7;
-  --border-subtle: color-mix(in srgb, var(--border) 80%, transparent);
-  --border-muted: color-mix(in srgb, var(--border) 60%, transparent);
-  --input: #f4f4f6;
-  --ring: #171717;
+  --border: #23252a;
+  --border-subtle: #23252a;
+  --border-muted: #34343a;
+  --input: #0f1011;
+  --ring: #5e6ad2;
 
-  --radius: 2px;
+  --radius: 8px;
   --border-width: 1px;
   --border-width-thick: 2px;
 
@@ -171,143 +213,181 @@
   --duration-slow: 250ms;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 
-  /* Archivo only — mono token aliases sans so tabular nums stay on-brand */
-  --font-sans: 'Archivo', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --font-mono: 'Archivo', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', sans-serif;
+  --font-mono: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', sans-serif;
 }
 
-.dark {
-  --background: #121212;
-  --foreground: #f4f4f5;
-  --card: #18181b;
-  --card-foreground: #f4f4f5;
+/* Optional inverse light theme using Linear's inverse tokens */
+html:not(.dark) {
+  --canvas: #f7f8fa;
+  --surface-1: #ffffff;
+  --surface-2: #f2f4f7;
+  --surface-3: #e8ecf2;
+  --surface-4: #ffffff;
 
-  --ink: #f4f4f5;
-  --ink-hover: #e4e4e7;
-  --ink-foreground: #121212;
-  --primary: #f4f4f5;
-  --primary-foreground: #121212;
+  --hairline: #e4e6eb;
+  --hairline-strong: #d0d4dc;
+  --hairline-tertiary: #b8bec9;
 
-  --brand: #107048;
-  --brand-hover: #0d603e;
-  --brand-deep: #048140;
-  --brand-foreground: #ffffff;
-  --brand-soft: rgba(16, 112, 72, 0.16);
+  --ink: #000000;
+  --ink-hover: #1f2328;
+  --ink-foreground: #ffffff;
+  --ink-muted: #3e4450;
+  --ink-subtle: #62666d;
+  --ink-tertiary: #8a8f98;
 
-  --secondary: #27272a;
-  --secondary-foreground: #f4f4f5;
-  --muted: #27272a;
-  --muted-foreground: #a1a1aa;
-  --surface-subtle: #1c1c1f;
-  --surface-muted: #1f1f23;
+  --background: #f7f8fa;
+  --foreground: #000000;
+  --card: #ffffff;
+  --card-foreground: #000000;
 
-  --accent: #048140;
-  --accent-foreground: #ffffff;
+  --secondary: #f6f7f7;
+  --secondary-foreground: #000000;
+  --muted: #ebedf0;
+  --muted-foreground: #62666d;
+  --surface-subtle: #f5f6f6;
+  --surface-muted: #f6f7f7;
 
-  --success: #048140;
-  --success-foreground: #ffffff;
-  --success-soft: rgba(4, 129, 64, 0.16);
-  --warning: #d97706;
-  --warning-foreground: #ffffff;
-  --warning-soft: rgba(217, 119, 6, 0.16);
-  --info: #3b82f6;
-  --info-foreground: #ffffff;
-  --info-soft: rgba(59, 130, 246, 0.16);
-  --destructive: #ef4444;
-  --destructive-foreground: #ffffff;
-  --destructive-soft: rgba(239, 68, 68, 0.16);
+  --border: #e4e6eb;
+  --border-subtle: #e4e6eb;
+  --border-muted: #d0d4dc;
+  --input: #f5f6f6;
 
-  --border: #27272a;
-  --border-subtle: color-mix(in srgb, var(--border) 80%, transparent);
-  --border-muted: color-mix(in srgb, var(--border) 60%, transparent);
-  --input: #27272a;
-  --ring: #f4f4f5;
+  --info: #5e6ad2;
+  --warning: #c27803;
+  --destructive: #dc2626;
 
-  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.35);
-  --shadow-panel: 0 28px 56px rgba(0, 0, 0, 0.45);
-  --shadow-card: 0 12px 31px rgba(0, 0, 0, 0.4);
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.04);
+  --shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.06);
+  --shadow-panel: 0 20px 44px rgba(0, 0, 0, 0.12);
+  --shadow-card: 0 2px 8px rgba(0, 0, 0, 0.05);
 }
 
 body {
-  background-color: var(--background);
-  color: var(--foreground);
+  background-color: var(--canvas);
+  color: var(--ink);
   font-family: var(--font-sans);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   font-size: 14px;
-  line-height: 22px;
-  font-weight: 500;
+  line-height: 1.5;
+  font-weight: 400;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 /*
-  Typography scale — Mercury / Stripe readable hierarchy.
-  Floor is 12px (caption). Body & table cells are 14px. No second typeface.
+  Linear typography ramp — linear.design.md
+  Aggressive negative letter-spacing at display scale, +0.4px on eyebrows,
+  Inter Display/Text + JetBrains Mono for codes/refs.
 */
 @layer utilities {
-  .text-display {
-    font-size: 30px;
-    line-height: 36px;
+  .text-display-xl {
+    font-size: 80px;
+    line-height: 1.05;
     font-weight: 600;
-    letter-spacing: -0.03em;
+    letter-spacing: -3px;
   }
-  .text-title {
-    font-size: 26px;
-    line-height: 32px;
+  .text-display-lg {
+    font-size: 56px;
+    line-height: 1.1;
     font-weight: 600;
-    letter-spacing: -0.025em;
+    letter-spacing: -1.8px;
+  }
+  .text-display-md {
+    font-size: 40px;
+    line-height: 1.15;
+    font-weight: 600;
+    letter-spacing: -1px;
+  }
+  .text-display {
+    font-size: 40px;
+    line-height: 1.15;
+    font-weight: 600;
+    letter-spacing: -1px;
+  }
+  .text-headline,
+  .text-title {
+    font-size: 28px;
+    line-height: 1.2;
+    font-weight: 600;
+    letter-spacing: -0.6px;
+  }
+  .text-card-title {
+    font-size: 22px;
+    line-height: 1.25;
+    font-weight: 500;
+    letter-spacing: -0.4px;
+  }
+  .text-subhead {
+    font-size: 20px;
+    line-height: 1.4;
+    font-weight: 400;
+    letter-spacing: -0.2px;
   }
   .text-subtitle {
     font-size: 16px;
-    line-height: 24px;
-    font-weight: 600;
+    line-height: 1.5;
+    font-weight: 500;
+    letter-spacing: -0.05px;
+  }
+  .text-body-lg {
+    font-size: 18px;
+    line-height: 1.5;
+    font-weight: 400;
+    letter-spacing: -0.1px;
   }
   .text-body {
-    font-size: 14px;
-    line-height: 22px;
-    font-weight: 500;
+    font-size: 16px;
+    line-height: 1.5;
+    font-weight: 400;
+    letter-spacing: -0.05px;
   }
   .text-body-sm {
-    font-size: 13px;
-    line-height: 20px;
-    font-weight: 500;
+    font-size: 14px;
+    line-height: 1.5;
+    font-weight: 400;
+    letter-spacing: 0;
   }
   .text-label {
     font-size: 13px;
-    line-height: 18px;
-    font-weight: 600;
+    line-height: 1.3;
+    font-weight: 500;
   }
   .text-caption {
     font-size: 12px;
-    line-height: 16px;
-    font-weight: 500;
+    line-height: 1.4;
+    font-weight: 400;
+    letter-spacing: 0;
   }
-  /* Reference / codes — Archivo + tabular nums; never bold; never blue unless link */
+  /* Reference / codes — Inter + tabular nums */
   .text-ref {
     font-family: var(--font-sans);
     font-size: 13px;
-    line-height: 18px;
-    font-weight: 500;
-    letter-spacing: -0.01em;
+    line-height: 1.5;
+    font-weight: 400;
+    letter-spacing: 0;
     font-variant-numeric: tabular-nums;
   }
   .text-ref-link {
     font-family: var(--font-sans);
     font-size: 13px;
-    line-height: 18px;
+    line-height: 1.5;
     font-weight: 500;
-    letter-spacing: -0.01em;
+    letter-spacing: 0;
     font-variant-numeric: tabular-nums;
-    color: var(--info);
+    color: var(--primary-hover);
   }
   .text-ref-link:hover {
     text-decoration: underline;
   }
+  .text-eyebrow,
   .text-section {
     font-size: 12px;
-    line-height: 16px;
-    font-weight: 600;
-    letter-spacing: 0.05em;
+    line-height: 1.3;
+    font-weight: 500;
+    letter-spacing: 0.4px;
     text-transform: uppercase;
-    color: var(--muted-foreground);
+    color: var(--ink-subtle);
   }
 }
 
@@ -318,7 +398,71 @@ body {
   }
   * {
     scrollbar-width: thin;
-    scrollbar-color: var(--border) transparent;
+    scrollbar-color: var(--hairline-strong) transparent;
   }
 }
 
+/* Split-pane document preview engineering dot grid (dark + light modes) */
+.bg-dot-grid {
+  background-color: #08090a;
+  background-image: radial-gradient(#242730 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+html:not(.dark) .bg-dot-grid {
+  background-color: #f4f5f8;
+  background-image: radial-gradient(#d5d9e2 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+
+/* High-density spreadsheet table variant */
+.table-grid th,
+.table-grid td {
+  border-right: 1px solid var(--hairline);
+}
+.table-grid th:last-child,
+.table-grid td:last-child {
+  border-right: none;
+}
+.table-grid thead th {
+  height: 36px;
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 500;
+}
+.table-grid tbody td {
+  height: 38px;
+  padding: 6px 12px;
+  font-size: 13px;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+.table-grid tfoot td {
+  height: 36px;
+  padding: 6px 12px;
+  font-size: 12px;
+  background-color: var(--surface-2);
+  border-top: 1px solid var(--hairline-strong);
+  white-space: nowrap;
+}
+.table-wrapper:first-child {
+  border-top-left-radius: 12px;
+  border-top-right-radius: 12px;
+}
+.table-wrapper:first-child thead th:first-child {
+  border-top-left-radius: 12px;
+}
+.table-wrapper:first-child thead th:last-child {
+  border-top-right-radius: 12px;
+}
+.table-wrapper:last-child {
+  border-bottom-left-radius: 12px;
+  border-bottom-right-radius: 12px;
+}
+.table-wrapper:last-child table:not(:has(tfoot)) tbody tr:last-child td:first-child,
+.table-wrapper:last-child table tfoot tr:last-child td:first-child {
+  border-bottom-left-radius: 12px;
+}
+.table-wrapper:last-child table:not(:has(tfoot)) tbody tr:last-child td:last-child,
+.table-wrapper:last-child table tfoot tr:last-child td:last-child {
+  border-bottom-right-radius: 12px;
+}

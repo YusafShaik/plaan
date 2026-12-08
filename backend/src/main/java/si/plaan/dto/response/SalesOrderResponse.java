@@ -1,11 +1,13 @@
 package si.plaan.dto.response;
 
+import si.plaan.entity.ApprovalState;
 import si.plaan.entity.SalesOrderStatus;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
 public record SalesOrderResponse(
     Long id,
@@ -23,10 +25,12 @@ public record SalesOrderResponse(
     String shippingAddress,
     String notes,
     SalesOrderStatus status,
+    ApprovalState approvalState,
     BigDecimal totalAmount,
     String currency,
     int itemsCount,
     List<SalesOrderItemResponse> items,
+    Map<String, Object> customFields,
     LocalDateTime createdAt,
     LocalDateTime updatedAt
 ) {}

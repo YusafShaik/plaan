@@ -33,6 +33,9 @@ public class ProductionOrderResponse {
     private BigDecimal bomOutputQuantity;
 
     private BigDecimal productionQuantity;
+    private BigDecimal expectedYieldPercent;
+    private BigDecimal expectedOutputQuantity;
+    private BigDecimal actualYieldPercent;
     private BigDecimal receivedQuantity;
     private BigDecimal pendingProductionQuantity;
     private BigDecimal productionProgress;
@@ -72,4 +75,7 @@ public class ProductionOrderResponse {
 
     @Builder.Default
     private List<ProductionOrderItemResponse> items = new ArrayList<>();
+
+    @Builder.Default
+    private List<ProductionOrderOperationResponse> operations = new ArrayList<>();
 }

@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from 'react'
-import { Modal } from '../../components/ui/Modal'
+import { Modal, ModalFooter, ModalHeader } from '../../components/ui/Modal'
 import { Button } from '../../components/ui/Button'
 import { Input } from '../../components/ui/Input'
-import { NativeSelect } from '../../components/ui/NativeSelect'
+import { Select } from '../../components/ui/Select'
 import { Alert } from '../../components/ui/Alert'
 import type { CreateOrganizationPayload } from '../../types/platform'
 
@@ -58,6 +58,8 @@ export function CreateOrganizationModal({
   const [timeZone, setTimeZone] = useState('Asia/Kolkata')
   const [adminFullName, setAdminFullName] = useState('')
   const [adminEmail, setAdminEmail] = useState('')
+  const [flowPreset, setFlowPreset] = useState('FULL_MANUFACTURING')
+  const [allowOrgAdminCustomization, setAllowOrgAdminCustomization] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -79,6 +81,8 @@ export function CreateOrganizationModal({
         timeZone,
         adminFullName: adminFullName.trim(),
         adminEmail: adminEmail.trim(),
+        flowPreset,
+        allowOrgAdminCustomization,
       })
       // Reset form on success
       setName('')
@@ -97,25 +101,17 @@ export function CreateOrganizationModal({
   }
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose}>
-      <div>
-        <h2 className="text-xl font-semibold tracking-tight text-card-foreground">
-          Create Organization
-        </h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Set up a new customer workspace.
-        </p>
-      </div>
-
-      <div className="my-4 border-t border-border" />
-
-      {error && (
-        <Alert variant="destructive" className="mb-4">
-          {error}
-        </Alert>
-      )}
-
+    <Modal isOpen={isOpen} onClose={onClose} className="!max-w-[580px]">
       <form onSubmit={handleSubmit} className="space-y-4">
+        <ModalHeader
+          title="Create Organization"
+          subtitle="Set up a new customer workspace and its administrator."
+          onClose={onClose}
+          disabled={isLoading}
+        />
+
+        {error && <Alert variant="destructive">{error}</Alert>}
+
         <Input
           id="orgName"
           label="Organization name *"
@@ -125,87 +121,90 @@ export function CreateOrganizationModal({
           disabled={isLoading}
         />
 
-        <NativeSelect
-          id="country"
-          label="Country"
-          value={country}
-          onChange={(e) => setCountry(e.target.value)}
-          disabled={isLoading}
-          required
-        >
-          {COUNTRIES.map((c) => (
-            <option key={c} value={c}>
-              {c}
-            </option>
-          ))}
-        </NativeSelect>
-
-        <NativeSelect
-          id="currency"
-          label="Base currency"
-          value={baseCurrency}
-          onChange={(e) => setBaseCurrency(e.target.value)}
-          disabled={isLoading}
-          required
-        >
-          {CURRENCIES.map((cur) => (
-            <option key={cur} value={cur}>
-              {cur}
-            </option>
-          ))}
-        </NativeSelect>
-
-        <NativeSelect
-          id="timezone"
-          label="Time zone"
-          value={timeZone}
-          onChange={(e) => setTimeZone(e.target.value)}
-          disabled={isLoading}
-          required
-        >
-          {TIMEZONES.map((tz) => (
-            <option key={tz} value={tz}>
-              {tz}
-            </option>
-          ))}
-        </NativeSelect>
-
-        <div className="my-4 border-t border-border" />
-
-        <div>
-          <h3 className="text-sm font-semibold text-card-foreground">
-            Organization administrator
-          </h3>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            Initial administrator account details.
-          </p>
-        </div>
-
-        <Input
-          id="adminName"
-          label="Full name *"
-          placeholder="e.g. Ravi Kumar"
-          value={adminFullName}
-          onChange={(e) => setAdminFullName(e.target.value)}
-          disabled={isLoading}
-        />
-
-        <div>
-          <Input
-            id="adminEmail"
-            label="Work email *"
-            type="email"
-            placeholder="admin@example.com"
-            value={adminEmail}
-            onChange={(e) => setAdminEmail(e.target.value)}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <Select
+            label="Country"
+            value={country}
+            options={COUNTRIES.map((c) => ({ value: c, label: c }))}
+            onChange={setCountry}
             disabled={isLoading}
           />
-          <p className="mt-1 text-xs text-muted-foreground">
-            Initial password will be set to <code className="tabular-nums text-foreground">12345678</code>.
+          <Select
+            label="Base currency"
+            value={baseCurrency}
+            options={CURRENCIES.map((cur) => ({ value: cur, label: cur }))}
+            onChange={setBaseCurrency}
+            disabled={isLoading}
+          />
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <Select
+            label="Time zone"
+            value={timeZone}
+            options={TIMEZONES.map((tz) => ({ value: tz, label: tz }))}
+            onChange={setTimeZone}
+            disabled={isLoading}
+          />
+          <Select
+            label="Starter module bundle"
+            value={flowPreset}
+            options={[
+              { value: 'FULL_MANUFACTURING', label: 'Full Operations (All Modules)' },
+              { value: 'AGRI_DISTRIBUTOR', label: 'Commercial & Distribution' },
+              { value: 'RETAIL_GROCERY', label: 'Lean Stock, Sales & Finance' },
+            ]}
+            onChange={setFlowPreset}
+            disabled={isLoading}
+          />
+        </div>
+
+        <div className="border-t border-hairline pt-4 space-y-3">
+          <div>
+            <h3 className="text-sm font-semibold text-ink">
+              Organization administrator
+            </h3>
+            <p className="text-xs text-ink-subtle mt-0.5">
+              Initial administrator account details.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <Input
+              id="adminName"
+              label="Full name *"
+              placeholder="e.g. Ravi Kumar"
+              value={adminFullName}
+              onChange={(e) => setAdminFullName(e.target.value)}
+              disabled={isLoading}
+            />
+            <Input
+              id="adminEmail"
+              label="Work email *"
+              type="email"
+              placeholder="admin@example.com"
+              value={adminEmail}
+              onChange={(e) => setAdminEmail(e.target.value)}
+              disabled={isLoading}
+            />
+          </div>
+          <p className="text-xs text-ink-subtle">
+            Initial password will be set to <code className="tabular-nums text-ink">12345678</code>.
           </p>
         </div>
 
-        <div className="mt-6 pt-3 flex items-center justify-end gap-3 border-t border-border">
+        <label className="flex items-center gap-2.5 text-xs text-ink cursor-pointer pt-1">
+          <input
+            type="checkbox"
+            checked={allowOrgAdminCustomization}
+            onChange={(e) => setAllowOrgAdminCustomization(e.target.checked)}
+            disabled={isLoading}
+            className="h-4 w-4 accent-primary cursor-pointer"
+          />
+          <span>Allow Org Admin to customize flows, approvals, fields &amp; metrics</span>
+        </label>
+
+        <ModalFooter>
           <Button
             type="button"
             variant="outline"
@@ -221,7 +220,7 @@ export function CreateOrganizationModal({
           >
             Create Organization
           </Button>
-        </div>
+        </ModalFooter>
       </form>
     </Modal>
   )

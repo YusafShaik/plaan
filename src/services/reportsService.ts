@@ -405,6 +405,7 @@ function buildInspectionSummaryQuery(params: InspectionSummaryFilterParams): str
   if (params.itemId !== undefined) query.set('itemId', String(params.itemId))
   if (params.warehouseId !== undefined) query.set('warehouseId', String(params.warehouseId))
   if (params.status) query.set('status', params.status)
+  if (params.rejectedOnly) query.set('rejectedOnly', 'true')
   if (params.page !== undefined) query.set('page', String(params.page))
   if (params.size !== undefined) query.set('size', String(params.size))
   const qs = query.toString()

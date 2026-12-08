@@ -68,16 +68,16 @@ export function InspectionTemplateDetailsModal({
   return (
     <Drawer isOpen={isOpen} onClose={onClose} width="md">
       <div className="space-y-5">
-        <div className="flex items-start justify-between gap-4 border-b border-border/80 pb-4">
+        <div className="flex items-start justify-between gap-4 border-b border-hairline pb-4">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2.5">
-              <h2 className="tabular-nums text-xl font-semibold tracking-tight text-foreground">
+              <h2 className="tabular-nums text-xl font-semibold tracking-[-0.4px] text-ink">
                 {template.templateCode}
               </h2>
               {statusBadge}
             </div>
-            <p className="mt-1 text-sm font-medium text-foreground">{template.templateName}</p>
-            <p className="mt-0.5 text-xs text-muted-foreground">
+            <p className="mt-1 text-sm font-medium text-ink">{template.templateName}</p>
+            <p className="mt-0.5 text-xs text-ink-subtle">
               {template.itemName} ({template.itemCode})
             </p>
           </div>
@@ -87,7 +87,7 @@ export function InspectionTemplateDetailsModal({
               <>
                 <Button
                   type="button"
-                  variant="outline"
+                  variant="secondary"
                   size="sm"
                   disabled={isProcessing}
                   className="text-destructive hover:text-destructive"
@@ -110,7 +110,7 @@ export function InspectionTemplateDetailsModal({
                 </Button>
                 <Button
                   type="button"
-                  variant="outline"
+                  variant="secondary"
                   size="sm"
                   disabled={isProcessing}
                   onClick={() => {
@@ -142,7 +142,7 @@ export function InspectionTemplateDetailsModal({
             {template.status === 'ACTIVE' && (
               <Button
                 type="button"
-                variant="outline"
+                variant="secondary"
                 size="sm"
                 disabled={isProcessing}
                 className="text-destructive hover:text-destructive"
@@ -171,29 +171,29 @@ export function InspectionTemplateDetailsModal({
 
         {error && <Alert variant="destructive">{error}</Alert>}
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 rounded-md border border-border/80 bg-surface-subtle p-3.5">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 rounded-md border border-hairline bg-surface-2 p-3.5">
           <div>
-            <p className="text-xs font-medium text-muted-foreground">Inspection type</p>
-            <p className="mt-1 text-sm font-semibold text-foreground">
+            <p className="text-xs font-medium text-ink-subtle">Inspection type</p>
+            <p className="mt-1 text-sm font-semibold text-ink">
               {TYPE_LABEL[template.inspectionType]}
             </p>
           </div>
           <div>
-            <p className="text-xs font-medium text-muted-foreground">Parameters</p>
-            <p className="mt-1 text-sm font-semibold tabular-nums text-foreground">
+            <p className="text-xs font-medium text-ink-subtle">Parameters</p>
+            <p className="mt-1 text-sm font-semibold tabular-nums text-ink">
               {template.parameters.length} {template.parameters.length === 1 ? 'check' : 'checks'}
             </p>
           </div>
           <div>
-            <p className="text-xs font-medium text-muted-foreground">Created date</p>
-            <p className="mt-1 text-sm font-semibold tabular-nums text-foreground">
+            <p className="text-xs font-medium text-ink-subtle">Created date</p>
+            <p className="mt-1 text-sm font-semibold tabular-nums text-ink">
               {formatShortDate(template.createdAt)}
             </p>
           </div>
         </div>
 
         <div className="space-y-2">
-          <h3 className="text-sm font-semibold text-foreground">Inspection parameters</h3>
+          <h3 className="text-sm font-semibold text-ink">Inspection parameters</h3>
           <Table tableClassName="table-fixed">
             <THead>
               <tr>
@@ -205,9 +205,9 @@ export function InspectionTemplateDetailsModal({
             <TBody>
               {template.parameters.map((p, idx) => (
                 <TR key={p.id}>
-                  <TD className="text-xs tabular-nums text-muted-foreground">{idx + 1}</TD>
-                  <TD className="font-medium text-foreground">{p.parameterName}</TD>
-                  <TD className="text-muted-foreground">{p.acceptanceCriteria}</TD>
+                  <TD className="text-xs tabular-nums text-ink-subtle">{idx + 1}</TD>
+                  <TD className="font-medium text-ink">{p.parameterName}</TD>
+                  <TD className="text-ink-subtle">{p.acceptanceCriteria}</TD>
                 </TR>
               ))}
             </TBody>
@@ -215,9 +215,9 @@ export function InspectionTemplateDetailsModal({
         </div>
 
         {template.notes && (
-          <div className="rounded-md border border-border/80 bg-surface-subtle p-3.5">
-            <p className="text-xs font-medium text-muted-foreground mb-1">Notes</p>
-            <p className="text-sm text-foreground whitespace-pre-wrap">{template.notes}</p>
+          <div className="rounded-md border border-hairline bg-surface-2 p-3.5">
+            <p className="text-xs font-medium text-ink-subtle mb-1">Notes</p>
+            <p className="text-sm text-ink whitespace-pre-wrap">{template.notes}</p>
           </div>
         )}
       </div>

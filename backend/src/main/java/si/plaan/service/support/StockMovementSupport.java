@@ -14,6 +14,7 @@ public final class StockMovementSupport {
     public static final String FILTER_MATERIAL_RETURN = "MATERIAL_RETURN";
     public static final String FILTER_PRODUCTION_RECEIPT = "PRODUCTION_RECEIPT";
     public static final String FILTER_SALES_DISPATCH = "SALES_DISPATCH";
+    public static final String FILTER_SALES_RETURN = "SALES_RETURN";
 
     private StockMovementSupport() {}
 
@@ -26,7 +27,8 @@ public final class StockMovementSupport {
                 || type.equals("ADJUSTMENT_IN")
                 || type.equals("MATERIAL_RETURN")
                 || type.contains("RETURN")
-                || type.equals("PRODUCTION_RECEIPT");
+                || type.equals("PRODUCTION_RECEIPT")
+                || type.equals("SUBCONTRACT_RECEIPT");
     }
 
     public static String displayLabel(String movementType) {
@@ -39,7 +41,10 @@ public final class StockMovementSupport {
         if (type.equals("ADJUSTMENT_IN") || type.equals("ADJUSTMENT_OUT") || type.contains("ADJUSTMENT")) {
             return "Stock Adjustment";
         }
+        if (type.equals("SUBCONTRACT_ISSUE")) return "Subcontract Issue";
+        if (type.equals("SUBCONTRACT_RECEIPT")) return "Subcontract Receipt";
         if (type.contains("ISSUE")) return "Material Issue";
+        if (type.equals("SALES_RETURN")) return "Sales Return";
         if (type.contains("RETURN")) return "Material Return";
         if (type.equals("PRODUCTION_RECEIPT")) return "Production Receipt";
         if (type.equals("SALES_DISPATCH") || type.contains("DISPATCH")) return "Sales Dispatch";
@@ -56,6 +61,7 @@ public final class StockMovementSupport {
         if (type.contains("TRANSFER")) return type.contains("OUT") ? FILTER_TRANSFER_OUT : FILTER_TRANSFER_IN;
         if (type.contains("ADJUSTMENT")) return FILTER_ADJUSTMENT;
         if (type.contains("ISSUE")) return FILTER_MATERIAL_ISSUE;
+        if (type.equals("SALES_RETURN")) return FILTER_SALES_RETURN;
         if (type.contains("RETURN")) return FILTER_MATERIAL_RETURN;
         if (type.equals("PRODUCTION_RECEIPT")) return FILTER_PRODUCTION_RECEIPT;
         if (type.equals("SALES_DISPATCH") || type.contains("DISPATCH")) return FILTER_SALES_DISPATCH;

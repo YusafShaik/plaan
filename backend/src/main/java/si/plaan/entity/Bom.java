@@ -50,6 +50,14 @@ public class Bom extends BaseEntity {
     @Column(name = "output_quantity", nullable = false, precision = 15, scale = 4)
     private BigDecimal outputQuantity = BigDecimal.ONE;
 
+    /**
+     * Expected process yield % of theoretical output (100 = discrete / full recovery).
+     * Process recipes use e.g. 92 for 8% process loss.
+     */
+    @Builder.Default
+    @Column(name = "expected_yield_percent", nullable = false, precision = 8, scale = 2)
+    private BigDecimal expectedYieldPercent = new BigDecimal("100.00");
+
     @Column(name = "unit_of_measure", nullable = false, length = 30)
     private String unitOfMeasure;
 

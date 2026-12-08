@@ -69,6 +69,11 @@ public class SalesInvoice extends BaseEntity {
     @Builder.Default
     private BigDecimal receivedAmount = BigDecimal.ZERO;
 
+    /** Nullable so Hibernate can add the column on existing DBs; treat null as zero. */
+    @Column(name = "credited_amount", precision = 15, scale = 2)
+    @Builder.Default
+    private BigDecimal creditedAmount = BigDecimal.ZERO;
+
     @Column(name = "outstanding_amount", nullable = false, precision = 15, scale = 2)
     @Builder.Default
     private BigDecimal outstandingAmount = BigDecimal.ZERO;

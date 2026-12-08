@@ -10,12 +10,12 @@ import {
 } from 'lucide-react'
 
 export type ReportCategoryId =
+  | 'finance'
+  | 'sales-dispatch'
   | 'procurement'
   | 'inventory'
   | 'manufacturing'
   | 'quality'
-  | 'sales-dispatch'
-  | 'finance'
   | 'maintenance'
 
 export interface ReportDefinition {
@@ -23,7 +23,7 @@ export interface ReportDefinition {
   name: string
   description: string
   categoryId: ReportCategoryId
-  /** When false, report opens in Coming Soon state. */
+  cadence: 'Live' | 'Period'
   available: boolean
 }
 
@@ -33,131 +33,138 @@ export interface ReportCategory {
   icon: LucideIcon
 }
 
+export const DEFAULT_REPORT_ID = 'customer-outstanding'
+const LAST_REPORT_KEY = 'plaan_last_report_id'
+
 export const REPORT_CATEGORIES: ReportCategory[] = [
+  { id: 'finance', label: 'Finance', icon: Wallet },
+  { id: 'sales-dispatch', label: 'Sales & Dispatch', icon: Truck },
   { id: 'procurement', label: 'Procurement', icon: ShoppingCart },
   { id: 'inventory', label: 'Inventory', icon: Package },
   { id: 'manufacturing', label: 'Manufacturing', icon: Factory },
   { id: 'quality', label: 'Quality', icon: ClipboardCheck },
-  { id: 'sales-dispatch', label: 'Sales & Dispatch', icon: Truck },
-  { id: 'finance', label: 'Finance', icon: Wallet },
   { id: 'maintenance', label: 'Maintenance', icon: Wrench },
 ]
 
+/** Curated high-signal reports complementing operational workspace tables. */
 export const REPORTS: ReportDefinition[] = [
   {
-    id: 'purchase-summary',
-    name: 'Purchase Summary',
-    description: 'Purchase order volume, value and receipt status over a period.',
-    categoryId: 'procurement',
-    available: true,
-  },
-  {
-    id: 'pending-purchase-orders',
-    name: 'Pending Purchase Orders',
-    description: 'Open and partially received purchase orders awaiting goods.',
-    categoryId: 'procurement',
-    available: true,
-  },
-  {
-    id: 'stock-summary',
-    name: 'Stock Summary',
-    description: 'On-hand stock by item and warehouse.',
-    categoryId: 'inventory',
-    available: true,
-  },
-  {
-    id: 'stock-movements',
-    name: 'Stock Movements',
-    description: 'Track incoming and outgoing inventory transactions.',
-    categoryId: 'inventory',
-    available: true,
-  },
-  {
-    id: 'production-summary',
-    name: 'Production Summary',
-    description: 'Track planned versus produced quantities across production orders.',
-    categoryId: 'manufacturing',
-    available: true,
-  },
-  {
-    id: 'material-consumption',
-    name: 'Material Consumption',
-    description: 'Track required, issued, consumed and returned materials across production orders.',
-    categoryId: 'manufacturing',
-    available: true,
-  },
-  {
-    id: 'inspection-summary',
-    name: 'Inspection Summary',
-    description: 'Track incoming and finished goods inspection outcomes and quality performance.',
-    categoryId: 'quality',
-    available: true,
-  },
-  {
-    id: 'rejection-report',
-    name: 'Rejection Report',
-    description: 'Identify rejected materials and finished goods with sources and remarks.',
-    categoryId: 'quality',
-    available: true,
-  },
-  {
-    id: 'sales-summary',
-    name: 'Sales Summary',
-    description: 'Sales order volume and value over a period.',
-    categoryId: 'sales-dispatch',
-    available: false,
-  },
-  {
-    id: 'pending-dispatches',
-    name: 'Pending Dispatches',
-    description:
-      'Customer order lines still awaiting dispatch, with stock readiness and delivery urgency.',
-    categoryId: 'sales-dispatch',
+    id: 'customer-outstanding',
+    name: 'Customer Outstanding',
+    description: 'Receivables aging, overdue customer exposure, and collection follow-ups.',
+    categoryId: 'finance',
+    cadence: 'Live',
     available: true,
   },
   {
     id: 'supplier-outstanding',
     name: 'Supplier Outstanding',
-    description: 'Unpaid and partially paid purchase invoices.',
+    description: 'Payables aging across unpaid and partially settled purchase invoices.',
     categoryId: 'finance',
+    cadence: 'Live',
     available: true,
   },
   {
-    id: 'customer-outstanding',
-    name: 'Customer Outstanding',
-    description: 'Unpaid and partially paid sales invoices.',
-    categoryId: 'finance',
+    id: 'pending-dispatches',
+    name: 'Pending Dispatches',
+    description: 'Open sales order lines joined with live available stock and shortage risk.',
+    categoryId: 'sales-dispatch',
+    cadence: 'Live',
     available: true,
   },
   {
-    id: 'expense-report',
-    name: 'Expense Report',
-    description: 'Recorded expenses by category and period.',
-    categoryId: 'finance',
+    id: 'pending-purchase-orders',
+    name: 'Pending Purchase Orders',
+    description: 'Open and overdue purchase order lines awaiting supplier delivery.',
+    categoryId: 'procurement',
+    cadence: 'Live',
     available: true,
   },
   {
-    id: 'maintenance-history',
-    name: 'Maintenance History',
-    description: 'Completed maintenance work across equipment.',
-    categoryId: 'maintenance',
+    id: 'purchase-summary',
+    name: 'Purchase Summary',
+    description: 'Purchase order and receipt volume by supplier over a selected period.',
+    categoryId: 'procurement',
+    cadence: 'Period',
     available: true,
   },
   {
-    id: 'due-overdue-maintenance',
-    name: 'Due & Overdue Maintenance',
-    description: 'Active maintenance plans that are due or overdue.',
-    categoryId: 'maintenance',
+    id: 'stock-summary',
+    name: 'Stock Summary',
+    description: 'On-hand, pending QC, and available quantities by item and warehouse.',
+    categoryId: 'inventory',
+    cadence: 'Live',
+    available: true,
+  },
+  {
+    id: 'stock-movements',
+    name: 'Stock Movements',
+    description: 'Ledger of stock in/out movements across warehouses and document types.',
+    categoryId: 'inventory',
+    cadence: 'Period',
+    available: true,
+  },
+  {
+    id: 'material-consumption',
+    name: 'Material Consumption',
+    description: 'Required vs. issued, consumed, and returned material variance by work order.',
+    categoryId: 'manufacturing',
+    cadence: 'Period',
+    available: true,
+  },
+  {
+    id: 'production-summary',
+    name: 'Production Summary',
+    description: 'Production order progress, output quantities, and completion rates.',
+    categoryId: 'manufacturing',
+    cadence: 'Period',
+    available: true,
+  },
+  {
+    id: 'inspection-summary',
+    name: 'Inspection Summary',
+    description: 'Incoming and finished goods pass rates, quality metrics, and rejections.',
+    categoryId: 'quality',
+    cadence: 'Period',
     available: true,
   },
   {
     id: 'equipment-downtime',
     name: 'Equipment Downtime',
-    description: 'Breakdown downtime recorded from maintenance work orders.',
+    description: 'Breakdown downtime hours and restoration latency across plant machinery.',
     categoryId: 'maintenance',
+    cadence: 'Period',
+    available: true,
+  },
+  {
+    id: 'maintenance-history',
+    name: 'Maintenance History',
+    description: 'Completed work orders and plan history by equipment over a period.',
+    categoryId: 'maintenance',
+    cadence: 'Period',
+    available: true,
+  },
+  {
+    id: 'due-overdue-maintenance',
+    name: 'Due & Overdue Maintenance',
+    description: 'Preventive plans and open work orders that are due or overdue.',
+    categoryId: 'maintenance',
+    cadence: 'Live',
+    available: true,
+  },
+  {
+    id: 'expense-report',
+    name: 'Expense Report',
+    description: 'Operational expenses grouped by category and payment method over a period.',
+    categoryId: 'finance',
+    cadence: 'Period',
     available: true,
   },
 ]
+
+const RETIRED_REDIRECTS: Record<string, string> = {
+  'rejection-report': 'inspection-summary',
+}
 
 export function getReportById(id: string): ReportDefinition | undefined {
   return REPORTS.find((r) => r.id === id)
@@ -167,6 +174,24 @@ export function getCategoryById(id: ReportCategoryId): ReportCategory | undefine
   return REPORT_CATEGORIES.find((c) => c.id === id)
 }
 
-export function getReportsByCategory(categoryId: ReportCategoryId): ReportDefinition[] {
-  return REPORTS.filter((r) => r.categoryId === categoryId)
+export function saveLastReportId(reportId: string): void {
+  try {
+    localStorage.setItem(LAST_REPORT_KEY, reportId)
+  } catch {
+    // Ignore storage errors in private contexts
+  }
+}
+
+export function resolveReportId(requestedId?: string | null): string {
+  if (requestedId) {
+    const mapped = RETIRED_REDIRECTS[requestedId] ?? requestedId
+    if (getReportById(mapped)) return mapped
+  }
+  try {
+    const saved = localStorage.getItem(LAST_REPORT_KEY)
+    if (saved && getReportById(saved)) return saved
+  } catch {
+    // Ignore storage errors
+  }
+  return DEFAULT_REPORT_ID
 }

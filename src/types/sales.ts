@@ -34,10 +34,12 @@ export interface SalesOrder {
   shippingAddress?: string
   notes?: string
   status: SalesOrderStatus
+  approvalState?: string
   totalAmount: number
   currency: string
   itemsCount: number
   items: SalesOrderItem[]
+  customFields?: Record<string, unknown>
   createdAt: string
   updatedAt: string
 }
@@ -61,6 +63,7 @@ export interface CreateSalesOrderPayload {
   notes?: string
   status?: SalesOrderStatus
   items: CreateSalesOrderItemPayload[]
+  customFields?: Record<string, unknown>
 }
 
 export interface UpdateSalesOrderPayload {
@@ -73,6 +76,7 @@ export interface UpdateSalesOrderPayload {
   shippingAddress?: string
   notes?: string
   items: CreateSalesOrderItemPayload[]
+  customFields?: Record<string, unknown>
 }
 
 export interface SalesOrderFilterParams {

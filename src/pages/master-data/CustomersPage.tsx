@@ -1,16 +1,31 @@
 import { useEffect, useState, useCallback } from 'react'
 import {
-  Search,
-  Plus,
+  Activity,
+  Hash,
   Pencil,
-  Trash2,
+  Phone,
+  Plus,
   Power,
   RotateCcw,
+  Search,
+  ShieldCheck,
+  Trash2,
+  User,
   Users,
 } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { Badge } from '../../components/ui/Badge'
-import { Table, THead, TBody, TR, TH, TD } from '../../components/ui/Table'
+import { SummaryStrip } from '../../components/ui/SummaryStrip'
+import {
+  Table,
+  THead,
+  TBody,
+  TFoot,
+  TR,
+  TH,
+  TD,
+  TablePagination,
+} from '../../components/ui/Table'
 import { NativeSelect } from '../../components/ui/NativeSelect'
 import { CreateCustomerModal } from './CreateCustomerModal'
 import { masterDataService } from '../../services/masterDataService'
@@ -31,7 +46,7 @@ export function CustomersPage({
   const [customers, setCustomers] = useState<Customer[]>([])
   const [pageData, setPageData] = useState<PageResponse<Customer> | null>(null)
   const [currentPage, setCurrentPage] = useState(0)
-  const [pageSize] = useState(10)
+  const [pageSize, setPageSize] = useState(10)
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all')
 
@@ -125,13 +140,13 @@ export function CustomersPage({
         <div className="flex items-center gap-2.5">
           {/* Search bar */}
           <div className="relative w-64 sm:w-80">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-subtle pointer-events-none" />
             <input
               type="text"
               placeholder="Search customers..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="flex h-10 w-full rounded-md border border-border/80 bg-secondary pl-10 pr-3.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-foreground focus:ring-1 focus:ring-foreground"
+              className="flex h-10 w-full rounded-md border border-hairline bg-surface-2 pl-10 pr-3.5 text-xs text-ink placeholder:text-ink-subtle focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/25"
             />
           </div>
 
@@ -156,7 +171,7 @@ export function CustomersPage({
                 setSearch('')
                 setStatusFilter('all')
               }}
-              className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground underline cursor-pointer ml-1"
+              className="inline-flex items-center gap-1.5 text-xs text-ink-subtle hover:text-ink underline cursor-pointer ml-1"
             >
               <RotateCcw className="h-3 w-3" />
               Reset
@@ -179,14 +194,14 @@ export function CustomersPage({
       <div className="w-full">
         {isLoading && customers.length === 0 ? (
           <div className="py-20 text-center">
-            <div className="mx-auto h-6 w-6 animate-spin rounded-full border-2 border-foreground border-t-transparent" />
-            <p className="mt-3 text-xs text-muted-foreground">Loading customers...</p>
+            <div className="mx-auto h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+            <p className="mt-3 text-xs text-ink-subtle">Loading customers...</p>
           </div>
         ) : error ? (
           <div className="py-16 text-center">
             <p className="text-sm font-medium text-destructive">{error}</p>
             <Button
-              variant="outline"
+              variant="secondary"
               size="sm"
               onClick={() => {
                 setIsLoading(true)
@@ -198,12 +213,12 @@ export function CustomersPage({
             </Button>
           </div>
         ) : customers.length === 0 ? (
-          <div className="py-16 text-center rounded-md border border-border/80 bg-card">
-            <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-md border border-border bg-secondary text-muted-foreground mb-3">
+          <div className="py-16 text-center rounded-lg border border-hairline bg-surface-1">
+            <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-md border border-hairline bg-surface-2 text-ink-subtle mb-3">
               <Users className="h-5 w-5" />
             </div>
-            <p className="text-base font-semibold text-foreground">No customers found</p>
-            <p className="mt-1 text-xs text-muted-foreground max-w-sm mx-auto">
+            <p className="text-base font-semibold text-ink">No customers found</p>
+            <p className="mt-1 text-xs text-ink-subtle max-w-sm mx-auto">
               Customer Master maintains customer organizations and shipping details for sales and dispatch.
             </p>
             <Button
@@ -217,51 +232,94 @@ export function CustomersPage({
             </Button>
           </div>
         ) : (
-          <>
-            <Table>
+          <div className="space-y-4">
+            <SummaryStrip
+              variant="cards"
+              items={[
+                {
+                  label: 'Total customers',
+                  value: pageData?.totalElements ?? customers.length,
+                  hint: `${customers.length} shown on page`,
+                },
+                {
+                  label: 'Active',
+                  value: customers.filter((c) => c.active).length,
+                  hint: 'Available for sales',
+                  tone: 'success',
+                },
+                {
+                  label: 'Inactive',
+                  value: customers.filter((c) => !c.active).length,
+                  hint: 'Archived accounts',
+                },
+                {
+                  label: 'With GSTIN / Tax ID',
+                  value: customers.filter((c) => Boolean(c.taxId)).length,
+                  hint: 'Tax registered',
+                  tone: 'info',
+                },
+              ]}
+            />
+            <div className="rounded-lg border border-hairline bg-surface-1 overflow-visible">
+              <Table className="border-0 rounded-none overflow-visible" tableClassName="table-fixed">
               <THead>
                 <tr>
-                  <TH>Code</TH>
-                  <TH>Customer name</TH>
-                  <TH>Contact person</TH>
-                  <TH>Status</TH>
-                  <TH className="text-right">Actions</TH>
+                  <TH className="w-[4%] text-center">#</TH>
+                  <TH icon={<Hash />} className="w-[13%]">Code</TH>
+                  <TH icon={<Users />} className="w-[27%]">Customer name</TH>
+                  <TH icon={<ShieldCheck />} className="w-[15%]">Tax ID</TH>
+                  <TH icon={<User />} className="w-[21%]">Contact &amp; phone</TH>
+                  <TH icon={<Activity />} className="w-[10%]">Status</TH>
+                  <TH className="w-[10%] text-right">Actions</TH>
                 </tr>
               </THead>
               <TBody>
-                {customers.map((c) => (
+                {customers.map((c, idx) => (
                   <TR
                     key={c.id}
                     clickable
                     className="group"
                     onClick={() => handleOpenEdit(c)}
                   >
+                    <TD className="text-center font-mono text-xs text-ink-tertiary">
+                      {currentPage * pageSize + idx + 1}
+                    </TD>
+
                     <TD>
                       <span className="text-ref-link">
                         {c.customerCode}
                       </span>
                     </TD>
 
-                    <TD>
-                      {c.name}
-                      {c.taxId && (
-                        <span className="block text-xs text-ref text-muted-foreground mt-0.5">
-                          GSTIN: {c.taxId}
+                    <TD className="font-medium text-ink truncate">
+                      <span className="block truncate">{c.name}</span>
+                      {(c.territory || c.parentCustomerCode) && (
+                        <span className="mt-0.5 block truncate text-xs font-normal text-muted-foreground">
+                          {[c.territory, c.parentCustomerCode ? `via ${c.parentCustomerCode}` : null]
+                            .filter(Boolean)
+                            .join(' · ')}
                         </span>
                       )}
                     </TD>
 
-                    <TD className="text-muted-foreground font-normal">
-                      <p className="text-foreground">{c.contactPerson || '—'}</p>
-                      {c.phone && (
-                        <p className="text-xs text-muted-foreground mt-0.5">
-                          {c.phone}
-                        </p>
-                      )}
+                    <TD className="text-ref text-ink-subtle font-normal truncate">
+                      {c.taxId || '—'}
+                    </TD>
+
+                    <TD className="text-ink-subtle font-normal">
+                      <p className="truncate">
+                        <span className="text-ink">{c.contactPerson || '—'}</span>
+                        {c.phone && (
+                          <span className="ml-1.5 inline-flex items-center gap-1 text-xs text-ink-subtle font-mono">
+                            <Phone className="h-3 w-3 inline" />
+                            {c.phone}
+                          </span>
+                        )}
+                      </p>
                     </TD>
 
                     <TD>
-                      <Badge variant={c.active ? 'success' : 'neutral'}>
+                      <Badge variant={c.active ? 'success' : 'neutral'} size="sm">
                         {c.active ? 'Active' : 'Inactive'}
                       </Badge>
                     </TD>
@@ -273,7 +331,7 @@ export function CustomersPage({
                       <button
                         type="button"
                         onClick={() => handleOpenEdit(c)}
-                        className="rounded-md p-1.5 text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors cursor-pointer"
+                        className="rounded-md p-1.5 text-ink-subtle hover:bg-surface-2 hover:text-ink transition-colors cursor-pointer"
                         title="Edit Customer"
                       >
                         <Pencil className="h-3.5 w-3.5" />
@@ -284,8 +342,8 @@ export function CustomersPage({
                         onClick={() => handleToggleStatus(c)}
                         className={`rounded-md p-1.5 transition-colors cursor-pointer ${
                           c.active
-                            ? 'text-muted-foreground hover:bg-secondary hover:text-warning'
-                            : 'text-muted-foreground hover:bg-secondary hover:text-success'
+                            ? 'text-ink-subtle hover:bg-surface-2 hover:text-warning'
+                            : 'text-ink-subtle hover:bg-surface-2 hover:text-success'
                         }`}
                         title={c.active ? 'Deactivate Customer' : 'Activate Customer'}
                       >
@@ -295,7 +353,7 @@ export function CustomersPage({
                       <button
                         type="button"
                         onClick={() => handleDelete(c)}
-                        className="rounded-md p-1.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors cursor-pointer"
+                        className="rounded-md p-1.5 text-ink-subtle hover:bg-destructive-soft hover:text-destructive transition-colors cursor-pointer"
                         title="Delete Customer"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
@@ -304,42 +362,35 @@ export function CustomersPage({
                   </TR>
                 ))}
               </TBody>
+              {customers.length > 0 && (
+                <TFoot>
+                  <tr>
+                    <td colSpan={7} className="text-ink-subtle">
+                      Page summary · {customers.length}{' '}
+                      {customers.length === 1 ? 'customer' : 'customers'}
+                    </td>
+                  </tr>
+                </TFoot>
+              )}
             </Table>
 
-            {/* Pagination Controls */}
-            {pageData && pageData.totalPages > 1 && (
-              <div className="flex items-center justify-between border border-t-0 border-border/80 rounded-b-md bg-card px-4 py-3 text-xs text-muted-foreground">
-                <span>
-                  Showing {pageData.page * pageData.size + 1} to{' '}
-                  {Math.min((pageData.page + 1) * pageData.size, pageData.totalElements)} of{' '}
-                  {pageData.totalElements} customers
-                </span>
-                <div className="flex items-center gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={pageData.first}
-                    onClick={() => loadCustomers(currentPage - 1)}
-                    className="h-7 text-xs px-2.5"
-                  >
-                    Previous
-                  </Button>
-                  <span className="tabular-nums text-foreground">
-                    {pageData.page + 1} / {pageData.totalPages}
-                  </span>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={pageData.last}
-                    onClick={() => loadCustomers(currentPage + 1)}
-                    className="h-7 text-xs px-2.5"
-                  >
-                    Next
-                  </Button>
-                </div>
-              </div>
+            {pageData && (
+              <TablePagination
+                page={currentPage}
+                totalPages={pageData.totalPages}
+                totalElements={pageData.totalElements}
+                count={customers.length}
+                itemLabel="customers"
+                pageSize={pageSize}
+                onPageSizeChange={(sz) => {
+                  setPageSize(sz)
+                  setCurrentPage(0)
+                }}
+                onPageChange={loadCustomers}
+              />
             )}
-          </>
+            </div>
+          </div>
         )}
       </div>
 

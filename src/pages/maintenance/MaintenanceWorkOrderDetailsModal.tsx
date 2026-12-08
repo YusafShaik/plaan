@@ -131,19 +131,19 @@ export function MaintenanceWorkOrderDetailsModal({
         className="!max-w-[640px] max-h-[92vh] overflow-y-auto p-5 sm:p-7"
       >
         <div className="space-y-5">
-          <div className="flex items-start justify-between border-b border-border/80 pb-3.5">
+          <div className="flex items-start justify-between border-b border-hairline pb-3.5">
             <div>
-              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-0.5">
+              <p className="text-xs font-semibold text-ink-subtle uppercase tracking-wider mb-0.5">
                 Maintenance / Work Orders / {current.workOrderNumber}
               </p>
               <div className="flex items-center gap-2.5 flex-wrap">
-                <h2 className="text-xl font-semibold tracking-tight text-foreground">
+                <h2 className="text-xl font-semibold tracking-[-0.4px] text-ink">
                   {current.activityName}
                 </h2>
                 {statusBadge(current.status)}
               </div>
-              <p className="mt-1 text-xs text-muted-foreground">
-                <span className="text-ref text-foreground">{current.equipmentCode}</span>
+              <p className="mt-1 text-xs text-ink-subtle">
+                <span className="text-ref text-ink">{current.equipmentCode}</span>
                 {' · '}
                 {current.equipmentName}
                 {' · '}
@@ -153,7 +153,7 @@ export function MaintenanceWorkOrderDetailsModal({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-md p-1.5 text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors cursor-pointer"
+              className="rounded-md p-1.5 text-ink-subtle hover:bg-surface-2 hover:text-ink transition-colors cursor-pointer"
             >
               <X className="h-4 w-4" />
             </button>
@@ -198,10 +198,10 @@ export function MaintenanceWorkOrderDetailsModal({
 
           {current.problemDescription && (
             <div>
-              <p className="text-xs font-medium text-muted-foreground mb-1">
+              <p className="text-xs font-medium text-ink-subtle mb-1">
                 {current.maintenanceType === 'BREAKDOWN' ? 'Problem Description' : 'Activity'}
               </p>
-              <p className="text-sm text-foreground whitespace-pre-wrap">
+              <p className="text-sm text-ink whitespace-pre-wrap">
                 {current.problemDescription}
               </p>
             </div>
@@ -209,10 +209,10 @@ export function MaintenanceWorkOrderDetailsModal({
 
           {current.instructions && (
             <div>
-              <p className="text-xs font-medium text-muted-foreground mb-1">
+              <p className="text-xs font-medium text-ink-subtle mb-1">
                 Maintenance Instructions
               </p>
-              <div className="rounded-md border border-border/80 bg-secondary/40 px-3.5 py-3 text-sm text-foreground whitespace-pre-wrap">
+              <div className="rounded-md border border-hairline bg-surface-2 px-3.5 py-3 text-sm text-ink whitespace-pre-wrap">
                 {current.instructions}
               </div>
             </div>
@@ -220,34 +220,34 @@ export function MaintenanceWorkOrderDetailsModal({
 
           {current.workPerformed && (
             <div>
-              <p className="text-xs font-medium text-muted-foreground mb-1">Work Performed</p>
-              <p className="text-sm text-foreground whitespace-pre-wrap">{current.workPerformed}</p>
+              <p className="text-xs font-medium text-ink-subtle mb-1">Work Performed</p>
+              <p className="text-sm text-ink whitespace-pre-wrap">{current.workPerformed}</p>
             </div>
           )}
 
           {current.notes && (
             <div>
-              <p className="text-xs font-medium text-muted-foreground mb-1">Notes</p>
-              <p className="text-sm text-foreground whitespace-pre-wrap">{current.notes}</p>
+              <p className="text-xs font-medium text-ink-subtle mb-1">Notes</p>
+              <p className="text-sm text-ink whitespace-pre-wrap">{current.notes}</p>
             </div>
           )}
 
           {current.completionRemarks && (
             <div>
-              <p className="text-xs font-medium text-muted-foreground mb-1">Remarks</p>
-              <p className="text-sm text-foreground whitespace-pre-wrap">
+              <p className="text-xs font-medium text-ink-subtle mb-1">Remarks</p>
+              <p className="text-sm text-ink whitespace-pre-wrap">
                 {current.completionRemarks}
               </p>
             </div>
           )}
 
           {!readOnly && (
-            <div className="flex items-center justify-end gap-2.5 border-t border-border/80 pt-4">
+            <div className="flex items-center justify-end gap-2.5 border-t border-hairline pt-4">
               {current.status === 'OPEN' && (
                 <>
                   <Button
                     type="button"
-                    variant="outline"
+                    variant="secondary"
                     disabled={isProcessing}
                     onClick={() => run(() => maintenanceService.cancelWorkOrder(current.id))}
                     className="gap-1.5"
@@ -299,8 +299,8 @@ export function MaintenanceWorkOrderDetailsModal({
 function MetaRow({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      <p className="text-xs font-medium text-muted-foreground">{label}</p>
-      <p className="mt-0.5 text-sm font-medium text-foreground">{value}</p>
+      <p className="text-xs font-medium text-ink-subtle">{label}</p>
+      <p className="mt-0.5 text-sm font-medium text-ink">{value}</p>
     </div>
   )
 }

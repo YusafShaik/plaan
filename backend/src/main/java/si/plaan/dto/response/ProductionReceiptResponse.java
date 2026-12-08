@@ -38,6 +38,8 @@ public class ProductionReceiptResponse {
 
     private ProductionReceiptStatus status;
     private String notes;
+    private String lotCode;
+    private LocalDate expiryDate;
 
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
