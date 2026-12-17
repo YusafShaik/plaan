@@ -569,9 +569,11 @@ public class SalesOrderServiceImpl implements SalesOrderService {
         Organization org = o.getOrganization();
         Customer c = o.getCustomer();
         Warehouse w = o.getDispatchWarehouse();
-        String currencyStr = o.getCurrency() != null && !o.getCurrency().isBlank()
-                ? o.getCurrency()
-                : (org.getBaseCurrency() != null ? org.getBaseCurrency() : "INR");
+        String currencyStr = LinearPdfBuilder.normalizeCurrencyCode(
+                o.getCurrency() != null && !o.getCurrency().isBlank()
+                        ? o.getCurrency()
+                        : org.getBaseCurrency()
+        );
         String billAddress = o.getBillingAddress() != null && !o.getBillingAddress().isBlank()
                 ? o.getBillingAddress() : c.getBillingAddress();
         String shipAddress = o.getShippingAddress() != null && !o.getShippingAddress().isBlank()
@@ -605,17 +607,17 @@ public class SalesOrderServiceImpl implements SalesOrderService {
                         )
                 )
                 .heroCallout(
-                        LinearPdfBuilder.formatMoney(o.getTotalAmount(), currencyStr) + " " + currencyStr
+                        LinearPdfBuilder.formatMoney(o.getTotalAmount(), currencyStr)
                                 + (o.getExpectedDeliveryDate() != null ? " scheduled " + LinearPdfBuilder.formatDate(o.getExpectedDeliveryDate()) : " order total")
                 )
                 .table(
                         List.of(
-                                new LinearPdfBuilder.ColumnSpec("#", 6f, LinearPdfBuilder.Align.CENTER),
-                                new LinearPdfBuilder.ColumnSpec("ITEM", 42f, LinearPdfBuilder.Align.LEFT),
-                                new LinearPdfBuilder.ColumnSpec("UOM", 10f, LinearPdfBuilder.Align.CENTER),
-                                new LinearPdfBuilder.ColumnSpec("QTY", 12f, LinearPdfBuilder.Align.RIGHT),
-                                new LinearPdfBuilder.ColumnSpec("UNIT PRICE", 15f, LinearPdfBuilder.Align.RIGHT),
-                                new LinearPdfBuilder.ColumnSpec("AMOUNT", 15f, LinearPdfBuilder.Align.RIGHT)
+                                new LinearPdfBuilder.ColumnSpec("#", 5f, LinearPdfBuilder.Align.CENTER),
+                                new LinearPdfBuilder.ColumnSpec("ITEM", 39f, LinearPdfBuilder.Align.LEFT),
+                                new LinearPdfBuilder.ColumnSpec("UOM", 9f, LinearPdfBuilder.Align.CENTER),
+                                new LinearPdfBuilder.ColumnSpec("QTY", 11f, LinearPdfBuilder.Align.RIGHT),
+                                new LinearPdfBuilder.ColumnSpec("UNIT PRICE", 18f, LinearPdfBuilder.Align.RIGHT),
+                                new LinearPdfBuilder.ColumnSpec("AMOUNT", 18f, LinearPdfBuilder.Align.RIGHT)
                         ),
                         writer -> {
                             int idx = 1;

@@ -32,13 +32,12 @@ export function LoginPage() {
   }
 
   return (
-    <div className="relative min-h-screen w-full bg-canvas text-ink flex flex-col justify-between p-6 md:p-8">
-      {/* Brand Header */}
+    <div className="relative min-h-screen w-full bg-canvas text-ink flex flex-col justify-between px-6 py-8 md:px-10 md:py-10">
       <header className="flex items-center">
         <div className="flex items-center gap-2.5 select-none">
-          <div className="flex h-6 w-6 items-center justify-center rounded-sm bg-primary text-primary-foreground text-xs font-semibold">
+          <div className="flex h-7 w-7 items-center justify-center rounded-md bg-primary text-primary-foreground text-xs font-semibold">
             <svg
-              className="h-3.5 w-3.5 fill-current"
+              className="h-4 w-4 fill-current"
               viewBox="0 0 24 24"
               aria-hidden="true"
             >
@@ -51,24 +50,19 @@ export function LoginPage() {
         </div>
       </header>
 
-      {/* Main Center Content */}
-      <main className="flex-1 flex flex-col justify-center items-center py-10">
-        <div className="w-full max-w-[400px] mx-auto rounded-lg border border-hairline bg-surface-1 p-6 sm:p-8">
-          {/* Titles */}
-          <div className="text-center mb-7">
-            <p className="text-eyebrow mb-2">Workspace Access</p>
-            <h1 className="text-headline text-ink">
-              Log in to Plaan
-            </h1>
-            <p className="text-sm text-ink-subtle mt-2">
+      <main className="flex-1 flex flex-col justify-center items-center py-12 md:py-16">
+        <div className="w-full max-w-[420px] mx-auto rounded-xl border border-hairline bg-surface-1 p-8 sm:p-10 shadow-card">
+          <div className="text-center mb-8">
+            <p className="text-eyebrow mb-2">Workspace access</p>
+            <h1 className="text-headline text-ink">Log in to Plaan</h1>
+            <p className="text-sm text-ink-subtle mt-2.5">
               Sign in to continue to your workspace.
             </p>
           </div>
 
-          {/* Form */}
-          <form onSubmit={handleSubmit} className="space-y-3">
+          <form onSubmit={handleSubmit} className="space-y-4">
             {error && (
-              <Alert variant="destructive" className="mb-2">
+              <Alert variant="destructive" className="mb-1">
                 {error}
               </Alert>
             )}
@@ -103,12 +97,12 @@ export function LoginPage() {
               }
             />
 
-            <div className="pt-2">
+            <div className="pt-3">
               <Button
                 type="submit"
                 variant="primary"
                 size="lg"
-                className="w-full h-11 text-sm font-medium rounded-md"
+                className="w-full"
                 isLoading={isLoading}
               >
                 Log in
@@ -118,8 +112,7 @@ export function LoginPage() {
         </div>
       </main>
 
-      {/* Footer */}
-      <footer className="flex items-center justify-center text-xs text-ink-subtle pb-2">
+      <footer className="flex items-center justify-center text-xs text-ink-subtle pb-1">
         <span>Plaan Manufacturing &amp; Operations</span>
       </footer>
     </div>

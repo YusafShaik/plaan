@@ -1,10 +1,9 @@
 import { useState, useEffect, type FormEvent } from 'react'
-import { Sparkles, X } from 'lucide-react'
-import { Modal } from '../../components/ui/Modal'
+import { Alert } from '../../components/ui/Alert'
 import { Button } from '../../components/ui/Button'
 import { Input } from '../../components/ui/Input'
+import { Modal, ModalHeader } from '../../components/ui/Modal'
 import { Select } from '../../components/ui/Select'
-import { Alert } from '../../components/ui/Alert'
 import { masterDataService } from '../../services/masterDataService'
 import type { CreateSupplierPayload } from '../../types/masterData'
 
@@ -30,7 +29,6 @@ export function CreateSupplierModal({
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  // Fetch next available supplier code whenever modal opens
   useEffect(() => {
     let isMounted = true
     if (isOpen) {
@@ -74,7 +72,6 @@ export function CreateSupplierModal({
 
       await onSubmit(payload)
 
-      // Reset
       setName('')
       setContactPerson('')
       setPhone('')
@@ -91,140 +88,101 @@ export function CreateSupplierModal({
   }
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} className="max-w-[540px]">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-xl font-semibold tracking-[-0.4px] text-ink">
-            Add New Supplier
-          </h2>
-          <p className="mt-0.5 text-xs text-ink-subtle">
-            Register a vendor or procurement supplier in master directory.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={onClose}
-          className="p-1.5 rounded-md text-ink-subtle hover:text-ink hover:bg-surface-2 cursor-pointer transition-colors"
-          title="Close"
-        >
-          <X className="h-4 w-4" />
-        </button>
+    <Modal isOpen={isOpen} onClose={onClose} className="!max-w-[580px] p-6 sm:p-7">
+      <div className="space-y-4">
+        <ModalHeader
+          title="Add supplier"
+          subtitle="Register a vendor or procurement supplier in your directory."
+          onClose={onClose}
+          disabled={isLoading}
+        />
+
+        {error && <Alert variant="destructive">{error}</Alert>}
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-[1fr_168px] gap-3.5">
+            <Input
+              label="Supplier name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              disabled={isLoading}
+              autoFocus
+            />
+
+            <Input
+              label="Supplier code"
+              value={supplierCode}
+              onChange={(e) => setSupplierCode(e.target.value.toUpperCase())}
+              disabled={isLoading}
+              className="[&_input]:tabular-nums"
+              rightElement={<span className="text-[11.5px] text-ink-tertiary">Auto</span>}
+            />
+          </div>
+
+          <div className="border-t border-hairline/70 pt-4 space-y-3.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <Input
+                label="Contact person"
+                value={contactPerson}
+                onChange={(e) => setContactPerson(e.target.value)}
+                disabled={isLoading}
+              />
+              <Input
+                label="Phone number"
+                type="tel"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                disabled={isLoading}
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <Input
+                label="Email address"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                disabled={isLoading}
+              />
+              <Input
+                label="GSTIN / Tax ID"
+                value={taxId}
+                onChange={(e) => setTaxId(e.target.value.toUpperCase())}
+                disabled={isLoading}
+                className="[&_input]:tabular-nums"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-[1fr_148px] gap-3.5">
+              <Input
+                label="Business address"
+                value={address}
+                onChange={(e) => setAddress(e.target.value)}
+                disabled={isLoading}
+              />
+              <Select
+                label="Status"
+                value={active ? 'active' : 'inactive'}
+                onChange={(v) => setActive(v === 'active')}
+                disabled={isLoading}
+                options={[
+                  { value: 'active', label: 'Active' },
+                  { value: 'inactive', label: 'Inactive' },
+                ]}
+              />
+            </div>
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-2">
+            <Button type="button" variant="secondary" onClick={onClose} disabled={isLoading}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" isLoading={isLoading}>
+              Save supplier
+            </Button>
+          </div>
+        </form>
       </div>
-
-      <div className="my-4 border-t border-hairline" />
-
-      {error && (
-        <Alert variant="destructive" className="mb-4">
-          {error}
-        </Alert>
-      )}
-
-      <form onSubmit={handleSubmit} className="space-y-3.5">
-        {/* Supplier code — next value uses Settings workspace prefix */}
-        <Input
-          label="Supplier code *"
-          placeholder="e.g. SUP-001"
-          value={supplierCode}
-          onChange={(e) => setSupplierCode(e.target.value.toUpperCase())}
-          disabled={isLoading}
-          className="tabular-nums font-medium"
-          rightElement={
-            <span className="text-xs font-sans font-medium text-primary-hover flex items-center gap-1">
-              <Sparkles className="h-3 w-3" /> Auto
-            </span>
-          }
-          hint="Unique within the organization. Can be auto-generated."
-        />
-
-        {/* Field 2: Supplier Name (Required) */}
-        <Input
-          label="Supplier Name *"
-          placeholder="e.g. Sri Timber Traders"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          disabled={isLoading}
-          autoFocus
-        />
-
-        {/* Two-Column: Contact Person & Phone Number (Matching Expiration / CVC pattern) */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <Input
-            label="Contact Person (Optional)"
-            placeholder="e.g. Ramesh"
-            value={contactPerson}
-            onChange={(e) => setContactPerson(e.target.value)}
-            disabled={isLoading}
-          />
-          <Input
-            label="Phone Number (Optional)"
-            type="tel"
-            placeholder="e.g. +91 98765 43210"
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            disabled={isLoading}
-          />
-        </div>
-
-        {/* Two-Column: Email & GSTIN / Tax ID */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <Input
-            label="Email Address (Optional)"
-            type="email"
-            placeholder="sales@example.com"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            disabled={isLoading}
-          />
-          <Input
-            label="GSTIN / Tax ID (Optional)"
-            placeholder="e.g. 29ABCDE1234F1Z5"
-            value={taxId}
-            onChange={(e) => setTaxId(e.target.value.toUpperCase())}
-            disabled={isLoading}
-          />
-        </div>
-
-        {/* Field 5: Business Address (Optional) */}
-        <Input
-          label="Business Address (Optional)"
-          placeholder="e.g. Plot 12, Peenya Industrial Area, Bengaluru"
-          value={address}
-          onChange={(e) => setAddress(e.target.value)}
-          disabled={isLoading}
-        />
-
-        <Select
-          label="Status"
-          value={active ? 'active' : 'inactive'}
-          onChange={(v) => setActive(v === 'active')}
-          disabled={isLoading}
-          options={[
-            { value: 'active', label: 'Active' },
-            { value: 'inactive', label: 'Inactive' },
-          ]}
-        />
-
-        {/* Footer Actions (Matching Link by Stripe: Outlined Cancel + Solid Black Confirm) */}
-        <div className="mt-6 pt-4 flex items-center justify-end gap-3 border-t border-hairline">
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={isLoading}
-            className="border border-hairline bg-surface-1 text-ink hover:bg-surface-2 rounded-md px-4 py-2 text-sm font-medium transition-colors cursor-pointer disabled:opacity-50"
-          >
-            Cancel
-          </button>
-          <Button
-            type="submit"
-            variant="primary"
-            isLoading={isLoading}
-            className="bg-primary text-primary-foreground hover:bg-primary-hover rounded-md px-5 py-2 text-sm font-medium"
-          >
-            Save Supplier
-          </Button>
-        </div>
-      </form>
     </Modal>
   )
 }

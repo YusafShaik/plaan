@@ -1,27 +1,23 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import {
-  Activity,
   ArrowRight,
   Ban,
-  Calendar,
   Eye,
-  Hash,
-  Layers,
   MoreHorizontal,
   PackageCheck,
   Pencil,
   RotateCcw,
-  Warehouse,
 } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { SearchInput } from '../../components/ui/Input'
+import { FilterToolbar } from '../../components/ui/FilterToolbar'
 import { Badge, type BadgeVariant } from '../../components/ui/Badge'
 import { SummaryStrip } from '../../components/ui/SummaryStrip'
+import { PanelError, PanelLoading } from '../../components/ui/Panel'
 import {
   Table,
   THead,
   TBody,
-  TFoot,
   TR,
   TH,
   TD,
@@ -31,7 +27,6 @@ import {
 import { inventoryService } from '../../services/inventoryService'
 import { confirmAction, toast } from '../../lib/feedback'
 import { formatQuantity, formatShortDate } from '../../lib/format'
-import { cn } from '../../lib/cn'
 import { CreateStockTransferModal } from './CreateStockTransferModal'
 import { StockTransferDetailsModal } from './StockTransferDetailsModal'
 import type { StockTransfer, StockTransferStatus } from '../../types/inventory'
@@ -170,113 +165,80 @@ export function StockTransfersPage({
           value={search}
           onChange={setSearch}
           placeholder="Search transfers..."
+          className="w-64 sm:w-72"
         />
 
-        <div
-          className="inline-flex flex-wrap items-center gap-1"
-          role="group"
-          aria-label="Filter by status"
-        >
-          {TRANSFER_STATUS_FILTERS.map((opt) => {
-            const active = statusFilter === opt.id
-            return (
-              <button
-                key={opt.id || 'all'}
-                type="button"
-                onClick={() => setStatusFilter(opt.id)}
-                className={cn(
-                  'h-8 rounded-md px-2.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap border',
-                  active
-                    ? 'bg-surface-3 border-hairline-strong text-ink'
-                    : 'border-hairline bg-surface-1 text-ink-subtle hover:text-ink hover:bg-surface-2'
-                )}
-              >
-                {opt.label}
-              </button>
-            )
-          })}
-        </div>
+        <FilterToolbar
+          label="Status"
+          options={TRANSFER_STATUS_FILTERS}
+          value={statusFilter}
+          onChange={(id) => setStatusFilter(id as StockTransferStatus | '')}
+        />
 
         {hasActiveFilters && (
-          <button
-            type="button"
-            onClick={clearAllFilters}
-            className="inline-flex items-center gap-1 text-xs text-ink-subtle hover:text-ink underline underline-offset-4 cursor-pointer px-1"
-          >
-            <RotateCcw className="h-3 w-3" />
+          <Button variant="ghost" size="sm" onClick={clearAllFilters}>
+            <RotateCcw className="h-3.5 w-3.5" />
             Reset
-          </button>
+          </Button>
         )}
       </div>
 
       <div className="w-full" ref={menuContainerRef}>
         {isLoading && transfers.length === 0 ? (
-          <div className="py-20 text-center rounded-lg border border-hairline bg-surface-1">
-            <div className="mx-auto h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-            <p className="mt-3 text-xs text-ink-subtle">Loading stock transfers...</p>
-          </div>
+          <PanelLoading message="Loading stock transfers..." />
         ) : error ? (
-          <div className="py-16 text-center rounded-lg border border-hairline bg-surface-1">
-            <p className="text-sm font-medium text-destructive">{error}</p>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => loadTransfers(0)}
-              className="mt-3"
-            >
-              Retry
-            </Button>
-          </div>
+          <PanelError message={error} onRetry={() => loadTransfers(0)} />
         ) : (
-          <div className="space-y-4">
+          <div className="space-y-5">
             <SummaryStrip
-              variant="cards"
               items={[
                 {
                   label: 'Total transfers',
                   value: pageData?.totalElements ?? transfers.length,
                   hint: `${transfers.length} shown on page`,
+                  info: 'Total inter-warehouse transfers matching your current filters.',
                 },
                 {
-                  label: 'Posted',
+                  label: 'Posted (page)',
                   value: transfers.filter((t) => t.status === 'POSTED').length,
                   hint: 'Stock moved',
+                  info: 'Posted transfers on this page where inventory moved between warehouses.',
                   tone: 'success',
                 },
                 {
-                  label: 'Drafts',
+                  label: 'Drafts (page)',
                   value: transfers.filter((t) => t.status === 'DRAFT').length,
-                  hint: 'Awaiting posting',
+                  hint: 'Not yet posted',
+                  info: 'Draft transfers on this page awaiting posting.',
                   tone: transfers.some((t) => t.status === 'DRAFT') ? 'warning' : 'default',
                 },
                 {
-                  label: 'Units moved',
+                  label: 'Units moved (page)',
                   value: formatQuantity(
                     transfers.reduce((s, t) => s + Number(t.totalQuantity || 0), 0)
                   ),
-                  hint: 'Current page total',
+                  hint: 'Sum on this page',
+                  info: 'Total units transferred across records visible on this page.',
                   tone: 'info',
                 },
               ]}
             />
-            <div className="rounded-lg border border-hairline bg-surface-1 overflow-visible">
-              <Table className="border-0 rounded-none overflow-visible" tableClassName="table-fixed">
+            <Table variant="list" bare>
               <THead>
                 <tr>
-                  <TH className="w-[4%] text-center">#</TH>
-                  <TH icon={<Hash />} className="w-[12%]">Reference</TH>
-                  <TH icon={<Warehouse />} className="w-[18%]">From</TH>
-                  <TH icon={<Warehouse />} className="w-[18%]">To</TH>
-                  <TH icon={<Calendar />} className="w-[11%]">Date</TH>
-                  <TH icon={<Layers />} className="w-[11%] text-right">Items / Qty</TH>
-                  <TH icon={<Activity />} className="w-[12%] pl-6">Status</TH>
-                  <TH className="w-[14%] px-3 text-right">Actions</TH>
+                  <TH className="w-[14%]">Reference</TH>
+                  <TH className="w-[21%]">From</TH>
+                  <TH className="w-[21%]">To</TH>
+                  <TH className="w-[12%]">Date</TH>
+                  <TH className="w-[11%] text-right">Items</TH>
+                  <TH className="w-[11%] pl-6">Status</TH>
+                  <TH className="w-[10%] text-right" aria-label="Actions" />
                 </tr>
               </THead>
               <TBody>
                 {transfers.length === 0 ? (
-                  <TR>
-                    <TD colSpan={8} className="p-0">
+                  <TR className="hover:bg-transparent">
+                    <TD colSpan={7} className="p-0">
                       <TableEmptyState
                         icon={<ArrowRight className="h-5 w-5" />}
                         title="No stock transfers found"
@@ -297,7 +259,7 @@ export function StockTransfersPage({
                     </TD>
                   </TR>
                 ) : (
-                  transfers.map((t, idx) => {
+                  transfers.map((t) => {
                     const badge = STATUS_BADGE[t.status] ?? {
                       variant: 'neutral',
                       label: t.status,
@@ -318,18 +280,14 @@ export function StockTransfersPage({
                           }
                         }}
                       >
-                        <TD className="text-center font-mono text-xs text-ink-tertiary">
-                          {currentPage * pageSize + idx + 1}
-                        </TD>
-
-                        <TD>
+                        <TD className="whitespace-nowrap">
                           <span className="text-ref-link">{t.transferNumber}</span>
                         </TD>
 
                         <TD>
                           <p className="truncate">
                             <span className="font-medium text-ink">{t.fromWarehouseName}</span>
-                            <span className="ml-1.5 text-xs font-mono text-ink-subtle">
+                            <span className="ml-1.5 text-xs tabular-nums text-ink-tertiary">
                               {t.fromWarehouseCode}
                             </span>
                           </p>
@@ -338,7 +296,7 @@ export function StockTransfersPage({
                         <TD>
                           <p className="truncate">
                             <span className="font-medium text-ink">{t.toWarehouseName}</span>
-                            <span className="ml-1.5 text-xs font-mono text-ink-subtle">
+                            <span className="ml-1.5 text-xs tabular-nums text-ink-tertiary">
                               {t.toWarehouseCode}
                             </span>
                           </p>
@@ -359,21 +317,21 @@ export function StockTransfersPage({
                           <Badge variant={badge.variant} size="sm">{badge.label}</Badge>
                         </TD>
 
-                        <TD className="px-3 text-right whitespace-nowrap">
+                        <TD className="text-right whitespace-nowrap">
                           <div
                             className="relative inline-flex items-center justify-end gap-1"
                             onClick={(e) => e.stopPropagation()}
                           >
                             {t.status === 'DRAFT' && (
-                              <button
-                                type="button"
+                              <Button
+                                size="sm"
+                                variant="secondary"
                                 onClick={() => handlePostTransfer(t.id)}
-                                className="inline-flex h-7 items-center gap-1 rounded-md border border-hairline bg-surface-1 px-2 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer transition-colors"
                                 title="Post transfer"
                               >
-                                <PackageCheck className="h-3 w-3 text-ink-subtle" />
+                                <PackageCheck className="h-3.5 w-3.5 text-ink-subtle" />
                                 Post
-                              </button>
+                              </Button>
                             )}
 
                             <button
@@ -438,21 +396,6 @@ export function StockTransfersPage({
                   })
                 )}
               </TBody>
-              {transfers.length > 0 && (
-                <TFoot>
-                  <tr>
-                    <td colSpan={5} className="text-ink-subtle">
-                      Page summary · {transfers.length} {transfers.length === 1 ? 'transfer' : 'transfers'}
-                    </td>
-                    <td className="text-right tabular-nums font-medium text-ink">
-                      {formatQuantity(
-                        transfers.reduce((s, t) => s + Number(t.totalQuantity || 0), 0)
-                      )}
-                    </td>
-                    <td colSpan={2} />
-                  </tr>
-                </TFoot>
-              )}
             </Table>
 
             {pageData && (
@@ -470,7 +413,6 @@ export function StockTransfersPage({
                 onPageChange={loadTransfers}
               />
             )}
-            </div>
           </div>
         )}
       </div>

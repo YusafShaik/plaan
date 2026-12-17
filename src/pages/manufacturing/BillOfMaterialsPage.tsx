@@ -1,12 +1,9 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import {
-  Activity,
   Ban,
   Eye,
-  Hash,
   Layers,
   MoreHorizontal,
-  Package,
   PackageCheck,
   Pencil,
   RotateCcw,
@@ -14,13 +11,14 @@ import {
 } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { SearchInput } from '../../components/ui/Input'
+import { FilterToolbar } from '../../components/ui/FilterToolbar'
 import { Badge, type BadgeVariant } from '../../components/ui/Badge'
 import { SummaryStrip } from '../../components/ui/SummaryStrip'
+import { PanelError, PanelLoading } from '../../components/ui/Panel'
 import {
   Table,
   THead,
   TBody,
-  TFoot,
   TR,
   TH,
   TD,
@@ -30,7 +28,6 @@ import {
 import { manufacturingService } from '../../services/manufacturingService'
 import { confirmAction, toast } from '../../lib/feedback'
 import { formatQuantity } from '../../lib/format'
-import { cn } from '../../lib/cn'
 import { CreateBomModal } from './CreateBomModal'
 import { BomDetailsModal } from './BomDetailsModal'
 import type { Bom, BomStatus } from '../../types/manufacturing'
@@ -188,115 +185,87 @@ export function BillOfMaterialsPage({
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-2">
-        <SearchInput value={search} onChange={setSearch} placeholder="Search BOMs..." />
+        <SearchInput
+          value={search}
+          onChange={setSearch}
+          placeholder="Search BOMs..."
+          className="w-64 sm:w-72"
+        />
 
-        <div
-          className="inline-flex flex-wrap items-center gap-1"
-          role="group"
-          aria-label="Filter by status"
-        >
-          {BOM_STATUS_FILTERS.map((opt) => {
-            const active = statusFilter === opt.id
-            return (
-              <button
-                key={opt.id || 'all'}
-                type="button"
-                onClick={() => setStatusFilter(opt.id)}
-                className={cn(
-                  'h-8 rounded-md px-2.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap border',
-                  active
-                    ? 'bg-surface-3 border-hairline-strong text-ink'
-                    : 'border-hairline bg-surface-1 text-ink-subtle hover:text-ink hover:bg-surface-2'
-                )}
-              >
-                {opt.label}
-              </button>
-            )
-          })}
-        </div>
+        <FilterToolbar
+          label="Status"
+          options={BOM_STATUS_FILTERS}
+          value={statusFilter}
+          onChange={(id) => setStatusFilter(id as BomStatus | '')}
+        />
 
         {hasActiveFilters && (
-          <button
-            type="button"
-            onClick={clearAllFilters}
-            className="inline-flex items-center gap-1 text-xs text-ink-subtle hover:text-ink underline underline-offset-4 cursor-pointer px-1"
-          >
-            <RotateCcw className="h-3 w-3" />
+          <Button variant="ghost" size="sm" onClick={clearAllFilters}>
+            <RotateCcw className="h-3.5 w-3.5" />
             Reset
-          </button>
+          </Button>
         )}
       </div>
 
       <div className="w-full" ref={menuContainerRef}>
         {isLoading && boms.length === 0 ? (
-          <div className="py-20 text-center rounded-lg border border-hairline bg-surface-1">
-            <div className="mx-auto h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-            <p className="mt-3 text-xs text-ink-subtle">
-              Loading bills of materials...
-            </p>
-          </div>
+          <PanelLoading message="Loading bills of materials..." />
         ) : error ? (
-          <div className="py-16 text-center rounded-lg border border-hairline bg-surface-1">
-            <p className="text-sm font-medium text-destructive">{error}</p>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => {
-                setIsLoading(true)
-                loadBoms(0)
-              }}
-              className="mt-3"
-            >
-              Retry
-            </Button>
-          </div>
+          <PanelError
+            message={error}
+            onRetry={() => {
+              setIsLoading(true)
+              loadBoms(0)
+            }}
+          />
         ) : (
-          <div className="space-y-4">
+          <div className="space-y-5">
             <SummaryStrip
-              variant="cards"
               items={[
                 {
                   label: 'Total BOMs',
                   value: pageData?.totalElements ?? boms.length,
                   hint: `${boms.length} shown on page`,
+                  info: 'Total bills of materials matching your active filters.',
                 },
                 {
-                  label: 'Active',
+                  label: 'Active (page)',
                   value: boms.filter((b) => b.status === 'ACTIVE').length,
                   hint: 'Ready for production',
+                  info: 'Active BOM recipes on this page available for production orders.',
                   tone: 'success',
                 },
                 {
-                  label: 'Drafts',
+                  label: 'Drafts (page)',
                   value: boms.filter((b) => b.status === 'DRAFT').length,
                   hint: 'Pending activation',
+                  info: 'Draft BOMs on this page not yet activated.',
                   tone: boms.some((b) => b.status === 'DRAFT') ? 'warning' : 'default',
                 },
                 {
-                  label: 'Components',
+                  label: 'Components (page)',
                   value: boms.reduce((s, b) => s + Number(b.totalComponents || 0), 0),
-                  hint: 'Lines across page',
+                  hint: 'Component lines on page',
+                  info: 'Total raw material / sub-component line count across BOMs on this page.',
                   tone: 'info',
                 },
               ]}
             />
-            <div className="rounded-lg border border-hairline bg-surface-1 overflow-visible">
-              <Table className="border-0 rounded-none overflow-visible" tableClassName="table-fixed">
+            <Table variant="list" bare>
               <THead>
                 <tr>
-                  <TH className="w-[4%] text-center">#</TH>
-                  <TH icon={<Hash />} className="w-[13%]">BOM code</TH>
-                  <TH icon={<Package />} className="w-[31%]">Product</TH>
-                  <TH icon={<Layers />} className="w-[14%] text-right">Output qty</TH>
-                  <TH icon={<Layers />} className="w-[12%] text-right">Components</TH>
-                  <TH icon={<Activity />} className="w-[12%] pl-6">Status</TH>
-                  <TH className="w-[14%] px-3 text-right">Actions</TH>
+                  <TH className="w-[14%]">BOM code</TH>
+                  <TH className="w-[34%]">Product</TH>
+                  <TH className="w-[14%] text-right">Output qty</TH>
+                  <TH className="w-[12%] text-right">Components</TH>
+                  <TH className="w-[12%] pl-6">Status</TH>
+                  <TH className="w-[14%] text-right" aria-label="Actions" />
                 </tr>
               </THead>
               <TBody>
                 {boms.length === 0 ? (
-                  <TR>
-                    <TD colSpan={7} className="p-0">
+                  <TR className="hover:bg-transparent">
+                    <TD colSpan={6} className="p-0">
                       <TableEmptyState
                         icon={<Layers className="h-5 w-5" />}
                         title="No bills of materials found"
@@ -317,7 +286,7 @@ export function BillOfMaterialsPage({
                     </TD>
                   </TR>
                 ) : (
-                  boms.map((bom, idx) => {
+                  boms.map((bom) => {
                     const badge = STATUS_BADGE[bom.status] ?? {
                       variant: 'neutral',
                       label: bom.status,
@@ -333,18 +302,14 @@ export function BillOfMaterialsPage({
                           setIsDetailsModalOpen(true)
                         }}
                       >
-                        <TD className="text-center font-mono text-xs text-ink-tertiary">
-                          {currentPage * pageSize + idx + 1}
-                        </TD>
-
-                        <TD>
+                        <TD className="whitespace-nowrap">
                           <span className="text-ref-link">{bom.bomCode}</span>
                         </TD>
 
                         <TD>
                           <p className="truncate">
                             <span className="font-medium text-ink">{bom.productName}</span>
-                            <span className="ml-1.5 text-xs font-mono text-ink-subtle">
+                            <span className="ml-1.5 text-xs text-ink-subtle tabular-nums">
                               {bom.productCode}
                             </span>
                           </p>
@@ -371,26 +336,26 @@ export function BillOfMaterialsPage({
                             onClick={(e) => e.stopPropagation()}
                           >
                             {bom.status === 'DRAFT' && (
-                              <button
-                                type="button"
+                              <Button
+                                size="sm"
+                                variant="secondary"
                                 onClick={() => handleActivateBom(bom.id)}
-                                className="inline-flex h-7 items-center gap-1 rounded-md border border-hairline bg-surface-1 px-2 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer transition-colors"
                                 title="Activate BOM"
                               >
-                                <PackageCheck className="h-3 w-3 text-ink-subtle" />
+                                <PackageCheck className="h-3.5 w-3.5 text-ink-subtle" />
                                 Activate
-                              </button>
+                              </Button>
                             )}
 
                             {bom.status === 'INACTIVE' && (
-                              <button
-                                type="button"
+                              <Button
+                                size="sm"
+                                variant="secondary"
                                 onClick={() => handleActivateBom(bom.id)}
-                                className="inline-flex h-7 items-center gap-1 rounded-md border border-hairline bg-surface-1 px-2 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer transition-colors"
                                 title="Reactivate BOM"
                               >
                                 Reactivate
-                              </button>
+                              </Button>
                             )}
 
                             <button
@@ -467,19 +432,6 @@ export function BillOfMaterialsPage({
                   })
                 )}
               </TBody>
-              {boms.length > 0 && (
-                <TFoot>
-                  <tr>
-                    <td colSpan={4} className="text-ink-subtle">
-                      Page summary · {boms.length} {boms.length === 1 ? 'BOM' : 'BOMs'}
-                    </td>
-                    <td className="text-right tabular-nums font-medium text-ink">
-                      {boms.reduce((s, b) => s + Number(b.totalComponents || 0), 0)}
-                    </td>
-                    <td colSpan={2} />
-                  </tr>
-                </TFoot>
-              )}
             </Table>
 
             {pageData && (
@@ -500,7 +452,6 @@ export function BillOfMaterialsPage({
                 }}
               />
             )}
-            </div>
           </div>
         )}
       </div>

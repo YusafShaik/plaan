@@ -1,25 +1,19 @@
 import { useState, useEffect, useCallback } from 'react'
 import {
-  Activity,
-  Building2,
-  Calendar,
   CheckCircle2,
-  CircleDollarSign,
-  Hash,
   Plus,
-  RefreshCw,
   RotateCcw,
   Target,
-  UserCheck,
 } from 'lucide-react'
 import { ContentCanvas } from '../../components/layout/ContentCanvas'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { UnderlineTabs } from '../../components/ui/Tabs'
 import { SummaryStrip } from '../../components/ui/SummaryStrip'
+import { PanelError, PanelLoading } from '../../components/ui/Panel'
 import { Button } from '../../components/ui/Button'
 import { SearchInput } from '../../components/ui/Input'
-import { FilterChips } from '../../components/ui/FilterChips'
-import { NativeSelect } from '../../components/ui/NativeSelect'
+import { FilterToolbar } from '../../components/ui/FilterToolbar'
+import { ListPageShell } from '../../components/ui/ListPageShell'
 import { Badge } from '../../components/ui/Badge'
 import {
   Table,
@@ -277,143 +271,127 @@ export function LeadsPage({
         }}
       />
 
-      <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1">
-        <div className="flex flex-wrap items-center gap-2.5 flex-1">
-          <SearchInput
-            value={search}
-            onChange={setSearch}
-            placeholder="Search leads..."
-          />
-
-          <FilterChips
-            options={STAGE_FILTERS}
-            value={stageFilter}
-            onChange={(id) => setStageFilter(id as LeadStage | '')}
-            ariaLabel="Filter by lead stage"
-          />
-
-          {activeTab === 'all' && (
-            <div className="w-40">
-              <NativeSelect
-                dense
+      <ListPageShell
+        toolbar={
+          <>
+            <SearchInput
+              value={search}
+              onChange={setSearch}
+              placeholder="Search leads..."
+              className="w-64 sm:w-72"
+            />
+            <FilterToolbar
+              label="Stage"
+              options={STAGE_FILTERS}
+              value={stageFilter}
+              onChange={(id) => setStageFilter(id as LeadStage | '')}
+            />
+            {activeTab === 'all' && (
+              <FilterToolbar
+                label="Owner"
+                options={[
+                  { id: '', label: 'All owners' },
+                  ...owners.map((o) => ({ id: String(o.id), label: o.fullName })),
+                ]}
                 value={ownerFilter}
-                onChange={(e) => setOwnerFilter(e.target.value)}
-                aria-label="Filter by owner"
-              >
-                <option value="">All owners</option>
-                {owners.map((o) => (
-                  <option key={o.id} value={String(o.id)}>
-                    {o.fullName}
-                  </option>
-                ))}
-              </NativeSelect>
-            </div>
-          )}
-
-          <div className="w-40">
-            <NativeSelect
-              dense
+                onChange={setOwnerFilter}
+              />
+            )}
+            <FilterToolbar
+              label="Pipeline"
+              options={[
+                { id: 'OPEN', label: 'Open pipeline' },
+                { id: 'DUE_OR_OVERDUE', label: 'Due & overdue' },
+                { id: 'OVERDUE', label: 'Overdue only' },
+                { id: 'DUE_TODAY', label: 'Due today' },
+                { id: 'ALL', label: 'All (incl. closed)' },
+              ]}
               value={followUpScope}
-              onChange={(e) => setFollowUpScope(e.target.value as FollowUpScope)}
-              aria-label="Filter by follow-up"
-            >
-              <option value="OPEN">Open pipeline</option>
-              <option value="DUE_OR_OVERDUE">Due &amp; overdue</option>
-              <option value="OVERDUE">Overdue only</option>
-              <option value="DUE_TODAY">Due today</option>
-              <option value="ALL">All (incl. closed)</option>
-            </NativeSelect>
-          </div>
-
-          {hasFilters && (
-            <Button variant="ghost" size="sm" onClick={clearFilters}>
-              <RotateCcw className="h-3.5 w-3.5" />
-              Reset
-            </Button>
-          )}
-        </div>
-      </div>
-
-      {isLoading && leads.length === 0 ? (
-        <div className="py-20 text-center rounded-lg border border-hairline bg-surface-1">
-          <RefreshCw className="h-4 w-4 animate-spin mx-auto mb-2 text-ink" />
-          <p className="text-xs text-ink-subtle">Loading leads...</p>
-        </div>
-      ) : error ? (
-        <div className="py-16 text-center rounded-lg border border-hairline bg-surface-1">
-          <p className="text-sm font-medium text-destructive">{error}</p>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => {
+              onChange={(id) => setFollowUpScope(id as FollowUpScope)}
+            />
+            {hasFilters && (
+              <Button variant="ghost" size="sm" onClick={clearFilters}>
+                <RotateCcw className="h-3.5 w-3.5" />
+                Reset
+              </Button>
+            )}
+          </>
+        }
+        metrics={
+          !isLoading && !error ? (
+            <SummaryStrip
+              items={[
+                {
+                  label: 'Open leads',
+                  value: summary?.openLeads ?? 0,
+                  hint: activeTab === 'my-followups' ? 'Assigned to you' : 'Click to filter',
+                  info: 'Leads in open pipeline stages (excluding Won and Lost). Click to filter.',
+                  onClick: () => {
+                    setStageFilter('')
+                    setFollowUpScope('OPEN')
+                  },
+                },
+                {
+                  label: 'Follow-ups due',
+                  value: summary?.dueTodayOrOverdue ?? 0,
+                  tone: (summary?.dueTodayOrOverdue ?? 0) > 0 ? 'warning' : 'default',
+                  hint: 'Due today or earlier',
+                  info: 'Open leads with a next follow-up date on or before today. Click to filter.',
+                  onClick: () => {
+                    setStageFilter('')
+                    setFollowUpScope('DUE_OR_OVERDUE')
+                  },
+                },
+                {
+                  label: 'Overdue',
+                  value: summary?.overdueFollowUps ?? 0,
+                  tone: (summary?.overdueFollowUps ?? 0) > 0 ? 'destructive' : 'default',
+                  hint: 'Past follow-up date',
+                  info: 'Open leads whose scheduled follow-up date is earlier than today. Click to filter.',
+                  onClick: () => {
+                    setStageFilter('')
+                    setFollowUpScope('OVERDUE')
+                  },
+                },
+                {
+                  label: 'Pipeline value',
+                  value: formatMoney(summary?.openPipelineValue ?? 0, baseCurrency),
+                  hint: 'Open deal estimates',
+                  info: 'Sum of estimated deal values across all currently open leads.',
+                },
+              ]}
+            />
+          ) : null
+        }
+      >
+        {isLoading && leads.length === 0 ? (
+          <PanelLoading message="Loading leads..." />
+        ) : error ? (
+          <PanelError
+            message={error}
+            onRetry={() => {
               setIsLoading(true)
               loadLeads(0)
             }}
-            className="mt-3"
-          >
-            Retry
-          </Button>
-        </div>
-      ) : (
-        <div className="space-y-4">
-          <SummaryStrip
-            variant="cards"
-            items={[
-              {
-                label: 'Open leads',
-                value: summary?.openLeads ?? 0,
-                hint: activeTab === 'my-followups' ? 'Assigned to you' : 'Active pipeline',
-                onClick: () => {
-                  setStageFilter('')
-                  setFollowUpScope('OPEN')
-                },
-              },
-              {
-                label: 'Follow-ups due',
-                value: summary?.dueTodayOrOverdue ?? 0,
-                tone: (summary?.dueTodayOrOverdue ?? 0) > 0 ? 'warning' : 'default',
-                hint: 'Due today or earlier',
-                onClick: () => {
-                  setStageFilter('')
-                  setFollowUpScope('DUE_OR_OVERDUE')
-                },
-              },
-              {
-                label: 'Overdue',
-                value: summary?.overdueFollowUps ?? 0,
-                tone: (summary?.overdueFollowUps ?? 0) > 0 ? 'destructive' : 'default',
-                hint: 'Missed follow-up date',
-                onClick: () => {
-                  setStageFilter('')
-                  setFollowUpScope('OVERDUE')
-                },
-              },
-              {
-                label: 'Pipeline value',
-                value: formatMoney(summary?.openPipelineValue ?? 0, baseCurrency),
-                hint: 'Open deal estimates',
-              },
-            ]}
           />
-
-          <div className="rounded-lg border border-hairline bg-surface-1 overflow-visible">
-            <Table variant="grid" className="border-0 rounded-none overflow-visible" tableClassName="table-fixed">
+        ) : (
+          <>
+            <Table variant="list" bare className="overflow-visible">
               <THead>
                 <tr>
-                  <TH className="w-10 text-center">#</TH>
-                  <TH className="w-[11%]" icon={<Hash />}>Code</TH>
-                  <TH className="w-[24%]" icon={<Building2 />}>Company &amp; contact</TH>
-                  <TH className="w-[12%]" icon={<Activity />}>Stage</TH>
-                  <TH className="w-[13%]" icon={<UserCheck />}>Owner</TH>
-                  <TH className="w-[18%]" icon={<Calendar />}>Follow-up</TH>
-                  <TH className="w-[11%] text-right" icon={<CircleDollarSign />}>Est. value</TH>
-                  <TH className="w-[11%] text-right">Actions</TH>
+                  <TH className="w-[11%]">Code</TH>
+                  <TH className="w-[26%]">Company &amp; contact</TH>
+                  <TH className="w-[13%]">Stage</TH>
+                  <TH className="w-[14%]">Owner</TH>
+                  <TH className="w-[19%]">Follow-up</TH>
+                  <TH className="w-[12%] text-right">Est. value</TH>
+                  <TH className="w-[11%] text-right" aria-label="Actions" />
                 </tr>
               </THead>
               <TBody>
                 {leads.length === 0 ? (
-                  <TR>
-                    <TD colSpan={8} className="p-0">
+                  <TR className="hover:bg-transparent">
+                    <TD colSpan={7} className="p-0">
                       <TableEmptyState
                         icon={<Target className="h-5 w-5" />}
                         title="No leads found"
@@ -468,10 +446,7 @@ export function LeadsPage({
                             : undefined
                         }
                       >
-                        <TD className="text-center font-mono text-[11px] text-ink-tertiary">
-                          {currentPage * pageSize + idx + 1}
-                        </TD>
-                        <TD>
+                        <TD className="whitespace-nowrap">
                           <span className="text-ref-link">{lead.leadCode}</span>
                         </TD>
                         <TD>
@@ -560,9 +535,9 @@ export function LeadsPage({
                 onPageChange={(nextPage) => loadLeads(nextPage)}
               />
             )}
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </ListPageShell>
 
       <CreateLeadModal
         isOpen={isCreateOpen}

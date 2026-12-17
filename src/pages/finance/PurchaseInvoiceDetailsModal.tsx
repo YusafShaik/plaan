@@ -9,6 +9,7 @@ import {
 } from 'lucide-react'
 import { Drawer, DrawerCloseButton } from '../../components/ui/Drawer'
 import { DocumentPreviewModal } from '../../components/ui/DocumentPreviewModal'
+import { SummaryStrip } from '../../components/ui/SummaryStrip'
 import { Button } from '../../components/ui/Button'
 import { Badge } from '../../components/ui/Badge'
 import { Table, THead, TBody, TR, TH, TD, RefCode } from '../../components/ui/Table'
@@ -92,36 +93,33 @@ export function PurchaseInvoiceDetailsModal({
 
   return (
     <Drawer isOpen={isOpen} onClose={onClose} width="lg">
-      <div className="space-y-5">
-        <div className="flex items-start justify-between gap-4 border-b border-hairline pb-4">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h2 className="tabular-nums text-xl font-semibold tracking-[-0.4px] text-ink">
-                {invoice.invoiceNumber}
-              </h2>
-              <Badge variant={isPosted ? 'success' : 'neutral'}>
-                {isPosted ? 'Posted' : 'Draft'}
-              </Badge>
-              {isPosted && <Badge variant={paymentMeta.variant}>{paymentMeta.label}</Badge>}
-            </div>
-            <p className="mt-1 text-sm font-medium text-ink">
-              {invoice.supplierName} ·{' '}
-              <span className="tabular-nums">{formatMoney(invoice.totalAmount, currency, 2)}</span>
-            </p>
+      <div className="space-y-6 pb-2">
+        <div className="flex items-center justify-between">
+          <span className="text-[12px] text-ink-tertiary tabular-nums">
+            Purchase invoice · {invoice.invoiceNumber}
+          </span>
+          <DrawerCloseButton onClick={onClose} />
+        </div>
+
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h2 className="tabular-nums text-[24px] font-normal tracking-tight text-ink">
+              {formatMoney(invoice.totalAmount, currency, 2)}
+            </h2>
+            <Badge variant={isPosted ? 'success' : 'neutral'} size="sm">
+              {isPosted ? 'Posted' : 'Draft'}
+            </Badge>
+            {isPosted && (
+              <Badge variant={paymentMeta.variant} size="sm">{paymentMeta.label}</Badge>
+            )}
           </div>
+          <p className="text-sm text-ink-subtle">
+            <span className="font-medium text-ink">{invoice.supplierName}</span>
+            {' · Bill '}
+            <span className="tabular-nums">{invoice.supplierInvoiceNumber}</span>
+          </p>
 
-          <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              disabled={isProcessing}
-              onClick={() => void handleDownloadPdf()}
-            >
-              <Download className="h-3.5 w-3.5" />
-              Download PDF
-            </Button>
-
+          <div className="flex flex-wrap items-center gap-2 pt-1">
             {!isPosted && (
               <>
                 <Button
@@ -147,6 +145,17 @@ export function PurchaseInvoiceDetailsModal({
                   <CheckCircle2 className="h-3.5 w-3.5" />
                   Post invoice
                 </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={isProcessing}
+                  onClick={() => void handleDelete()}
+                  className="text-destructive hover:bg-destructive-soft"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Delete
+                </Button>
               </>
             )}
 
@@ -162,89 +171,77 @@ export function PurchaseInvoiceDetailsModal({
               </Button>
             )}
 
-            <DrawerCloseButton onClick={onClose} />
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={isProcessing}
+              onClick={() => void handleDownloadPdf()}
+            >
+              <Download className="h-3.5 w-3.5 text-ink-subtle" />
+              Download PDF
+            </Button>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div className="rounded-md border border-hairline bg-surface-2 p-4">
-            <span className="text-xs font-medium text-ink-subtle">Invoice total</span>
-            <div className="mt-1 text-xl font-semibold tabular-nums text-ink">
-              {formatMoney(invoice.totalAmount, currency, 2)}
-            </div>
-            <p className="mt-1 text-xs text-ink-subtle tabular-nums whitespace-nowrap truncate">
-              Sub {formatMoney(invoice.subtotal, currency, 2)} ·{' '}
-              {formatGstBreakdownLine(gstBreakdown, (n) => formatMoney(n, currency, 2))}
-            </p>
-          </div>
+        <SummaryStrip
+          items={[
+            {
+              label: 'Invoice total',
+              value: formatMoney(invoice.totalAmount, currency, 2),
+              hint: `Sub ${formatMoney(invoice.subtotal, currency, 2)} · ${formatGstBreakdownLine(gstBreakdown, (n) => formatMoney(n, currency, 2))}`,
+            },
+            {
+              label: 'Total paid',
+              value: formatMoney(invoice.paidAmount, currency, 2),
+              tone: invoice.paidAmount > 0 ? 'success' : 'default',
+              hint: `${percentPaid}% paid`,
+            },
+            {
+              label: 'Outstanding',
+              value: formatMoney(invoice.outstandingAmount, currency, 2),
+              tone: invoice.outstandingAmount > 0 && isPosted ? 'warning' : 'default',
+              hint: isPosted ? paymentMeta.label : 'Draft balance',
+            },
+          ]}
+        />
 
-          <div className="rounded-md border border-hairline bg-surface-2 p-4">
-            <span className="text-xs font-medium text-ink-subtle">Total paid</span>
-            <div className="mt-1 text-xl font-semibold tabular-nums text-success">
-              {formatMoney(invoice.paidAmount, currency, 2)}
-            </div>
-            <p className="mt-1 text-xs text-ink-subtle tabular-nums">{percentPaid}% paid</p>
-          </div>
-
-          <div className="rounded-md border border-hairline bg-surface-2 p-4">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium text-ink-subtle">Outstanding</span>
-              {isPosted && <Badge variant={paymentMeta.variant}>{paymentMeta.label}</Badge>}
-            </div>
-            <div className="mt-1 text-xl font-semibold tabular-nums text-ink">
-              {formatMoney(invoice.outstandingAmount, currency, 2)}
-            </div>
-            <div className="mt-2 h-1.5 w-full bg-surface-2 rounded-md overflow-hidden">
-              <div
-                className="h-full bg-success rounded-md transition-[width] duration-300"
-                style={{ width: `${Math.min(100, percentPaid)}%` }}
-              />
-            </div>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 rounded-md border border-hairline bg-surface-2 p-3.5 text-xs">
-          <div>
+        <div className="divide-y divide-hairline/60 border-y border-hairline/60 text-[13px]">
+          <div className="flex items-center justify-between py-2.5 gap-4">
             <span className="text-ink-subtle">Supplier bill no.</span>
-            <p className="mt-1">
-              <RefCode>{invoice.supplierInvoiceNumber}</RefCode>
-            </p>
+            <RefCode>{invoice.supplierInvoiceNumber}</RefCode>
           </div>
-          <div>
+          <div className="flex items-center justify-between py-2.5 gap-4">
             <span className="text-ink-subtle">Invoice date</span>
-            <p className="mt-1 font-medium tabular-nums text-ink">
-              {formatShortDate(invoice.invoiceDate)}
-            </p>
+            <span className="tabular-nums text-ink">{formatShortDate(invoice.invoiceDate)}</span>
           </div>
-          <div>
+          <div className="flex items-center justify-between py-2.5 gap-4">
             <span className="text-ink-subtle">Payment due</span>
-            <p className="mt-1 font-medium tabular-nums text-ink">
+            <span className="tabular-nums text-ink">
               {invoice.paymentDueDate ? formatShortDate(invoice.paymentDueDate) : 'Not set'}
-            </p>
+            </span>
           </div>
-          <div>
+          <div className="flex items-center justify-between py-2.5 gap-4">
             <span className="text-ink-subtle">Goods receipt</span>
-            <p className="mt-1">
-              <RefCode>{invoice.grnNumber}</RefCode>
-            </p>
+            <RefCode>{invoice.grnNumber}</RefCode>
           </div>
         </div>
 
         {isPosted && (
           <section className="space-y-2.5">
-            <h3 className="text-sm font-semibold text-ink">Payment history</h3>
+            <h3 className="text-[12.5px] font-medium text-ink-subtle">Payment history</h3>
             {paymentHistory.length === 0 ? (
-              <p className="text-xs text-ink-subtle rounded-md border border-dashed border-hairline py-4 text-center">
+              <p className="text-xs text-ink-subtle py-3">
                 No payments recorded yet.
               </p>
             ) : (
-              <Table tableClassName="table-fixed">
+              <Table variant="list" bare>
                 <THead>
                   <tr>
-                    <TH className="w-[34%]">Reference</TH>
-                    <TH className="w-[22%]">Date</TH>
-                    <TH className="w-[24%]">Method</TH>
-                    <TH className="w-[20%] text-right">Amount</TH>
+                    <TH>Reference</TH>
+                    <TH>Date</TH>
+                    <TH>Method</TH>
+                    <TH className="text-right">Amount</TH>
                   </tr>
                 </THead>
                 <TBody>
@@ -253,13 +250,13 @@ export function PurchaseInvoiceDetailsModal({
                       <TD>
                         <RefCode>{p.paymentNumber}</RefCode>
                       </TD>
-                      <TD className="text-ink-subtle tabular-nums">
+                      <TD className="text-ink-subtle tabular-nums whitespace-nowrap">
                         {formatShortDate(p.paymentDate)}
                       </TD>
                       <TD className="text-ink-subtle">
                         {PAYMENT_METHOD_LABELS[p.paymentMethod]}
                       </TD>
-                      <TD className="text-right tabular-nums font-medium">
+                      <TD className="text-right tabular-nums font-medium whitespace-nowrap">
                         {formatMoney(p.amount, currency, 2)}
                       </TD>
                     </TR>
@@ -271,15 +268,15 @@ export function PurchaseInvoiceDetailsModal({
         )}
 
         <section className="space-y-2.5">
-          <h3 className="text-sm font-semibold text-ink">Line items</h3>
-          <Table tableClassName="table-fixed">
+          <h3 className="text-[12.5px] font-medium text-ink-subtle">Line items</h3>
+          <Table variant="list" bare>
             <THead>
               <tr>
-                <TH className="w-[40%]">Item</TH>
-                <TH className="w-[12%] text-right">Qty</TH>
-                <TH className="w-[10%] pl-4">UOM</TH>
-                <TH className="w-[18%] text-right">Unit price</TH>
-                <TH className="w-[20%] text-right">Amount</TH>
+                <TH>Item</TH>
+                <TH className="text-right">Qty</TH>
+                <TH className="pl-4">UOM</TH>
+                <TH className="text-right">Unit price</TH>
+                <TH className="text-right">Amount</TH>
               </tr>
             </THead>
             <TBody>
@@ -287,18 +284,18 @@ export function PurchaseInvoiceDetailsModal({
                 <TR key={it.id}>
                   <TD>
                     <p className="font-medium text-ink truncate">{it.itemName}</p>
-                    <p className="text-ref text-ink-subtle">{it.itemCode}</p>
+                    <p className="text-xs text-ref text-ink-tertiary">{it.itemCode}</p>
                   </TD>
-                  <TD className="text-right tabular-nums font-medium">
+                  <TD className="text-right tabular-nums font-medium whitespace-nowrap">
                     {formatQuantity(it.quantity)}
                   </TD>
-                  <TD className="pl-4 text-xs text-ink-subtle uppercase">
+                  <TD className="pl-4 text-xs text-ink-subtle uppercase whitespace-nowrap">
                     {it.unitOfMeasure}
                   </TD>
-                  <TD className="text-right tabular-nums text-ink-subtle">
+                  <TD className="text-right tabular-nums text-ink-subtle whitespace-nowrap">
                     {formatMoney(it.unitPrice, currency, 2)}
                   </TD>
-                  <TD className="text-right tabular-nums font-medium">
+                  <TD className="text-right tabular-nums font-medium whitespace-nowrap">
                     {formatMoney(it.lineAmount, currency, 2)}
                   </TD>
                 </TR>
@@ -308,48 +305,30 @@ export function PurchaseInvoiceDetailsModal({
         </section>
 
         {(invoice.hasAttachment || invoice.notes) && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-            <div className="rounded-md border border-hairline bg-surface-2 p-3.5 space-y-1.5">
-              <p className="font-medium text-ink-subtle">Supplier invoice attachment</p>
-              {invoice.hasAttachment ? (
+          <div className="space-y-3 pt-2 border-t border-hairline/60 text-[13px]">
+            {invoice.hasAttachment && (
+              <div className="space-y-1.5">
+                <p className="text-[12px] text-ink-tertiary">Supplier invoice attachment</p>
                 <button
                   type="button"
                   onClick={() =>
                     void financeService.downloadAttachment(invoice.id, invoice.attachmentFileName)
                   }
-                  className="flex w-full items-center gap-2 rounded-lg border border-hairline bg-surface-1 px-3 py-2 text-xs font-medium text-ink hover:bg-surface-2 transition-colors cursor-pointer"
+                  className="flex w-full items-center gap-2 rounded-md border border-hairline bg-surface-1 px-3 py-2 text-xs font-medium text-ink hover:bg-surface-2 transition-colors cursor-pointer"
                 >
                   <FileText className="h-3.5 w-3.5 text-ink-subtle shrink-0" />
                   <span className="truncate">{invoice.attachmentFileName || 'Download attachment'}</span>
                   <Download className="h-3.5 w-3.5 ml-auto text-ink-subtle shrink-0" />
                 </button>
-              ) : (
-                <p className="text-ink-subtle">No attachment provided.</p>
-              )}
-            </div>
+              </div>
+            )}
 
-            <div className="rounded-md border border-hairline bg-surface-2 p-3.5 space-y-1.5">
-              <p className="font-medium text-ink-subtle">Notes</p>
-              <p className="text-ink whitespace-pre-wrap">
-                {invoice.notes || 'No additional notes.'}
-              </p>
-            </div>
-          </div>
-        )}
-
-        {!isPosted && (
-          <div className="flex items-center justify-start border-t border-hairline pt-4">
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              disabled={isProcessing}
-              onClick={() => void handleDelete()}
-              className="text-destructive hover:text-destructive"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              Delete draft
-            </Button>
+            {invoice.notes && (
+              <div className="space-y-1">
+                <p className="text-[12px] text-ink-tertiary">Notes</p>
+                <p className="text-[13px] text-ink whitespace-pre-wrap">{invoice.notes}</p>
+              </div>
+            )}
           </div>
         )}
       </div>

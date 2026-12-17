@@ -517,9 +517,9 @@ export function FlowPlayground({
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       {/* Saved Custom Flows Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-hairline bg-surface-1 px-3.5 py-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline/70 pb-3.5">
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="text-[11px] font-medium uppercase tracking-wider text-ink-subtle mr-1.5">
             Saved Flows
@@ -581,7 +581,7 @@ export function FlowPlayground({
       </div>
 
       {/* Flow Identity & Trigger Bar */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 rounded-lg border border-hairline bg-surface-1 p-3.5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3.5 border-b border-hairline/70 pb-4">
         <div className="lg:col-span-4">
           <Input
             dense
@@ -1096,7 +1096,7 @@ export function FlowPlayground({
               ref={menuRef}
               role="menu"
               style={{ position: 'fixed', top: openMenu.top, left: openMenu.left }}
-              className="z-[400] w-52 rounded-lg border border-hairline-strong bg-surface-1 dark:bg-surface-4 p-1 shadow-panel text-ink"
+              className="z-[400] w-52 rounded-lg border border-hairline-strong bg-surface-1 p-1 shadow-panel text-ink"
             >
               <button
                 type="button"

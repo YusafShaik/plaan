@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react'
-import { X, CheckCircle2, XCircle, RefreshCw, AlertCircle } from 'lucide-react'
-import { Modal } from '../../components/ui/Modal'
+import { CheckCircle2, XCircle, RefreshCw, AlertCircle } from 'lucide-react'
+import { Modal, ModalHeader, ModalFooter } from '../../components/ui/Modal'
 import { Button } from '../../components/ui/Button'
+import { Textarea } from '../../components/ui/Input'
 import { Table, THead, TBody, TR, TH, TD } from '../../components/ui/Table'
 import { manufacturingService } from '../../services/manufacturingService'
 import { toast } from '../../lib/feedback'
@@ -86,32 +87,12 @@ export function CloseProductionOrderModal({
       className="!max-w-[700px] max-h-[92vh] overflow-y-auto p-5 sm:p-7"
     >
       <div className="space-y-4">
-        {/* Header matching Screenshot 0 */}
-        <div className="flex items-start justify-between pb-3 border-b border-hairline">
-          <div>
-            <div className="flex items-center justify-between gap-4">
-              <h2 className="text-xl font-semibold tracking-[-0.4px] text-ink">
-                Close production order
-              </h2>
-            </div>
-            <p className="text-xs text-ink-subtle mt-0.5">
-              Review all production transactions before closing.
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <span className="tabular-nums text-sm font-medium text-ink-subtle">
-              {order.orderNumber}
-            </span>
-            <button
-              type="button"
-              onClick={onClose}
-              className="flex h-8 w-8 items-center justify-center rounded-md border border-hairline bg-surface-2 text-ink-subtle hover:bg-surface-2 hover:text-ink transition-colors cursor-pointer ml-2"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-        </div>
+        <ModalHeader
+          title="Close production order"
+          subtitle={`Order ${order.orderNumber} · Review all production transactions before closing.`}
+          onClose={onClose}
+          disabled={isSubmitting}
+        />
 
         {/* Feedback banners */}
         {error && (
@@ -276,23 +257,17 @@ export function CloseProductionOrderModal({
             </div>
 
             {/* Closure Notes */}
-            <div className="flex min-h-14 w-full flex-col rounded-lg border border-hairline bg-surface-1 px-3.5 py-2 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25">
-              <span className="text-xs font-medium text-ink-subtle leading-none">
-                Closure notes
-              </span>
-              <textarea
-                value={closureNotes}
-                onChange={(e) => setClosureNotes(e.target.value)}
-                placeholder="Optional closure notes..."
-                rows={2}
-                className="mt-1 w-full resize-none border-0 bg-transparent p-0 text-sm font-medium text-ink placeholder:text-ink-tertiary focus:outline-none focus:ring-0"
-              />
-            </div>
+            <Textarea
+              label="Closure notes"
+              value={closureNotes}
+              onChange={(e) => setClosureNotes(e.target.value)}
+              placeholder="Optional closure notes..."
+              rows={2}
+            />
           </div>
         ) : null}
 
-        {/* Footer Actions */}
-        <div className="flex items-center justify-end pt-3 border-t border-hairline gap-2">
+        <ModalFooter>
           <Button
             type="button"
             variant="ghost"
@@ -310,7 +285,7 @@ export function CloseProductionOrderModal({
           >
             {isSubmitting ? 'Closing order...' : 'Close order'}
           </Button>
-        </div>
+        </ModalFooter>
       </div>
     </Modal>
   )

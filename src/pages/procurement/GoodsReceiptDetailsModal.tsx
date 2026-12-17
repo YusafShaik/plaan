@@ -1,12 +1,5 @@
 import { useState } from 'react'
-import {
-  Download,
-  Building2,
-  Warehouse as WarehouseIcon,
-  FileText,
-  Ban,
-  PackageCheck,
-} from 'lucide-react'
+import { Download, Ban, PackageCheck } from 'lucide-react'
 import { Drawer, DrawerCloseButton } from '../../components/ui/Drawer'
 import { DocumentPreviewModal } from '../../components/ui/DocumentPreviewModal'
 import { Button } from '../../components/ui/Button'
@@ -32,6 +25,10 @@ export interface GoodsReceiptDetailsModalProps {
   onDownloadPdf?: (receiptId: number, grnNumber: string) => Promise<void>
 }
 
+/**
+ * Mercury floating detail drawer for Goods Receipts (GRN).
+ * @see https://mobbin.com/screens/ab396cd3-c0ba-4e77-8120-021479762645
+ */
 export function GoodsReceiptDetailsModal({
   isOpen,
   receipt,
@@ -49,10 +46,6 @@ export function GoodsReceiptDetailsModal({
   const badge = GRN_STATUS_BADGE[receipt.status] ?? {
     variant: 'neutral',
     label: receipt.status,
-  }
-
-  const handleDownload = () => {
-    setIsPreviewOpen(true)
   }
 
   const handlePost = async () => {
@@ -76,46 +69,48 @@ export function GoodsReceiptDetailsModal({
   }
 
   return (
-    <Drawer isOpen={isOpen} onClose={onClose} width="lg">
-      <div className="space-y-5 pb-4">
-        {/* Header */}
-        <div className="flex flex-col gap-3 pb-4 border-b border-hairline sm:flex-row sm:items-start sm:justify-between">
-          <div>
-            <div className="flex items-center gap-2.5">
-              <h2 className="text-xl font-semibold tracking-[-0.4px] text-ink font-mono">
+    <Drawer isOpen={isOpen} onClose={onClose} width="md">
+      <div className="space-y-6">
+        {/* Top bar */}
+        <div className="flex items-center justify-between gap-3">
+          <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium uppercase tracking-[0.04em] text-ink-tertiary">
+            <PackageCheck className="h-3.5 w-3.5" strokeWidth={1.6} />
+            Goods receipt
+          </span>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setIsPreviewOpen(true)}
+              disabled={isProcessing}
+              title="Preview & Download PDF"
+              aria-label="Preview & Download PDF"
+              className="flex h-7 w-7 items-center justify-center rounded-full text-ink-tertiary hover:bg-surface-2 hover:text-ink transition-colors cursor-pointer"
+            >
+              <Download className="h-3.5 w-3.5 stroke-[1.6]" />
+            </button>
+            <DrawerCloseButton onClick={onClose} />
+          </div>
+        </div>
+
+        {/* Hero block */}
+        <div className="space-y-3">
+          <div className="space-y-1.5">
+            <Badge variant={badge.variant}>{badge.label}</Badge>
+            <div className="flex items-baseline justify-between gap-3">
+              <h2 className="tabular-nums text-[26px] leading-[1.2] font-normal tracking-[-0.025em] text-ink">
                 {receipt.grnNumber}
               </h2>
-              <Badge variant={badge.variant}>{badge.label}</Badge>
-            </div>
-            <p className="mt-1 text-xs text-ink-subtle">
-              Receipt date:{' '}
-              <span className="text-ink font-medium">
-                {formatShortDate(receipt.receiptDate)}
+              <span className="tabular-nums text-[13px] text-ink-tertiary">
+                {receipt.poNumber}
               </span>
-              {' · PO: '}
-              <span className="text-ink font-mono font-medium">{receipt.poNumber}</span>
-              {receipt.deliveryNoteNumber && (
-                <>
-                  {' · Delivery note: '}
-                  <span className="text-ink font-medium">
-                    {receipt.deliveryNoteNumber}
-                  </span>
-                </>
-              )}
+            </div>
+            <p className="text-[13.5px] text-ink-subtle">
+              {receipt.supplierName}
+              {receipt.supplierCode ? ` · ${receipt.supplierCode}` : ''}
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={handleDownload}
-              disabled={isProcessing}
-            >
-              <Download className="h-3.5 w-3.5 text-ink-subtle" />
-              Download PDF
-            </Button>
-
+          <div className="flex flex-wrap items-center gap-2 pt-0.5">
             {receipt.status === 'DRAFT' && (
               <>
                 <Button
@@ -132,7 +127,7 @@ export function GoodsReceiptDetailsModal({
                   size="sm"
                   onClick={handleCancel}
                   disabled={isProcessing}
-                  className="text-destructive border-destructive/30 hover:bg-destructive-soft"
+                  className="text-destructive hover:text-destructive"
                 >
                   <Ban className="h-3.5 w-3.5" />
                   Cancel
@@ -140,106 +135,102 @@ export function GoodsReceiptDetailsModal({
               </>
             )}
 
-            <DrawerCloseButton onClick={onClose} />
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setIsPreviewOpen(true)}
+              disabled={isProcessing}
+            >
+              <Download className="h-3.5 w-3.5 text-ink-subtle" />
+              Download PDF
+            </Button>
           </div>
         </div>
 
-        {/* 2-Column Info Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div className="rounded-lg border border-hairline bg-surface-2 p-3.5">
-            <div className="flex items-center gap-1.5 text-xs font-medium text-ink-subtle mb-1.5">
-              <Building2 className="h-3.5 w-3.5" />
-              <span>Supplier</span>
-            </div>
-            <p className="text-sm font-medium text-ink">{receipt.supplierName}</p>
-            <p className="text-ref text-ink-subtle mt-0.5">
-              {receipt.supplierCode}
-            </p>
+        {/* Key-value details */}
+        <dl className="grid grid-cols-2 gap-x-6 gap-y-4 border-t border-hairline/70 pt-5 text-[13px]">
+          <div>
+            <dt className="text-[12px] text-ink-tertiary">GRN number</dt>
+            <dd className="mt-1 tabular-nums text-ink">{receipt.grnNumber}</dd>
           </div>
-
-          <div className="rounded-lg border border-hairline bg-surface-2 p-3.5">
-            <div className="flex items-center gap-1.5 text-xs font-medium text-ink-subtle mb-1.5">
-              <WarehouseIcon className="h-3.5 w-3.5" />
-              <span>Receiving warehouse</span>
-            </div>
-            <p className="text-sm font-medium text-ink">{receipt.warehouseName}</p>
-            <p className="text-ref text-ink-subtle mt-0.5">
-              {receipt.warehouseCode}
-            </p>
+          <div>
+            <dt className="text-[12px] text-ink-tertiary">Purchase order</dt>
+            <dd className="mt-1 tabular-nums text-ink">{receipt.poNumber}</dd>
           </div>
-        </div>
-
-        {/* Line Items Table */}
-        <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="text-eyebrow">
-              Received items ({receipt.itemsCount})
-            </span>
+          <div>
+            <dt className="text-[12px] text-ink-tertiary">Supplier</dt>
+            <dd className="mt-1 text-ink truncate">{receipt.supplierName}</dd>
           </div>
+          <div>
+            <dt className="text-[12px] text-ink-tertiary">Receiving warehouse</dt>
+            <dd className="mt-1 text-ink truncate">{receipt.warehouseName}</dd>
+          </div>
+          <div>
+            <dt className="text-[12px] text-ink-tertiary">Receipt date</dt>
+            <dd className="mt-1 tabular-nums text-ink">
+              {formatShortDate(receipt.receiptDate)}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-[12px] text-ink-tertiary">Delivery note</dt>
+            <dd className="mt-1 tabular-nums text-ink truncate">
+              {receipt.deliveryNoteNumber || '—'}
+            </dd>
+          </div>
+        </dl>
 
-          <Table tableClassName="table-fixed">
+        {/* Received items */}
+        <section className="space-y-2">
+          <h3 className="text-[12px] text-ink-tertiary">
+            Received items ({receipt.itemsCount})
+          </h3>
+          <Table variant="list" bare tableClassName="table-fixed">
             <THead>
               <tr>
-                <TH className="py-2.5 px-3 w-[6%] text-center">#</TH>
-                <TH className="py-2.5 px-3 w-[40%]">Item &amp; code</TH>
-                <TH className="py-2.5 px-2.5 w-[10%] text-center">UOM</TH>
-                <TH className="py-2.5 px-2.5 w-[14%] text-right">Ordered</TH>
-                <TH className="py-2.5 px-2.5 w-[15%] text-right">Received</TH>
-                <TH className="py-2.5 px-3 w-[15%] text-right">Remaining</TH>
+                <TH className="w-[46%]">Item</TH>
+                <TH className="w-[18%] text-right">Ordered</TH>
+                <TH className="w-[18%] text-right">Received</TH>
+                <TH className="w-[18%] text-right">Remaining</TH>
               </tr>
             </THead>
             <TBody>
               {receipt.items && receipt.items.length > 0 ? (
-                receipt.items.map((item, idx) => (
+                receipt.items.map((item) => (
                   <TR key={item.id}>
-                    <TD className="py-2.5 px-3 text-center text-xs tabular-nums text-ink-subtle">
-                      {idx + 1}
-                    </TD>
-                    <TD className="py-2.5 px-3">
-                      <p className="text-xs font-medium text-ink truncate">
-                        {item.itemName}
-                      </p>
-                      <p className="text-ref text-ink-subtle">
-                        {item.itemCode}
+                    <TD className="py-2.5">
+                      <p className="text-[13px] text-ink truncate">{item.itemName}</p>
+                      <p className="text-[11.5px] text-ink-tertiary">
+                        {item.itemCode} · {item.unitOfMeasure}
                       </p>
                     </TD>
-                    <TD className="py-2.5 px-2.5 text-center">
-                      <span className="inline-block px-1.5 py-0.5 rounded-sm border border-hairline bg-surface-2 font-mono text-[11px] font-medium text-ink-subtle uppercase">
-                        {item.unitOfMeasure}
-                      </span>
-                    </TD>
-                    <TD className="py-2.5 px-2.5 text-right text-xs tabular-nums text-ink-subtle font-medium">
+                    <TD className="py-2.5 text-right text-[13px] tabular-nums text-ink-subtle">
                       {formatQuantity(item.orderedQuantity)}
                     </TD>
-                    <TD className="py-2.5 px-2.5 text-right text-xs tabular-nums font-medium text-success">
+                    <TD className="py-2.5 text-right text-[13px] tabular-nums text-success">
                       +{formatQuantity(item.receivedQuantity)}
                     </TD>
-                    <TD className="py-2.5 px-3 text-right text-xs tabular-nums font-medium text-ink">
+                    <TD className="py-2.5 text-right text-[13px] tabular-nums text-ink">
                       {formatQuantity(item.remainingQuantity)}
                     </TD>
                   </TR>
                 ))
               ) : (
                 <TR className="hover:bg-transparent">
-                  <TD colSpan={6} className="py-6 text-center text-xs text-ink-subtle">
+                  <TD colSpan={4} className="py-5 text-center text-[13px] text-ink-tertiary">
                     No line items recorded
                   </TD>
                 </TR>
               )}
             </TBody>
           </Table>
-        </div>
+        </section>
 
-        {/* Notes & Delivery Info */}
-        <div className="rounded-lg border border-hairline bg-surface-2 p-3.5 space-y-1">
-          <div className="flex items-center gap-1.5 text-xs font-medium text-ink-subtle">
-            <FileText className="h-3.5 w-3.5" />
-            <span>Notes &amp; delivery remarks</span>
-          </div>
-          <p className="text-xs text-ink whitespace-pre-wrap">
-            {receipt.notes || 'No special notes or delivery remarks provided.'}
-          </p>
-        </div>
+        {receipt.notes && (
+          <dl className="border-t border-hairline/70 pt-4 text-[13px]">
+            <dt className="text-[12px] text-ink-tertiary">Notes &amp; delivery remarks</dt>
+            <dd className="mt-1 text-ink-subtle whitespace-pre-wrap">{receipt.notes}</dd>
+          </dl>
+        )}
       </div>
 
       <DocumentPreviewModal

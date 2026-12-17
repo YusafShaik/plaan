@@ -1,28 +1,23 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import {
-  Activity,
   Ban,
-  Calendar,
   Eye,
-  Hash,
-  Layers,
-  MessageSquare,
   MoreHorizontal,
   PackageCheck,
   Pencil,
   RotateCcw,
   SlidersHorizontal,
-  Warehouse,
 } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { SearchInput } from '../../components/ui/Input'
+import { FilterToolbar } from '../../components/ui/FilterToolbar'
 import { Badge, type BadgeVariant } from '../../components/ui/Badge'
 import { SummaryStrip } from '../../components/ui/SummaryStrip'
+import { PanelError, PanelLoading } from '../../components/ui/Panel'
 import {
   Table,
   THead,
   TBody,
-  TFoot,
   TR,
   TH,
   TD,
@@ -32,7 +27,6 @@ import {
 import { inventoryService } from '../../services/inventoryService'
 import { confirmAction, toast } from '../../lib/feedback'
 import { formatQuantity, formatShortDate } from '../../lib/format'
-import { cn } from '../../lib/cn'
 import { CreateStockAdjustmentModal } from './CreateStockAdjustmentModal'
 import { StockAdjustmentDetailsModal } from './StockAdjustmentDetailsModal'
 import type { StockAdjustment, StockAdjustmentStatus } from '../../types/inventory'
@@ -173,117 +167,87 @@ export function StockAdjustmentsPage({
           value={search}
           onChange={setSearch}
           placeholder="Search adjustments..."
+          className="w-64 sm:w-72"
         />
 
-        <div
-          className="inline-flex flex-wrap items-center gap-1"
-          role="group"
-          aria-label="Filter by status"
-        >
-          {ADJUSTMENT_STATUS_FILTERS.map((opt) => {
-            const active = statusFilter === opt.id
-            return (
-              <button
-                key={opt.id || 'all'}
-                type="button"
-                onClick={() => setStatusFilter(opt.id)}
-                className={cn(
-                  'h-8 rounded-md px-2.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap border',
-                  active
-                    ? 'bg-surface-3 border-hairline-strong text-ink'
-                    : 'border-hairline bg-surface-1 text-ink-subtle hover:text-ink hover:bg-surface-2'
-                )}
-              >
-                {opt.label}
-              </button>
-            )
-          })}
-        </div>
+        <FilterToolbar
+          label="Status"
+          options={ADJUSTMENT_STATUS_FILTERS}
+          value={statusFilter}
+          onChange={(id) => setStatusFilter(id as StockAdjustmentStatus | '')}
+        />
 
         {hasActiveFilters && (
-          <button
-            type="button"
-            onClick={clearAllFilters}
-            className="inline-flex items-center gap-1 text-xs text-ink-subtle hover:text-ink underline underline-offset-4 cursor-pointer px-1"
-          >
-            <RotateCcw className="h-3 w-3" />
+          <Button variant="ghost" size="sm" onClick={clearAllFilters}>
+            <RotateCcw className="h-3.5 w-3.5" />
             Reset
-          </button>
+          </Button>
         )}
       </div>
 
       <div className="w-full" ref={menuContainerRef}>
         {isLoading && adjustments.length === 0 ? (
-          <div className="py-20 text-center rounded-lg border border-hairline bg-surface-1">
-            <div className="mx-auto h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-            <p className="mt-3 text-xs text-ink-subtle">Loading stock adjustments...</p>
-          </div>
+          <PanelLoading message="Loading stock adjustments..." />
         ) : error ? (
-          <div className="py-16 text-center rounded-lg border border-hairline bg-surface-1">
-            <p className="text-sm font-medium text-destructive">{error}</p>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => {
-                setIsLoading(true)
-                loadAdjustments(0)
-              }}
-              className="mt-3"
-            >
-              Retry
-            </Button>
-          </div>
+          <PanelError
+            message={error}
+            onRetry={() => {
+              setIsLoading(true)
+              loadAdjustments(0)
+            }}
+          />
         ) : (
-          <div className="space-y-4">
+          <div className="space-y-5">
             <SummaryStrip
-              variant="cards"
               items={[
                 {
                   label: 'Total adjustments',
                   value: pageData?.totalElements ?? adjustments.length,
                   hint: `${adjustments.length} shown on page`,
+                  info: 'Total stock adjustments matching your active search and filters.',
                 },
                 {
-                  label: 'Posted',
+                  label: 'Posted (page)',
                   value: adjustments.filter((a) => a.status === 'POSTED').length,
-                  hint: 'Inventory reconciled',
+                  hint: 'Inventory updated',
+                  info: 'Posted stock adjustments on this page whose deltas updated stock balances.',
                   tone: 'success',
                 },
                 {
-                  label: 'Drafts',
+                  label: 'Drafts (page)',
                   value: adjustments.filter((a) => a.status === 'DRAFT').length,
-                  hint: 'Pending posting',
+                  hint: 'Not yet posted',
+                  info: 'Draft adjustments on this page awaiting posting.',
                   tone: adjustments.some((a) => a.status === 'DRAFT') ? 'warning' : 'default',
                 },
                 {
-                  label: 'Net variance',
+                  label: 'Net variance (page)',
                   value: (() => {
                     const diff = adjustments.reduce((s, a) => s + Number(a.totalDifference || 0), 0)
                     return `${diff > 0 ? '+' : ''}${formatQuantity(diff)}`
                   })(),
-                  hint: 'Current page total',
+                  hint: 'Net qty delta on page',
+                  info: 'Sum of quantity increases minus reductions across adjustments on this page.',
                   tone: 'info',
                 },
               ]}
             />
-            <div className="rounded-lg border border-hairline bg-surface-1 overflow-visible">
-              <Table className="border-0 rounded-none overflow-visible" tableClassName="table-fixed">
+            <Table variant="list" bare>
               <THead>
                 <tr>
-                  <TH className="w-[4%] text-center">#</TH>
-                  <TH icon={<Hash />} className="w-[12%]">Reference</TH>
-                  <TH icon={<Warehouse />} className="w-[20%]">Warehouse</TH>
-                  <TH icon={<MessageSquare />} className="w-[20%]">Reason</TH>
-                  <TH icon={<Calendar />} className="w-[11%]">Date</TH>
-                  <TH icon={<Layers />} className="w-[10%] text-right">Items</TH>
-                  <TH icon={<Activity />} className="w-[11%] pl-6">Status</TH>
-                  <TH className="w-[12%] px-3 text-right">Actions</TH>
+                  <TH className="w-[14%]">Reference</TH>
+                  <TH className="w-[21%]">Warehouse</TH>
+                  <TH className="w-[21%]">Reason</TH>
+                  <TH className="w-[12%]">Date</TH>
+                  <TH className="w-[11%] text-right">Items</TH>
+                  <TH className="w-[11%] pl-6">Status</TH>
+                  <TH className="w-[10%] text-right" aria-label="Actions" />
                 </tr>
               </THead>
               <TBody>
                 {adjustments.length === 0 ? (
-                  <TR>
-                    <TD colSpan={8} className="p-0">
+                  <TR className="hover:bg-transparent">
+                    <TD colSpan={7} className="p-0">
                       <TableEmptyState
                         icon={<SlidersHorizontal className="h-5 w-5" />}
                         title="No stock adjustments found"
@@ -304,7 +268,7 @@ export function StockAdjustmentsPage({
                     </TD>
                   </TR>
                 ) : (
-                  adjustments.map((a, idx) => {
+                  adjustments.map((a) => {
                     const badge = STATUS_BADGE[a.status] ?? {
                       variant: 'neutral',
                       label: a.status,
@@ -325,24 +289,20 @@ export function StockAdjustmentsPage({
                           }
                         }}
                       >
-                        <TD className="text-center font-mono text-xs text-ink-tertiary">
-                          {currentPage * pageSize + idx + 1}
-                        </TD>
-
-                        <TD>
+                        <TD className="whitespace-nowrap">
                           <span className="text-ref-link">{a.adjustmentNumber}</span>
                         </TD>
 
                         <TD>
                           <p className="truncate">
                             <span className="font-medium text-ink">{a.warehouseName}</span>
-                            <span className="ml-1.5 text-xs font-mono text-ink-subtle">
+                            <span className="ml-1.5 text-xs tabular-nums text-ink-tertiary">
                               {a.warehouseCode}
                             </span>
                           </p>
                         </TD>
 
-                        <TD className="font-medium truncate">{a.reason}</TD>
+                        <TD className="font-medium text-ink truncate max-w-[200px]">{a.reason}</TD>
 
                         <TD className="tabular-nums text-ink-subtle font-normal whitespace-nowrap">
                           {formatShortDate(a.adjustmentDate)}
@@ -359,21 +319,21 @@ export function StockAdjustmentsPage({
                           <Badge variant={badge.variant} size="sm">{badge.label}</Badge>
                         </TD>
 
-                        <TD className="px-3 text-right whitespace-nowrap">
+                        <TD className="text-right whitespace-nowrap">
                           <div
                             className="relative inline-flex items-center justify-end gap-1"
                             onClick={(e) => e.stopPropagation()}
                           >
                             {a.status === 'DRAFT' && (
-                              <button
-                                type="button"
+                              <Button
+                                size="sm"
+                                variant="secondary"
                                 onClick={() => handlePostAdjustment(a.id)}
-                                className="inline-flex h-7 items-center gap-1 rounded-md border border-hairline bg-surface-1 px-2 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer transition-colors"
                                 title="Post adjustment"
                               >
-                                <PackageCheck className="h-3 w-3 text-ink-subtle" />
+                                <PackageCheck className="h-3.5 w-3.5 text-ink-subtle" />
                                 Post
-                              </button>
+                              </Button>
                             )}
 
                             <button
@@ -438,19 +398,6 @@ export function StockAdjustmentsPage({
                   })
                 )}
               </TBody>
-              {adjustments.length > 0 && (
-                <TFoot>
-                  <tr>
-                    <td colSpan={5} className="text-ink-subtle">
-                      Page summary · {adjustments.length} {adjustments.length === 1 ? 'adjustment' : 'adjustments'}
-                    </td>
-                    <td className="text-right tabular-nums font-medium text-ink">
-                      {adjustments.reduce((s, a) => s + Number(a.totalItems || 0), 0)}
-                    </td>
-                    <td colSpan={2} />
-                  </tr>
-                </TFoot>
-              )}
             </Table>
 
             {pageData && (
@@ -471,7 +418,6 @@ export function StockAdjustmentsPage({
                 }}
               />
             )}
-            </div>
           </div>
         )}
       </div>

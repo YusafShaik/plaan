@@ -1,11 +1,5 @@
 import { useEffect, useState, useCallback, useRef } from 'react'
 import {
-  Activity,
-  Building2,
-  Calendar,
-  CircleDollarSign,
-  Hash,
-  Layers,
   ShoppingCart,
   Download,
   RotateCcw,
@@ -17,20 +11,18 @@ import {
   PackageCheck,
   Pencil,
   Copy,
-  Warehouse,
 } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { SearchInput } from '../../components/ui/Input'
 import { SummaryStrip } from '../../components/ui/SummaryStrip'
 import { Badge, type BadgeVariant } from '../../components/ui/Badge'
-import { PageHeader } from '../../components/ui/PageHeader'
-import { FilterChips } from '../../components/ui/FilterChips'
+import { FilterToolbar } from '../../components/ui/FilterToolbar'
+import { ListPageShell } from '../../components/ui/ListPageShell'
 import { ActionMenu, PanelError, PanelLoading } from '../../components/ui/Panel'
 import {
   Table,
   THead,
   TBody,
-  TFoot,
   TR,
   TH,
   TD,
@@ -304,125 +296,129 @@ export function PurchaseOrdersPage({
     orders.reduce((acc, o) => (o.status !== 'CANCELLED' ? acc + o.totalAmount : acc), 0)
 
   return (
-    <div className="space-y-4">
-      {showHeader && (
-        <PageHeader
-          title="Purchase orders"
-          description="Supplier commitments and inbound deliveries."
-          actions={
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={() => {
-                setOrderToEdit(null)
-                setDuplicateFrom(null)
-                setCreateOpen(true)
-              }}
-            >
-              <Plus className="h-3.5 w-3.5" />
-              Create purchase order
-            </Button>
-          }
-        />
-      )}
-
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex flex-wrap items-center gap-2">
+    <ListPageShell
+      title={showHeader ? 'Purchase orders' : undefined}
+      description={showHeader ? 'Supplier commitments and inbound deliveries.' : undefined}
+      actions={
+        showHeader ? (
+          <Button
+            variant="primary"
+            size="md"
+            onClick={() => {
+              setOrderToEdit(null)
+              setDuplicateFrom(null)
+              setCreateOpen(true)
+            }}
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Create purchase order
+          </Button>
+        ) : undefined
+      }
+      toolbar={
+        <>
           <SearchInput
             value={search}
             onChange={setSearch}
             placeholder="Search PO number or supplier..."
+            className="w-64 sm:w-72"
           />
-
-          <FilterChips
+          <FilterToolbar
+            label="Status"
             options={STATUS_FILTERS}
             value={selectedStatusFilter}
             onChange={setSelectedStatusFilter}
-            ariaLabel="Filter by status"
           />
-
           {hasActiveFilters && (
-            <button
-              type="button"
-              onClick={clearAllFilters}
-              className="inline-flex items-center gap-1 text-xs text-ink-subtle hover:text-ink underline underline-offset-4 cursor-pointer px-1"
-            >
-              <RotateCcw className="h-3 w-3" />
+            <Button variant="ghost" size="sm" onClick={clearAllFilters}>
+              <RotateCcw className="h-3.5 w-3.5" />
               Reset
-            </button>
+            </Button>
           )}
-        </div>
-
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={handleExport}
-          disabled={orders.length === 0 || isExporting}
-          isLoading={isExporting}
-          className="self-start lg:self-auto"
-          title="Export all matching orders as CSV"
-        >
-          <Download className="h-3.5 w-3.5 text-ink-subtle" />
-          Export
-        </Button>
-      </div>
-
-      {/* Table Section */}
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={handleExport}
+            disabled={orders.length === 0 || isExporting}
+            isLoading={isExporting}
+            className="ml-auto"
+            title="Export all matching orders as CSV"
+          >
+            <Download className="h-3.5 w-3.5 text-ink-subtle" />
+            Export
+          </Button>
+        </>
+      }
+      metrics={
+        !isLoading && !error ? (
+          <SummaryStrip
+            items={[
+              {
+                label: 'Total orders',
+                value: summary?.totalOrders ?? totalCount,
+                hint: `${orders.length} shown on page`,
+                info: 'Total purchase orders across your organization (including cancelled orders).',
+              },
+              {
+                label: 'Open orders',
+                value: openPipeline,
+                hint: 'Draft, issued & partial',
+                info: summary
+                  ? 'Purchase orders still awaiting full delivery (Draft, Issued, or Partially Received).'
+                  : 'Open purchase orders on this page.',
+              },
+              {
+                label: 'Completed',
+                value:
+                  summary?.completedCount ??
+                  orders.filter((o) => o.status === 'COMPLETED').length,
+                tone:
+                  (summary?.completedCount ??
+                    orders.filter((o) => o.status === 'COMPLETED').length) > 0
+                    ? 'success'
+                    : 'default',
+                hint: 'Received in full',
+                info: summary
+                  ? 'All purchase orders whose ordered items have been received in full.'
+                  : 'Completed purchase orders on this page.',
+              },
+              {
+                label: 'Order value',
+                value: formatMoney(committedValue, currency),
+                hint: 'Excl. cancelled POs',
+                info: summary
+                  ? 'Combined total of all non-cancelled purchase orders (open and completed).'
+                  : 'Combined total of non-cancelled orders shown on this page.',
+              },
+            ]}
+          />
+        ) : null
+      }
+    >
       <div className="w-full" ref={menuContainerRef}>
         {isLoading && orders.length === 0 ? (
           <PanelLoading message="Loading purchase orders..." />
         ) : error ? (
           <PanelError message={error} onRetry={() => loadOrders(0)} />
         ) : (
-          <div className="space-y-4">
-            <SummaryStrip
-              variant="cards"
-              items={[
-                {
-                  label: 'Total orders',
-                  value: summary?.totalOrders ?? totalCount,
-                  hint: `${orders.length} shown on page`,
-                },
-                {
-                  label: 'Open pipeline',
-                  value: openPipeline,
-                  tone: openPipeline > 0 ? 'info' : 'default',
-                  hint: 'Draft, issued & partial',
-                },
-                {
-                  label: 'Completed',
-                  value:
-                    summary?.completedCount ??
-                    orders.filter((o) => o.status === 'COMPLETED').length,
-                  tone: 'success',
-                  hint: 'Received in full',
-                },
-                {
-                  label: 'Committed value',
-                  value: formatMoney(committedValue, currency),
-                  hint: 'Active procurement spend',
-                },
-              ]}
-            />
-            <div className="rounded-lg border border-hairline bg-surface-1 overflow-visible">
-              <Table variant="grid" className="border-0 rounded-none overflow-visible" tableClassName="table-fixed">
+          <>
+              <Table variant="list" bare className="overflow-visible" tableClassName="table-fixed">
               <THead>
                 <tr>
-                  <TH className="w-10 text-center">#</TH>
-                  <TH className="w-[12%]" icon={<Hash />}>PO number</TH>
-                  <TH className="w-[22%]" icon={<Building2 />}>Supplier</TH>
-                  <TH className="w-[14%]" icon={<Warehouse />}>Warehouse</TH>
-                  <TH className="w-[10%]" icon={<Calendar />}>Order date</TH>
-                  <TH className="w-[7%] text-right" icon={<Layers />}>Items</TH>
-                  <TH className="w-[12%] text-right" icon={<CircleDollarSign />}>Total</TH>
-                  <TH className="w-[11%]" icon={<Activity />}>Status</TH>
-                  <TH className="w-[12%] text-right">Actions</TH>
+                  <TH className="w-[12%]">PO number</TH>
+                  <TH className="w-[25%]">Supplier</TH>
+                  <TH className="w-[15%]">Warehouse</TH>
+                  <TH className="w-[12%]">Order date</TH>
+                  <TH className="w-[7%] text-right">Items</TH>
+                  <TH className="w-[12%] text-right">Total</TH>
+                  <TH className="w-[10%]">Status</TH>
+                  <TH className="w-[7%] text-right" aria-label="Actions" />
                 </tr>
               </THead>
               <TBody>
                 {orders.length === 0 ? (
                   <TR className="hover:bg-transparent">
-                    <TD colSpan={9} className="p-0">
+                    <TD colSpan={8} className="p-0">
                       <TableEmptyState
                         icon={<ShoppingCart className="h-5 w-5" />}
                         title="No purchase orders found"
@@ -478,33 +474,32 @@ export function PurchaseOrdersPage({
                           cursorIndex === idx && 'bg-surface-2 ring-1 ring-inset ring-primary/40'
                         )}
                       >
-                        <TD className="text-center font-mono text-[11px] text-ink-tertiary">
-                          {currentPage * pageSize + idx + 1}
-                        </TD>
-                        <TD>
-                          <span className="text-ref-link">{po.poNumber}</span>
+                        <TD className="whitespace-nowrap">
+                          <span className="tabular-nums text-ink">{po.poNumber}</span>
                         </TD>
 
                         <TD>
-                          <div className="flex items-center gap-1.5 min-w-0">
-                            <span className="font-medium text-ink truncate">{po.supplierName}</span>
-                            <span className="text-[11px] font-mono text-ink-tertiary shrink-0">
+                          <div className="min-w-0">
+                            <span className="block font-medium text-ink truncate">
+                              {po.supplierName}
+                            </span>
+                            <span className="block text-[12px] text-ink-tertiary truncate">
                               {po.supplierCode}
                             </span>
                           </div>
                         </TD>
 
-                        <TD className="truncate text-ink-muted">{po.warehouseName}</TD>
+                        <TD className="truncate text-ink-subtle">{po.warehouseName}</TD>
 
-                        <TD className="tabular-nums text-ink-subtle font-normal">
+                        <TD className="whitespace-nowrap tabular-nums text-ink-subtle">
                           {formatShortDate(po.orderDate)}
                         </TD>
 
-                        <TD className="text-right tabular-nums font-normal">
+                        <TD className="text-right tabular-nums text-ink-subtle">
                           {po.itemsCount}
                         </TD>
 
-                        <TD className="text-right tabular-nums font-medium">
+                        <TD className="whitespace-nowrap text-right tabular-nums text-ink">
                           {formatMoney(po.totalAmount, currency)}
                         </TD>
 
@@ -518,27 +513,29 @@ export function PurchaseOrdersPage({
                             onClick={(e) => e.stopPropagation()}
                           >
                             {po.status === 'DRAFT' && (
-                              <button
+                              <Button
                                 type="button"
+                                variant="secondary"
+                                size="sm"
                                 onClick={() => handleStatusTransition(po.id, 'ISSUED')}
-                                className="inline-flex h-7 items-center gap-1 rounded-md border border-hairline bg-surface-2 px-2 text-xs font-medium text-ink hover:border-hairline-strong hover:bg-surface-3 cursor-pointer transition-colors"
                                 title="Issue purchase order"
                               >
-                                <Send className="h-3 w-3 text-ink-subtle" />
+                                <Send className="h-3 w-3" />
                                 Issue
-                              </button>
+                              </Button>
                             )}
 
                             {canReceive && (
-                              <button
+                              <Button
                                 type="button"
+                                variant="secondary"
+                                size="sm"
                                 onClick={() => onReceiveGoods!(po.id)}
-                                className="inline-flex h-7 items-center gap-1 rounded-md border border-hairline bg-surface-2 px-2 text-xs font-medium text-ink hover:border-hairline-strong hover:bg-surface-3 cursor-pointer transition-colors"
                                 title="Create goods receipt for this order"
                               >
-                                <PackageCheck className="h-3 w-3 text-ink-subtle" />
+                                <PackageCheck className="h-3 w-3" />
                                 Receive
-                              </button>
+                              </Button>
                             )}
 
                             <button
@@ -636,25 +633,6 @@ export function PurchaseOrdersPage({
                   })
                 )}
               </TBody>
-              {orders.length > 0 && (
-                <TFoot>
-                  <tr>
-                    <TD colSpan={5} className="text-xs text-ink-subtle">
-                      Page summary · {orders.length} order{orders.length === 1 ? '' : 's'}
-                    </TD>
-                    <TD className="text-right tabular-nums text-ink">
-                      {orders.reduce((s, o) => s + (o.itemsCount ?? 0), 0)}
-                    </TD>
-                    <TD className="text-right tabular-nums font-semibold text-ink">
-                      {formatMoney(
-                        orders.reduce((s, o) => s + (o.totalAmount ?? 0), 0),
-                        currency
-                      )}
-                    </TD>
-                    <TD colSpan={2} />
-                  </tr>
-                </TFoot>
-              )}
             </Table>
 
             {pageData && (
@@ -672,8 +650,7 @@ export function PurchaseOrdersPage({
                 }}
               />
             )}
-            </div>
-          </div>
+          </>
         )}
       </div>
 
@@ -718,6 +695,6 @@ export function PurchaseOrdersPage({
             .catch(() => setSelectedOrder(null))
         }}
       />
-    </div>
+    </ListPageShell>
   )
 }

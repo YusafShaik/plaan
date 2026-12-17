@@ -14,8 +14,7 @@ export interface FilterChipsProps {
 }
 
 /**
- * Linear restrained filter strip — active chip uses surface-3 + hairline-strong
- * so the primary lavender CTA remains the sole chromatic focal point.
+ * Mercury filter chips — active uses primary-soft indigo wash; inactive soft outline.
  */
 export function FilterChips({
   options,
@@ -26,7 +25,7 @@ export function FilterChips({
 }: FilterChipsProps) {
   return (
     <div
-      className={cn('inline-flex flex-wrap items-center gap-1', className)}
+      className={cn('inline-flex flex-wrap items-center gap-1.5', className)}
       role="group"
       aria-label={ariaLabel}
     >
@@ -39,9 +38,9 @@ export function FilterChips({
             onClick={() => onChange(opt.id)}
             aria-pressed={active}
             className={cn(
-              'h-8 rounded-md px-2.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap border',
+              'h-8 rounded-full px-3 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap border',
               active
-                ? 'bg-surface-3 border-hairline-strong text-ink'
+                ? 'bg-primary-soft border-transparent text-ink'
                 : 'bg-surface-1 border-hairline text-ink-subtle hover:bg-surface-2 hover:text-ink'
             )}
           >

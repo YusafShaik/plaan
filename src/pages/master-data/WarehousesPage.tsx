@@ -1,20 +1,15 @@
 import { useEffect, useState, useCallback, useRef } from 'react'
 import {
-  Activity,
-  Check,
   Download,
-  FileText,
-  Filter,
-  Hash,
-  MapPin,
   MoreHorizontal,
   Plus,
   Power,
   RotateCcw,
   Warehouse as WarehouseIcon,
-  X,
 } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
+import { PageHeader } from '../../components/ui/PageHeader'
+import { FilterToolbar } from '../../components/ui/FilterToolbar'
 import { SearchInput } from '../../components/ui/Input'
 import { SummaryStrip } from '../../components/ui/SummaryStrip'
 import { Badge } from '../../components/ui/Badge'
@@ -22,7 +17,6 @@ import {
   Table,
   THead,
   TBody,
-  TFoot,
   TR,
   TH,
   TD,
@@ -59,7 +53,6 @@ export function WarehousesPage({
   const [isExporting, setIsExporting] = useState(false)
   const [search, setSearch] = useState('')
   const [selectedStatusFilter, setSelectedStatusFilter] = useState<string>('all')
-  const [isFilterOpen, setIsFilterOpen] = useState(false)
   const [internalModalOpen, setInternalModalOpen] = useState(false)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -68,15 +61,11 @@ export function WarehousesPage({
   const isModalOpen = controlledModalOpen !== undefined ? controlledModalOpen : internalModalOpen
   const setIsModalOpen = setControlledModalOpen || setInternalModalOpen
 
-  const filterRef = useRef<HTMLDivElement>(null)
   const actionMenuRef = useRef<HTMLDivElement>(null)
 
   // Close menus on outside click
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
-      if (filterRef.current && !filterRef.current.contains(event.target as Node)) {
-        setIsFilterOpen(false)
-      }
       if (actionMenuRef.current && !actionMenuRef.current.contains(event.target as Node)) {
         setActiveMenuId(null)
       }
@@ -203,24 +192,17 @@ export function WarehousesPage({
 
   return (
     <div className="space-y-6">
-      {/* 1. Header if rendered standalone */}
       {showHeader && (
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-hairline pb-3.5">
-          <div>
-            <h1 className="text-headline text-ink">
-              Warehouses
-            </h1>
-            <p className="mt-1 text-sm text-ink-subtle">
-              Manage storage facilities, depots, and inventory locations.
-            </p>
-          </div>
-          <Button
-            onClick={() => setIsModalOpen(true)}
-            className="gap-2 bg-primary text-primary-foreground hover:bg-primary-hover font-medium px-4 py-2 rounded-md text-sm cursor-pointer"
-          >
-            <span>+ Add warehouse</span>
-          </Button>
-        </div>
+        <PageHeader
+          title="Warehouses"
+          description="Manage storage facilities, depots, and inventory locations."
+          actions={
+            <Button variant="primary" size="sm" onClick={() => setIsModalOpen(true)}>
+              <Plus className="h-3.5 w-3.5" />
+              Add warehouse
+            </Button>
+          }
+        />
       )}
 
       <SummaryStrip
@@ -241,105 +223,34 @@ export function WarehousesPage({
         ]}
       />
 
-      {/* 3. Toolbar: Active filter chip on Left, Right Search + Filter + Export */}
-      <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
-        <div className="flex flex-wrap items-center gap-2.5">
-          {selectedStatusFilter !== 'all' && (
-            <span className="inline-flex items-center gap-2 rounded-md border border-hairline bg-surface-2 px-3.5 py-1.5 text-sm text-ink animate-in fade-in-50 duration-150">
-              <span className="text-ink-subtle text-xs font-normal">Status:</span>
-              <span className="font-medium text-xs capitalize">{selectedStatusFilter}</span>
-              <button
-                type="button"
-                onClick={() => setSelectedStatusFilter('all')}
-                className="ml-1 rounded-md p-0.5 hover:bg-muted text-ink-subtle hover:text-ink cursor-pointer transition-colors"
-                title="Remove filter"
-              >
-                <X className="h-3 w-3" />
-              </button>
-            </span>
-          )}
-
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <FilterToolbar
+            label="Status"
+            options={[
+              { id: 'all', label: 'All statuses' },
+              { id: 'active', label: 'Active' },
+              { id: 'inactive', label: 'Inactive' },
+            ]}
+            value={selectedStatusFilter}
+            onChange={(v) => setSelectedStatusFilter(v)}
+          />
           {hasActiveFilters && (
-            <button
-              type="button"
-              onClick={clearAllFilters}
-              className="inline-flex items-center gap-1.5 text-xs text-ink-subtle hover:text-ink underline underline-offset-4 cursor-pointer ml-1"
-            >
+            <Button type="button" variant="ghost" size="sm" onClick={clearAllFilters}>
               <RotateCcw className="h-3 w-3" />
-              Reset all
-            </button>
+              Reset
+            </Button>
           )}
         </div>
 
-        {/* Right side controls: Search bar, Filter Dropdown button, Export */}
         <div className="flex items-center gap-2 ml-auto">
           <SearchInput
             value={search}
             onChange={setSearch}
             placeholder="Search code, name, location..."
+            className="w-64 sm:w-72"
           />
 
-          {/* Filter Dropdown Button & Popover */}
-          <div className="relative" ref={filterRef}>
-            <button
-              type="button"
-              onClick={() => setIsFilterOpen(!isFilterOpen)}
-              className={`flex h-8 w-8 items-center justify-center rounded-md border transition-colors cursor-pointer ${
-                selectedStatusFilter !== 'all' || isFilterOpen
-                  ? 'border-primary bg-surface-2 text-ink'
-                  : 'border-hairline bg-surface-1 text-ink-subtle hover:text-ink'
-              }`}
-              title="Filter by status"
-            >
-              <Filter className="h-3.5 w-3.5" />
-            </button>
-
-            {isFilterOpen && (
-              <div className="absolute right-0 top-full z-50 mt-2 w-56 rounded-lg border border-hairline-strong bg-surface-4 p-2 shadow-panel animate-in fade-in-50 zoom-in-95 duration-100">
-                <div className="px-2 py-1.5 border-b border-hairline mb-1 flex items-center justify-between">
-                  <span className="text-xs font-semibold text-ink">Filter Status</span>
-                  {selectedStatusFilter !== 'all' && (
-                    <button
-                      type="button"
-                      onClick={() => setSelectedStatusFilter('all')}
-                      className="text-xs text-ink-subtle hover:text-ink cursor-pointer"
-                    >
-                      Reset
-                    </button>
-                  )}
-                </div>
-                <div className="space-y-0.5">
-                  {[
-                    { id: 'all', label: 'All Statuses' },
-                    { id: 'active', label: 'Active only' },
-                    { id: 'inactive', label: 'Inactive only' },
-                  ].map((option) => {
-                    const isSelected = selectedStatusFilter === option.id
-                    return (
-                      <button
-                        key={option.id}
-                        type="button"
-                        onClick={() => {
-                          setSelectedStatusFilter(option.id)
-                          setIsFilterOpen(false)
-                        }}
-                        className={`flex w-full items-center justify-between rounded-md px-2.5 py-2 text-xs font-medium transition-colors cursor-pointer ${
-                          isSelected
-                            ? 'bg-surface-2 text-ink font-semibold'
-                            : 'text-ink-subtle hover:bg-surface-2 hover:text-ink'
-                        }`}
-                      >
-                        <span>{option.label}</span>
-                        {isSelected && <Check className="h-3.5 w-3.5 text-ink stroke-[2.5]" />}
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Export CSV Button */}
           <Button
             type="button"
             variant="secondary"
@@ -354,7 +265,7 @@ export function WarehousesPage({
         </div>
       </div>
 
-      {/* 4. Table Data Section with Row Hover */}
+      {/* 4. Table Data Section */}
       <div className="w-full">
         {isLoading && warehouses.length === 0 ? (
           <div className="py-20 text-center">
@@ -374,55 +285,48 @@ export function WarehousesPage({
             </Button>
           </div>
         ) : warehouses.length === 0 ? (
-          <div className="rounded-lg border border-hairline bg-surface-1">
-            <TableEmptyState
-              icon={<WarehouseIcon className="h-5 w-5" />}
-              title="No warehouses found"
-              description={
-                hasActiveFilters
-                  ? 'No warehouses match your current filter criteria. Try resetting filters.'
-                  : 'Register your first warehouse or storage facility.'
-              }
-              action={
-                hasActiveFilters ? (
-                  <Button variant="secondary" size="sm" onClick={clearAllFilters}>
-                    <RotateCcw className="h-3.5 w-3.5" />
-                    Reset filters
-                  </Button>
-                ) : (
-                  <Button variant="primary" size="sm" onClick={() => setIsModalOpen(true)}>
-                    <Plus className="h-3.5 w-3.5" />
-                    Add warehouse
-                  </Button>
-                )
-              }
-            />
-          </div>
+          <TableEmptyState
+            icon={<WarehouseIcon className="h-5 w-5" />}
+            title="No warehouses found"
+            description={
+              hasActiveFilters
+                ? 'No warehouses match your current filter criteria. Try resetting filters.'
+                : 'Register your first warehouse or storage facility.'
+            }
+            action={
+              hasActiveFilters ? (
+                <Button variant="secondary" size="sm" onClick={clearAllFilters}>
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  Reset filters
+                </Button>
+              ) : (
+                <Button variant="primary" size="sm" onClick={() => setIsModalOpen(true)}>
+                  <Plus className="h-3.5 w-3.5" />
+                  Add warehouse
+                </Button>
+              )
+            }
+          />
         ) : (
-          <div className="rounded-lg border border-hairline bg-surface-1 overflow-visible">
-            <Table className="border-0 rounded-t-lg rounded-b-none overflow-visible" tableClassName="table-fixed">
+          <>
+            <Table variant="list" bare tableClassName="table-fixed">
               <THead>
                 <tr>
-                  <TH className="w-[4%] text-center">#</TH>
-                  <TH icon={<Hash />} className="w-[14%]">Code</TH>
-                  <TH icon={<WarehouseIcon />} className="w-[22%]">Warehouse name</TH>
-                  <TH icon={<MapPin />} className="w-[24%]">Address / Location</TH>
-                  <TH icon={<FileText />} className="w-[20%]">Description</TH>
-                  <TH icon={<Activity />} className="w-[10%]">Status</TH>
-                  <TH className="w-[6%] text-right" />
+                  <TH className="w-[15%]">Code</TH>
+                  <TH className="w-[23%]">Warehouse name</TH>
+                  <TH className="w-[25%]">Address / Location</TH>
+                  <TH className="w-[21%]">Description</TH>
+                  <TH className="w-[10%]">Status</TH>
+                  <TH className="w-[6%] text-right" aria-label="Actions" />
                 </tr>
               </THead>
               <TBody>
-                {warehouses.map((w, idx) => (
+                {warehouses.map((w) => (
                   <TR
                     key={w.id}
                     clickable
                     className="group"
                   >
-                    <TD className="text-center font-mono text-xs text-ink-tertiary">
-                      {currentPage * pageSize + idx + 1}
-                    </TD>
-
                     <TD className="text-ref text-ink">
                       {w.warehouseCode}
                     </TD>
@@ -474,19 +378,8 @@ export function WarehousesPage({
                   </TR>
                 ))}
               </TBody>
-              {warehouses.length > 0 && (
-                <TFoot>
-                  <tr>
-                    <td colSpan={7} className="text-ink-subtle">
-                      Page summary · {warehouses.length}{' '}
-                      {warehouses.length === 1 ? 'warehouse' : 'warehouses'}
-                    </td>
-                  </tr>
-                </TFoot>
-              )}
             </Table>
 
-            {/* 5. Pagination Footer */}
             {pageData && (
               <TablePagination
                 page={currentPage}
@@ -502,7 +395,7 @@ export function WarehousesPage({
                 onPageChange={loadWarehouses}
               />
             )}
-          </div>
+          </>
         )}
       </div>
 

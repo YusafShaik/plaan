@@ -171,7 +171,7 @@ export function SupplierOutstandingReport({ onBack }: SupplierOutstandingReportP
         filters={
           <div className="space-y-4">
             <div>
-              <p className="text-xs font-medium text-ink-subtle mb-2">Due Status</p>
+              <p className="mb-1.5 text-[12px] font-medium leading-none text-ink-subtle">Due Status</p>
               <UnderlineTabs
                 items={[
                   { id: 'all', label: 'All' },
@@ -187,7 +187,7 @@ export function SupplierOutstandingReport({ onBack }: SupplierOutstandingReportP
                 }}
               />
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               <Select
                 label="Supplier"
                 value={supplierId === '' ? '' : supplierId}
@@ -278,7 +278,7 @@ export function SupplierOutstandingReport({ onBack }: SupplierOutstandingReportP
         {report && report.bySupplier.length > 0 && (
           <section className="space-y-3 mb-5">
             <h2 className="text-sm font-semibold text-ink">Supplier-wise outstanding</h2>
-            <div className="rounded-lg border border-hairline bg-surface-1 px-4 py-4 space-y-4">
+            <div className="space-y-4 py-1">
               {report.bySupplier.map((supplier) => {
                 const pct =
                   maxSupplierValue > 0
@@ -286,7 +286,7 @@ export function SupplierOutstandingReport({ onBack }: SupplierOutstandingReportP
                     : 0
                 return (
                   <div key={supplier.supplierId} className="space-y-1.5">
-                    <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center justify-between gap-4">
                       <span className="text-sm font-medium text-ink">
                         {supplier.supplierName}
                       </span>
@@ -309,8 +309,7 @@ export function SupplierOutstandingReport({ onBack }: SupplierOutstandingReportP
 
         <section className="space-y-2">
           <h2 className="text-sm font-semibold text-ink">Outstanding invoice details</h2>
-          <div className="overflow-hidden rounded-lg border border-hairline bg-surface-1">
-            <Table className="border-0 rounded-none shadow-none bg-transparent">
+          <Table variant="list" bare>
               <THead>
                 <tr>
                   <TH>Invoice / Supplier</TH>
@@ -392,7 +391,6 @@ export function SupplierOutstandingReport({ onBack }: SupplierOutstandingReportP
                 onPageChange={setPage}
               />
             )}
-          </div>
         </section>
       </ReportPageLayout>
 

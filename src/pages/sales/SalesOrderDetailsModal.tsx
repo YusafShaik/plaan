@@ -3,6 +3,7 @@ import {
   Ban,
   ChevronRight,
   Download,
+  FileText,
   Pencil,
   Plus,
   RefreshCw,
@@ -14,6 +15,7 @@ import { DocumentPreviewModal } from '../../components/ui/DocumentPreviewModal'
 import { Button } from '../../components/ui/Button'
 import { Badge, type BadgeProps } from '../../components/ui/Badge'
 import { Alert } from '../../components/ui/Alert'
+import { UnderlineTabs } from '../../components/ui/Tabs'
 import { Table, THead, TBody, TR, TH, TD } from '../../components/ui/Table'
 import { salesService } from '../../services/salesService'
 import { dispatchService } from '../../services/dispatchService'
@@ -50,6 +52,11 @@ export interface SalesOrderDetailsModalProps {
   onOrderUpdated?: () => void
 }
 
+/**
+ * Mercury floating detail drawer for Sales Orders.
+ * @see https://mobbin.com/screens/ab396cd3-c0ba-4e77-8120-021479762645
+ * @see https://mobbin.com/screens/0a95671a-5255-4450-8351-4ec0c2c88abc
+ */
 export function SalesOrderDetailsModal({
   isOpen,
   order,
@@ -60,6 +67,7 @@ export function SalesOrderDetailsModal({
   const { organization } = useAuth()
   const baseCurrency = organization?.baseCurrency || 'INR'
 
+  const [activeTab, setActiveTab] = useState<'details' | 'fulfillment'>('details')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isPreviewOpen, setIsPreviewOpen] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
@@ -120,6 +128,7 @@ export function SalesOrderDetailsModal({
   useEffect(() => {
     if (isOpen && order?.id) {
       Promise.resolve().then(() => {
+        setActiveTab('details')
         setCurrentOrder(order)
         setActionError(null)
         fetchAvailability(order.id)
@@ -148,6 +157,12 @@ export function SalesOrderDetailsModal({
   const showAvailability =
     displayOrder.status !== 'FULLY_DISPATCHED' && displayOrder.status !== 'CANCELLED'
 
+  const totalOrdered = displayOrder.items.reduce((s, it) => s + (it.orderedQuantity || 0), 0)
+  const totalDispatched = displayOrder.items.reduce(
+    (s, it) => s + (it.dispatchedQuantity || 0),
+    0
+  )
+
   const handleConfirm = async () => {
     setIsSubmitting(true)
     setActionError(null)
@@ -166,12 +181,11 @@ export function SalesOrderDetailsModal({
   const handleCancel = async () => {
     const ok = await confirmAction({
       title: `Cancel sales order ${order.orderNumber}?`,
-      description: 'This sales order will be marked as cancelled.',
+      description: 'Reserved demand for this order will be released.',
       confirmLabel: 'Cancel order',
       variant: 'destructive',
     })
     if (!ok) return
-
     setIsSubmitting(true)
     setActionError(null)
     try {
@@ -188,18 +202,17 @@ export function SalesOrderDetailsModal({
 
   const handleDelete = async () => {
     const ok = await confirmAction({
-      title: `Delete draft sales order ${order.orderNumber}?`,
-      description: 'This draft sales order will be permanently deleted.',
-      confirmLabel: 'Delete draft',
+      title: `Delete draft ${order.orderNumber}?`,
+      description: 'This draft sales order will be permanently removed.',
+      confirmLabel: 'Delete',
       variant: 'destructive',
     })
     if (!ok) return
-
     setIsSubmitting(true)
     setActionError(null)
     try {
       await salesService.deleteSalesOrder(order.id)
-      toast.success(`Draft sales order ${order.orderNumber} deleted`)
+      toast.success(`Draft ${order.orderNumber} deleted`)
       onOrderUpdated?.()
       onClose()
     } catch (err: unknown) {
@@ -210,34 +223,85 @@ export function SalesOrderDetailsModal({
   }
 
   return (
-    <Drawer isOpen={isOpen} onClose={onClose} width="lg">
-      <div className="space-y-5">
-        <div className="flex items-start justify-between gap-4 border-b border-hairline pb-4">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h2 className="tabular-nums text-xl font-semibold tracking-[-0.4px] text-ink">
-                {displayOrder.orderNumber}
+    <Drawer isOpen={isOpen} onClose={onClose} width="md">
+      <div className="space-y-6">
+        {/* Top bar — eyebrow + quiet icon tools + close (Mercury ab396cd3) */}
+        <div className="flex items-center justify-between gap-3">
+          <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium uppercase tracking-[0.04em] text-ink-tertiary">
+            <FileText className="h-3.5 w-3.5" strokeWidth={1.6} />
+            Sales order
+          </span>
+          <div className="flex items-center gap-1">
+            {displayOrder.status === 'DRAFT' && onEdit && (
+              <button
+                type="button"
+                onClick={() => {
+                  onEdit(displayOrder)
+                  onClose()
+                }}
+                disabled={isSubmitting}
+                title="Edit draft"
+                aria-label="Edit draft"
+                className="flex h-7 w-7 items-center justify-center rounded-full text-ink-tertiary hover:bg-surface-2 hover:text-ink transition-colors cursor-pointer"
+              >
+                <Pencil className="h-3.5 w-3.5 stroke-[1.6]" />
+              </button>
+            )}
+            {displayOrder.status === 'DRAFT' && (
+              <button
+                type="button"
+                onClick={() => void handleDelete()}
+                disabled={isSubmitting}
+                title="Delete draft"
+                aria-label="Delete draft"
+                className="flex h-7 w-7 items-center justify-center rounded-full text-ink-tertiary hover:bg-destructive-soft hover:text-destructive transition-colors cursor-pointer"
+              >
+                <Trash2 className="h-3.5 w-3.5 stroke-[1.6]" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setIsPreviewOpen(true)}
+              disabled={isSubmitting}
+              title="Preview & Download PDF"
+              aria-label="Preview & Download PDF"
+              className="flex h-7 w-7 items-center justify-center rounded-full text-ink-tertiary hover:bg-surface-2 hover:text-ink transition-colors cursor-pointer"
+            >
+              <Download className="h-3.5 w-3.5 stroke-[1.6]" />
+            </button>
+            <DrawerCloseButton onClick={onClose} />
+          </div>
+        </div>
+
+        {/* Hero block — status, order number, amount, action pills (Mercury 0a95671a) */}
+        <div className="space-y-3">
+          <div className="space-y-1.5">
+            <Badge variant={badge.variant}>{badge.label}</Badge>
+            <div className="flex items-baseline justify-between gap-3">
+              <h2 className="tabular-nums text-[26px] leading-[1.2] font-normal tracking-[-0.025em] text-ink">
+                {formatMoney(displayOrder.totalAmount, orderCurrency)}
               </h2>
-              <Badge variant={badge.variant}>{badge.label}</Badge>
+              <span className="tabular-nums text-[13px] text-ink-tertiary">
+                {displayOrder.orderNumber}
+              </span>
             </div>
-            <p className="mt-1 text-sm font-medium text-ink">
-              {displayOrder.customerName} · {formatMoney(displayOrder.totalAmount, orderCurrency)}
+            <p className="text-[13.5px] text-ink-subtle">
+              {displayOrder.customerName}
+              {displayOrder.customerCode ? ` · ${displayOrder.customerCode}` : ''}
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 pt-0.5">
             {displayOrder.status === 'DRAFT' && (
               <>
                 <Button
                   type="button"
-                  variant="secondary"
+                  variant="primary"
                   size="sm"
                   disabled={isSubmitting}
-                  className="text-destructive hover:text-destructive"
-                  onClick={() => void handleDelete()}
+                  onClick={() => void handleConfirm()}
                 >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  Delete
+                  {isSubmitting ? 'Confirming...' : 'Confirm order'}
                 </Button>
                 {onEdit && (
                   <Button
@@ -254,16 +318,20 @@ export function SalesOrderDetailsModal({
                     Edit
                   </Button>
                 )}
-                <Button
-                  type="button"
-                  variant="primary"
-                  size="sm"
-                  disabled={isSubmitting}
-                  onClick={() => void handleConfirm()}
-                >
-                  {isSubmitting ? 'Confirming...' : 'Confirm order'}
-                </Button>
               </>
+            )}
+
+            {(displayOrder.status === 'CONFIRMED' ||
+              displayOrder.status === 'PARTIALLY_DISPATCHED') && (
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                onClick={() => setIsCreateDispatchOpen(true)}
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Create dispatch
+              </Button>
             )}
 
             {displayOrder.status === 'CONFIRMED' && (
@@ -285,339 +353,368 @@ export function SalesOrderDetailsModal({
               </Button>
             )}
 
-            {(displayOrder.status === 'CONFIRMED' ||
-              displayOrder.status === 'PARTIALLY_DISPATCHED') && (
-              <Button
-                type="button"
-                variant="primary"
-                size="sm"
-                onClick={() => setIsCreateDispatchOpen(true)}
-              >
-                <Plus className="h-3.5 w-3.5" />
-                Create dispatch
-              </Button>
-            )}
-
             <Button
               type="button"
               variant="secondary"
               size="sm"
               disabled={isSubmitting}
-              title="Preview Sales Order & Download PDF"
               onClick={() => setIsPreviewOpen(true)}
             >
               <Download className="h-3.5 w-3.5 text-ink-subtle" />
               PDF
             </Button>
-
-            <DrawerCloseButton onClick={onClose} />
           </div>
         </div>
 
         {actionError && <Alert variant="destructive">{actionError}</Alert>}
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 rounded-md border border-hairline bg-surface-2 p-3.5">
-          <div>
-            <p className="text-xs font-medium text-ink-subtle">Order date</p>
-            <p className="mt-1 text-sm font-semibold tabular-nums text-ink">
-              {formatShortDate(displayOrder.orderDate)}
-            </p>
-          </div>
-          <div>
-            <p className="text-xs font-medium text-ink-subtle">Expected delivery</p>
-            <p className="mt-1 text-sm font-semibold tabular-nums text-ink">
-              {formatShortDate(displayOrder.expectedDeliveryDate)}
-            </p>
-          </div>
-          <div>
-            <p className="text-xs font-medium text-ink-subtle">PO reference</p>
-            <p className="mt-1 text-sm font-medium tabular-nums text-ink truncate">
-              {displayOrder.customerPoReference || '—'}
-            </p>
-          </div>
-          <div>
-            <p className="text-xs font-medium text-ink-subtle">Dispatch warehouse</p>
-            <p className="mt-1 text-sm font-semibold text-ink truncate">
-              {displayOrder.warehouseName}
-            </p>
-          </div>
-        </div>
+        {/* Mercury Details | Fulfillment tabs (ab396cd3) */}
+        <UnderlineTabs
+          value={activeTab}
+          onChange={(id) => setActiveTab(id as 'details' | 'fulfillment')}
+          items={[
+            { id: 'details', label: 'Details' },
+            {
+              id: 'fulfillment',
+              label: 'Fulfillment',
+              count: dispatches.length > 0 ? dispatches.length : undefined,
+            },
+          ]}
+        />
 
-        {(displayOrder.billingAddress || displayOrder.shippingAddress) && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-            <div className="rounded-md border border-hairline bg-surface-2 p-3.5 space-y-1">
-              <p className="font-medium text-ink-subtle">Billing address</p>
-              <p className="text-ink whitespace-pre-wrap">
-                {displayOrder.billingAddress || 'No billing address specified.'}
-              </p>
-            </div>
-            <div className="rounded-md border border-hairline bg-surface-2 p-3.5 space-y-1">
-              <p className="font-medium text-ink-subtle">Shipping address</p>
-              <p className="text-ink whitespace-pre-wrap">
-                {displayOrder.shippingAddress || 'No shipping address specified.'}
-              </p>
-            </div>
-          </div>
-        )}
-
-        <section className="space-y-2.5">
-          <h3 className="text-sm font-semibold text-ink">Order fulfillment</h3>
-          <Table tableClassName="table-fixed">
-            <THead>
-              <tr>
-                <TH className="w-[36%]">Item</TH>
-                <TH className="w-[14%] text-right">Ordered</TH>
-                <TH className="w-[14%] text-right">Dispatched</TH>
-                <TH className="w-[14%] text-right">Pending</TH>
-                <TH className="w-[22%] text-right">Progress</TH>
-              </tr>
-            </THead>
-            <TBody>
-              {displayOrder.items.map((it) => {
-                const ordered = it.orderedQuantity || 0
-                const dispatched = it.dispatchedQuantity || 0
-                const pending = it.pendingQuantity ?? Math.max(0, ordered - dispatched)
-                const percent =
-                  ordered > 0 ? Math.min(100, Math.round((dispatched / ordered) * 100)) : 0
-
-                return (
-                  <TR key={it.id}>
-                    <TD>
-                      <p className="font-medium text-ink truncate">{it.itemName}</p>
-                      <p className="text-ref text-ink-subtle">{it.itemCode}</p>
-                    </TD>
-                    <TD className="text-right tabular-nums text-ink-subtle">
-                      {formatQuantity(ordered)}
-                    </TD>
-                    <TD className="text-right tabular-nums font-medium text-ink">
-                      {formatQuantity(dispatched)}
-                    </TD>
-                    <TD
-                      className={cn(
-                        'text-right tabular-nums font-medium',
-                        pending > 0 ? 'text-warning' : 'text-ink-subtle'
-                      )}
-                    >
-                      {formatQuantity(pending)}
-                    </TD>
-                    <TD className="text-right">
-                      <div className="inline-flex items-center justify-end gap-2 w-full">
-                        <div className="h-1.5 w-16 rounded-md bg-surface-2 overflow-hidden">
-                          <div
-                            className={cn(
-                              'h-full rounded-md transition-all duration-300',
-                              percent === 100 ? 'bg-success' : 'bg-warning'
-                            )}
-                            style={{ width: `${percent}%` }}
-                          />
-                        </div>
-                        <span className="text-xs font-medium tabular-nums text-ink-subtle w-9 text-right">
-                          {percent}%
-                        </span>
-                      </div>
-                    </TD>
-                  </TR>
-                )
-              })}
-            </TBody>
-          </Table>
-        </section>
-
-        <section className="space-y-2.5">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-ink">Dispatch history</h3>
-            <span className="text-xs text-ink-subtle tabular-nums">
-              {dispatches.length} {dispatches.length === 1 ? 'dispatch' : 'dispatches'}
-            </span>
-          </div>
-
-          {isLoadingDispatches ? (
-            <div className="py-5 text-center text-xs text-ink-subtle rounded-lg border border-hairline bg-surface-1">
-              Loading dispatch history...
-            </div>
-          ) : dispatches.length === 0 ? (
-            <div className="p-4 rounded-md border border-hairline bg-surface-2 text-center text-xs text-ink-subtle">
-              No dispatches recorded yet for this order.
-            </div>
-          ) : (
-            <div className="space-y-2">
-              {dispatches.map((d) => (
-                <div
-                  key={d.id}
-                  onClick={() => {
-                    setSelectedDispatch(d)
-                    setIsDispatchDetailsOpen(true)
-                  }}
-                  className="flex items-center justify-between p-3 rounded-lg border border-hairline bg-surface-1 hover:bg-surface-2 transition-colors cursor-pointer"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="flex h-8 w-8 items-center justify-center rounded-md border border-hairline bg-surface-2 text-ink-subtle">
-                      <Truck className="h-4 w-4 text-ink" />
-                    </div>
-                    <div>
-                      <p className="tabular-nums font-medium text-ink text-xs">
-                        {d.dispatchNumber}
-                      </p>
-                      <p className="text-xs text-ink-subtle">
-                        {formatShortDate(d.dispatchDate)}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <Badge variant={d.status === 'POSTED' ? 'success' : 'neutral'}>
-                      {d.status === 'POSTED' ? 'Posted' : 'Draft'}
-                    </Badge>
-                    <ChevronRight className="h-4 w-4 text-ink-subtle" />
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-
-        {showAvailability && (
-          <section className="space-y-2.5">
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <h3 className="text-sm font-semibold text-ink">Stock availability</h3>
-                {availability && (
-                  <Badge
-                    variant={
-                      availability.overallStatus === 'STOCK_SHORTAGE' ? 'warning' : 'success'
-                    }
-                  >
-                    {availability.overallStatus === 'STOCK_SHORTAGE'
-                      ? 'Stock shortage'
-                      : 'All available'}
-                  </Badge>
-                )}
+        {activeTab === 'details' ? (
+          <div className="space-y-6">
+            {/* Clean 2-col Mercury key-value fields — no gray boxes (ab396cd3) */}
+            <dl className="grid grid-cols-2 gap-x-6 gap-y-4 text-[13px]">
+              <div>
+                <dt className="text-[12px] text-ink-tertiary">Order number</dt>
+                <dd className="mt-1 tabular-nums text-ink">{displayOrder.orderNumber}</dd>
               </div>
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={() => fetchAvailability(displayOrder.id)}
-                disabled={isLoadingAvailability}
-              >
-                <RefreshCw
-                  className={cn('h-3.5 w-3.5', isLoadingAvailability && 'animate-spin')}
-                />
-                Refresh stock
-              </Button>
-            </div>
+              <div>
+                <dt className="text-[12px] text-ink-tertiary">Status</dt>
+                <dd className="mt-1">
+                  <Badge variant={badge.variant} size="sm">
+                    {badge.label}
+                  </Badge>
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[12px] text-ink-tertiary">Customer</dt>
+                <dd className="mt-1 text-ink truncate">{displayOrder.customerName}</dd>
+              </div>
+              <div>
+                <dt className="text-[12px] text-ink-tertiary">Dispatch warehouse</dt>
+                <dd className="mt-1 text-ink truncate">{displayOrder.warehouseName}</dd>
+              </div>
+              <div>
+                <dt className="text-[12px] text-ink-tertiary">Order date</dt>
+                <dd className="mt-1 tabular-nums text-ink">
+                  {formatShortDate(displayOrder.orderDate)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[12px] text-ink-tertiary">Expected delivery</dt>
+                <dd className="mt-1 tabular-nums text-ink">
+                  {displayOrder.expectedDeliveryDate
+                    ? formatShortDate(displayOrder.expectedDeliveryDate)
+                    : '—'}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[12px] text-ink-tertiary">PO reference</dt>
+                <dd className="mt-1 tabular-nums text-ink truncate">
+                  {displayOrder.customerPoReference || '—'}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[12px] text-ink-tertiary">Dispatched</dt>
+                <dd className="mt-1">
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('fulfillment')}
+                    className="inline-flex items-center gap-1 tabular-nums text-primary hover:underline cursor-pointer"
+                  >
+                    {formatQuantity(totalDispatched)} / {formatQuantity(totalOrdered)}
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </button>
+                </dd>
+              </div>
+            </dl>
 
-            {availabilityError ? (
-              <Alert variant="destructive">{availabilityError}</Alert>
-            ) : (
-              <Table tableClassName="table-fixed">
+            {/* Line items */}
+            <section className="space-y-2">
+              <h3 className="text-[12px] text-ink-tertiary">Line items</h3>
+              <Table variant="list" bare tableClassName="table-fixed">
                 <THead>
                   <tr>
-                    <TH className="w-[36%]">Item</TH>
-                    <TH className="w-[14%] text-right">Ordered</TH>
-                    <TH className="w-[14%] text-right">On hand</TH>
-                    <TH className="w-[14%] text-right">Shortage</TH>
-                    <TH className="w-[22%] text-right">Status</TH>
+                    <TH className="w-[44%]">Item</TH>
+                    <TH className="w-[14%] text-right">Qty</TH>
+                    <TH className="w-[20%] text-right">Unit price</TH>
+                    <TH className="w-[22%] text-right">Amount</TH>
                   </tr>
                 </THead>
                 <TBody>
-                  {isLoadingAvailability && !availability ? (
-                    <TR>
-                      <TD colSpan={5} className="py-6 text-center text-ink-subtle">
-                        Checking warehouse stock levels...
+                  {displayOrder.items.map((it) => (
+                    <TR key={it.id}>
+                      <TD className="py-2.5">
+                        <p className="text-[13px] text-ink truncate">{it.itemName}</p>
+                        <p className="text-[11.5px] text-ink-tertiary">
+                          {it.itemCode} · {it.unitOfMeasure}
+                        </p>
+                      </TD>
+                      <TD className="py-2.5 text-right tabular-nums text-[13px] text-ink-subtle">
+                        {formatQuantity(it.orderedQuantity)}
+                      </TD>
+                      <TD className="py-2.5 text-right tabular-nums text-[13px] text-ink-subtle">
+                        {formatMoney(it.unitPrice, orderCurrency)}
+                      </TD>
+                      <TD className="py-2.5 text-right tabular-nums text-[13px] text-ink">
+                        {formatMoney(it.lineAmount, orderCurrency)}
                       </TD>
                     </TR>
-                  ) : availability && availability.items.length > 0 ? (
-                    availability.items.map((it) => (
-                      <TR key={it.itemId}>
-                        <TD>
-                          <p className="font-medium text-ink truncate">{it.itemName}</p>
-                          <p className="text-ref text-ink-subtle">{it.itemCode}</p>
+                  ))}
+                </TBody>
+              </Table>
+              <div className="flex items-center justify-between border-t border-hairline/70 pt-3 text-[13px]">
+                <span className="font-medium text-ink">Total</span>
+                <span className="font-medium tabular-nums text-ink">
+                  {formatMoney(displayOrder.totalAmount, orderCurrency)}
+                </span>
+              </div>
+            </section>
+
+            {(displayOrder.billingAddress || displayOrder.shippingAddress || displayOrder.notes) && (
+              <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4 border-t border-hairline/70 pt-4 text-[13px]">
+                {displayOrder.billingAddress && (
+                  <div>
+                    <dt className="text-[12px] text-ink-tertiary">Billing address</dt>
+                    <dd className="mt-1 text-ink-subtle whitespace-pre-wrap">
+                      {displayOrder.billingAddress}
+                    </dd>
+                  </div>
+                )}
+                {displayOrder.shippingAddress && (
+                  <div>
+                    <dt className="text-[12px] text-ink-tertiary">Shipping address</dt>
+                    <dd className="mt-1 text-ink-subtle whitespace-pre-wrap">
+                      {displayOrder.shippingAddress}
+                    </dd>
+                  </div>
+                )}
+                {displayOrder.notes && (
+                  <div className="sm:col-span-2">
+                    <dt className="text-[12px] text-ink-tertiary">Notes</dt>
+                    <dd className="mt-1 text-ink-subtle whitespace-pre-wrap">
+                      {displayOrder.notes}
+                    </dd>
+                  </div>
+                )}
+              </dl>
+            )}
+          </div>
+        ) : (
+          <div className="space-y-6">
+            <section className="space-y-2">
+              <h3 className="text-[12px] text-ink-tertiary">Order fulfillment</h3>
+              <Table variant="list" bare tableClassName="table-fixed">
+                <THead>
+                  <tr>
+                    <TH className="w-[38%]">Item</TH>
+                    <TH className="w-[14%] text-right">Ordered</TH>
+                    <TH className="w-[16%] text-right">Dispatched</TH>
+                    <TH className="w-[14%] text-right">Pending</TH>
+                    <TH className="w-[18%] text-right">Progress</TH>
+                  </tr>
+                </THead>
+                <TBody>
+                  {displayOrder.items.map((it) => {
+                    const ordered = it.orderedQuantity || 0
+                    const dispatched = it.dispatchedQuantity || 0
+                    const pending = it.pendingQuantity ?? Math.max(0, ordered - dispatched)
+                    const percent =
+                      ordered > 0 ? Math.min(100, Math.round((dispatched / ordered) * 100)) : 0
+
+                    return (
+                      <TR key={it.id}>
+                        <TD className="py-2.5">
+                          <p className="text-[13px] text-ink truncate">{it.itemName}</p>
+                          <p className="text-[11.5px] text-ink-tertiary">{it.itemCode}</p>
                         </TD>
-                        <TD className="text-right tabular-nums font-medium">
-                          {formatQuantity(it.orderedQuantity)}
+                        <TD className="py-2.5 text-right tabular-nums text-[13px] text-ink-subtle">
+                          {formatQuantity(ordered)}
                         </TD>
-                        <TD className="text-right tabular-nums font-medium">
-                          {formatQuantity(it.onHandQuantity)}
+                        <TD className="py-2.5 text-right tabular-nums text-[13px] text-ink">
+                          {formatQuantity(dispatched)}
                         </TD>
                         <TD
                           className={cn(
-                            'text-right tabular-nums font-medium',
-                            it.shortageQuantity > 0 ? 'text-destructive' : 'text-ink-subtle'
+                            'py-2.5 text-right tabular-nums text-[13px]',
+                            pending > 0 ? 'text-warning' : 'text-ink-tertiary'
                           )}
                         >
-                          {formatQuantity(it.shortageQuantity)}
+                          {formatQuantity(pending)}
                         </TD>
-                        <TD className="text-right">
-                          {it.status === 'AVAILABLE' && <Badge variant="success">Available</Badge>}
-                          {it.status === 'PARTIALLY_AVAILABLE' && (
-                            <Badge variant="warning">Partial</Badge>
-                          )}
-                          {it.status === 'NOT_AVAILABLE' && (
-                            <Badge variant="destructive">Unavailable</Badge>
-                          )}
+                        <TD className="py-2.5 text-right tabular-nums text-[12.5px] text-ink-subtle">
+                          {percent}%
                         </TD>
                       </TR>
-                    ))
-                  ) : (
-                    <TR>
-                      <TD colSpan={5} className="py-4 text-center text-ink-subtle">
-                        No items to evaluate.
-                      </TD>
-                    </TR>
-                  )}
+                    )
+                  })}
                 </TBody>
               </Table>
+            </section>
+
+            <section className="space-y-2">
+              <div className="flex items-center justify-between">
+                <h3 className="text-[12px] text-ink-tertiary">Dispatch history</h3>
+                <span className="text-[12px] text-ink-tertiary tabular-nums">
+                  {dispatches.length} {dispatches.length === 1 ? 'dispatch' : 'dispatches'}
+                </span>
+              </div>
+
+              {isLoadingDispatches ? (
+                <p className="py-4 text-[13px] text-ink-tertiary">
+                  Loading dispatch history...
+                </p>
+              ) : dispatches.length === 0 ? (
+                <p className="py-4 text-[13px] text-ink-tertiary">
+                  No dispatches recorded yet for this order.
+                </p>
+              ) : (
+                <div className="divide-y divide-hairline/70 border-y border-hairline/70">
+                  {dispatches.map((d) => (
+                    <button
+                      key={d.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedDispatch(d)
+                        setIsDispatchDetailsOpen(true)
+                      }}
+                      className="flex w-full items-center justify-between py-3 text-left hover:bg-surface-2/60 transition-colors cursor-pointer"
+                    >
+                      <div className="flex items-center gap-3">
+                        <span className="flex h-7 w-7 items-center justify-center rounded-full bg-surface-2 text-ink-subtle">
+                          <Truck className="h-3.5 w-3.5" strokeWidth={1.6} />
+                        </span>
+                        <div>
+                          <p className="tabular-nums text-[13px] text-ink">
+                            {d.dispatchNumber}
+                          </p>
+                          <p className="text-[12px] text-ink-tertiary">
+                            {formatShortDate(d.dispatchDate)}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <Badge variant={d.status === 'POSTED' ? 'success' : 'neutral'} size="sm">
+                          {d.status === 'POSTED' ? 'Posted' : 'Draft'}
+                        </Badge>
+                        <ChevronRight className="h-4 w-4 text-ink-tertiary" />
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            {showAvailability && (
+              <section className="space-y-2">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-[12px] text-ink-tertiary">Stock availability</h3>
+                    {availability && (
+                      <Badge
+                        size="sm"
+                        variant={
+                          availability.overallStatus === 'STOCK_SHORTAGE' ? 'warning' : 'success'
+                        }
+                      >
+                        {availability.overallStatus === 'STOCK_SHORTAGE'
+                          ? 'Stock shortage'
+                          : 'All available'}
+                      </Badge>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => fetchAvailability(displayOrder.id)}
+                    disabled={isLoadingAvailability}
+                    className="inline-flex items-center gap-1.5 text-[12px] font-medium text-primary hover:underline disabled:opacity-50 cursor-pointer"
+                  >
+                    <RefreshCw
+                      className={cn('h-3 w-3', isLoadingAvailability && 'animate-spin')}
+                    />
+                    Refresh
+                  </button>
+                </div>
+
+                {availabilityError ? (
+                  <Alert variant="destructive">{availabilityError}</Alert>
+                ) : (
+                  <Table variant="list" bare tableClassName="table-fixed">
+                    <THead>
+                      <tr>
+                        <TH className="w-[38%]">Item</TH>
+                        <TH className="w-[14%] text-right">Ordered</TH>
+                        <TH className="w-[14%] text-right">On hand</TH>
+                        <TH className="w-[14%] text-right">Shortage</TH>
+                        <TH className="w-[20%] text-right">Status</TH>
+                      </tr>
+                    </THead>
+                    <TBody>
+                      {isLoadingAvailability && !availability ? (
+                        <TR>
+                          <TD colSpan={5} className="py-5 text-center text-[13px] text-ink-tertiary">
+                            Checking warehouse stock levels...
+                          </TD>
+                        </TR>
+                      ) : availability && availability.items.length > 0 ? (
+                        availability.items.map((it) => (
+                          <TR key={it.itemId}>
+                            <TD className="py-2.5">
+                              <p className="text-[13px] text-ink truncate">{it.itemName}</p>
+                              <p className="text-[11.5px] text-ink-tertiary">{it.itemCode}</p>
+                            </TD>
+                            <TD className="py-2.5 text-right tabular-nums text-[13px]">
+                              {formatQuantity(it.orderedQuantity)}
+                            </TD>
+                            <TD className="py-2.5 text-right tabular-nums text-[13px]">
+                              {formatQuantity(it.onHandQuantity)}
+                            </TD>
+                            <TD
+                              className={cn(
+                                'py-2.5 text-right tabular-nums text-[13px]',
+                                it.shortageQuantity > 0 ? 'text-destructive' : 'text-ink-tertiary'
+                              )}
+                            >
+                              {formatQuantity(it.shortageQuantity)}
+                            </TD>
+                            <TD className="py-2.5 text-right">
+                              {it.status === 'AVAILABLE' && (
+                                <Badge variant="success" size="sm">Available</Badge>
+                              )}
+                              {it.status === 'PARTIALLY_AVAILABLE' && (
+                                <Badge variant="warning" size="sm">Partial</Badge>
+                              )}
+                              {it.status === 'NOT_AVAILABLE' && (
+                                <Badge variant="destructive" size="sm">Unavailable</Badge>
+                              )}
+                            </TD>
+                          </TR>
+                        ))
+                      ) : (
+                        <TR>
+                          <TD colSpan={5} className="py-4 text-center text-[13px] text-ink-tertiary">
+                            No items to evaluate.
+                          </TD>
+                        </TR>
+                      )}
+                    </TBody>
+                  </Table>
+                )}
+              </section>
             )}
-          </section>
-        )}
-
-        <section className="space-y-2.5">
-          <h3 className="text-sm font-semibold text-ink">Ordered items</h3>
-          <Table tableClassName="table-fixed">
-            <THead>
-              <tr>
-                <TH className="w-[38%]">Item</TH>
-                <TH className="w-[14%] text-right">Quantity</TH>
-                <TH className="w-[10%]">UOM</TH>
-                <TH className="w-[18%] text-right">Unit price</TH>
-                <TH className="w-[20%] text-right">Amount</TH>
-              </tr>
-            </THead>
-            <TBody>
-              {displayOrder.items.map((it) => (
-                <TR key={it.id}>
-                  <TD>
-                    <p className="font-medium text-ink truncate">{it.itemName}</p>
-                    <p className="text-ref text-ink-subtle">{it.itemCode}</p>
-                  </TD>
-                  <TD className="text-right tabular-nums font-medium">
-                    {formatQuantity(it.orderedQuantity)}
-                  </TD>
-                  <TD className="text-xs text-ink-subtle uppercase">{it.unitOfMeasure}</TD>
-                  <TD className="text-right tabular-nums text-ink-subtle">
-                    {formatMoney(it.unitPrice, orderCurrency)}
-                  </TD>
-                  <TD className="text-right tabular-nums font-medium text-ink">
-                    {formatMoney(it.lineAmount, orderCurrency)}
-                  </TD>
-                </TR>
-              ))}
-            </TBody>
-          </Table>
-
-          <div className="flex items-center justify-between px-4 py-3 rounded-md border border-hairline bg-surface-2">
-            <span className="text-sm font-medium text-ink">Order total</span>
-            <span className="text-lg font-semibold tabular-nums text-ink">
-              {formatMoney(displayOrder.totalAmount, orderCurrency)}
-            </span>
-          </div>
-        </section>
-
-        {displayOrder.notes && (
-          <div className="rounded-md border border-hairline bg-surface-2 p-3.5">
-            <p className="text-xs font-medium text-ink-subtle mb-1">Notes</p>
-            <p className="text-sm text-ink whitespace-pre-wrap">{displayOrder.notes}</p>
           </div>
         )}
 

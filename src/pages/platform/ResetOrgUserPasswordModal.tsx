@@ -31,21 +31,33 @@ export function ResetOrgUserPasswordModal({
 
   useEffect(() => {
     if (!isOpen) return
-    setUserId('')
-    setPassword('')
-    setError(null)
-    setLoadingUsers(true)
-    orgConfigService
-      .getOrgUsers(organizationId)
-      .then((data) => {
-        setUsers(data)
-        if (data.length === 1) setUserId(String(data[0].id))
-      })
-      .catch((err: unknown) => {
-        setError(err instanceof Error ? err.message : 'Failed to load users.')
-        setUsers([])
-      })
-      .finally(() => setLoadingUsers(false))
+    let mounted = true
+    const timer = window.setTimeout(() => {
+      if (!mounted) return
+      setUserId('')
+      setPassword('')
+      setError(null)
+      setLoadingUsers(true)
+      orgConfigService
+        .getOrgUsers(organizationId)
+        .then((data) => {
+          if (!mounted) return
+          setUsers(data)
+          if (data.length === 1) setUserId(String(data[0].id))
+        })
+        .catch((err: unknown) => {
+          if (!mounted) return
+          setError(err instanceof Error ? err.message : 'Failed to load users.')
+          setUsers([])
+        })
+        .finally(() => {
+          if (mounted) setLoadingUsers(false)
+        })
+    }, 0)
+    return () => {
+      mounted = false
+      window.clearTimeout(timer)
+    }
   }, [isOpen, organizationId])
 
   const handleSubmit = async (e: FormEvent) => {
@@ -119,7 +131,7 @@ export function ResetOrgUserPasswordModal({
         />
 
         <ModalFooter>
-          <Button type="button" variant="outline" onClick={onClose} disabled={saving}>
+          <Button type="button" variant="secondary" onClick={onClose} disabled={saving}>
             Cancel
           </Button>
           <Button

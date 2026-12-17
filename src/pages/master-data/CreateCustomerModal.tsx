@@ -1,10 +1,11 @@
 import { useState, useEffect, type FormEvent } from 'react'
-import { Check, X } from 'lucide-react'
-import { Modal } from '../../components/ui/Modal'
+import { Alert } from '../../components/ui/Alert'
 import { Button } from '../../components/ui/Button'
-import { Input } from '../../components/ui/Input'
-import { Select } from '../../components/ui/Select'
+import { Checkbox } from '../../components/ui/Checkbox'
 import { CustomFieldsSection } from '../../components/ui/CustomFieldsSection'
+import { Input, Textarea } from '../../components/ui/Input'
+import { Modal, ModalHeader } from '../../components/ui/Modal'
+import { Select } from '../../components/ui/Select'
 import { masterDataService } from '../../services/masterDataService'
 import type {
   Customer,
@@ -80,7 +81,6 @@ export function CreateCustomerModal({
         setCustomFields(customerToEdit.customFields || {})
         setError(null)
       } else {
-        // New Customer mode
         setName('')
         setContactPerson('')
         setPhone('')
@@ -99,9 +99,7 @@ export function CreateCustomerModal({
         masterDataService
           .getNextCustomerCode()
           .then((res) => {
-            if (res?.nextCode) {
-              setCustomerCode(res.nextCode)
-            }
+            if (res?.nextCode) setCustomerCode(res.nextCode)
           })
           .catch((err) => {
             console.error('Failed to get next customer code', err)
@@ -111,7 +109,6 @@ export function CreateCustomerModal({
     })
   }, [isOpen, customerToEdit])
 
-  // Handle billing address changes with same-as-billing sync
   const handleBillingAddressChange = (val: string) => {
     setBillingAddress(val)
     if (shippingSameAsBilling) {
@@ -119,10 +116,9 @@ export function CreateCustomerModal({
     }
   }
 
-  const handleToggleShippingSame = () => {
-    const nextVal = !shippingSameAsBilling
-    setShippingSameAsBilling(nextVal)
-    if (nextVal) {
+  const handleToggleShippingSame = (checked: boolean) => {
+    setShippingSameAsBilling(checked)
+    if (checked) {
       setShippingAddress(billingAddress)
     }
   }
@@ -195,259 +191,174 @@ export function CreateCustomerModal({
   }
 
   return (
-    <Modal
-      isOpen={isOpen}
-      onClose={onClose}
-      className="!max-w-[620px] max-h-[92vh] overflow-y-auto p-5 sm:p-7"
-    >
-      <form onSubmit={handleSubmit} className="space-y-5">
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-hairline pb-3">
-          <h2 className="text-xl font-bold tracking-tight text-ink">
-            {isEditing ? 'Edit Customer' : 'Add Customer'}
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-md p-1.5 text-ink-subtle hover:bg-surface-2 hover:text-ink transition-colors cursor-pointer"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
+    <Modal isOpen={isOpen} onClose={onClose} className="!max-w-[600px] p-6 sm:p-7">
+      <div className="space-y-4">
+        <ModalHeader
+          title={isEditing ? 'Edit customer' : 'Add customer'}
+          onClose={onClose}
+          disabled={isLoading}
+        />
 
-        {/* Error Alert */}
-        {error && (
-          <div className="rounded-md border border-destructive/30 bg-destructive-soft p-3 text-xs text-destructive">
-            {error}
-          </div>
-        )}
+        {error && <Alert variant="destructive">{error}</Alert>}
 
-        {/* Basic Information */}
-        <div className="space-y-3.5">
-          <h3 className="text-sm font-semibold text-ink">Basic information</h3>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <div>
-              <label className="block text-xs font-medium text-ink mb-1.5">
-                Customer Code <span className="text-destructive">*</span>
-              </label>
-              <input
-                type="text"
-                value={customerCode}
-                onChange={(e) => setCustomerCode(e.target.value)}
-                placeholder="CUS-001"
-                disabled={isEditing}
-                className="flex h-10 w-full rounded-md border border-hairline bg-surface-2 px-3.5 text-xs tabular-nums font-medium text-ink placeholder:text-ink-subtle focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/25 disabled:opacity-60"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-ink mb-1.5">
-                Customer Name <span className="text-destructive">*</span>
-              </label>
-              <input
-                type="text"
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="space-y-3.5">
+            <div className="grid grid-cols-1 sm:grid-cols-[1fr_168px] gap-3.5">
+              <Input
+                label="Customer name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="ABC Furniture"
-                required
-                className="flex h-10 w-full rounded-md border border-hairline bg-surface-2 px-3.5 text-xs text-ink placeholder:text-ink-subtle focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/25"
+                disabled={isLoading}
+                autoFocus
+              />
+              <Input
+                label="Customer code"
+                value={customerCode}
+                onChange={(e) => setCustomerCode(e.target.value.toUpperCase())}
+                disabled={isEditing || isLoading}
+                className="[&_input]:tabular-nums"
+                rightElement={
+                  !isEditing ? (
+                    <span className="text-[11.5px] text-ink-tertiary">Auto</span>
+                  ) : undefined
+                }
               />
             </div>
-          </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <div>
-              <label className="block text-xs font-medium text-ink mb-1.5">
-                Contact Person
-              </label>
-              <input
-                type="text"
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <Input
+                label="Contact person"
                 value={contactPerson}
                 onChange={(e) => setContactPerson(e.target.value)}
-                placeholder="Full name"
-                className="flex h-10 w-full rounded-md border border-hairline bg-surface-2 px-3.5 text-xs text-ink placeholder:text-ink-subtle focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/25"
+                disabled={isLoading}
               />
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-ink mb-1.5">
-                Phone
-              </label>
-              <input
-                type="text"
+              <Input
+                label="Phone"
+                type="tel"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
-                placeholder="Contact number"
-                className="flex h-10 w-full rounded-md border border-hairline bg-surface-2 px-3.5 text-xs text-ink placeholder:text-ink-subtle focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/25"
+                disabled={isLoading}
               />
             </div>
-          </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <div>
-              <label className="block text-xs font-medium text-ink mb-1.5">
-                Email
-              </label>
-              <input
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <Input
+                label="Email"
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="Email address"
-                className="flex h-10 w-full rounded-md border border-hairline bg-surface-2 px-3.5 text-xs text-ink placeholder:text-ink-subtle focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/25"
+                disabled={isLoading}
               />
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-ink mb-1.5">
-                GSTIN / Tax ID
-              </label>
-              <input
-                type="text"
+              <Input
+                label="GSTIN / Tax ID"
                 value={taxId}
-                onChange={(e) => setTaxId(e.target.value)}
-                placeholder="Tax registration number"
-                className="flex h-10 w-full rounded-md border border-hairline bg-surface-2 px-3.5 text-xs text-ink placeholder:text-ink-subtle uppercase tabular-nums focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/25"
+                onChange={(e) => setTaxId(e.target.value.toUpperCase())}
+                disabled={isLoading}
+                className="[&_input]:tabular-nums"
               />
             </div>
           </div>
-        </div>
 
-        <div className="border-t border-hairline pt-2" />
-
-        {/* Address Information */}
-        <div className="space-y-3.5">
-          <h3 className="text-sm font-semibold text-ink">Address information</h3>
-
-          <div>
-            <label className="block text-xs font-medium text-ink mb-1.5">
-              Billing Address
-            </label>
-            <textarea
-              rows={3}
+          <div className="border-t border-hairline/70 pt-4 space-y-3">
+            <Textarea
+              label="Billing address"
+              rows={2}
               value={billingAddress}
               onChange={(e) => handleBillingAddressChange(e.target.value)}
-              placeholder="Enter billing address"
-              className="flex w-full rounded-md border border-hairline bg-surface-2 p-3 text-xs text-ink placeholder:text-ink-subtle focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/25 resize-none"
+              disabled={isLoading}
             />
+
+            <Checkbox
+              label="Shipping address matches billing address"
+              checked={shippingSameAsBilling}
+              onChange={(e) => handleToggleShippingSame(e.target.checked)}
+              disabled={isLoading}
+            />
+
+            {!shippingSameAsBilling && (
+              <Textarea
+                label="Shipping address"
+                rows={2}
+                value={shippingAddress}
+                onChange={(e) => setShippingAddress(e.target.value)}
+                disabled={isLoading}
+              />
+            )}
           </div>
 
-          {/* Same as billing address checkbox */}
-          <div
-            onClick={handleToggleShippingSame}
-            className="flex items-center gap-2.5 cursor-pointer select-none py-1"
-          >
-            <div
-              className={`flex h-4 w-4 items-center justify-center rounded-md transition-colors ${
-                shippingSameAsBilling
-                  ? 'bg-foreground text-background'
-                  : 'border border-hairline bg-surface-2'
-              }`}
-            >
-              {shippingSameAsBilling && <Check className="h-3 w-3 stroke-[3]" />}
+          <div className="border-t border-hairline/70 pt-4 space-y-3.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <Select
+                label="Parent dealer"
+                searchable
+                value={parentCustomerId}
+                onChange={setParentCustomerId}
+                disabled={isLoading}
+                placeholder="None"
+                options={[
+                  { value: '', label: 'None' },
+                  ...parentOptions
+                    .filter((c) => !customerToEdit || c.id !== customerToEdit.id)
+                    .map((c) => ({
+                      value: String(c.id),
+                      label: c.name,
+                      meta: c.customerCode,
+                    })),
+                ]}
+              />
+              <Input
+                label="Territory"
+                value={territory}
+                onChange={(e) => setTerritory(e.target.value)}
+                disabled={isLoading}
+              />
             </div>
-            <span className="text-xs font-medium text-ink">
-              Shipping address is same as billing address
-            </span>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <Select
+                label="Price list"
+                value={priceListId}
+                onChange={setPriceListId}
+                disabled={isLoading}
+                placeholder="Manual pricing"
+                options={[
+                  { value: '', label: 'Manual pricing' },
+                  ...priceLists.map((pl) => ({
+                    value: String(pl.id),
+                    label: pl.name,
+                    meta: pl.code,
+                  })),
+                ]}
+              />
+              <Select
+                label="Status"
+                value={active ? 'active' : 'inactive'}
+                onChange={(v) => setActive(v === 'active')}
+                disabled={isLoading}
+                options={[
+                  { value: 'active', label: 'Active' },
+                  { value: 'inactive', label: 'Inactive' },
+                ]}
+              />
+            </div>
           </div>
 
-          <div>
-            <label className="block text-xs font-medium text-ink mb-1.5">
-              Shipping Address
-            </label>
-            <textarea
-              rows={3}
-              value={shippingSameAsBilling ? billingAddress : shippingAddress}
-              onChange={(e) => setShippingAddress(e.target.value)}
-              disabled={shippingSameAsBilling}
-              placeholder="Enter shipping address"
-              className="flex w-full rounded-md border border-hairline bg-surface-2 p-3 text-xs text-ink placeholder:text-ink-subtle focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/25 resize-none disabled:opacity-60"
-            />
+          <CustomFieldsSection
+            entityType="CUSTOMER"
+            values={customFields}
+            onChange={setCustomFields}
+          />
+
+          <div className="flex items-center justify-end gap-2 pt-2">
+            <Button type="button" variant="secondary" onClick={onClose} disabled={isLoading}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" disabled={isLoading} isLoading={isLoading}>
+              {isEditing ? 'Save changes' : 'Save customer'}
+            </Button>
           </div>
-        </div>
-
-        <div className="border-t border-hairline pt-2" />
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-          <Select
-            label="Parent dealer"
-            value={parentCustomerId}
-            onChange={setParentCustomerId}
-            disabled={isLoading}
-            placeholder="None (top-level)"
-            options={[
-              { value: '', label: 'None (top-level)' },
-              ...parentOptions
-                .filter((c) => !customerToEdit || c.id !== customerToEdit.id)
-                .map((c) => ({
-                  value: String(c.id),
-                  label: `${c.customerCode} — ${c.name}`,
-                })),
-            ]}
-          />
-          <Input
-            label="Territory"
-            value={territory}
-            onChange={(e) => setTerritory(e.target.value)}
-            disabled={isLoading}
-            placeholder="e.g. North, Zone A"
-          />
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-          <Select
-            label="Price list"
-            value={priceListId}
-            onChange={setPriceListId}
-            disabled={isLoading}
-            placeholder="None (manual pricing)"
-            options={[
-              { value: '', label: 'None (manual pricing)' },
-              ...priceLists.map((pl) => ({
-                value: String(pl.id),
-                label: `${pl.code} — ${pl.name}`,
-              })),
-            ]}
-          />
-          <Select
-            label="Status"
-            value={active ? 'active' : 'inactive'}
-            onChange={(v) => setActive(v === 'active')}
-            disabled={isLoading}
-            options={[
-              { value: 'active', label: 'Active' },
-              { value: 'inactive', label: 'Inactive' },
-            ]}
-          />
-        </div>
-
-        <CustomFieldsSection
-          entityType="CUSTOMER"
-          values={customFields}
-          onChange={setCustomFields}
-        />
-
-        <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-hairline">
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            onClick={onClose}
-            disabled={isLoading}
-          >
-            Cancel
-          </Button>
-          <Button
-            type="submit"
-            variant="primary"
-            size="sm"
-            disabled={isLoading}
-            isLoading={isLoading}
-          >
-            {isEditing ? 'Save changes' : 'Save customer'}
-          </Button>
-        </div>
-      </form>
+        </form>
+      </div>
     </Modal>
   )
 }

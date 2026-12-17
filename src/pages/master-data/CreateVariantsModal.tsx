@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { Plus, Trash2, X } from 'lucide-react'
-import { Modal } from '../../components/ui/Modal'
+import { Plus, Trash2 } from 'lucide-react'
+import { Modal, ModalHeader, ModalFooter } from '../../components/ui/Modal'
 import { Button } from '../../components/ui/Button'
 import { Input } from '../../components/ui/Input'
 import { Alert } from '../../components/ui/Alert'
@@ -46,12 +46,15 @@ export function CreateVariantsModal({
 
   useEffect(() => {
     if (!isOpen) return
-    setError(null)
-    setIsSubmitting(false)
-    setAxes([
-      { rowId: 'a1', name: 'Size', valuesRaw: 'S, M, L' },
-      { rowId: 'a2', name: 'Color', valuesRaw: 'Black, White' },
-    ])
+    const timer = window.setTimeout(() => {
+      setError(null)
+      setIsSubmitting(false)
+      setAxes([
+        { rowId: 'a1', name: 'Size', valuesRaw: 'S, M, L' },
+        { rowId: 'a2', name: 'Color', valuesRaw: 'Black, White' },
+      ])
+    }, 0)
+    return () => window.clearTimeout(timer)
   }, [isOpen, parentItem?.id])
 
   const comboCount = useMemo(() => cartesianCount(axes), [axes])
@@ -99,22 +102,16 @@ export function CreateVariantsModal({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      className="!max-w-[560px] max-h-[92vh] overflow-y-auto p-5 sm:p-7"
+      className="!max-w-[560px] max-h-[92vh] overflow-y-auto"
     >
-      <form onSubmit={handleSubmit} className="space-y-5">
-        <div className="flex items-start justify-between border-b border-hairline pb-3">
-          <div>
-            <h2 className="text-xl font-bold tracking-tight text-ink">Generate variants</h2>
-            <p className="mt-0.5 text-sm text-muted-foreground">
-              From {parentItem.itemCode} — {parentItem.name}. Codes become{' '}
-              <span className="tabular-nums">{parentItem.itemCode}-…</span>
-            </p>
-          </div>
-          <button type="button" onClick={onClose} className="rounded-md p-1.5 hover:bg-surface-2">
-            <X className="h-4 w-4 text-muted-foreground" />
-          </button>
-        </div>
+      <ModalHeader
+        title="Generate variants"
+        subtitle={`From ${parentItem.itemCode} — ${parentItem.name}. Codes become ${parentItem.itemCode}-…`}
+        onClose={onClose}
+        disabled={isSubmitting}
+      />
 
+      <form onSubmit={handleSubmit} className="space-y-4">
         {error && <Alert variant="destructive">{error}</Alert>}
 
         <div className="space-y-3">
@@ -179,14 +176,14 @@ export function CreateVariantsModal({
           </p>
         </div>
 
-        <div className="flex justify-end gap-2.5 border-t border-hairline pt-3">
-          <Button type="button" variant="secondary" size="sm" onClick={onClose} disabled={isSubmitting}>
+        <ModalFooter>
+          <Button type="button" variant="secondary" onClick={onClose} disabled={isSubmitting}>
             Cancel
           </Button>
-          <Button type="submit" variant="primary" size="sm" disabled={isSubmitting} isLoading={isSubmitting}>
+          <Button type="submit" variant="primary" disabled={isSubmitting} isLoading={isSubmitting}>
             Generate variants
           </Button>
-        </div>
+        </ModalFooter>
       </form>
     </Modal>
   )

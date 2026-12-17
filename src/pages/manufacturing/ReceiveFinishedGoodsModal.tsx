@@ -1,8 +1,8 @@
 import { useState, useEffect, useMemo } from 'react'
-import { X, AlertCircle } from 'lucide-react'
-import { Modal } from '../../components/ui/Modal'
+import { AlertCircle } from 'lucide-react'
+import { Modal, ModalHeader } from '../../components/ui/Modal'
 import { Button } from '../../components/ui/Button'
-import { Input } from '../../components/ui/Input'
+import { Input, ReadOnlyField, Textarea } from '../../components/ui/Input'
 import { DateField } from '../../components/ui/DateField'
 import { manufacturingService } from '../../services/manufacturingService'
 import { useAuth } from '../../hooks/useAuth'
@@ -194,24 +194,15 @@ export function ReceiveFinishedGoodsModal({
       className="!max-w-[700px] max-h-[92vh] overflow-y-auto p-5 sm:p-7"
     >
       <div className="space-y-4">
-        {/* Header matching Screenshot 0 */}
-        <div className="flex items-center justify-between pb-3 border-b border-hairline">
-          <div>
-            <h2 className="text-xl font-semibold tracking-[-0.4px] text-ink">
-              {initialDraft
-                ? `Edit production receipt (${receiptNumber})`
-                : 'Receive finished goods'}
-            </h2>
-          </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex h-8 w-8 items-center justify-center rounded-md border border-hairline bg-surface-2 text-ink-subtle hover:bg-surface-2 hover:text-ink transition-colors cursor-pointer"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
+        <ModalHeader
+          title={
+            initialDraft
+              ? `Edit production receipt (${receiptNumber})`
+              : 'Receive finished goods'
+          }
+          onClose={onClose}
+          disabled={isSubmitting}
+        />
 
         {/* Feedback banners */}
         {error && (
@@ -231,15 +222,12 @@ export function ReceiveFinishedGoodsModal({
         )}
 
         <div className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="flex min-h-14 w-full flex-col justify-center rounded-md border border-hairline bg-surface-2 px-3.5 py-2 select-none">
-              <span className="text-xs font-medium text-ink-subtle leading-none">
-                Receipt number
-              </span>
-              <span className="mt-1 text-sm font-medium tabular-nums text-ink">
-                {receiptNumber}
-              </span>
-            </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <ReadOnlyField
+              label="Receipt number"
+              value={receiptNumber}
+              valueClassName="tabular-nums"
+            />
 
             <DateField
               label="Receipt date *"
@@ -247,38 +235,22 @@ export function ReceiveFinishedGoodsModal({
               onChange={(e) => setReceiptDate(e.target.value)}
             />
 
-            <div className="flex min-h-14 w-full flex-col justify-center rounded-md border border-hairline bg-surface-2 px-3.5 py-2 select-none">
-              <span className="text-xs font-medium text-ink-subtle leading-none">
-                Production order
-              </span>
-              <span className="mt-1 text-sm font-medium tabular-nums text-ink">
-                {order.orderNumber}
-              </span>
-            </div>
+            <ReadOnlyField
+              label="Production order"
+              value={order.orderNumber}
+              valueClassName="tabular-nums"
+            />
 
-            <div className="flex min-h-14 w-full flex-col justify-center rounded-md border border-hairline bg-surface-2 px-3.5 py-2 select-none">
-              <span className="text-xs font-medium text-ink-subtle leading-none">
-                Product
-              </span>
-              <span className="mt-1 text-sm font-medium text-ink truncate">
-                {order.productName}
-              </span>
-            </div>
+            <ReadOnlyField label="Product" value={order.productName} />
           </div>
 
-          <div className="flex min-h-14 w-full flex-col justify-center rounded-md border border-hairline bg-surface-2 px-3.5 py-2 select-none">
-            <span className="text-xs font-medium text-ink-subtle leading-none">
-              Receiving warehouse
-            </span>
-            <span className="mt-1 text-sm font-medium text-ink">
-              {order.finishedGoodsWarehouseName}
-            </span>
-          </div>
+          <ReadOnlyField
+            label="Receiving warehouse"
+            value={order.finishedGoodsWarehouseName}
+          />
 
-          {/* Divider */}
-          <div className="border-t border-hairline pt-2" />
+          <div className="border-t border-hairline/70 pt-3" />
 
-          {/* Summary Quantities matching Screenshot 0 */}
           <div className="space-y-1.5 text-xs">
             <div>
               <span className="text-ink-subtle">Ordered quantity</span>{' '}
@@ -300,8 +272,7 @@ export function ReceiveFinishedGoodsModal({
             </div>
           </div>
 
-          {/* Input Row: Receipt Quantity * & UOM */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-1">
             <Input
               label="Receipt quantity *"
               type="number"
@@ -317,18 +288,11 @@ export function ReceiveFinishedGoodsModal({
               placeholder={`Max ${formatQuantity(pendingQuantity)}`}
             />
 
-            <div className="flex min-h-14 w-full flex-col justify-center rounded-md border border-hairline bg-surface-2 px-3.5 py-2 select-none">
-              <span className="text-xs font-medium text-ink-subtle leading-none">
-                UOM
-              </span>
-              <span className="mt-1 text-sm font-medium uppercase text-ink">
-                {uom}
-              </span>
-            </div>
+            <ReadOnlyField label="UOM" value={uom} valueClassName="uppercase" />
           </div>
 
           {lotEnabled && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <Input
                 label={lotRequired ? 'Lot / batch *' : 'Lot / batch'}
                 placeholder="LOT-…"
@@ -343,8 +307,7 @@ export function ReceiveFinishedGoodsModal({
             </div>
           )}
 
-          {/* Dynamic Calculation Box */}
-          <div className="rounded-md border border-hairline bg-surface-2 p-3.5 space-y-1.5 text-xs">
+          <div className="border-y border-hairline/70 py-3 space-y-1.5 text-xs">
             <div>
               <span className="text-ink-subtle">Total received after posting</span>{' '}
               <span className="font-medium text-ink tabular-nums ml-2">
@@ -360,22 +323,17 @@ export function ReceiveFinishedGoodsModal({
           </div>
 
           {/* Notes */}
-          <div className="flex min-h-14 w-full flex-col rounded-lg border border-hairline bg-surface-1 px-3.5 py-2 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25">
-            <span className="text-xs font-medium text-ink-subtle leading-none">
-              Notes
-            </span>
-            <textarea
-              rows={2}
-              placeholder="Optional production receipt notes..."
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              className="mt-1 w-full resize-none border-0 bg-transparent p-0 text-sm font-medium text-ink placeholder:text-ink-tertiary focus:outline-none focus:ring-0"
-            />
-          </div>
+          <Textarea
+            label="Notes"
+            rows={2}
+            placeholder="Optional production receipt notes..."
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+          />
         </div>
 
         {/* Footer Actions */}
-        <div className="flex items-center justify-between pt-3 border-t border-hairline">
+        <div className="flex items-center justify-between pt-3">
           <div>
             {initialDraft && (
               <Button
@@ -392,6 +350,15 @@ export function ReceiveFinishedGoodsModal({
           </div>
 
           <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={onClose}
+              disabled={isSubmitting}
+            >
+              Cancel
+            </Button>
             <Button
               type="button"
               variant="secondary"

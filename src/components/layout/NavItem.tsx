@@ -10,6 +10,7 @@ export interface NavItemProps {
   shortcut?: string
 }
 
+/** Mercury nav row — quiet rounded-lg active wash, indigo active icon, thin strokes. */
 export function NavItem({
   label,
   icon: Icon,
@@ -22,25 +23,23 @@ export function NavItem({
       type="button"
       onClick={onClick}
       className={cn(
-        'group flex w-full items-center justify-between gap-2 rounded-sm px-2.5 py-1.5 text-[13px] leading-5 font-medium transition-colors duration-150 cursor-pointer text-left border',
+        'group flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-[13px] leading-5 transition-colors duration-150 cursor-pointer text-left',
         isActive
-          ? 'bg-surface-2 border-hairline text-ink'
-          : 'border-transparent text-ink-subtle hover:bg-surface-1 hover:text-ink-muted'
+          ? 'bg-surface-2 font-medium text-ink'
+          : 'font-normal text-ink-subtle hover:bg-surface-2/80 hover:text-ink'
       )}
     >
       <span className="flex items-center gap-2.5 min-w-0">
         <Icon
           className={cn(
-            'h-4 w-4 shrink-0 transition-colors',
-            isActive
-              ? 'text-primary-hover'
-              : 'text-ink-tertiary group-hover:text-ink-muted'
+            'h-4 w-4 shrink-0 stroke-[1.6]',
+            isActive ? 'text-primary' : 'text-ink-tertiary group-hover:text-ink-muted'
           )}
         />
         <span className="truncate">{label}</span>
       </span>
       {shortcut && (
-        <span className="opacity-0 group-hover:opacity-100 transition-opacity font-mono text-xs text-ink-tertiary shrink-0 tabular-nums">
+        <span className="opacity-0 group-hover:opacity-100 transition-opacity text-[10px] text-ink-tertiary shrink-0 tabular-nums">
           {shortcut}
         </span>
       )}

@@ -1,10 +1,9 @@
 import { useState, useEffect, type FormEvent } from 'react'
-import { Sparkles, X } from 'lucide-react'
-import { Modal } from '../../components/ui/Modal'
+import { Alert } from '../../components/ui/Alert'
 import { Button } from '../../components/ui/Button'
 import { Input } from '../../components/ui/Input'
+import { Modal, ModalHeader } from '../../components/ui/Modal'
 import { Select } from '../../components/ui/Select'
-import { Alert } from '../../components/ui/Alert'
 import { masterDataService } from '../../services/masterDataService'
 import type { CreateWarehousePayload } from '../../types/masterData'
 
@@ -27,7 +26,6 @@ export function CreateWarehouseModal({
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  // Fetch next available warehouse code whenever modal opens
   useEffect(() => {
     let isMounted = true
     if (isOpen) {
@@ -68,7 +66,6 @@ export function CreateWarehouseModal({
 
       await onSubmit(payload)
 
-      // Reset
       setName('')
       setAddress('')
       setDescription('')
@@ -82,106 +79,73 @@ export function CreateWarehouseModal({
   }
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} className="max-w-[500px]">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-xl font-semibold tracking-[-0.4px] text-ink">
-            Add Warehouse
-          </h2>
-          <p className="mt-0.5 text-xs text-ink-subtle">
-            Register a storage facility or depot in master directory.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={onClose}
-          className="p-1.5 rounded-md text-ink-subtle hover:text-ink hover:bg-surface-2 cursor-pointer transition-colors"
-          title="Close"
-        >
-          <X className="h-4 w-4" />
-        </button>
-      </div>
-
-      <div className="my-4 border-t border-hairline" />
-
-      {error && (
-        <Alert variant="destructive" className="mb-4">
-          {error}
-        </Alert>
-      )}
-
-      <form onSubmit={handleSubmit} className="space-y-3.5">
-        {/* Warehouse code — next value uses Settings workspace prefix */}
-        <Input
-          label="Warehouse code *"
-          placeholder="e.g. WH-001"
-          value={warehouseCode}
-          onChange={(e) => setWarehouseCode(e.target.value.toUpperCase())}
-          disabled={isLoading}
-          className="tabular-nums font-medium"
-          rightElement={
-            <span className="text-xs font-sans font-medium text-primary-hover flex items-center gap-1">
-              <Sparkles className="h-3 w-3" /> Auto
-            </span>
-          }
-          hint="Unique within the organization. Can be auto-generated."
-        />
-
-        {/* Field 2: Warehouse Name (Required) */}
-        <Input
-          label="Warehouse name *"
-          placeholder="e.g. Main Warehouse"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          disabled={isLoading}
-          autoFocus
-        />
-
-        {/* Field 3: Address / Location (Optional) */}
-        <Input
-          label="Address / Location"
-          placeholder="Enter warehouse location"
-          value={address}
-          onChange={(e) => setAddress(e.target.value)}
+    <Modal isOpen={isOpen} onClose={onClose} className="!max-w-[540px] p-6 sm:p-7">
+      <div className="space-y-4">
+        <ModalHeader
+          title="Add warehouse"
+          subtitle="Register a storage facility or depot in your directory."
+          onClose={onClose}
           disabled={isLoading}
         />
 
-        {/* Field 4: Description (Optional) */}
-        <Input
-          label="Description"
-          placeholder="Optional description"
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          disabled={isLoading}
-        />
+        {error && <Alert variant="destructive">{error}</Alert>}
 
-        <Select
-          label="Status"
-          value={active ? 'active' : 'inactive'}
-          onChange={(v) => setActive(v === 'active')}
-          disabled={isLoading}
-          options={[
-            { value: 'active', label: 'Active' },
-            { value: 'inactive', label: 'Inactive' },
-          ]}
-        />
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-[1fr_160px] gap-3.5">
+            <Input
+              label="Warehouse name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              disabled={isLoading}
+              autoFocus
+            />
 
-        {/* Footer Actions matching reference */}
-        <div className="mt-6 flex items-center justify-end gap-3 pt-3 border-t border-hairline">
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={onClose}
+            <Input
+              label="Warehouse code"
+              value={warehouseCode}
+              onChange={(e) => setWarehouseCode(e.target.value.toUpperCase())}
+              disabled={isLoading}
+              className="[&_input]:tabular-nums"
+              rightElement={<span className="text-[11.5px] text-ink-tertiary">Auto</span>}
+            />
+          </div>
+
+          <Input
+            label="Address / location"
+            value={address}
+            onChange={(e) => setAddress(e.target.value)}
             disabled={isLoading}
-          >
-            Cancel
-          </Button>
-          <Button type="submit" variant="primary" isLoading={isLoading}>
-            Save warehouse
-          </Button>
-        </div>
-      </form>
+          />
+
+          <div className="grid grid-cols-1 sm:grid-cols-[1fr_148px] gap-3.5">
+            <Input
+              label="Description (optional)"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              disabled={isLoading}
+            />
+            <Select
+              label="Status"
+              value={active ? 'active' : 'inactive'}
+              onChange={(v) => setActive(v === 'active')}
+              disabled={isLoading}
+              options={[
+                { value: 'active', label: 'Active' },
+                { value: 'inactive', label: 'Inactive' },
+              ]}
+            />
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-2">
+            <Button type="button" variant="secondary" onClick={onClose} disabled={isLoading}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" isLoading={isLoading}>
+              Save warehouse
+            </Button>
+          </div>
+        </form>
+      </div>
     </Modal>
   )
 }

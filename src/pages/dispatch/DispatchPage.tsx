@@ -1,15 +1,9 @@
 import { useState, useEffect, useCallback } from 'react'
 import {
-  Activity,
-  Building2,
-  Calendar,
   CheckCircle2,
   Download,
   Eye,
-  FileText,
-  Hash,
   MoreHorizontal,
-  Package,
   Pencil,
   Plus,
   RefreshCw,
@@ -21,13 +15,12 @@ import { Button } from '../../components/ui/Button'
 import { Badge } from '../../components/ui/Badge'
 import { SearchInput } from '../../components/ui/Input'
 import { SummaryStrip } from '../../components/ui/SummaryStrip'
-import { PageHeader } from '../../components/ui/PageHeader'
-import { FilterChips } from '../../components/ui/FilterChips'
+import { FilterToolbar } from '../../components/ui/FilterToolbar'
+import { ListPageShell } from '../../components/ui/ListPageShell'
 import {
   Table,
   THead,
   TBody,
-  TFoot,
   TR,
   TH,
   TD,
@@ -184,14 +177,14 @@ export function DispatchPage() {
   }
 
   return (
-    <ContentCanvas className="space-y-5 pt-1">
-      <PageHeader
+    <ContentCanvas className="pt-1">
+      <ListPageShell
         title="Dispatch"
         description="Outbound shipments against sales orders."
         actions={
           <Button
             variant="primary"
-            size="sm"
+            size="md"
             onClick={() => {
               setEditingDispatch(null)
               setIsCreateModalOpen(true)
@@ -201,91 +194,94 @@ export function DispatchPage() {
             New dispatch
           </Button>
         }
-      />
+        toolbar={
+          <>
+            <SearchInput
+              value={search}
+              onChange={setSearch}
+              placeholder="Search dispatch orders..."
+              className="w-64 sm:w-72"
+            />
+            <FilterToolbar
+              label="Status"
+              options={STATUS_FILTERS}
+              value={statusFilter}
+              onChange={(id) => {
+                setStatusFilter(id as DispatchOrderStatus | '')
+                setPage(0)
+              }}
+            />
+            {hasFilters && (
+              <Button variant="ghost" size="sm" onClick={clearFilters}>
+                <RotateCcw className="h-3.5 w-3.5" />
+                Reset
+              </Button>
+            )}
+          </>
+        }
+        metrics={
+          !isLoading && !error ? (
+            <SummaryStrip
+              items={[
+                {
+                  label: 'Total dispatches',
+                  value: totalElements,
+                  hint: `${dispatches.length} shown on page`,
+                  info: 'Total dispatch orders matching your current filters.',
+                },
+                {
+                  label: 'Posted (page)',
+                  value: dispatches.filter((d) => d.status === 'POSTED').length,
+                  tone: 'success',
+                  hint: 'Inventory deducted',
+                  info: 'Dispatches on this page that have been posted and deducted from stock.',
+                },
+                {
+                  label: 'Drafts (page)',
+                  value: dispatches.filter((d) => d.status === 'DRAFT').length,
+                  hint: 'Not yet shipped',
+                  info: 'Draft dispatches on this page awaiting posting/release.',
+                },
+                {
+                  label: 'Units dispatched (page)',
+                  value: formatQuantity(
+                    dispatches.reduce((sum, d) => sum + (d.totalQuantityDispatched ?? 0), 0)
+                  ),
+                  tone: 'info',
+                  hint: 'Sum on this page',
+                  info: 'Total dispatched units across dispatch slips visible on this page.',
+                },
+              ]}
+            />
+          ) : null
+        }
+      >
+        {error && <Alert variant="destructive">{error}</Alert>}
 
-      <div className="flex flex-wrap items-center gap-2.5">
-        <SearchInput
-          value={search}
-          onChange={setSearch}
-          placeholder="Search dispatch orders..."
-        />
-
-        <FilterChips
-          options={STATUS_FILTERS}
-          value={statusFilter}
-          onChange={(id) => {
-            setStatusFilter(id as DispatchOrderStatus | '')
-            setPage(0)
-          }}
-          ariaLabel="Filter by status"
-        />
-
-        {hasFilters && (
-          <Button variant="ghost" size="sm" onClick={clearFilters}>
-            <RotateCcw className="h-3.5 w-3.5" />
-            Reset
-          </Button>
-        )}
-      </div>
-
-      {error && <Alert variant="destructive">{error}</Alert>}
-
-      <SummaryStrip
-        variant="cards"
-        items={[
-          {
-            label: 'Total dispatches',
-            value: totalElements,
-            hint: `${dispatches.length} shown on page`,
-          },
-          {
-            label: 'Posted shipments',
-            value: dispatches.filter((d) => d.status === 'POSTED').length,
-            tone: 'success',
-            hint: 'Inventory deducted',
-          },
-          {
-            label: 'Draft slips',
-            value: dispatches.filter((d) => d.status === 'DRAFT').length,
-            hint: 'Awaiting gate release',
-          },
-          {
-            label: 'Units dispatched',
-            value: formatQuantity(
-              dispatches.reduce((sum, d) => sum + (d.totalQuantityDispatched ?? 0), 0)
-            ),
-            tone: 'info',
-            hint: 'Current page total',
-          },
-        ]}
-      />
-
-      <div className="rounded-lg border border-hairline bg-surface-1 overflow-visible">
-        <Table variant="grid" className="border-0 rounded-none overflow-visible" tableClassName="table-fixed">
+        <Table variant="list" bare className="overflow-visible">
           <THead>
             <tr>
-              <TH className="w-10 text-center">#</TH>
-              <TH className="w-[14%]" icon={<Hash />}>Dispatch no.</TH>
-              <TH className="w-[13%]" icon={<FileText />}>Sales order</TH>
-              <TH className="w-[22%]" icon={<Building2 />}>Customer &amp; store</TH>
-              <TH className="w-[14%]" icon={<Truck />}>Carrier / vehicle</TH>
-              <TH className="w-[11%]" icon={<Calendar />}>Date</TH>
-              <TH className="w-[8%] text-right" icon={<Package />}>Qty</TH>
-              <TH className="w-[9%]" icon={<Activity />}>Status</TH>
-              <TH className="w-[12%] text-right">Actions</TH>
+              <TH className="w-[14%]">Dispatch no.</TH>
+              <TH className="w-[13%]">Sales order</TH>
+              <TH className="w-[24%]">Customer &amp; store</TH>
+              <TH className="w-[16%]">Carrier / vehicle</TH>
+              <TH className="w-[11%]">Date</TH>
+              <TH className="w-[9%] text-right">Qty</TH>
+              <TH className="w-[9%]">Status</TH>
+              <TH className="w-[10%] text-right" aria-label="Actions" />
             </tr>
           </THead>
           <TBody>
             {isLoading && dispatches.length === 0 ? (
               <TR>
-                <TD colSpan={9} className="py-16 text-center text-ink-subtle">
+                <TD colSpan={8} className="py-16 text-center text-ink-subtle">
                   <RefreshCw className="h-4 w-4 animate-spin mx-auto mb-2 text-ink" />
                   Loading dispatch orders...
                 </TD>
               </TR>
             ) : dispatches.length === 0 ? (
-              <TR>
-                <TD colSpan={9} className="p-0">
+              <TR className="hover:bg-transparent">
+                <TD colSpan={8} className="p-0">
                   <TableEmptyState
                     icon={<Truck className="h-5 w-5" />}
                     title="No dispatch orders found"
@@ -333,22 +329,21 @@ export function DispatchPage() {
                         : undefined
                     }
                   >
-                    <TD className="text-center font-mono text-[11px] text-ink-tertiary">
-                      {page * pageSize + idx + 1}
-                    </TD>
-                    <TD>
+                    <TD className="whitespace-nowrap">
                       <span className="text-ref-link">{d.dispatchNumber}</span>
                     </TD>
 
-                    <TD>
+                    <TD className="whitespace-nowrap">
                       <span className="text-ref text-ink">{d.salesOrderNumber}</span>
                     </TD>
 
                     <TD>
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        <span className="font-medium text-ink truncate">{d.customerName}</span>
-                        <span className="text-xs text-ink-tertiary truncate shrink-0">
-                          · {d.dispatchWarehouseName}
+                      <div className="min-w-0">
+                        <span className="block font-medium text-ink truncate">
+                          {d.customerName}
+                        </span>
+                        <span className="block text-xs text-ink-tertiary truncate">
+                          {d.dispatchWarehouseName}
                         </span>
                       </div>
                     </TD>
@@ -471,21 +466,6 @@ export function DispatchPage() {
               })
             )}
           </TBody>
-          {dispatches.length > 0 && (
-            <TFoot>
-              <tr>
-                <TD colSpan={6} className="text-xs text-ink-subtle">
-                  Page summary · {dispatches.length} dispatch{dispatches.length === 1 ? '' : 'es'}
-                </TD>
-                <TD className="text-right tabular-nums font-semibold text-ink">
-                  {formatQuantity(
-                    dispatches.reduce((s, d) => s + (d.totalQuantityDispatched ?? 0), 0)
-                  )}
-                </TD>
-                <TD colSpan={2} />
-              </tr>
-            </TFoot>
-          )}
         </Table>
 
         <TablePagination
@@ -501,7 +481,6 @@ export function DispatchPage() {
           }}
           onPageChange={setPage}
         />
-      </div>
 
       <CreateDispatchModal
         isOpen={isCreateModalOpen}
@@ -530,6 +509,7 @@ export function DispatchPage() {
           fetchDispatches()
         }}
       />
+      </ListPageShell>
     </ContentCanvas>
   )
 }

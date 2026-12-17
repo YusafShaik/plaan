@@ -1,15 +1,9 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import {
-  Activity,
-  ArrowRightLeft,
-  Calendar,
-  Gauge,
-  Hash,
   Layers,
   Download,
   Eye,
   MoreHorizontal,
-  Package,
   PackageCheck,
   Pencil,
   Ban,
@@ -20,13 +14,14 @@ import {
 import { Button } from '../../components/ui/Button'
 import { SearchInput } from '../../components/ui/Input'
 import { SummaryStrip } from '../../components/ui/SummaryStrip'
-import { FilterChips } from '../../components/ui/FilterChips'
+import { FilterToolbar } from '../../components/ui/FilterToolbar'
+import { ListPageShell } from '../../components/ui/ListPageShell'
+import { PanelError, PanelLoading } from '../../components/ui/Panel'
 import { Badge, type BadgeVariant } from '../../components/ui/Badge'
 import {
   Table,
   THead,
   TBody,
-  TFoot,
   TR,
   TH,
   TD,
@@ -291,125 +286,116 @@ export function ProductionOrdersPage({
   }
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <SearchInput
-          value={search}
-          onChange={setSearch}
-          placeholder="Search production orders..."
-        />
-
-        <FilterChips
-          options={ORDER_STATUS_FILTERS}
-          value={statusFilter}
-          onChange={(id) => setStatusFilter(id as ProductionOrderStatus | '')}
-          ariaLabel="Filter by status"
-        />
-
-        <button
-          type="button"
-          onClick={() => setShortageOnly((prev) => !prev)}
-          aria-pressed={shortageOnly}
-          className={cn(
-            'h-8 rounded-md px-2.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap border inline-flex items-center gap-1.5',
-            shortageOnly
-              ? 'bg-destructive-soft border-destructive/40 text-destructive'
-              : 'border-hairline bg-surface-1 text-ink-subtle hover:text-ink hover:bg-surface-2'
-          )}
-        >
-          <span
-            className={cn(
-              'h-1.5 w-1.5 rounded-full',
-              shortageCount > 0 ? 'bg-destructive' : 'bg-ink-tertiary'
-            )}
+    <ListPageShell
+      toolbar={
+        <>
+          <SearchInput
+            value={search}
+            onChange={setSearch}
+            placeholder="Search production orders..."
+            className="w-64 sm:w-72"
           />
-          Shortages only
-        </button>
-
-        {hasActiveFilters && (
+          <FilterToolbar
+            label="Status"
+            options={ORDER_STATUS_FILTERS}
+            value={statusFilter}
+            onChange={(id) => setStatusFilter(id as ProductionOrderStatus | '')}
+          />
           <button
             type="button"
-            onClick={clearAllFilters}
-            className="inline-flex items-center gap-1 text-xs text-ink-subtle hover:text-ink underline underline-offset-4 cursor-pointer px-1"
+            onClick={() => setShortageOnly((prev) => !prev)}
+            aria-pressed={shortageOnly}
+            className={cn(
+              'h-9 rounded-md px-3 text-[13px] font-medium transition-colors cursor-pointer whitespace-nowrap border inline-flex items-center gap-1.5',
+              shortageOnly
+                ? 'bg-destructive-soft border-destructive/40 text-destructive'
+                : 'border-hairline bg-surface-1 text-ink-subtle hover:text-ink hover:bg-surface-2'
+            )}
           >
-            <RotateCcw className="h-3 w-3" />
-            Reset
+            <span
+              className={cn(
+                'h-1.5 w-1.5 rounded-full',
+                shortageCount > 0 ? 'bg-destructive' : 'bg-ink-tertiary'
+              )}
+            />
+            Shortages only
           </button>
-        )}
-      </div>
-
+          {hasActiveFilters && (
+            <Button variant="ghost" size="sm" onClick={clearAllFilters}>
+              <RotateCcw className="h-3.5 w-3.5" />
+              Reset
+            </Button>
+          )}
+        </>
+      }
+      metrics={
+        !isLoading && !error ? (
+          <SummaryStrip
+            items={[
+              {
+                label: 'Total orders',
+                value: pageData?.totalElements ?? orders.length,
+                hint: `${visibleOrders.length} shown on page`,
+                info: 'Total production orders matching your current filters.',
+              },
+              {
+                label: 'Released (page)',
+                value: releasedCount,
+                tone: releasedCount > 0 ? 'info' : 'default',
+                hint: 'Ready for material issue',
+                info: 'Orders on this page in Released status ready for component issue.',
+              },
+              {
+                label: 'In progress (page)',
+                value: inProgressCount,
+                tone: inProgressCount > 0 ? 'warning' : 'default',
+                hint: 'Active shop floor runs',
+                info: 'Orders on this page currently in production on the shop floor.',
+              },
+              {
+                label: 'Shortages (page)',
+                value: shortageCount,
+                tone: shortageCount > 0 ? 'destructive' : 'default',
+                hint: shortageOnly ? 'Filtered to shortages' : 'Click to filter shortages',
+                info: 'Orders on this page missing required raw material stock. Click to isolate.',
+                onClick: () => setShortageOnly((prev) => !prev),
+              },
+            ]}
+          />
+        ) : null
+      }
+    >
       <div className="w-full" ref={menuContainerRef}>
         {isLoading && orders.length === 0 ? (
-          <div className="py-20 text-center rounded-lg border border-hairline bg-surface-1">
-            <div className="mx-auto h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-            <p className="mt-3 text-xs text-ink-subtle">Loading production orders...</p>
-          </div>
+          <PanelLoading message="Loading production orders..." />
         ) : error ? (
-          <div className="py-16 text-center rounded-lg border border-hairline bg-surface-1">
-            <p className="text-sm font-medium text-destructive">{error}</p>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => {
-                setIsLoading(true)
-                loadOrders(0)
-              }}
-              className="mt-3"
-            >
-              Retry
-            </Button>
-          </div>
+          <PanelError
+            message={error}
+            onRetry={() => {
+              setIsLoading(true)
+              loadOrders(0)
+            }}
+          />
         ) : (
-          <div className="space-y-4">
-            <SummaryStrip
-              variant="cards"
-              items={[
-                {
-                  label: 'Total orders',
-                  value: pageData?.totalElements ?? orders.length,
-                  hint: `${visibleOrders.length} displayed`,
-                },
-                {
-                  label: 'Released',
-                  value: releasedCount,
-                  tone: releasedCount > 0 ? 'info' : 'default',
-                  hint: 'Queued for material issue',
-                },
-                {
-                  label: 'In progress',
-                  value: inProgressCount,
-                  tone: inProgressCount > 0 ? 'warning' : 'default',
-                  hint: 'Active shop floor runs',
-                },
-                {
-                  label: 'Material shortages',
-                  value: shortageCount,
-                  tone: shortageCount > 0 ? 'destructive' : 'default',
-                  hint: shortageOnly ? 'Filtered to shortages' : 'Click to isolate shortages',
-                  onClick: () => setShortageOnly((prev) => !prev),
-                },
-              ]}
-            />
-            <div className="rounded-lg border border-hairline bg-surface-1 overflow-visible">
-              <Table variant="grid" className="border-0 rounded-none overflow-visible" tableClassName="table-fixed">
+          <>
+              <Table variant="list" bare className="overflow-visible">
               <THead>
                 <tr>
-                  <TH className="w-10 text-center">#</TH>
-                  <TH className="w-[10%]" icon={<Hash />}>Order no.</TH>
-                  <TH className="w-[22%]" icon={<Package />}>Product &amp; BOM</TH>
-                  <TH className="w-[9%] text-right" icon={<Layers />}>Qty</TH>
-                  <TH className="w-[9%]" icon={<Calendar />}>Due</TH>
-                  <TH className="w-[10%]" icon={<Activity />}>Materials</TH>
-                  <TH className="w-[12%]" icon={<Gauge />}>Progress</TH>
-                  <TH className="w-[9%]" icon={<ArrowRightLeft />}>Route</TH>
-                  <TH className="w-[9%]" icon={<Activity />}>Status</TH>
-                  <TH className="w-[10%] text-right">Actions</TH>
+                  <TH className="w-[11%]">Order no.</TH>
+                  <TH className="w-[24%]">Product &amp; BOM</TH>
+                  <TH className="w-[10%] text-right">Qty</TH>
+                  <TH className="w-[10%]">Due</TH>
+                  <TH className="w-[11%]">Materials</TH>
+                  <TH className="w-[12%]">Progress</TH>
+                  <TH className="w-[10%]">Route</TH>
+                  <TH className="w-[10%]">Status</TH>
+                  <TH className="w-[8%] text-right" aria-label="Actions" />
                 </tr>
               </THead>
               <TBody>
                 {visibleOrders.length === 0 ? (
-                  <TR>
-                    <TD colSpan={10} className="p-0">
+                  <TR className="hover:bg-transparent">
+                    <TD colSpan={9} className="p-0">
                       <TableEmptyState
                         icon={<Layers className="h-5 w-5" />}
                         title="No production orders found"
@@ -460,17 +446,14 @@ export function ProductionOrdersPage({
                           cursorIndex === idx && 'bg-surface-2 ring-1 ring-inset ring-primary/40'
                         )}
                       >
-                        <TD className="text-center font-mono text-[11px] text-ink-tertiary">
-                          {currentPage * pageSize + idx + 1}
-                        </TD>
-                        <TD>
+                        <TD className="whitespace-nowrap">
                           <span className="text-ref-link">{o.orderNumber}</span>
                         </TD>
 
                         <TD>
                           <div className="flex items-center gap-1.5 min-w-0">
                             <span className="font-medium text-ink truncate">{o.productName}</span>
-                            <span className="text-[11px] font-mono text-ink-tertiary truncate shrink-0">
+                            <span className="text-[11px] text-ink-tertiary truncate shrink-0 tabular-nums">
                               {o.bomCode}
                             </span>
                           </div>
@@ -530,15 +513,15 @@ export function ProductionOrdersPage({
                             onClick={(e) => e.stopPropagation()}
                           >
                             {o.status === 'DRAFT' && (
-                              <button
-                                type="button"
+                              <Button
+                                size="sm"
+                                variant="secondary"
                                 onClick={() => handleReleaseOrder(o.id)}
-                                className="inline-flex h-7 items-center gap-1 rounded-md border border-hairline bg-surface-1 px-2 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer transition-colors"
                                 title="Release production order"
                               >
-                                <PackageCheck className="h-3 w-3 text-ink-subtle" />
+                                <PackageCheck className="h-3.5 w-3.5 text-ink-subtle" />
                                 Release
-                              </button>
+                              </Button>
                             )}
 
                             <button
@@ -633,30 +616,6 @@ export function ProductionOrdersPage({
                   })
                 )}
               </TBody>
-              {visibleOrders.length > 0 && (
-                <TFoot>
-                  <tr>
-                    <TD colSpan={3} className="text-xs text-ink-subtle">
-                      Page summary · {visibleOrders.length} job{visibleOrders.length === 1 ? '' : 's'}
-                    </TD>
-                    <TD className="text-right tabular-nums font-semibold text-ink">
-                      {formatQuantity(
-                        visibleOrders.reduce((s, o) => s + (o.productionQuantity ?? 0), 0)
-                      )}
-                    </TD>
-                    <TD colSpan={2} />
-                    <TD className="text-xs text-ink-subtle">
-                      Avg{' '}
-                      {Math.round(
-                        visibleOrders.reduce((s, o) => s + (o.productionProgress ?? 0), 0) /
-                          visibleOrders.length
-                      )}
-                      %
-                    </TD>
-                    <TD colSpan={3} />
-                  </tr>
-                </TFoot>
-              )}
             </Table>
 
             {pageData && (
@@ -677,8 +636,7 @@ export function ProductionOrdersPage({
                 }}
               />
             )}
-            </div>
-          </div>
+          </>
         )}
       </div>
 
@@ -707,6 +665,6 @@ export function ProductionOrdersPage({
         onDelete={handleDeleteDraftOrder}
         onOrderUpdated={() => loadOrders(currentPage)}
       />
-    </div>
+    </ListPageShell>
   )
 }

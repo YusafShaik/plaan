@@ -277,7 +277,7 @@ export function StockMovementsReport({ onBack }: StockMovementsReportProps) {
           isExporting || isLoading || !report || report.summary.movementCount === 0
         }
         filters={
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             <DateField
               label="From Date"
               value={fromDate}
@@ -380,8 +380,7 @@ export function StockMovementsReport({ onBack }: StockMovementsReportProps) {
       >
         {error && <Alert variant="destructive">{error}</Alert>}
 
-        <div className="overflow-hidden rounded-lg border border-hairline bg-surface-1">
-          <Table className="border-0 rounded-none shadow-none bg-transparent">
+        <Table variant="list" bare>
             <THead>
               <tr>
                 <TH>Date / Reference</TH>
@@ -472,7 +471,7 @@ export function StockMovementsReport({ onBack }: StockMovementsReportProps) {
               )}
             </TBody>
           </Table>
-        </div>
+        
       </ReportPageLayout>
 
       <GoodsReceiptDetailsModal

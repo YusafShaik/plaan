@@ -11,24 +11,27 @@ export type BadgeVariant =
 
 export interface BadgeProps extends HTMLAttributes<HTMLSpanElement> {
   variant?: BadgeVariant
-  /** Show a status dot before the label */
+  /** Show a status dot before the label (off by default to match Mercury) */
   dot?: boolean
   size?: 'sm' | 'md'
 }
 
 const variantStyles: Record<BadgeVariant, string> = {
-  success: 'bg-success-soft text-success border-success/25',
-  warning: 'bg-warning-soft text-warning border-warning/25',
-  info: 'bg-info-soft text-primary-hover border-primary/30',
-  destructive: 'bg-destructive-soft text-destructive border-destructive/25',
-  neutral: 'bg-surface-2 text-ink-muted border-hairline',
-  brand: 'bg-brand-soft text-primary-hover border-primary/30',
+  success: 'bg-success-soft text-success border-transparent',
+  warning: 'bg-warning-soft text-warning border-transparent',
+  info: 'bg-info-soft text-primary-hover border-transparent',
+  destructive: 'bg-destructive-soft text-destructive border-transparent',
+  neutral: 'bg-surface-2 text-ink-subtle border-transparent',
+  brand: 'bg-brand-soft text-primary-hover border-transparent',
 }
 
-/** Linear status-badge: pill radius, surface-2 / subtle tint, hairline border, 12px caption */
+/**
+ * Mercury status tag — soft 6px rectangular tint, borderless, no dot by default.
+ * @see https://mobbin.com/screens/ff7918a3-da5a-47bc-be4b-a155e6bcd444
+ */
 export function Badge({
   variant = 'neutral',
-  dot = true,
+  dot = false,
   size = 'md',
   className,
   children,
@@ -37,8 +40,8 @@ export function Badge({
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1.5 rounded-full font-medium border whitespace-nowrap',
-        size === 'sm' ? 'h-[22px] px-2 text-xs' : 'h-6 px-2.5 text-xs',
+        'inline-flex items-center gap-1.5 rounded-sm font-medium border whitespace-nowrap',
+        size === 'sm' ? 'h-[22px] px-2 text-[11.5px]' : 'h-6 px-2 text-[12px]',
         variantStyles[variant],
         className
       )}
@@ -87,6 +90,7 @@ export function StatusText({
 }
 
 /** Map common domain statuses → Badge variant */
+// eslint-disable-next-line react-refresh/only-export-components
 export function statusToBadgeVariant(
   status: string
 ): BadgeVariant {

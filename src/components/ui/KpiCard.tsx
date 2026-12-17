@@ -29,7 +29,7 @@ const valueTone: Record<KpiTone, string> = {
 }
 
 /**
- * Linear feature-card metric tile — 12px radius, surface-1 panel,
+ * Mercury metric tile — 12px radius, surface-1 panel,
  * hairline border, surface-2 hover lift without drop shadows.
  */
 export function KpiCard({
@@ -70,7 +70,7 @@ export function KpiCard({
         type="button"
         onClick={onClick}
         className={cn(
-          'group flex min-h-[92px] flex-col justify-between rounded-lg border border-hairline bg-surface-1 px-4 py-3.5 text-left hover:bg-surface-2 hover:border-hairline-strong transition-colors duration-150 cursor-pointer',
+          'group flex min-h-[108px] flex-col justify-between rounded-xl border border-hairline bg-surface-1 px-5 py-4 text-left hover:bg-surface-2 transition-colors duration-150 cursor-pointer',
           className
         )}
       >
@@ -82,7 +82,7 @@ export function KpiCard({
   return (
     <div
       className={cn(
-        'flex min-h-[92px] flex-col justify-between rounded-lg border border-hairline bg-surface-1 px-4 py-3.5',
+        'flex min-h-[108px] flex-col justify-between rounded-xl border border-hairline bg-surface-1 px-5 py-4',
         className
       )}
     >
@@ -105,7 +105,7 @@ export function KpiCardGrid({
   return (
     <div
       className={cn(
-        'grid grid-cols-2 gap-3',
+        'grid grid-cols-2 gap-4',
         columns === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-3 lg:grid-cols-4',
         className
       )}

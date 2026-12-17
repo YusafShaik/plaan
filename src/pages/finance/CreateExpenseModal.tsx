@@ -1,8 +1,9 @@
 import { useState, useEffect, useRef, type FormEvent, type ChangeEvent } from 'react'
-import { FileText, UploadCloud, X } from 'lucide-react'
-import { Modal } from '../../components/ui/Modal'
+import { FileText, UploadCloud } from 'lucide-react'
+import { Modal, ModalHeader, ModalFooter } from '../../components/ui/Modal'
 import { Button } from '../../components/ui/Button'
-import { Input } from '../../components/ui/Input'
+import { Input, ReadOnlyField } from '../../components/ui/Input'
+import { fieldLabel } from '../../components/ui/fieldStyles'
 import { Select } from '../../components/ui/Select'
 import { DateField } from '../../components/ui/DateField'
 import { Alert } from '../../components/ui/Alert'
@@ -220,44 +221,25 @@ export function CreateExpenseModal({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      className="!max-w-[680px] max-h-[90vh] overflow-y-auto p-5 sm:p-6"
+      className="!max-w-[680px] max-h-[90vh] overflow-y-auto"
     >
       <form onSubmit={(e) => handleSubmit('DRAFT', e)} className="space-y-4">
-        <div className="flex items-start justify-between border-b border-hairline pb-3">
-          <div>
-            <h2 className="text-lg font-semibold tracking-[-0.3px] text-ink">
-              {isEditing ? `Edit expense · ${expenseNumber}` : 'Record expense'}
-            </h2>
-            <p className="mt-0.5 text-xs text-ink-subtle">
-              Log paid operating expenses, categories, and supporting bills.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="flex h-8 w-8 items-center justify-center rounded-md border border-hairline bg-surface-2 text-ink-subtle hover:bg-surface-2 hover:text-ink transition-colors cursor-pointer"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
+        <ModalHeader
+          title={isEditing ? `Edit expense · ${expenseNumber}` : 'Record expense'}
+          subtitle="Log paid operating expenses, categories, and supporting bills."
+          onClose={onClose}
+          disabled={isSubmitting}
+        />
 
         {error && <Alert variant="destructive">{error}</Alert>}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div className="flex min-h-14 flex-col justify-center rounded-md border border-hairline bg-surface-2 px-3.5 py-2">
-            <span className="text-xs font-medium text-ink-subtle select-none leading-none mb-1.5">
-              Expense number
-            </span>
-            <div className="flex items-center justify-between gap-2">
-              <span className="tabular-nums text-sm font-medium text-ink">
-                {expenseNumber}
-              </span>
-              {!isEditing && (
-                <span className="text-xs text-ink-subtle select-none">Auto</span>
-              )}
-            </div>
-          </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <ReadOnlyField
+            label="Expense number"
+            value={expenseNumber}
+            suffix={!isEditing ? 'Auto' : undefined}
+            valueClassName="tabular-nums"
+          />
 
           <DateField
             label="Expense date *"
@@ -282,7 +264,6 @@ export function CreateExpenseModal({
             label="Description *"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            placeholder="What was this expense for?"
             required
             disabled={isLoading || isSubmitting}
           />
@@ -313,22 +294,21 @@ export function CreateExpenseModal({
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Input
             label="Paid to"
-            placeholder="Person or company"
             value={paidTo}
             onChange={(e) => setPaidTo(e.target.value)}
             disabled={isLoading || isSubmitting}
           />
           <Input
             label="Payment reference"
-            placeholder="Optional reference"
             value={paymentReference}
             onChange={(e) => setPaymentReference(e.target.value)}
             disabled={isLoading || isSubmitting}
           />
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           <div>
+            <span className={fieldLabel}>Bill / receipt attachment</span>
             <input
               ref={fileInputRef}
               type="file"
@@ -337,28 +317,24 @@ export function CreateExpenseModal({
               onChange={handleFileSelect}
             />
             {attachmentFileName ? (
-              <div className="flex min-h-14 items-center justify-between rounded-md border border-hairline bg-surface-2 px-3.5 py-2">
+              <div className="flex h-10 items-center justify-between gap-2 rounded-md border border-hairline bg-surface-2/60 px-3">
                 <div className="flex items-center gap-2 min-w-0">
-                  <FileText className="h-4 w-4 text-ink-subtle shrink-0" />
-                  <div className="min-w-0">
-                    <p className="text-xs font-medium text-ink truncate">
-                      {attachmentFileName}
-                    </p>
-                    <p className="text-xs text-ink-subtle">
-                      {attachmentSize
-                        ? `${(attachmentSize / 1024).toFixed(1)} KB`
-                        : isEditing
-                          ? 'Existing attachment'
-                          : 'Attached'}
-                    </p>
-                  </div>
+                  <FileText className="h-3.5 w-3.5 text-ink-subtle shrink-0" />
+                  <span className="text-[13px] font-medium text-ink truncate">
+                    {attachmentFileName}
+                  </span>
+                  {attachmentSize ? (
+                    <span className="text-xs text-ink-tertiary shrink-0">
+                      ({(attachmentSize / 1024).toFixed(0)} KB)
+                    </span>
+                  ) : null}
                 </div>
                 <Button
                   type="button"
                   variant="ghost"
                   size="sm"
                   onClick={handleRemoveAttachment}
-                  className="text-destructive hover:text-destructive shrink-0"
+                  className="text-destructive hover:text-destructive shrink-0 h-7 px-2"
                 >
                   Remove
                 </Button>
@@ -367,14 +343,11 @@ export function CreateExpenseModal({
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="flex min-h-14 w-full items-center justify-between rounded-md border border-dashed border-hairline bg-surface-2 px-3.5 py-2 text-left transition-colors hover:border-primary/50 cursor-pointer"
+                className="flex h-10 w-full items-center justify-between rounded-md border border-dashed border-hairline bg-surface-1 px-3 text-left transition-colors hover:border-hairline-strong hover:bg-surface-2/40 cursor-pointer"
               >
-                <div className="min-w-0">
-                  <p className="text-xs font-medium text-ink">
-                    Upload bill / receipt (optional)
-                  </p>
-                  <p className="text-xs text-ink-subtle">PDF or image</p>
-                </div>
+                <span className="text-[13px] text-ink-tertiary truncate">
+                  Upload PDF or image (optional)
+                </span>
                 <UploadCloud className="h-4 w-4 text-ink-subtle shrink-0" />
               </button>
             )}
@@ -382,15 +355,14 @@ export function CreateExpenseModal({
 
           <Input
             label="Notes"
-            placeholder="Optional expense notes..."
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             disabled={isLoading || isSubmitting}
           />
         </div>
 
-        <div className="flex items-center justify-end gap-2.5 border-t border-hairline pt-4">
-          <Button type="button" variant="ghost" disabled={isSubmitting} onClick={onClose}>
+        <ModalFooter>
+          <Button type="button" variant="secondary" disabled={isSubmitting} onClick={onClose}>
             Cancel
           </Button>
           <Button
@@ -409,7 +381,7 @@ export function CreateExpenseModal({
           >
             Post expense
           </Button>
-        </div>
+        </ModalFooter>
       </form>
     </Modal>
   )

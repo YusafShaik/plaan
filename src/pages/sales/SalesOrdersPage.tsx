@@ -1,33 +1,28 @@
 import { useState, useEffect, useCallback } from 'react'
 import {
-  Activity,
   Ban,
-  Building2,
-  Calendar,
   CheckCircle2,
   CircleDollarSign,
   Download,
   Eye,
-  Hash,
-  Layers,
   MoreHorizontal,
   Pencil,
   Plus,
   RefreshCw,
   RotateCcw,
   Trash2,
-  Warehouse,
+  Zap,
 } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { SearchInput } from '../../components/ui/Input'
 import { SummaryStrip } from '../../components/ui/SummaryStrip'
-import { FilterChips } from '../../components/ui/FilterChips'
+import { FilterToolbar } from '../../components/ui/FilterToolbar'
+import { ListPageShell } from '../../components/ui/ListPageShell'
 import { Badge, type BadgeProps } from '../../components/ui/Badge'
 import {
   Table,
   THead,
   TBody,
-  TFoot,
   TR,
   TH,
   TD,
@@ -70,6 +65,8 @@ export interface SalesOrdersPageProps {
   initialFilter?: Record<string, string>
   initialOpenId?: number
   quickSale?: boolean
+  showQuickSale?: boolean
+  onQuickSale?: () => void
 }
 
 export function SalesOrdersPage({
@@ -77,6 +74,8 @@ export function SalesOrdersPage({
   setIsModalOpen: setControlledModalOpen,
   initialFilter,
   initialOpenId,
+  showQuickSale = false,
+  onQuickSale,
   quickSale = false,
 }: SalesOrdersPageProps = {}) {
   const { organization } = useAuth()
@@ -243,38 +242,99 @@ export function SalesOrdersPage({
   }
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-        <div className="flex flex-wrap items-center gap-2.5 flex-1">
+    <ListPageShell
+      title="Sales"
+      description="Customer demand, fulfillment status, and order value."
+      actions={
+        <div className="flex items-center gap-2">
+          {showQuickSale && onQuickSale && (
+            <Button variant="secondary" size="md" onClick={onQuickSale}>
+              <Zap className="h-3.5 w-3.5" />
+              Quick sale
+            </Button>
+          )}
+          <Button
+            variant="primary"
+            size="md"
+            onClick={() => {
+              setOrderToEdit(null)
+              setIsCreateModalOpen(true)
+            }}
+          >
+            <Plus className="h-3.5 w-3.5" />
+            New sales order
+          </Button>
+        </div>
+      }
+      toolbar={
+        <>
           <SearchInput
             value={search}
             onChange={setSearch}
             placeholder="Search sales orders..."
+            className="w-64 sm:w-72"
           />
-
-          <FilterChips
+          <FilterToolbar
+            label="Status"
             options={STATUS_FILTERS}
             value={statusFilter}
             onChange={(id) => setStatusFilter(id as SalesOrderStatus | '')}
-            ariaLabel="Filter by status"
           />
-
           {hasFilters && (
             <Button variant="ghost" size="sm" onClick={clearFilters}>
               <RotateCcw className="h-3.5 w-3.5" />
               Reset
             </Button>
           )}
-        </div>
-      </div>
-
+        </>
+      }
+      metrics={
+        !isLoading && !error ? (
+          <SummaryStrip
+            items={[
+              {
+                label: 'Total orders',
+                value: pageData?.totalElements ?? orders.length,
+                hint: `${orders.length} shown on page`,
+                info: 'Total sales orders matching your active search and status filter.',
+              },
+              {
+                label: 'Confirmed (page)',
+                value: orders.filter((o) => o.status === 'CONFIRMED').length,
+                hint: 'Ready to dispatch',
+                info: 'Sales orders on the current page in Confirmed status.',
+              },
+              {
+                label: 'Fulfilled (page)',
+                value: orders.filter((o) => o.status === 'FULLY_DISPATCHED').length,
+                tone: 'success',
+                hint: 'Dispatched in full',
+                info: 'Sales orders on the current page dispatched in full.',
+              },
+              {
+                label: 'Order value (page)',
+                value: formatMoney(
+                  orders.reduce(
+                    (sum, o) => (o.status !== 'CANCELLED' ? sum + (o.totalAmount ?? 0) : sum),
+                    0
+                  ),
+                  baseCurrency
+                ),
+                hint: 'Excl. cancelled',
+                info: 'Combined total of non-cancelled sales orders visible on the current page.',
+              },
+            ]}
+          />
+        ) : null
+      }
+    >
       {isLoading && orders.length === 0 ? (
-        <div className="py-20 text-center rounded-lg border border-hairline bg-surface-1">
+        <div className="py-20 text-center">
           <RefreshCw className="h-4 w-4 animate-spin mx-auto mb-2 text-ink" />
-          <p className="text-xs text-ink-subtle">Loading sales orders...</p>
+          <p className="text-sm text-ink-subtle">Loading sales orders...</p>
         </div>
       ) : error ? (
-        <div className="py-16 text-center rounded-lg border border-hairline bg-surface-1">
+        <div className="py-16 text-center">
           <p className="text-sm font-medium text-destructive">{error}</p>
           <Button
             variant="secondary"
@@ -289,59 +349,24 @@ export function SalesOrdersPage({
           </Button>
         </div>
       ) : (
-        <div className="space-y-4">
-          <SummaryStrip
-            variant="cards"
-            items={[
-              {
-                label: 'Total orders',
-                value: pageData?.totalElements ?? orders.length,
-                hint: `${orders.length} shown on page`,
-              },
-              {
-                label: 'Confirmed',
-                value: orders.filter((o) => o.status === 'CONFIRMED').length,
-                tone: 'info',
-                hint: 'Ready for dispatch',
-              },
-              {
-                label: 'Fulfilled',
-                value: orders.filter((o) => o.status === 'FULLY_DISPATCHED').length,
-                tone: 'success',
-                hint: 'Shipped in full',
-              },
-              {
-                label: 'Page order value',
-                value: formatMoney(
-                  orders.reduce(
-                    (sum, o) => (o.status !== 'CANCELLED' ? sum + (o.totalAmount ?? 0) : sum),
-                    0
-                  ),
-                  baseCurrency
-                ),
-                hint: 'Active commitments',
-              },
-            ]}
-          />
-          <div className="rounded-lg border border-hairline bg-surface-1 overflow-visible">
-            <Table variant="grid" className="border-0 rounded-none overflow-visible" tableClassName="table-fixed">
+        <>
+            <Table variant="list" bare className="overflow-visible" tableClassName="table-fixed">
             <THead>
               <tr>
-                <TH className="w-10 text-center">#</TH>
-                <TH className="w-[13%]" icon={<Hash />}>Order no.</TH>
-                <TH className="w-[23%]" icon={<Building2 />}>Customer</TH>
-                <TH className="w-[14%]" icon={<Warehouse />}>Warehouse</TH>
-                <TH className="w-[10%]" icon={<Calendar />}>Order date</TH>
-                <TH className="w-[7%] text-right" icon={<Layers />}>Items</TH>
-                <TH className="w-[12%] text-right" icon={<CircleDollarSign />}>Amount</TH>
-                <TH className="w-[11%]" icon={<Activity />}>Status</TH>
-                <TH className="w-[12%] text-right">Actions</TH>
+                <TH className="w-[12%]">Order no.</TH>
+                <TH className="w-[26%]">Customer</TH>
+                <TH className="w-[17%]">Warehouse</TH>
+                <TH className="w-[13%]">Order date</TH>
+                <TH className="w-[7%] text-right">Items</TH>
+                <TH className="w-[12%] text-right">Amount</TH>
+                <TH className="w-[15%]">Status</TH>
+                <TH className="w-[8%] text-right" aria-label="Actions" />
               </tr>
             </THead>
             <TBody>
               {orders.length === 0 ? (
                 <TR>
-                  <TD colSpan={9} className="p-0">
+                  <TD colSpan={8} className="p-0">
                     <TableEmptyState
                       icon={<CircleDollarSign className="h-5 w-5" />}
                       title="No sales orders found"
@@ -393,31 +418,30 @@ export function SalesOrdersPage({
                           : undefined
                       }
                     >
-                      <TD className="text-center font-mono text-[11px] text-ink-tertiary">
-                        {currentPage * pageSize + idx + 1}
-                      </TD>
-                      <TD>
-                        <span className="text-ref-link">{o.orderNumber}</span>
+                      <TD className="whitespace-nowrap">
+                        <span className="tabular-nums text-ink">{o.orderNumber}</span>
                       </TD>
 
                       <TD>
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <span className="font-medium text-ink truncate">{o.customerName}</span>
-                          <span className="text-[11px] font-mono text-ink-tertiary shrink-0">
+                        <div className="min-w-0">
+                          <span className="block font-medium text-ink truncate">
+                            {o.customerName}
+                          </span>
+                          <span className="block text-[12px] text-ink-tertiary truncate">
                             {o.customerCode}
                           </span>
                         </div>
                       </TD>
 
-                      <TD className="truncate text-ink-muted">{o.warehouseName}</TD>
+                      <TD className="truncate text-ink-subtle">{o.warehouseName}</TD>
 
-                      <TD className="text-ink-subtle tabular-nums">
+                      <TD className="whitespace-nowrap text-ink-subtle tabular-nums">
                         {formatShortDate(o.orderDate)}
                       </TD>
 
-                      <TD className="text-right tabular-nums font-medium">{itemCount}</TD>
+                      <TD className="text-right tabular-nums text-ink-subtle">{itemCount}</TD>
 
-                      <TD className="text-right tabular-nums font-medium">
+                      <TD className="whitespace-nowrap text-right tabular-nums font-normal text-ink">
                         {formatMoney(o.totalAmount, o.currency || baseCurrency)}
                       </TD>
 
@@ -431,10 +455,10 @@ export function SalesOrdersPage({
 
                       <TD className="px-3 text-right">
                         <div
-                          className="relative inline-flex items-center justify-end gap-1.5"
+                          className="relative inline-flex items-center justify-end gap-1"
                           onClick={(e) => e.stopPropagation()}
                         >
-                          {o.status === 'DRAFT' ? (
+                          {o.status === 'DRAFT' && (
                             <Button
                               type="button"
                               variant="secondary"
@@ -443,15 +467,6 @@ export function SalesOrdersPage({
                               onClick={() => void handleConfirmOrder(o)}
                             >
                               {isBusy ? '...' : 'Confirm'}
-                            </Button>
-                          ) : (
-                            <Button
-                              type="button"
-                              variant="secondary"
-                              size="sm"
-                              onClick={() => void handleOpenDetails(o)}
-                            >
-                              View
                             </Button>
                           )}
 
@@ -540,25 +555,6 @@ export function SalesOrdersPage({
                 })
               )}
             </TBody>
-            {orders.length > 0 && (
-              <TFoot>
-                <tr>
-                  <TD colSpan={5} className="text-xs text-ink-subtle">
-                    Page summary · {orders.length} order{orders.length === 1 ? '' : 's'}
-                  </TD>
-                  <TD className="text-right tabular-nums text-ink">
-                    {orders.reduce((s, o) => s + (o.itemsCount ?? o.items?.length ?? 0), 0)}
-                  </TD>
-                  <TD className="text-right tabular-nums font-semibold text-ink">
-                    {formatMoney(
-                      orders.reduce((s, o) => s + (o.totalAmount ?? 0), 0),
-                      baseCurrency
-                    )}
-                  </TD>
-                  <TD colSpan={2} />
-                </tr>
-              </TFoot>
-            )}
           </Table>
 
           {pageData && (
@@ -573,8 +569,7 @@ export function SalesOrdersPage({
               onPageChange={(nextPage) => loadOrders(nextPage)}
             />
           )}
-          </div>
-        </div>
+        </>
       )}
 
       <CreateSalesOrderModal
@@ -605,6 +600,6 @@ export function SalesOrdersPage({
           loadOrders(currentPage)
         }}
       />
-    </div>
+    </ListPageShell>
   )
 }

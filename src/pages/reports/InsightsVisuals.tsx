@@ -20,7 +20,7 @@ export interface InsightCardProps {
 }
 
 /**
- * Two-plane Linear Insights card: surface-1 shell + recessed plot well + drill-down pills.
+ * Mercury insights card: surface-1 shell + recessed plot well + drill-down pills.
  */
 export function InsightCard({
   title,
@@ -53,7 +53,7 @@ export function InsightCard({
           {metric}
         </div>
 
-        <div className="rounded-md border border-hairline bg-surface-2 dark:bg-canvas/75 p-3">
+        <div className="rounded-md border border-hairline bg-surface-2 p-3">
           {children}
         </div>
       </div>
@@ -130,12 +130,12 @@ export function InsetGroupedBars({
           </span>
         </div>
         {hovered ? (
-          <span className="font-mono tabular-nums text-ink">
+          <span className="tabular-nums text-ink">
             {hovered.monthLabel}: {formatMoney(hovered.salesInvoiced, currency, 0)} /{' '}
             {formatMoney(hovered.purchasesInvoiced, currency, 0)}
           </span>
         ) : (
-          <span className="font-mono tabular-nums text-ink-tertiary">
+          <span className="tabular-nums text-ink-tertiary">
             {maxVal > 0 ? `Peak ${compactMoney(maxVal, currency)}` : '0 activity this period'}
           </span>
         )}
@@ -207,7 +207,7 @@ export function InsetGroupedBars({
                 x={cx}
                 y={92}
                 textAnchor="middle"
-                className="fill-ink-tertiary text-[10px] font-mono"
+                className="fill-ink-tertiary text-[10px] tabular-nums"
               >
                 {m.monthLabel}
               </text>
@@ -262,14 +262,14 @@ export function SegmentedTrack({
             <span key={seg.label} className="inline-flex items-center gap-1.5 text-ink-subtle">
               <span className={cn('h-1.5 w-1.5 rounded-full shrink-0', seg.dotClass)} />
               <span>{seg.label}</span>
-              <span className="font-mono text-ink-muted tabular-nums">
+              <span className="text-ink-muted tabular-nums">
                 {seg.displayValue ?? seg.value}
               </span>
             </span>
           ))}
         </div>
         {total === 0 && (
-          <span className="font-mono text-[10px] text-ink-tertiary">{emptyLabel}</span>
+          <span className="text-[10px] text-ink-tertiary">{emptyLabel}</span>
         )}
       </div>
     </div>

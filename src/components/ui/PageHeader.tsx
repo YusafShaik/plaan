@@ -10,8 +10,8 @@ export interface PageHeaderProps {
 }
 
 /**
- * Linear module page header — 28px/-0.6px headline, subtle ink subtitle,
- * optically centered action bar with one primary CTA.
+ * Mercury page header — light 400-weight 28px title, quiet subtitle, airy actions.
+ * @see https://mobbin.com/screens/36f606b5-2ee5-4b26-ba14-0204c5295576
  */
 export function PageHeader({
   title,
@@ -23,21 +23,25 @@ export function PageHeader({
   return (
     <header
       className={cn(
-        'flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between',
+        'flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between',
         className
       )}
     >
       <div className="min-w-0">
-        {eyebrow && <p className="text-eyebrow mb-1.5">{eyebrow}</p>}
-        <h1 className="text-headline text-ink">{title}</h1>
+        {eyebrow && (
+          <p className="mb-1 text-[12px] font-normal text-ink-tertiary">{eyebrow}</p>
+        )}
+        <h1 className="text-[26px] sm:text-[28px] leading-[1.2] font-normal tracking-[-0.025em] text-ink">
+          {title}
+        </h1>
         {description != null && description !== '' && (
-          <p className="mt-1 text-sm text-ink-subtle max-w-2xl">{description}</p>
+          <p className="mt-1.5 text-[13.5px] leading-relaxed text-ink-tertiary max-w-2xl">
+            {description}
+          </p>
         )}
       </div>
       {actions && (
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          {actions}
-        </div>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">{actions}</div>
       )}
     </header>
   )

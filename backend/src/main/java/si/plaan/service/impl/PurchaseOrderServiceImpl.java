@@ -370,7 +370,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
         Organization org = po.getOrganization();
         Supplier s = po.getSupplier();
         Warehouse w = po.getReceivingWarehouse();
-        String currencyStr = po.getCurrency() != null ? po.getCurrency() : "INR";
+        String currencyStr = LinearPdfBuilder.normalizeCurrencyCode(po.getCurrency());
 
         return LinearPdfBuilder.create("Purchase Order", po.getPoNumber(), org.getName())
                 .subtitle("Procurement & Supply Chain")
@@ -400,17 +400,17 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
                         )
                 )
                 .heroCallout(
-                        LinearPdfBuilder.formatMoney(po.getTotalAmount(), currencyStr) + " " + currencyStr
+                        LinearPdfBuilder.formatMoney(po.getTotalAmount(), currencyStr)
                                 + (po.getExpectedDeliveryDate() != null ? " expected " + LinearPdfBuilder.formatDate(po.getExpectedDeliveryDate()) : " order total")
                 )
                 .table(
                         List.of(
-                                new LinearPdfBuilder.ColumnSpec("#", 6f, LinearPdfBuilder.Align.CENTER),
-                                new LinearPdfBuilder.ColumnSpec("ITEM", 42f, LinearPdfBuilder.Align.LEFT),
-                                new LinearPdfBuilder.ColumnSpec("UOM", 10f, LinearPdfBuilder.Align.CENTER),
-                                new LinearPdfBuilder.ColumnSpec("QTY", 12f, LinearPdfBuilder.Align.RIGHT),
-                                new LinearPdfBuilder.ColumnSpec("RATE", 15f, LinearPdfBuilder.Align.RIGHT),
-                                new LinearPdfBuilder.ColumnSpec("AMOUNT", 15f, LinearPdfBuilder.Align.RIGHT)
+                                new LinearPdfBuilder.ColumnSpec("#", 5f, LinearPdfBuilder.Align.CENTER),
+                                new LinearPdfBuilder.ColumnSpec("ITEM", 39f, LinearPdfBuilder.Align.LEFT),
+                                new LinearPdfBuilder.ColumnSpec("UOM", 9f, LinearPdfBuilder.Align.CENTER),
+                                new LinearPdfBuilder.ColumnSpec("QTY", 11f, LinearPdfBuilder.Align.RIGHT),
+                                new LinearPdfBuilder.ColumnSpec("RATE", 18f, LinearPdfBuilder.Align.RIGHT),
+                                new LinearPdfBuilder.ColumnSpec("AMOUNT", 18f, LinearPdfBuilder.Align.RIGHT)
                         ),
                         writer -> {
                             int index = 1;

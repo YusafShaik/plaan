@@ -67,145 +67,144 @@ export function InspectionTemplateDetailsModal({
 
   return (
     <Drawer isOpen={isOpen} onClose={onClose} width="md">
-      <div className="space-y-5">
-        <div className="flex items-start justify-between gap-4 border-b border-hairline pb-4">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h2 className="tabular-nums text-xl font-semibold tracking-[-0.4px] text-ink">
-                {template.templateCode}
-              </h2>
-              {statusBadge}
-            </div>
-            <p className="mt-1 text-sm font-medium text-ink">{template.templateName}</p>
+      <div className="space-y-6 pb-2">
+        <div className="flex items-center justify-between">
+          <span className="text-[12px] text-ink-tertiary">Inspection template</span>
+          <DrawerCloseButton onClick={onClose} />
+        </div>
+
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h2 className="tabular-nums text-[22px] font-normal tracking-tight text-ink">
+              {template.templateCode}
+            </h2>
+            {statusBadge}
+          </div>
+          <div>
+            <p className="text-sm font-medium text-ink">{template.templateName}</p>
             <p className="mt-0.5 text-xs text-ink-subtle">
               {template.itemName} ({template.itemCode})
             </p>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            {template.status === 'DRAFT' && (
-              <>
+          {(template.status === 'DRAFT' || template.status === 'ACTIVE') && (
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              {template.status === 'DRAFT' && (
+                <>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={isProcessing}
+                    className="text-destructive hover:bg-destructive-soft"
+                    onClick={async () => {
+                      const ok = await confirmAction({
+                        title: 'Delete draft template?',
+                        description: `Draft template ${template.templateCode} will be permanently deleted.`,
+                        confirmLabel: 'Delete draft',
+                        variant: 'destructive',
+                      })
+                      if (!ok) return
+                      void run(
+                        () => qualityService.deleteDraftTemplate(template.id),
+                        `Draft template ${template.templateCode} deleted`
+                      )
+                    }}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Delete
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={isProcessing}
+                    onClick={() => {
+                      onEdit?.(template)
+                      onClose()
+                    }}
+                  >
+                    <Edit className="h-3.5 w-3.5" />
+                    Edit
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="sm"
+                    disabled={isProcessing}
+                    onClick={() =>
+                      void run(
+                        () => qualityService.activateTemplate(template.id),
+                        `Template ${template.templateCode} activated`
+                      )
+                    }
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    Activate
+                  </Button>
+                </>
+              )}
+
+              {template.status === 'ACTIVE' && (
                 <Button
                   type="button"
                   variant="secondary"
                   size="sm"
                   disabled={isProcessing}
-                  className="text-destructive hover:text-destructive"
+                  className="text-destructive hover:bg-destructive-soft"
                   onClick={async () => {
                     const ok = await confirmAction({
-                      title: 'Delete draft template?',
-                      description: `Draft template ${template.templateCode} will be permanently deleted.`,
-                      confirmLabel: 'Delete draft',
+                      title: 'Deactivate template?',
+                      description: `${template.templateCode} will no longer be used for new inspections.`,
+                      confirmLabel: 'Deactivate',
                       variant: 'destructive',
                     })
                     if (!ok) return
                     void run(
-                      () => qualityService.deleteDraftTemplate(template.id),
-                      `Draft template ${template.templateCode} deleted`
+                      () => qualityService.deactivateTemplate(template.id),
+                      `Template ${template.templateCode} deactivated`
                     )
                   }}
                 >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  Delete
+                  <Power className="h-3.5 w-3.5" />
+                  Deactivate
                 </Button>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  disabled={isProcessing}
-                  onClick={() => {
-                    onEdit?.(template)
-                    onClose()
-                  }}
-                >
-                  <Edit className="h-3.5 w-3.5" />
-                  Edit
-                </Button>
-                <Button
-                  type="button"
-                  variant="primary"
-                  size="sm"
-                  disabled={isProcessing}
-                  onClick={() =>
-                    void run(
-                      () => qualityService.activateTemplate(template.id),
-                      `Template ${template.templateCode} activated`
-                    )
-                  }
-                >
-                  <CheckCircle2 className="h-3.5 w-3.5" />
-                  Activate
-                </Button>
-              </>
-            )}
-
-            {template.status === 'ACTIVE' && (
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                disabled={isProcessing}
-                className="text-destructive hover:text-destructive"
-                onClick={async () => {
-                  const ok = await confirmAction({
-                    title: 'Deactivate template?',
-                    description: `${template.templateCode} will no longer be used for new inspections.`,
-                    confirmLabel: 'Deactivate',
-                    variant: 'destructive',
-                  })
-                  if (!ok) return
-                  void run(
-                    () => qualityService.deactivateTemplate(template.id),
-                    `Template ${template.templateCode} deactivated`
-                  )
-                }}
-              >
-                <Power className="h-3.5 w-3.5" />
-                Deactivate
-              </Button>
-            )}
-
-            <DrawerCloseButton onClick={onClose} />
-          </div>
+              )}
+            </div>
+          )}
         </div>
 
         {error && <Alert variant="destructive">{error}</Alert>}
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 rounded-md border border-hairline bg-surface-2 p-3.5">
-          <div>
-            <p className="text-xs font-medium text-ink-subtle">Inspection type</p>
-            <p className="mt-1 text-sm font-semibold text-ink">
-              {TYPE_LABEL[template.inspectionType]}
-            </p>
+        <div className="divide-y divide-hairline/60 border-y border-hairline/60 text-[13px]">
+          <div className="flex items-center justify-between py-2.5 gap-4">
+            <span className="text-ink-subtle">Inspection type</span>
+            <span className="font-medium text-ink">{TYPE_LABEL[template.inspectionType]}</span>
           </div>
-          <div>
-            <p className="text-xs font-medium text-ink-subtle">Parameters</p>
-            <p className="mt-1 text-sm font-semibold tabular-nums text-ink">
+          <div className="flex items-center justify-between py-2.5 gap-4">
+            <span className="text-ink-subtle">Parameters</span>
+            <span className="font-medium tabular-nums text-ink">
               {template.parameters.length} {template.parameters.length === 1 ? 'check' : 'checks'}
-            </p>
+            </span>
           </div>
-          <div>
-            <p className="text-xs font-medium text-ink-subtle">Created date</p>
-            <p className="mt-1 text-sm font-semibold tabular-nums text-ink">
-              {formatShortDate(template.createdAt)}
-            </p>
+          <div className="flex items-center justify-between py-2.5 gap-4">
+            <span className="text-ink-subtle">Created date</span>
+            <span className="tabular-nums text-ink">{formatShortDate(template.createdAt)}</span>
           </div>
         </div>
 
-        <div className="space-y-2">
-          <h3 className="text-sm font-semibold text-ink">Inspection parameters</h3>
-          <Table tableClassName="table-fixed">
+        <div className="space-y-2.5">
+          <h3 className="text-[12.5px] font-medium text-ink-subtle">Inspection parameters</h3>
+          <Table variant="list" bare>
             <THead>
               <tr>
-                <TH className="w-[10%]">#</TH>
-                <TH className="w-[42%]">Parameter</TH>
-                <TH className="w-[48%]">Acceptance criteria</TH>
+                <TH className="w-[46%]">Parameter</TH>
+                <TH className="w-[54%]">Acceptance criteria</TH>
               </tr>
             </THead>
             <TBody>
-              {template.parameters.map((p, idx) => (
+              {template.parameters.map((p) => (
                 <TR key={p.id}>
-                  <TD className="text-xs tabular-nums text-ink-subtle">{idx + 1}</TD>
                   <TD className="font-medium text-ink">{p.parameterName}</TD>
                   <TD className="text-ink-subtle">{p.acceptanceCriteria}</TD>
                 </TR>
@@ -215,9 +214,9 @@ export function InspectionTemplateDetailsModal({
         </div>
 
         {template.notes && (
-          <div className="rounded-md border border-hairline bg-surface-2 p-3.5">
-            <p className="text-xs font-medium text-ink-subtle mb-1">Notes</p>
-            <p className="text-sm text-ink whitespace-pre-wrap">{template.notes}</p>
+          <div className="space-y-1 pt-2 border-t border-hairline/60">
+            <p className="text-[12px] text-ink-tertiary">Notes</p>
+            <p className="text-[13px] text-ink whitespace-pre-wrap">{template.notes}</p>
           </div>
         )}
       </div>

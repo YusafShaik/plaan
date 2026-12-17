@@ -556,7 +556,7 @@ public class PurchaseInvoiceServiceImpl implements PurchaseInvoiceService {
 
         Organization org = invoice.getOrganization();
         Supplier s = invoice.getSupplier();
-        String currencyStr = org.getBaseCurrency() != null ? org.getBaseCurrency() : "INR";
+        String currencyStr = LinearPdfBuilder.normalizeCurrencyCode(org.getBaseCurrency());
         InvoicePaymentStatus paymentStatus = derivePaymentStatus(invoice);
         String badgeStatus = invoice.getStatus() == PurchaseInvoiceStatus.POSTED
                 ? paymentStatus.name()
@@ -574,7 +574,7 @@ public class PurchaseInvoiceServiceImpl implements PurchaseInvoiceService {
                 )
                 .parties(
                         LinearPdfBuilder.PartyBlock.of(
-                                "Supplier / Vendor",
+                                "Supplier",
                                 s.getName() + " (" + s.getSupplierCode() + ")",
                                 s.getTaxId() != null && !s.getTaxId().isBlank() ? "Tax ID: " + s.getTaxId() : null,
                                 s.getContactPerson() != null && !s.getContactPerson().isBlank() ? "Attn: " + s.getContactPerson() : null,
@@ -583,25 +583,25 @@ public class PurchaseInvoiceServiceImpl implements PurchaseInvoiceService {
                                 s.getAddress()
                         ),
                         LinearPdfBuilder.PartyBlock.of(
-                                "Billed Organization",
+                                "Billed to",
                                 org.getName(),
-                                org.getCountry(),
-                                "Document Status: " + LinearPdfBuilder.humanizeStatus(invoice.getStatus().name()),
-                                "Payment Status: " + LinearPdfBuilder.humanizeStatus(paymentStatus.name())
+                                org.getCountry()
                         )
                 )
                 .heroCallout(
-                        LinearPdfBuilder.formatMoney(invoice.getOutstandingAmount(), currencyStr) + " " + currencyStr
-                                + (invoice.getPaymentDueDate() != null ? " due " + LinearPdfBuilder.formatDate(invoice.getPaymentDueDate()) : " balance due")
+                        invoice.getOutstandingAmount().signum() <= 0
+                                ? LinearPdfBuilder.formatMoney(invoice.getTotalAmount(), currencyStr) + " paid in full"
+                                : LinearPdfBuilder.formatMoney(invoice.getOutstandingAmount(), currencyStr)
+                                        + (invoice.getPaymentDueDate() != null ? " due " + LinearPdfBuilder.formatDate(invoice.getPaymentDueDate()) : " balance due")
                 )
                 .table(
                         List.of(
-                                new LinearPdfBuilder.ColumnSpec("#", 6f, LinearPdfBuilder.Align.CENTER),
-                                new LinearPdfBuilder.ColumnSpec("ITEM", 42f, LinearPdfBuilder.Align.LEFT),
-                                new LinearPdfBuilder.ColumnSpec("UOM", 10f, LinearPdfBuilder.Align.CENTER),
-                                new LinearPdfBuilder.ColumnSpec("QTY", 12f, LinearPdfBuilder.Align.RIGHT),
-                                new LinearPdfBuilder.ColumnSpec("UNIT PRICE", 15f, LinearPdfBuilder.Align.RIGHT),
-                                new LinearPdfBuilder.ColumnSpec("AMOUNT", 15f, LinearPdfBuilder.Align.RIGHT)
+                                new LinearPdfBuilder.ColumnSpec("#", 5f, LinearPdfBuilder.Align.CENTER),
+                                new LinearPdfBuilder.ColumnSpec("ITEM", 39f, LinearPdfBuilder.Align.LEFT),
+                                new LinearPdfBuilder.ColumnSpec("UOM", 9f, LinearPdfBuilder.Align.CENTER),
+                                new LinearPdfBuilder.ColumnSpec("QTY", 11f, LinearPdfBuilder.Align.RIGHT),
+                                new LinearPdfBuilder.ColumnSpec("UNIT PRICE", 18f, LinearPdfBuilder.Align.RIGHT),
+                                new LinearPdfBuilder.ColumnSpec("AMOUNT", 18f, LinearPdfBuilder.Align.RIGHT)
                         ),
                         writer -> {
                             int idx = 1;
@@ -626,7 +626,6 @@ public class PurchaseInvoiceServiceImpl implements PurchaseInvoiceService {
                         LinearPdfBuilder.TotalLine.row("Amount Paid", LinearPdfBuilder.formatMoney(invoice.getPaidAmount(), currencyStr)),
                         LinearPdfBuilder.TotalLine.grandTotal("Outstanding (" + currencyStr + ")", LinearPdfBuilder.formatMoney(invoice.getOutstandingAmount(), currencyStr))
                 )
-                .signatures("Verified By", "Authorized Signatory")
                 .build();
     }
 }

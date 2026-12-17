@@ -1,9 +1,9 @@
 import { type InputHTMLAttributes } from 'react'
 import { cn } from '../../lib/cn'
 import {
-  fieldChrome,
+  controlInput,
   fieldChromeError,
-  fieldChromeIdle,
+  fieldLabel,
 } from './fieldStyles'
 
 export interface DateFieldProps
@@ -12,7 +12,10 @@ export interface DateFieldProps
   error?: string
 }
 
-/** Stacked date input matching Linear Input / Select chrome */
+/**
+ * Mercury date field — label outside above the control.
+ * Refs: mobbin.com/screens/b201dd4d · af33850e
+ */
 export function DateField({
   label,
   error,
@@ -20,27 +23,26 @@ export function DateField({
   disabled,
   ...props
 }: DateFieldProps) {
+  const hasValue =
+    (props.value !== undefined && String(props.value) !== '') ||
+    (props.defaultValue !== undefined && String(props.defaultValue) !== '')
+
   return (
     <div className={cn('w-full', className)}>
-      <div
+      <label className={fieldLabel}>{label}</label>
+      <input
+        type="date"
+        disabled={disabled}
         className={cn(
-          'group relative flex min-h-14 w-full flex-col justify-center px-3.5 py-2',
-          fieldChrome,
-          error ? fieldChromeError : fieldChromeIdle,
-          disabled && 'opacity-50'
+          controlInput,
+          hasValue && 'bg-surface-1',
+          '[color-scheme:light] cursor-pointer',
+          error && fieldChromeError,
+          disabled && 'opacity-50 cursor-not-allowed'
         )}
-      >
-        <span className="text-xs font-medium text-ink-subtle select-none leading-none">
-          {label}
-        </span>
-        <input
-          type="date"
-          disabled={disabled}
-          className="mt-1.5 w-full border-0 bg-transparent p-0 text-sm text-ink [color-scheme:dark] focus:outline-none focus:ring-0 cursor-pointer disabled:cursor-not-allowed"
-          {...props}
-        />
-      </div>
-      {error && <p className="mt-1.5 text-xs text-destructive">{error}</p>}
+        {...props}
+      />
+      {error ? <p className="mt-1.5 text-[12px] text-destructive">{error}</p> : null}
     </div>
   )
 }

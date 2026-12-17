@@ -1,15 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
-import {
-  Activity,
-  Cog,
-  Edit,
-  Eye,
-  Hash,
-  MapPin,
-  RotateCcw,
-  Wrench,
-} from 'lucide-react'
+import { Cog, Edit, Eye, RotateCcw } from 'lucide-react'
+import { Button } from '../../components/ui/Button'
 import { SearchInput } from '../../components/ui/Input'
+import { FilterToolbar } from '../../components/ui/FilterToolbar'
 import { Badge } from '../../components/ui/Badge'
 import { SummaryStrip } from '../../components/ui/SummaryStrip'
 import {
@@ -23,7 +16,6 @@ import {
   TableEmptyState,
   TablePagination,
 } from '../../components/ui/Table'
-import { NativeSelect } from '../../components/ui/NativeSelect'
 import { Alert } from '../../components/ui/Alert'
 import { CreateEquipmentModal } from './CreateEquipmentModal'
 import { EquipmentDetailsModal } from './EquipmentDetailsModal'
@@ -121,40 +113,40 @@ export function EquipmentPage({
             onChange={setSearch}
             placeholder="Search equipment..."
           />
-          <NativeSelect
-            dense
-            className="w-auto min-w-[10rem]"
+          <FilterToolbar
+            label="Condition"
+            options={[
+              { id: '', label: 'All conditions' },
+              { id: 'OPERATIONAL', label: 'Operational' },
+              { id: 'UNDER_MAINTENANCE', label: 'Under maintenance' },
+              { id: 'BREAKDOWN', label: 'Breakdown' },
+            ]}
             value={opsFilter}
-            onChange={(e) => setOpsFilter(e.target.value as EquipmentOperationalStatus | '')}
-          >
-            <option value="">All conditions</option>
-            <option value="OPERATIONAL">Operational</option>
-            <option value="UNDER_MAINTENANCE">Under maintenance</option>
-            <option value="BREAKDOWN">Breakdown</option>
-          </NativeSelect>
-          <NativeSelect
-            dense
-            className="w-auto min-w-[8.5rem]"
+            onChange={(id) => setOpsFilter(id as EquipmentOperationalStatus | '')}
+          />
+          <FilterToolbar
+            label="Status"
+            options={[
+              { id: '', label: 'All statuses' },
+              { id: 'ACTIVE', label: 'Active' },
+              { id: 'INACTIVE', label: 'Inactive' },
+            ]}
             value={recordFilter}
-            onChange={(e) => setRecordFilter(e.target.value as EquipmentRecordStatus | '')}
-          >
-            <option value="">All statuses</option>
-            <option value="ACTIVE">Active</option>
-            <option value="INACTIVE">Inactive</option>
-          </NativeSelect>
+            onChange={(id) => setRecordFilter(id as EquipmentRecordStatus | '')}
+          />
           {hasFilters && (
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="sm"
               onClick={() => {
                 setSearch('')
                 setOpsFilter('')
                 setRecordFilter('')
               }}
-              className="inline-flex items-center gap-1.5 text-xs text-ink-subtle hover:text-ink underline cursor-pointer ml-1"
             >
-              <RotateCcw className="h-3 w-3" />
+              <RotateCcw className="h-3.5 w-3.5" />
               Reset
-            </button>
+            </Button>
           )}
         </div>
       </div>
@@ -162,31 +154,34 @@ export function EquipmentPage({
       {error && <Alert variant="destructive">{error}</Alert>}
 
       <SummaryStrip
-        variant="cards"
         items={[
           {
             label: 'Total equipment',
             value: pageData?.totalElements ?? equipment.length,
             hint: `${equipment.length} shown on page`,
+            info: 'Total registered equipment assets matching your active filters.',
           },
           {
-            label: 'Operational',
+            label: 'Operational (page)',
             value: equipment.filter((e) => e.operationalStatus === 'OPERATIONAL').length,
             hint: 'Available for production',
+            info: 'Assets on this page currently in Operational status.',
             tone: 'success',
           },
           {
-            label: 'Under maintenance',
+            label: 'Under maintenance (page)',
             value: equipment.filter((e) => e.operationalStatus === 'UNDER_MAINTENANCE').length,
             hint: 'Scheduled service',
+            info: 'Assets on this page currently under maintenance.',
             tone: equipment.some((e) => e.operationalStatus === 'UNDER_MAINTENANCE')
               ? 'warning'
               : 'default',
           },
           {
-            label: 'Breakdowns',
+            label: 'Breakdowns (page)',
             value: equipment.filter((e) => e.operationalStatus === 'BREAKDOWN').length,
             hint: 'Immediate attention',
+            info: 'Assets on this page currently flagged in Breakdown status.',
             tone: equipment.some((e) => e.operationalStatus === 'BREAKDOWN')
               ? 'destructive'
               : 'default',
@@ -194,51 +189,46 @@ export function EquipmentPage({
         ]}
       />
 
-      <div className="rounded-lg border border-hairline bg-surface-1 overflow-hidden">
-        <Table className="border-0 rounded-none overflow-visible" tableClassName="table-fixed">
-          <THead>
-            <tr>
-              <TH className="w-[4%] text-center">#</TH>
-              <TH icon={<Hash />} className="w-[15%]">Code</TH>
-              <TH icon={<Wrench />} className="w-[31%]">Equipment</TH>
-              <TH icon={<MapPin />} className="w-[22%]">Location</TH>
-              <TH icon={<Activity />} className="w-[16%]">Status</TH>
-              <TH className="w-[12%] text-right">Actions</TH>
-            </tr>
-          </THead>
-          <TBody>
-            {isLoading && equipment.length === 0 ? (
-              <TR>
-                <TD colSpan={6} className="py-16 text-center text-ink-subtle">
-                  Loading equipment...
+      <Table variant="list" bare>
+        <THead>
+          <tr>
+            <TH className="w-[16%]">Code</TH>
+            <TH className="w-[34%]">Equipment</TH>
+            <TH className="w-[22%]">Location</TH>
+            <TH className="w-[16%]">Status</TH>
+            <TH className="w-[12%] text-right" aria-label="Actions" />
+          </tr>
+        </THead>
+        <TBody>
+          {isLoading && equipment.length === 0 ? (
+            <TR>
+              <TD colSpan={5} className="py-16 text-center text-ink-subtle">
+                Loading equipment...
+              </TD>
+            </TR>
+          ) : equipment.length === 0 ? (
+            <TR className="hover:bg-transparent">
+              <TD colSpan={5} className="p-0">
+                <TableEmptyState
+                  icon={<Cog className="h-5 w-5" />}
+                  title="No equipment found"
+                  description="Register machines before creating maintenance plans or work orders."
+                />
+              </TD>
+            </TR>
+          ) : (
+            equipment.map((row) => (
+              <TR
+                key={row.id}
+                clickable
+                onClick={() => openDetails(row)}
+              >
+                <TD className="whitespace-nowrap">
+                  <RefLink>{row.equipmentCode}</RefLink>
+                  {row.recordStatus === 'INACTIVE' && (
+                    <span className="ml-2 text-xs text-ink-subtle">Inactive</span>
+                  )}
                 </TD>
-              </TR>
-            ) : equipment.length === 0 ? (
-              <TR>
-                <TD colSpan={6} className="p-0">
-                  <TableEmptyState
-                    icon={<Cog className="h-5 w-5" />}
-                    title="No equipment found"
-                    description="Register machines before creating maintenance plans or work orders."
-                  />
-                </TD>
-              </TR>
-            ) : (
-              equipment.map((row, idx) => (
-                <TR
-                  key={row.id}
-                  clickable
-                  onClick={() => openDetails(row)}
-                >
-                  <TD className="text-center font-mono text-xs text-ink-tertiary">
-                    {currentPage * pageSize + idx + 1}
-                  </TD>
-                  <TD>
-                    <RefLink>{row.equipmentCode}</RefLink>
-                    {row.recordStatus === 'INACTIVE' && (
-                      <span className="ml-2 text-xs text-ink-subtle">Inactive</span>
-                    )}
-                  </TD>
                   <TD className="font-medium text-ink truncate">{row.equipmentName}</TD>
                   <TD className="truncate text-ink-subtle">{row.location || '—'}</TD>
                   <TD>{operationalBadge(row.operationalStatus)}</TD>
@@ -289,7 +279,6 @@ export function EquipmentPage({
             onPageChange={load}
           />
         )}
-      </div>
 
       <CreateEquipmentModal
         isOpen={isCreateOpen}

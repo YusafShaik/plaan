@@ -1,15 +1,16 @@
-import { useEffect, useState, type FormEvent } from 'react'
-import { Plus, Trash2, X } from 'lucide-react'
-import { Modal } from '../../components/ui/Modal'
-import { Button } from '../../components/ui/Button'
-import { Input } from '../../components/ui/Input'
-import { Select } from '../../components/ui/Select'
-import { DateField } from '../../components/ui/DateField'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { Plus, Trash2 } from 'lucide-react'
 import { Alert } from '../../components/ui/Alert'
-import { Table, THead, TBody, TR, TH, TD } from '../../components/ui/Table'
+import { Badge } from '../../components/ui/Badge'
+import { Button } from '../../components/ui/Button'
+import { DateField } from '../../components/ui/DateField'
+import { Input, Textarea } from '../../components/ui/Input'
+import { Modal, ModalHeader } from '../../components/ui/Modal'
+import { Select } from '../../components/ui/Select'
+import { fieldLabel } from '../../components/ui/fieldStyles'
+import { toast } from '../../lib/feedback'
 import { manufacturingService } from '../../services/manufacturingService'
 import { masterDataService } from '../../services/masterDataService'
-import { toast } from '../../lib/feedback'
 import type { Item, Supplier, Warehouse } from '../../types/masterData'
 import type { CreateSubcontractOrderPayload, SubcontractOrder } from '../../types/manufacturing'
 
@@ -68,57 +69,67 @@ export function CreateSubcontractOrderModal({
       })
       .catch(() => {})
 
-    if (editing) {
-      setJobNumber(editing.jobNumber)
-      setJobDate(editing.jobDate)
-      setExpectedReturnDate(editing.expectedReturnDate || '')
-      setSupplierId(String(editing.supplierId))
-      setIssueWarehouseId(String(editing.issueWarehouseId))
-      setReceiveWarehouseId(String(editing.receiveWarehouseId))
-      setNotes(editing.notes || '')
-      setMaterials(
-        editing.materials.map((m, idx) => ({
-          rowId: `m-${idx}`,
-          itemId: String(m.itemId),
-          quantity: String(m.quantity),
-        }))
-      )
-      setOutputs(
-        editing.outputs.map((o, idx) => ({
-          rowId: `o-${idx}`,
-          itemId: String(o.itemId),
-          quantity: String(o.expectedQuantity),
-        }))
-      )
-      setError(null)
-    } else {
-      setJobDate(new Date().toISOString().split('T')[0])
-      setExpectedReturnDate('')
-      setSupplierId('')
-      setIssueWarehouseId('')
-      setReceiveWarehouseId('')
-      setNotes('')
-      setMaterials([{ rowId: 'm1', itemId: '', quantity: '' }])
-      setOutputs([{ rowId: 'o1', itemId: '', quantity: '' }])
-      setError(null)
-      manufacturingService
-        .getNextSubcontractJobNumber()
-        .then((res) => {
-          if (mounted && res?.nextCode) setJobNumber(res.nextCode)
-        })
-        .catch(() => {
-          if (mounted) setJobNumber('SC-001')
-        })
-    }
+    const timer = setTimeout(() => {
+      if (editing) {
+        setJobNumber(editing.jobNumber)
+        setJobDate(editing.jobDate)
+        setExpectedReturnDate(editing.expectedReturnDate || '')
+        setSupplierId(String(editing.supplierId))
+        setIssueWarehouseId(String(editing.issueWarehouseId))
+        setReceiveWarehouseId(String(editing.receiveWarehouseId))
+        setNotes(editing.notes || '')
+        setMaterials(
+          editing.materials.map((m, idx) => ({
+            rowId: `m-${idx}`,
+            itemId: String(m.itemId),
+            quantity: String(m.quantity),
+          }))
+        )
+        setOutputs(
+          editing.outputs.map((o, idx) => ({
+            rowId: `o-${idx}`,
+            itemId: String(o.itemId),
+            quantity: String(o.expectedQuantity),
+          }))
+        )
+        setError(null)
+      } else {
+        setJobDate(new Date().toISOString().split('T')[0])
+        setExpectedReturnDate('')
+        setSupplierId('')
+        setIssueWarehouseId('')
+        setReceiveWarehouseId('')
+        setNotes('')
+        setMaterials([{ rowId: 'm1', itemId: '', quantity: '' }])
+        setOutputs([{ rowId: 'o1', itemId: '', quantity: '' }])
+        setError(null)
+        manufacturingService
+          .getNextSubcontractJobNumber()
+          .then((res) => {
+            if (mounted && res?.nextCode) setJobNumber(res.nextCode)
+          })
+          .catch(() => {
+            if (mounted) setJobNumber('SC-001')
+          })
+      }
+    }, 0)
     return () => {
       mounted = false
+      clearTimeout(timer)
     }
   }, [isOpen, editing])
 
-  const itemOptions = items.map((it) => ({
-    value: String(it.id),
-    label: `${it.itemCode} — ${it.name}`,
-  }))
+  const itemsMap = useMemo(() => new Map(items.map((it) => [String(it.id), it])), [items])
+
+  const itemOptions = useMemo(
+    () =>
+      items.map((it) => ({
+        value: String(it.id),
+        label: it.name,
+        meta: `${it.itemCode} · ${it.unitOfMeasure}`,
+      })),
+    [items]
+  )
 
   const parseLines = (rows: LineRow[]) =>
     rows
@@ -182,175 +193,216 @@ export function CreateSubcontractOrderModal({
     }
   }
 
-  const renderLineTable = (
+  const renderLineGroup = (
     label: string,
+    addLabel: string,
     rows: LineRow[],
     setRows: (rows: LineRow[]) => void,
     prefix: string
-  ) => (
-    <div className="space-y-2">
-      <div className="flex items-center justify-between">
-        <h3 className="text-sm font-semibold text-ink">{label}</h3>
-        <Button
+  ) => {
+    const selectedCount = rows.filter((r) => Boolean(r.itemId)).length
+    return (
+      <div className="border-t border-hairline/70 pt-5 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <span className={fieldLabel + ' mb-0'}>{label}</span>
+          <span className="text-[11.5px] tabular-nums text-ink-tertiary">
+            {selectedCount} {selectedCount === 1 ? 'item' : 'items'}
+          </span>
+        </div>
+
+        <div className="space-y-2.5">
+          {rows.map((row) => {
+            const uom = row.itemId ? itemsMap.get(row.itemId)?.unitOfMeasure : undefined
+            return (
+              <div key={row.rowId} className="flex items-center gap-2">
+                <div className="flex-1 min-w-0">
+                  <Select
+                    searchable
+                    value={row.itemId}
+                    onChange={(v) =>
+                      setRows(rows.map((r) => (r.rowId === row.rowId ? { ...r, itemId: v } : r)))
+                    }
+                    options={itemOptions}
+                    placeholder="Select item"
+                    disabled={isSubmitting}
+                  />
+                </div>
+
+                <div className="w-32 shrink-0">
+                  <Input
+                    type="number"
+                    min="0.001"
+                    step="any"
+                    inputMode="decimal"
+                    placeholder="Qty"
+                    value={row.quantity}
+                    onChange={(e) =>
+                      setRows(
+                        rows.map((r) =>
+                          r.rowId === row.rowId ? { ...r, quantity: e.target.value } : r
+                        )
+                      )
+                    }
+                    disabled={isSubmitting}
+                    className="[&_input]:tabular-nums [&_input]:pr-11"
+                    rightElement={
+                      uom ? (
+                        <span className="text-[11px] font-medium uppercase text-ink-tertiary">
+                          {uom}
+                        </span>
+                      ) : undefined
+                    }
+                  />
+                </div>
+
+                {rows.length > 1 && (
+                  <button
+                    type="button"
+                    disabled={isSubmitting}
+                    onClick={() => setRows(rows.filter((r) => r.rowId !== row.rowId))}
+                    aria-label="Remove line"
+                    className="flex h-9 w-8 shrink-0 items-center justify-center rounded-md text-ink-tertiary hover:bg-destructive-soft hover:text-destructive transition-colors cursor-pointer"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+            )
+          })}
+        </div>
+
+        <button
           type="button"
-          variant="ghost"
-          size="sm"
+          disabled={isSubmitting}
           onClick={() =>
             setRows([...rows, { rowId: `${prefix}-${Date.now()}`, itemId: '', quantity: '' }])
           }
-          disabled={isSubmitting}
+          className="inline-flex items-center gap-1 text-[13px] font-medium text-primary hover:text-primary-hover cursor-pointer"
         >
           <Plus className="h-3.5 w-3.5" />
-          Add line
-        </Button>
+          {addLabel}
+        </button>
       </div>
-      <Table tableClassName="table-fixed">
-        <THead>
-          <TR>
-            <TH className="w-[58%]">Item</TH>
-            <TH className="w-[28%] text-right">Qty</TH>
-            <TH className="w-[14%]" />
-          </TR>
-        </THead>
-        <TBody>
-          {rows.map((row) => (
-            <TR key={row.rowId}>
-              <TD>
-                <Select
-                  value={row.itemId}
-                  onChange={(v) =>
-                    setRows(rows.map((r) => (r.rowId === row.rowId ? { ...r, itemId: v } : r)))
-                  }
-                  options={itemOptions}
-                  placeholder="Select item"
-                  disabled={isSubmitting}
-                />
-              </TD>
-              <TD>
-                <Input
-                  type="number"
-                  inputMode="decimal"
-                  value={row.quantity}
-                  onChange={(e) =>
-                    setRows(
-                      rows.map((r) =>
-                        r.rowId === row.rowId ? { ...r, quantity: e.target.value } : r
-                      )
-                    )
-                  }
-                  disabled={isSubmitting}
-                  className="text-right tabular-nums"
-                />
-              </TD>
-              <TD className="text-right">
-                <button
-                  type="button"
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-surface-2 hover:text-ink"
-                  onClick={() => {
-                    if (rows.length === 1) {
-                      setRows([{ rowId: `${prefix}-1`, itemId: '', quantity: '' }])
-                      return
-                    }
-                    setRows(rows.filter((r) => r.rowId !== row.rowId))
-                  }}
-                  disabled={isSubmitting}
-                  aria-label="Remove line"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
-              </TD>
-            </TR>
-          ))}
-        </TBody>
-      </Table>
-    </div>
-  )
+    )
+  }
 
   return (
     <Modal
       isOpen={isOpen}
-      onClose={onClose}
-      className="!max-w-[720px] max-h-[92vh] overflow-y-auto p-5 sm:p-7"
+      onClose={() => {
+        if (!isSubmitting) onClose()
+      }}
+      className="!max-w-[560px] max-h-[90vh] overflow-y-auto"
     >
       <form onSubmit={handleSubmit} className="space-y-5">
-        <div className="flex items-center justify-between border-b border-hairline pb-3">
-          <div>
-            <h2 className="text-xl font-bold tracking-tight text-ink">
-              {editing ? 'Edit subcontract job' : 'New subcontract job'}
-            </h2>
-            <p className="mt-0.5 text-sm text-muted-foreground">
-              Send materials to a jobber and receive finished outputs.
-            </p>
-          </div>
-          <button type="button" onClick={onClose} className="rounded-md p-1.5 hover:bg-surface-2">
-            <X className="h-4 w-4 text-muted-foreground" />
-          </button>
-        </div>
+        <ModalHeader
+          title={editing ? 'Edit subcontract job' : 'New subcontract job'}
+          subtitle="Send materials to a jobber and receive finished outputs."
+          badge={
+            editing ? (
+              <Badge variant="warning" size="sm">
+                {jobNumber}
+              </Badge>
+            ) : undefined
+          }
+          onClose={() => {
+            if (!isSubmitting) onClose()
+          }}
+          disabled={isSubmitting}
+        />
 
         {error && <Alert variant="destructive">{error}</Alert>}
 
-        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-          <Input label="Job number" value={jobNumber} disabled readOnly />
-          <DateField
-            label="Job date"
-            value={jobDate}
-            onChange={(e) => setJobDate(e.target.value)}
-            disabled={isSubmitting}
-          />
+        <div className="space-y-4">
           <Select
             label="Supplier / jobber"
+            searchable
             value={supplierId}
             onChange={setSupplierId}
+            placeholder="Select supplier"
             disabled={isSubmitting}
             options={suppliers.map((s) => ({
               value: String(s.id),
-              label: `${s.supplierCode} — ${s.name}`,
+              label: s.name,
+              meta: s.supplierCode,
             }))}
           />
-          <DateField
-            label="Expected return"
-            value={expectedReturnDate}
-            onChange={(e) => setExpectedReturnDate(e.target.value)}
-            disabled={isSubmitting}
-          />
-          <Select
-            label="Issue warehouse"
-            value={issueWarehouseId}
-            onChange={setIssueWarehouseId}
-            disabled={isSubmitting}
-            options={warehouses.map((w) => ({
-              value: String(w.id),
-              label: `${w.warehouseCode} — ${w.name}`,
-            }))}
-          />
-          <Select
-            label="Receive warehouse"
-            value={receiveWarehouseId}
-            onChange={setReceiveWarehouseId}
-            disabled={isSubmitting}
-            options={warehouses.map((w) => ({
-              value: String(w.id),
-              label: `${w.warehouseCode} — ${w.name}`,
-            }))}
-          />
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <Input
+              label="Job number"
+              value={jobNumber}
+              disabled
+              readOnly
+              className="[&_input]:tabular-nums [&_input]:text-ink-subtle"
+              rightElement={<span className="text-[11.5px] text-ink-tertiary">Auto</span>}
+            />
+            <DateField
+              label="Job date"
+              value={jobDate}
+              onChange={(e) => setJobDate(e.target.value)}
+              disabled={isSubmitting}
+            />
+            <DateField
+              label="Expected return"
+              value={expectedReturnDate}
+              onChange={(e) => setExpectedReturnDate(e.target.value)}
+              disabled={isSubmitting}
+            />
+          </div>
+
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+            <Select
+              label="Issue warehouse"
+              value={issueWarehouseId}
+              onChange={setIssueWarehouseId}
+              placeholder="Select source"
+              disabled={isSubmitting}
+              options={warehouses.map((w) => ({
+                value: String(w.id),
+                label: w.name,
+                meta: w.warehouseCode,
+              }))}
+            />
+            <Select
+              label="Receive warehouse"
+              value={receiveWarehouseId}
+              onChange={setReceiveWarehouseId}
+              placeholder="Select destination"
+              disabled={isSubmitting}
+              options={warehouses.map((w) => ({
+                value: String(w.id),
+                label: w.name,
+                meta: w.warehouseCode,
+              }))}
+            />
+          </div>
         </div>
 
-        <Input
-          label="Notes"
+        {renderLineGroup('Materials to send', 'Add material', materials, setMaterials, 'm')}
+        {renderLineGroup('Outputs to receive', 'Add output', outputs, setOutputs, 'o')}
+
+        <Textarea
+          label="Notes (optional)"
+          rows={2}
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
           disabled={isSubmitting}
-          placeholder="Job instructions"
+          placeholder="Optional job instructions..."
         />
 
-        {renderLineTable('Materials to send', materials, setMaterials, 'm')}
-        {renderLineTable('Outputs to receive', outputs, setOutputs, 'o')}
-
-        <div className="flex items-center justify-end gap-2.5 border-t border-hairline pt-3">
-          <Button type="button" variant="secondary" size="sm" onClick={onClose} disabled={isSubmitting}>
+        <div className="flex items-center justify-end gap-2 pt-2">
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => {
+              if (!isSubmitting) onClose()
+            }}
+            disabled={isSubmitting}
+          >
             Cancel
           </Button>
-          <Button type="submit" variant="primary" size="sm" disabled={isSubmitting} isLoading={isSubmitting}>
+          <Button type="submit" variant="primary" disabled={isSubmitting} isLoading={isSubmitting}>
             {editing ? 'Save changes' : 'Save job'}
           </Button>
         </div>

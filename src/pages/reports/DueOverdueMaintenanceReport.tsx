@@ -159,7 +159,7 @@ export function DueOverdueMaintenanceReport({ onBack }: DueOverdueMaintenanceRep
         filters={
           <div className="space-y-4">
             <div>
-              <p className="text-xs font-medium text-ink-subtle mb-2">Due Status</p>
+              <p className="mb-1.5 text-[12px] font-medium leading-none text-ink-subtle">Due Status</p>
               <UnderlineTabs
                 items={[
                   { id: 'all', label: 'All' },
@@ -174,7 +174,7 @@ export function DueOverdueMaintenanceReport({ onBack }: DueOverdueMaintenanceRep
                 }}
               />
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               <Select
                 label="Equipment"
                 value={equipmentId === '' ? '' : equipmentId}
@@ -272,8 +272,7 @@ export function DueOverdueMaintenanceReport({ onBack }: DueOverdueMaintenanceRep
       >
         {error && <Alert variant="destructive">{error}</Alert>}
 
-        <div className="overflow-hidden rounded-lg border border-hairline bg-surface-1">
-          <Table className="border-0 rounded-none shadow-none bg-transparent">
+        <Table variant="list" bare>
             <THead>
               <tr>
                 <TH>Equipment / Plan</TH>
@@ -356,7 +355,7 @@ export function DueOverdueMaintenanceReport({ onBack }: DueOverdueMaintenanceRep
               )}
             </TBody>
           </Table>
-        </div>
+        
       </ReportPageLayout>
 
       <MaintenancePlanDetailsModal

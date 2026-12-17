@@ -174,7 +174,7 @@ export function InspectionSummaryReport({ onBack }: InspectionSummaryReportProps
           isExporting || isLoading || !report || report.summary.totalInspections === 0
         }
         filters={
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             <DateField
               label="From Date"
               value={fromDate}
@@ -283,8 +283,7 @@ export function InspectionSummaryReport({ onBack }: InspectionSummaryReportProps
         {error && <Alert variant="destructive">{error}</Alert>}
 
         <section className="space-y-2">
-          <div className="overflow-hidden rounded-lg border border-hairline bg-surface-1">
-            <Table className="border-0 rounded-none shadow-none bg-transparent">
+          <Table variant="list" bare>
               <THead>
                 <tr>
                   <TH>Item / Inspection</TH>
@@ -365,13 +364,12 @@ export function InspectionSummaryReport({ onBack }: InspectionSummaryReportProps
                 onPageChange={setPage}
               />
             )}
-          </div>
         </section>
 
         {report && report.byItem.length > 0 && (
           <section className="space-y-3 pt-2">
             <h2 className="text-sm font-semibold text-ink">Item-wise quality performance</h2>
-            <div className="rounded-lg border border-hairline bg-surface-1 px-4 py-4 space-y-4">
+            <div className="space-y-4 py-1">
               {report.byItem.map((item) => (
                 <ItemPerformanceBar key={`${item.inspectionType}-${item.itemId}`} item={item} />
               ))}
@@ -429,7 +427,7 @@ function ItemPerformanceBar({ item }: { item: InspectionSummaryItemPerformance }
 
   return (
     <div className="space-y-1.5">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex items-center justify-between gap-4">
         <div className="min-w-0">
           <span className="text-sm font-medium text-ink">{item.itemName}</span>
           <span className="ml-2 text-xs text-ink-subtle">{typeLabel(item.inspectionType)}</span>

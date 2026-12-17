@@ -318,9 +318,11 @@ public class CustomerReceiptServiceImpl implements CustomerReceiptService {
         Customer c = r.getCustomer();
         SalesInvoice inv = r.getSalesInvoice();
         SalesOrder so = inv.getSalesOrder();
-        String currencyStr = so.getCurrency() != null && !so.getCurrency().isBlank()
-                ? so.getCurrency()
-                : (org.getBaseCurrency() != null ? org.getBaseCurrency() : "INR");
+        String currencyStr = LinearPdfBuilder.normalizeCurrencyCode(
+                so.getCurrency() != null && !so.getCurrency().isBlank()
+                        ? so.getCurrency()
+                        : org.getBaseCurrency()
+        );
 
         return LinearPdfBuilder.create("Payment Receipt Advice", r.getReceiptNumber(), org.getName())
                 .subtitle("Accounts Receivable Settlement")

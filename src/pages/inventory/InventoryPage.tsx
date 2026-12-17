@@ -189,7 +189,13 @@ export function InventoryPage() {
         <UnderlineTabs
           items={TABS}
           value={activeTab}
-          onChange={(id) => setActiveTab(id as InventoryTab)}
+          onChange={(id) => {
+            if (id !== 'ledger') {
+              setLedgerItemId(null)
+              setLedgerWarehouseId(null)
+            }
+            setActiveTab(id as InventoryTab)
+          }}
         />
       </header>
 

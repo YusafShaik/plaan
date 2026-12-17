@@ -184,7 +184,7 @@ export function RejectionReport({ onBack }: RejectionReportProps) {
         }
         filters={
           <div className="space-y-3">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               <DateField
                 label="From Date"
                 value={fromDate}
@@ -257,7 +257,7 @@ export function RejectionReport({ onBack }: RejectionReportProps) {
               />
             </div>
             <div>
-              <p className="text-xs font-medium text-ink-subtle mb-2">Inspection Type</p>
+              <p className="mb-1.5 text-[12px] font-medium leading-none text-ink-subtle">Inspection Type</p>
               <UnderlineTabs
                 items={[
                   { id: 'all', label: 'All Types' },
@@ -330,8 +330,7 @@ export function RejectionReport({ onBack }: RejectionReportProps) {
         {error && <Alert variant="destructive">{error}</Alert>}
 
         <section className="space-y-2">
-          <div className="overflow-hidden rounded-lg border border-hairline bg-surface-1">
-            <Table className="border-0 rounded-none shadow-none bg-transparent">
+          <Table variant="list" bare>
               <THead>
                 <tr>
                   <TH>Item / Source</TH>
@@ -381,19 +380,19 @@ export function RejectionReport({ onBack }: RejectionReportProps) {
                 )}
               </TBody>
             </Table>
-          </div>
+          
         </section>
 
         {report && report.remarks.length > 0 && (
           <section className="space-y-3 pt-2">
             <h2 className="text-sm font-semibold text-ink">Rejection remarks</h2>
-            <div className="rounded-lg border border-hairline bg-surface-1 divide-y divide-hairline">
+            <div className="divide-y divide-hairline">
               {report.remarks.map((row) => (
                 <button
                   key={`remark-${row.inspectionType}-${row.id}`}
                   type="button"
                   onClick={() => openInspection(row)}
-                  className="flex w-full items-start gap-3 px-4 py-3.5 text-left hover:bg-surface-2 transition-colors cursor-pointer"
+                  className="flex w-full items-start gap-4 px-4 py-3.5 text-left hover:bg-surface-2 transition-colors cursor-pointer"
                 >
                   <AlertTriangle className="h-4 w-4 text-destructive shrink-0 mt-0.5" />
                   <div className="min-w-0 flex-1">

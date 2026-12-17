@@ -89,111 +89,107 @@ export function ExpenseDetailsModal({
 
   return (
     <Drawer isOpen={isOpen} onClose={onClose} width="md">
-      <div className="space-y-5">
-        <div className="flex items-start justify-between gap-4 border-b border-hairline pb-4">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h2 className="tabular-nums text-xl font-semibold tracking-[-0.4px] text-ink">
-                {expense.expenseNumber}
-              </h2>
-              <Badge variant={isPosted ? 'success' : 'neutral'}>
-                {isPosted ? 'Posted' : 'Draft'}
-              </Badge>
-            </div>
-            <p className="mt-1 text-sm font-medium text-ink">
-              {expense.categoryName} ·{' '}
-              <span className="tabular-nums">{formatMoney(expense.amount, currency, 2)}</span>
-            </p>
-          </div>
+      <div className="space-y-6 pb-2">
+        <div className="flex items-center justify-between">
+          <span className="text-[12px] text-ink-tertiary">Expense</span>
+          <DrawerCloseButton onClick={onClose} />
+        </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            {!isPosted && (
-              <>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  disabled={isProcessing}
-                  onClick={() => {
-                    onEdit?.(expense)
-                    onClose()
-                  }}
-                >
-                  <Edit className="h-3.5 w-3.5" />
-                  Edit draft
-                </Button>
-                <Button
-                  type="button"
-                  variant="primary"
-                  size="sm"
-                  disabled={isProcessing}
-                  onClick={() => void handlePost()}
-                >
-                  <CheckCircle2 className="h-3.5 w-3.5" />
-                  Post expense
-                </Button>
-              </>
-            )}
-            <DrawerCloseButton onClick={onClose} />
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h2 className="tabular-nums text-[22px] font-normal tracking-tight text-ink">
+              {formatMoney(expense.amount, currency, 2)}
+            </h2>
+            <Badge variant={isPosted ? 'success' : 'neutral'} size="sm">
+              {isPosted ? 'Posted' : 'Draft'}
+            </Badge>
           </div>
+          <p className="text-sm text-ink-subtle">
+            <span className="font-medium text-ink">{expense.categoryName}</span>
+            {' · '}
+            <span className="tabular-nums">{expense.expenseNumber}</span>
+          </p>
+
+          {!isPosted && (
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={isProcessing}
+                onClick={() => {
+                  onEdit?.(expense)
+                  onClose()
+                }}
+              >
+                <Edit className="h-3.5 w-3.5" />
+                Edit draft
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                disabled={isProcessing}
+                onClick={() => void handlePost()}
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                Post expense
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={isProcessing}
+                onClick={() => void handleDelete()}
+                className="text-destructive hover:bg-destructive-soft"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Delete
+              </Button>
+            </div>
+          )}
         </div>
 
         {error && <Alert variant="destructive">{error}</Alert>}
 
-        <div className="grid grid-cols-2 gap-3 rounded-md border border-hairline bg-surface-2 p-3.5 text-xs">
-          <div>
+        <div className="divide-y divide-hairline/60 border-y border-hairline/60 text-[13px]">
+          <div className="flex items-center justify-between py-2.5 gap-4">
             <span className="text-ink-subtle">Expense date</span>
-            <p className="mt-1 font-medium tabular-nums text-ink">
-              {formatShortDate(expense.expenseDate)}
-            </p>
+            <span className="tabular-nums text-ink">{formatShortDate(expense.expenseDate)}</span>
           </div>
-          <div>
+          <div className="flex items-center justify-between py-2.5 gap-4">
             <span className="text-ink-subtle">Category</span>
-            <p className="mt-1 font-semibold text-ink">{expense.categoryName}</p>
+            <span className="font-medium text-ink">{expense.categoryName}</span>
           </div>
-          <div>
+          <div className="flex items-center justify-between py-2.5 gap-4">
             <span className="text-ink-subtle">Payment method</span>
-            <p className="mt-1 font-medium text-ink">
-              {PAYMENT_METHOD_LABELS[expense.paymentMethod]}
-            </p>
+            <span className="text-ink">{PAYMENT_METHOD_LABELS[expense.paymentMethod]}</span>
           </div>
-          <div>
-            <span className="text-ink-subtle">Amount</span>
-            <p className="mt-1 font-semibold tabular-nums text-ink">
-              {formatMoney(expense.amount, currency, 2)}
-            </p>
+          <div className="flex items-start justify-between py-2.5 gap-4">
+            <span className="text-ink-subtle shrink-0">Description</span>
+            <span className="font-medium text-ink text-right">{expense.description}</span>
           </div>
-        </div>
-
-        <div className="rounded-md border border-hairline bg-surface-2 p-3.5 text-xs space-y-3">
-          <div>
-            <span className="text-ink-subtle font-medium">Description</span>
-            <p className="mt-1 text-sm font-medium text-ink">{expense.description}</p>
-          </div>
-
-          {(expense.paidTo || expense.paymentReference) && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 border-t border-hairline pt-3">
-              <div>
-                <span className="text-ink-subtle">Paid to</span>
-                <p className="mt-0.5 font-medium text-ink">{expense.paidTo || '—'}</p>
-              </div>
-              <div>
-                <span className="text-ink-subtle">Payment reference</span>
-                <p className="mt-0.5 font-medium tabular-nums text-ink">
-                  {expense.paymentReference || '—'}
-                </p>
-              </div>
+          {expense.paidTo && (
+            <div className="flex items-center justify-between py-2.5 gap-4">
+              <span className="text-ink-subtle">Paid to</span>
+              <span className="text-ink">{expense.paidTo}</span>
+            </div>
+          )}
+          {expense.paymentReference && (
+            <div className="flex items-center justify-between py-2.5 gap-4">
+              <span className="text-ink-subtle">Payment reference</span>
+              <span className="tabular-nums text-ink">{expense.paymentReference}</span>
             </div>
           )}
         </div>
 
         {expense.hasAttachment && (
-          <div className="rounded-md border border-hairline bg-surface-2 p-3.5 text-xs space-y-2">
-            <p className="font-medium text-ink-subtle">Bill / receipt attachment</p>
+          <div className="space-y-2">
+            <p className="text-[12px] text-ink-tertiary">Bill / receipt attachment</p>
             <button
               type="button"
               onClick={() => void handleDownload()}
-              className="flex w-full items-center gap-2 rounded-lg border border-hairline bg-surface-1 px-3 py-2 text-xs font-medium text-ink hover:bg-surface-2 transition-colors cursor-pointer"
+              className="flex w-full items-center gap-2 rounded-md border border-hairline bg-surface-1 px-3 py-2 text-xs font-medium text-ink hover:bg-surface-2 transition-colors cursor-pointer"
             >
               <FileText className="h-3.5 w-3.5 text-ink-subtle shrink-0" />
               <span className="truncate">{expense.attachmentFileName || 'Download attachment'}</span>
@@ -203,25 +199,9 @@ export function ExpenseDetailsModal({
         )}
 
         {expense.notes && (
-          <div className="rounded-md border border-hairline bg-surface-2 p-3.5">
-            <p className="text-xs font-medium text-ink-subtle mb-1">Notes</p>
-            <p className="text-sm text-ink whitespace-pre-wrap">{expense.notes}</p>
-          </div>
-        )}
-
-        {!isPosted && (
-          <div className="flex items-center justify-start border-t border-hairline pt-4">
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              disabled={isProcessing}
-              onClick={() => void handleDelete()}
-              className="text-destructive hover:text-destructive"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              Delete draft
-            </Button>
+          <div className="space-y-1 pt-2 border-t border-hairline/60">
+            <p className="text-[12px] text-ink-tertiary">Notes</p>
+            <p className="text-[13px] text-ink whitespace-pre-wrap">{expense.notes}</p>
           </div>
         )}
       </div>

@@ -1,8 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { X } from 'lucide-react'
-import { Modal } from '../../components/ui/Modal'
+import { Modal, ModalHeader, ModalFooter } from '../../components/ui/Modal'
 import { Button } from '../../components/ui/Button'
-import { Input } from '../../components/ui/Input'
+import { Input, Textarea } from '../../components/ui/Input'
 import { Select } from '../../components/ui/Select'
 import { DateField } from '../../components/ui/DateField'
 import { Alert } from '../../components/ui/Alert'
@@ -56,48 +55,51 @@ export function CreateEquipmentModal({
     let mounted = true
     if (!isOpen) return
 
-    setError(null)
+    const timer = window.setTimeout(() => {
+      setError(null)
 
-    if (equipmentToEdit) {
-      setEquipmentCode(equipmentToEdit.equipmentCode)
-      setEquipmentName(equipmentToEdit.equipmentName)
-      setManufacturer(equipmentToEdit.manufacturer || '')
-      setModelNumber(equipmentToEdit.modelNumber || '')
-      setSerialNumber(equipmentToEdit.serialNumber || '')
-      setLocation(equipmentToEdit.location || '')
-      setInstallationDate(equipmentToEdit.installationDate || '')
-      setDescription(equipmentToEdit.description || '')
-      setOperationalStatus(equipmentToEdit.operationalStatus)
-      setRecordStatus(equipmentToEdit.recordStatus)
-      setIsLoading(false)
-      return
-    }
+      if (equipmentToEdit) {
+        setEquipmentCode(equipmentToEdit.equipmentCode)
+        setEquipmentName(equipmentToEdit.equipmentName)
+        setManufacturer(equipmentToEdit.manufacturer || '')
+        setModelNumber(equipmentToEdit.modelNumber || '')
+        setSerialNumber(equipmentToEdit.serialNumber || '')
+        setLocation(equipmentToEdit.location || '')
+        setInstallationDate(equipmentToEdit.installationDate || '')
+        setDescription(equipmentToEdit.description || '')
+        setOperationalStatus(equipmentToEdit.operationalStatus)
+        setRecordStatus(equipmentToEdit.recordStatus)
+        setIsLoading(false)
+        return
+      }
 
-    setEquipmentName('')
-    setManufacturer('')
-    setModelNumber('')
-    setSerialNumber('')
-    setLocation('')
-    setInstallationDate('')
-    setDescription('')
-    setOperationalStatus('OPERATIONAL')
-    setRecordStatus('ACTIVE')
-    setIsLoading(true)
+      setEquipmentName('')
+      setManufacturer('')
+      setModelNumber('')
+      setSerialNumber('')
+      setLocation('')
+      setInstallationDate('')
+      setDescription('')
+      setOperationalStatus('OPERATIONAL')
+      setRecordStatus('ACTIVE')
+      setIsLoading(true)
 
-    maintenanceService
-      .getNextEquipmentCode()
-      .then((res) => {
-        if (mounted) setEquipmentCode(res.nextCode)
-      })
-      .catch((err: unknown) => {
-        if (mounted) setError(err instanceof Error ? err.message : 'Failed to load next code')
-      })
-      .finally(() => {
-        if (mounted) setIsLoading(false)
-      })
+      maintenanceService
+        .getNextEquipmentCode()
+        .then((res) => {
+          if (mounted) setEquipmentCode(res.nextCode)
+        })
+        .catch((err: unknown) => {
+          if (mounted) setError(err instanceof Error ? err.message : 'Failed to load next code')
+        })
+        .finally(() => {
+          if (mounted) setIsLoading(false)
+        })
+    }, 0)
 
     return () => {
       mounted = false
+      window.clearTimeout(timer)
     }
   }, [isOpen, equipmentToEdit])
 
@@ -155,23 +157,12 @@ export function CreateEquipmentModal({
       className="!max-w-[640px] max-h-[92vh] overflow-y-auto p-5 sm:p-7"
     >
       <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="flex items-start justify-between border-b border-hairline pb-3.5">
-          <div>
-            <p className="text-xs font-semibold text-ink-subtle uppercase tracking-wider mb-0.5">
-              Maintenance / Equipment / {isEditing ? equipmentCode : 'New'}
-            </p>
-            <h2 className="text-xl font-semibold tracking-[-0.4px] text-ink">
-              {isEditing ? 'Edit Equipment' : 'Register Equipment'}
-            </h2>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-md p-1.5 text-ink-subtle hover:bg-surface-2 hover:text-ink transition-colors cursor-pointer"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
+        <ModalHeader
+          title={isEditing ? 'Edit equipment' : 'Register equipment'}
+          subtitle={`Maintenance · Equipment · ${isEditing ? equipmentCode : 'New'}`}
+          onClose={onClose}
+          disabled={isSubmitting}
+        />
 
         {error && <Alert variant="destructive">{error}</Alert>}
 
@@ -187,35 +178,30 @@ export function CreateEquipmentModal({
             value={equipmentName}
             onChange={(e) => setEquipmentName(e.target.value)}
             disabled={isLoading || isSubmitting}
-            placeholder="Wood Cutting Machine"
           />
           <Input
             label="Manufacturer"
             value={manufacturer}
             onChange={(e) => setManufacturer(e.target.value)}
             disabled={isLoading || isSubmitting}
-            placeholder="Manufacturer name"
           />
           <Input
             label="Model Number"
             value={modelNumber}
             onChange={(e) => setModelNumber(e.target.value)}
             disabled={isLoading || isSubmitting}
-            placeholder="Machine model"
           />
           <Input
             label="Serial Number"
             value={serialNumber}
             onChange={(e) => setSerialNumber(e.target.value)}
             disabled={isLoading || isSubmitting}
-            placeholder="Machine serial number"
           />
           <Input
             label="Location"
             value={location}
             onChange={(e) => setLocation(e.target.value)}
             disabled={isLoading || isSubmitting}
-            placeholder="Cutting Area"
           />
           <DateField
             label="Installation Date"
@@ -232,21 +218,13 @@ export function CreateEquipmentModal({
           />
         </div>
 
-        <div className="w-full">
-          <div className="group relative flex min-h-[5.5rem] w-full flex-col justify-start px-3.5 py-2 rounded-md border bg-surface-2 border-hairline">
-            <span className="text-xs font-medium text-ink-subtle select-none leading-none">
-              Description
-            </span>
-            <textarea
-              rows={3}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              disabled={isLoading || isSubmitting}
-              placeholder="Additional equipment details..."
-              className="mt-1.5 w-full border-0 bg-transparent p-0 text-sm font-medium text-ink placeholder:text-ink-tertiary focus:outline-none resize-none disabled:cursor-not-allowed"
-            />
-          </div>
-        </div>
+        <Textarea
+          label="Description"
+          rows={3}
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          disabled={isLoading || isSubmitting}
+        />
 
         <div>
           <p className="text-xs font-medium text-ink-subtle mb-2">Record Status</p>
@@ -276,14 +254,14 @@ export function CreateEquipmentModal({
           </div>
         </div>
 
-        <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-hairline">
+        <ModalFooter>
           <Button type="button" variant="secondary" onClick={onClose} disabled={isSubmitting}>
             Cancel
           </Button>
           <Button type="submit" variant="primary" disabled={isLoading || isSubmitting}>
             {isSubmitting ? 'Saving...' : isEditing ? 'Save Changes' : 'Save Equipment'}
           </Button>
-        </div>
+        </ModalFooter>
       </form>
     </Modal>
   )

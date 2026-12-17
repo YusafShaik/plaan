@@ -178,7 +178,7 @@ export function PendingDispatchesReport({ onBack }: PendingDispatchesReportProps
         filters={
           <div className="space-y-4">
             <div>
-              <p className="text-xs font-medium text-ink-subtle mb-2">
+              <p className="mb-1.5 text-[12px] font-medium leading-none text-ink-subtle">
                 Delivery Status
               </p>
               <UnderlineTabs
@@ -196,7 +196,7 @@ export function PendingDispatchesReport({ onBack }: PendingDispatchesReportProps
                 }}
               />
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               <Select
                 label="Customer"
                 value={customerId === '' ? '' : customerId}
@@ -289,7 +289,6 @@ export function PendingDispatchesReport({ onBack }: PendingDispatchesReportProps
         footer={
           report ? (
             <TablePagination
-              className="rounded-lg border border-hairline"
               page={page}
               totalPages={report.lines.totalPages}
               totalElements={report.lines.totalElements}
@@ -307,8 +306,7 @@ export function PendingDispatchesReport({ onBack }: PendingDispatchesReportProps
       >
         {error && <Alert variant="destructive">{error}</Alert>}
 
-        <div className="overflow-hidden rounded-lg border border-hairline bg-surface-1">
-          <Table className="border-0 rounded-none shadow-none bg-transparent">
+        <Table variant="list" bare>
             <THead>
               <tr>
                 <TH>Order / Product</TH>
@@ -396,18 +394,18 @@ export function PendingDispatchesReport({ onBack }: PendingDispatchesReportProps
               )}
             </TBody>
           </Table>
-        </div>
+        
 
         {report && report.lines.content.length > 0 && (
           <div className="mt-5 space-y-3">
             <h2 className="text-sm font-semibold text-ink">Dispatch readiness</h2>
-            <ul className="rounded-lg border border-hairline bg-surface-1 divide-y divide-hairline">
+            <ul className="divide-y divide-hairline">
               {report.lines.content.map((row) => (
                 <li key={`ready-${row.salesOrderItemId}`}>
                   <button
                     type="button"
                     onClick={() => void openSo(row)}
-                    className="flex w-full items-start gap-3 px-4 py-3.5 text-left hover:bg-surface-2 transition-colors cursor-pointer"
+                    className="flex w-full items-start gap-4 px-4 py-3.5 text-left hover:bg-surface-2 transition-colors cursor-pointer"
                   >
                     {row.readyForDispatch ? (
                       <CheckCircle2 className="h-4 w-4 text-success shrink-0 mt-0.5" />

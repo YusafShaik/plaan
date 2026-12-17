@@ -1,11 +1,13 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Menu, Search } from 'lucide-react'
 import { Sidebar } from './Sidebar'
-import { useThemeMode } from '../../hooks/useThemeMode'
+import { TopBar } from './TopBar'
 import { CommandPalette } from './CommandPalette'
 import { ContentCanvas } from './ContentCanvas'
 import { Button } from '../ui/Button'
 import { Input } from '../ui/Input'
+import { PageHeader } from '../ui/PageHeader'
+import { Checkbox } from '../ui/Checkbox'
 import { orgConfigService } from '../../services/orgConfigService'
 import { toast } from '../../lib/feedback'
 import { DashboardPage } from '../../pages/dashboard/DashboardPage'
@@ -22,6 +24,7 @@ import { MaintenancePage } from '../../pages/maintenance/MaintenancePage'
 import { ReportsPage } from '../../pages/reports/ReportsPage'
 import { ApprovalsPage } from '../../pages/approvals/ApprovalsPage'
 import { FlowStudioPage } from '../../pages/platform/FlowStudioPage'
+import { DesignGalleryPage } from '../../pages/design/DesignGalleryPage'
 import { TeamAndRolesPage } from '../../pages/team/TeamAndRolesPage'
 import { useAuth } from '../../hooks/useAuth'
 import { canAccessFlowStudio, isOrgAdminUser, isTabAccessible } from '../../lib/moduleAccess'
@@ -49,6 +52,7 @@ const VALID_TABS = new Set([
   'team',
   'customize',
   'settings',
+  'design-system',
 ])
 
 function readHashRoute(): { tab: string; reportId: string | null; section: string | null } {
@@ -76,7 +80,6 @@ function writeHashRoute(tab: string, reportId?: string | null, section?: string 
 
 function SettingsView() {
   const { user, organization, orgConfig, refreshOrgConfig } = useAuth()
-  const { isDark, toggle } = useThemeMode()
   const isAdmin = isOrgAdminUser(user)
   const settings = orgConfig?.workspaceSettings
   const [supplierPrefix, setSupplierPrefix] = useState(settings?.supplierCodePrefix ?? 'SUP-')
@@ -89,13 +92,16 @@ function SettingsView() {
   const [saving, setSaving] = useState(false)
 
   useEffect(() => {
-    setSupplierPrefix(settings?.supplierCodePrefix ?? 'SUP-')
-    setWarehousePrefix(settings?.warehouseCodePrefix ?? 'WH-')
-    setTaxEnabled(settings?.taxEnabled ?? false)
-    setGstin(settings?.gstin ?? '')
-    setDefaultGstPercent(
-      settings?.defaultGstPercent != null ? String(settings.defaultGstPercent) : ''
-    )
+    const timer = window.setTimeout(() => {
+      setSupplierPrefix(settings?.supplierCodePrefix ?? 'SUP-')
+      setWarehousePrefix(settings?.warehouseCodePrefix ?? 'WH-')
+      setTaxEnabled(settings?.taxEnabled ?? false)
+      setGstin(settings?.gstin ?? '')
+      setDefaultGstPercent(
+        settings?.defaultGstPercent != null ? String(settings.defaultGstPercent) : ''
+      )
+    }, 0)
+    return () => window.clearTimeout(timer)
   }, [settings])
 
   const handleSaveWorkspace = async (e: FormEvent) => {
@@ -127,18 +133,14 @@ function SettingsView() {
   }
 
   return (
-    <ContentCanvas className="space-y-8 pt-2">
-      <div>
-        <h1 className="text-headline text-ink">
-          Settings
-        </h1>
-        <p className="mt-1.5 text-sm text-ink-subtle max-w-xl">
-          Workspace details, document series, and tax profile foundation.
-        </p>
-      </div>
+    <ContentCanvas className="space-y-6 pt-1">
+      <PageHeader
+        title="Settings"
+        description="Workspace details, document series, and tax profile foundation."
+      />
 
       <div className="grid grid-cols-1 md:grid-cols-2 items-start gap-4">
-        <section className="rounded-md border border-hairline bg-surface-1 p-6 space-y-3">
+        <section className="rounded-lg border border-hairline bg-surface-1 p-6 space-y-3">
           <h2 className="text-sm font-medium text-ink">Workspace</h2>
           <dl className="divide-y divide-hairline text-sm">
             <div className="flex justify-between gap-4 py-2.5">
@@ -158,19 +160,14 @@ function SettingsView() {
           </dl>
         </section>
 
-        <section className="rounded-md border border-hairline bg-surface-1 p-6 space-y-3">
+        <section className="rounded-lg border border-hairline bg-surface-1 p-6 space-y-3">
           <h2 className="text-sm font-medium text-ink">Appearance &amp; shortcuts</h2>
           <div className="divide-y divide-hairline">
             <div className="flex items-center justify-between pb-3">
               <div>
                 <p className="text-sm font-medium text-ink">Theme</p>
-                <p className="text-xs text-ink-subtle">
-                  Currently using {isDark ? 'Dark' : 'Light'} mode
-                </p>
+                <p className="text-xs text-ink-subtle">Mercury light theme (only mode)</p>
               </div>
-              <Button variant="secondary" size="sm" onClick={toggle}>
-                Switch to {isDark ? 'Light' : 'Dark'}
-              </Button>
             </div>
             <div className="pt-3 space-y-2 text-xs text-ink-subtle">
               <div className="flex items-center justify-between">
@@ -237,16 +234,12 @@ function SettingsView() {
             />
           </div>
 
-          <label className="flex items-center gap-2.5 text-sm text-ink cursor-pointer">
-            <input
-              type="checkbox"
-              checked={taxEnabled}
-              onChange={(e) => setTaxEnabled(e.target.checked)}
-              disabled={saving}
-              className="h-4 w-4 accent-ink cursor-pointer"
-            />
-            <span>Enable tax profile (GST foundation)</span>
-          </label>
+          <Checkbox
+            label="Enable tax profile (GST foundation)"
+            checked={taxEnabled}
+            onChange={(e) => setTaxEnabled(e.target.checked)}
+            disabled={saving}
+          />
 
           {taxEnabled && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
@@ -296,10 +289,13 @@ export function AppLayout({ children }: AppLayoutProps) {
 
   useEffect(() => {
     if (!isTabAccessible(user, orgConfig, activeTab)) {
-      setActiveTab('dashboard')
-      setNavReportId(null)
-      setNavSection(null)
-      writeHashRoute('dashboard')
+      const timer = window.setTimeout(() => {
+        setActiveTab('dashboard')
+        setNavReportId(null)
+        setNavSection(null)
+        writeHashRoute('dashboard')
+      }, 0)
+      return () => window.clearTimeout(timer)
     }
   }, [activeTab, user, orgConfig])
 
@@ -364,12 +360,13 @@ export function AppLayout({ children }: AppLayoutProps) {
       />
 
       <main className="flex-1 flex flex-col h-screen overflow-y-auto bg-canvas min-w-0">
-        {/* Compact mobile bar */}
-        <div className="flex items-center justify-between border-b border-hairline bg-canvas px-4 py-2.5 lg:hidden sticky top-0 z-20">
+        <TopBar onOpenCommandPalette={() => setIsPaletteOpen(true)} />
+
+        <div className="flex items-center justify-between border-b border-hairline bg-surface-1 px-4 py-2.5 lg:hidden sticky top-0 z-20">
           <button
             type="button"
             onClick={() => setIsMobileNavOpen(true)}
-            className="inline-flex items-center gap-2 rounded-md border border-hairline bg-surface-1 px-2.5 py-1.5 text-xs font-medium text-ink hover:border-hairline-strong cursor-pointer"
+            className="inline-flex items-center gap-2 rounded-full border border-hairline bg-surface-1 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer"
           >
             <Menu className="h-4 w-4" />
             <span>Menu</span>
@@ -377,14 +374,14 @@ export function AppLayout({ children }: AppLayoutProps) {
           <button
             type="button"
             onClick={() => setIsPaletteOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-md border border-hairline bg-surface-1 px-2.5 py-1.5 text-xs text-ink-subtle hover:border-hairline-strong cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-full border border-hairline bg-surface-1 px-3 py-1.5 text-xs text-ink-subtle hover:bg-surface-2 cursor-pointer"
           >
             <Search className="h-3.5 w-3.5" />
-            <span>Jump (⌘K)</span>
+            <span>Search</span>
           </button>
         </div>
 
-        <section className="flex-1 px-4 sm:px-6 lg:px-8 py-6 w-full">
+        <section className="flex-1 px-4 sm:px-6 lg:px-10 py-8 w-full">
           {children ? (
             children
           ) : activeTab === 'dashboard' ? (
@@ -436,6 +433,8 @@ export function AppLayout({ children }: AppLayoutProps) {
               initialReportId={navReportId}
               onInitialReportConsumed={clearNavHints}
             />
+          ) : activeTab === 'design-system' ? (
+            <DesignGalleryPage />
           ) : (
             <SettingsView />
           )}
@@ -452,7 +451,7 @@ export function AppLayout({ children }: AppLayoutProps) {
           aria-live="polite"
           className="fixed bottom-4 right-4 z-[250] flex items-center gap-2 rounded-md border border-hairline-strong bg-surface-3 px-3 py-1.5 text-xs text-ink shadow-panel"
         >
-          <kbd className="font-mono text-primary-hover font-medium">G</kbd>
+          <kbd className="text-primary-hover font-medium tabular-nums">G</kbd>
           <span className="text-ink-subtle">→ D Dash · P Proc · I Inv · M Mfg · Q QC · C CRM · S Sales · F Fin</span>
         </div>
       )}

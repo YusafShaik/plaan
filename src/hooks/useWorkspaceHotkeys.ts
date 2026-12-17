@@ -33,7 +33,7 @@ function hasOpenDialog(): boolean {
 }
 
 /**
- * Global Linear keyboard shortcuts:
+ * Global workspace keyboard shortcuts:
  * - G + <key> chord navigation
  * - C contextual create on the active view
  * - / focus active SearchInput

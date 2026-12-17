@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react'
-import { X, AlertCircle } from 'lucide-react'
-import { Modal } from '../../components/ui/Modal'
+import { AlertCircle } from 'lucide-react'
+import { Modal, ModalHeader, ModalFooter } from '../../components/ui/Modal'
 import { Button } from '../../components/ui/Button'
+import { Input, ReadOnlyField, Textarea } from '../../components/ui/Input'
 import { DateField } from '../../components/ui/DateField'
 import { Table, THead, TBody, TR, TH, TD } from '../../components/ui/Table'
 import { toast } from '../../lib/feedback'
@@ -208,24 +209,15 @@ export function RecordMaterialConsumptionModal({
       className="!max-w-[740px] max-h-[92vh] overflow-y-auto p-5 sm:p-7"
     >
       <div className="space-y-4">
-        {/* Header matching Screenshot 2 */}
-        <div className="flex items-center justify-between pb-3 border-b border-hairline">
-          <div>
-            <h2 className="text-xl font-semibold tracking-[-0.4px] text-ink">
-              {initialDraft
-                ? `Edit material consumption (${consumptionNumber})`
-                : 'Record material consumption'}
-            </h2>
-          </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex h-8 w-8 items-center justify-center rounded-md border border-hairline bg-surface-2 text-ink-subtle hover:bg-surface-2 hover:text-ink transition-colors cursor-pointer"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
+        <ModalHeader
+          title={
+            initialDraft
+              ? `Edit material consumption (${consumptionNumber})`
+              : 'Record material consumption'
+          }
+          onClose={onClose}
+          disabled={isSubmitting}
+        />
 
         {/* Feedback banners */}
         {error && (
@@ -237,15 +229,12 @@ export function RecordMaterialConsumptionModal({
 
         {/* Form Body */}
         <div className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="flex min-h-14 w-full flex-col justify-center rounded-md border border-hairline bg-surface-2 px-3.5 py-2 select-none">
-              <span className="text-xs font-medium text-ink-subtle leading-none">
-                Consumption number
-              </span>
-              <span className="mt-1 text-sm font-medium tabular-nums text-ink">
-                {consumptionNumber}
-              </span>
-            </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <ReadOnlyField
+              label="Consumption number"
+              value={consumptionNumber}
+              valueClassName="tabular-nums"
+            />
 
             <DateField
               label="Consumption date *"
@@ -254,18 +243,14 @@ export function RecordMaterialConsumptionModal({
             />
           </div>
 
-          <div className="flex min-h-14 w-full flex-col justify-center rounded-md border border-hairline bg-surface-2 px-3.5 py-2 select-none">
-            <span className="text-xs font-medium text-ink-subtle leading-none">
-              Production order
-            </span>
-            <span className="mt-1 text-sm font-medium tabular-nums text-ink">
-              {order.orderNumber}
-            </span>
-          </div>
+          <ReadOnlyField
+            label="Production order"
+            value={order.orderNumber}
+            valueClassName="tabular-nums"
+          />
 
-          {/* Table matching Screenshot 2: Material | Available in production | Consume Qty | Remaining */}
           <div className="space-y-2.5 pt-1">
-            <Table>
+            <Table variant="list" bare>
               <THead>
                 <tr>
                   <TH className="py-2.5">Material</TH>
@@ -289,17 +274,18 @@ export function RecordMaterialConsumptionModal({
                           {formatQuantity(r.availableInProduction)}
                         </TD>
                         <TD className="py-2.5 px-3 text-right">
-                          <input
+                          <Input
+                            dense
                             type="number"
                             min="0"
                             step="any"
                             placeholder="0"
                             value={r.consumeQuantity}
                             onChange={(e) => handleRowQuantityChange(r.materialId, e.target.value)}
-                            className={`flex h-8 w-28 ml-auto rounded-md border px-2.5 text-right tabular-nums text-xs focus:outline-none transition-colors ${
+                            className={`w-28 ml-auto [&_input]:text-right [&_input]:tabular-nums ${
                               isExceeding
-                                ? 'border-destructive bg-destructive-soft text-destructive focus:border-destructive'
-                                : 'border-hairline bg-surface-2 text-ink focus:border-primary focus:ring-1 focus:ring-primary'
+                                ? '[&_input]:border-destructive [&_input]:bg-destructive-soft [&_input]:text-destructive'
+                                : ''
                             }`}
                           />
                         </TD>
@@ -327,21 +313,15 @@ export function RecordMaterialConsumptionModal({
           </div>
 
           {/* Notes */}
-          <div className="flex min-h-14 w-full flex-col rounded-lg border border-hairline bg-surface-1 px-3.5 py-2 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25">
-            <span className="text-xs font-medium text-ink-subtle leading-none">
-              Notes
-            </span>
-            <textarea
-              rows={2}
-              placeholder="Optional consumption notes..."
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              className="mt-1 w-full resize-none border-0 bg-transparent p-0 text-sm font-medium text-ink placeholder:text-ink-tertiary focus:outline-none focus:ring-0"
-            />
-          </div>
+          <Textarea
+            label="Notes"
+            rows={2}
+            placeholder="Optional consumption notes..."
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+          />
 
-          {/* Bottom Actions */}
-          <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-hairline">
+          <ModalFooter>
             <Button
               type="button"
               variant="ghost"
@@ -367,7 +347,7 @@ export function RecordMaterialConsumptionModal({
             >
               <span>{isSubmitting ? 'Posting...' : 'Post consumption'}</span>
             </Button>
-          </div>
+          </ModalFooter>
         </div>
       </div>
     </Modal>

@@ -1,7 +1,7 @@
 # Plaan — Industry Personas, Gaps & Flexible Feature Roadmap
 
 **Audience:** Product, design, engineering  
-**Source of truth for UI:** [`Design.md`](Design.md) + `.cursor/rules/design-system.mdc`  
+**Source of truth for UI:** [`mercury.design.md`](mercury.design.md) + `.cursor/rules/design-system.mdc`  
 **Source of truth for modules/presets:** `OrganizationConfigServiceImpl`, Flow Studio, `moduleAccess.ts`
 
 This document interviews representative operators across industries Plaan targets, maps what they need vs what we ship today, and defines **customizable** capabilities so one product stays flexible without forking per customer. Every new feature must pass the **Design gate** at the end.
@@ -253,7 +253,7 @@ When adding a feature, choose the **lowest** layer that works:
 
 ## 6. Design gate (mandatory for every feature above)
 
-From [`Design.md`](Design.md):
+From [`mercury.design.md`](mercury.design.md):
 
 1. Tokens only — no raw hex / one-off radii; `rounded-md` (2px); `rounded-full` only avatars/logo  
 2. Primitives only — `Button`, `Input`, `Select`, `DateField`, `Badge`, `Table`/`TH`/`TD`/`TR`, `UnderlineTabs`, `Modal`, stacked labels  
@@ -322,7 +322,7 @@ flowchart TD
 | GST | **First-class** tax on finance docs (Tier 1) |
 | POS / counter sale | **Mode** on Sales for retail pack (Tier 4) |
 | Schemes / dealer hierarchy | Config / fields first; promote later |
-| Design | Always [`Design.md`](Design.md); no industry skins |
+| Design | Always [`mercury.design.md`](mercury.design.md); no industry skins |
 
 ---
 

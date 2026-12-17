@@ -1,20 +1,16 @@
-import { useEffect, useState, useCallback, useMemo, useRef } from 'react'
+import { useEffect, useState, useCallback, useRef } from 'react'
 import {
-  Activity,
-  Check,
   Download,
-  Filter,
-  Hash,
   Layers,
   MoreHorizontal,
   Package,
   Plus,
   Power,
   RotateCcw,
-  Ruler,
-  X,
 } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
+import { PageHeader } from '../../components/ui/PageHeader'
+import { FilterToolbar } from '../../components/ui/FilterToolbar'
 import { SearchInput } from '../../components/ui/Input'
 import { SummaryStrip } from '../../components/ui/SummaryStrip'
 import { Badge } from '../../components/ui/Badge'
@@ -22,7 +18,6 @@ import {
   Table,
   THead,
   TBody,
-  TFoot,
   TR,
   TH,
   TD,
@@ -65,7 +60,6 @@ export function ItemsPage({
   const [search, setSearch] = useState('')
   const [selectedTypeFilter, setSelectedTypeFilter] = useState<string>('all')
   const [selectedStatusFilter, setSelectedStatusFilter] = useState<string>('all')
-  const [isFilterOpen, setIsFilterOpen] = useState(false)
   const [internalModalOpen, setInternalModalOpen] = useState(false)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -75,15 +69,11 @@ export function ItemsPage({
   const isModalOpen = controlledModalOpen !== undefined ? controlledModalOpen : internalModalOpen
   const setIsModalOpen = setControlledModalOpen || setInternalModalOpen
 
-  const filterRef = useRef<HTMLDivElement>(null)
   const actionMenuRef = useRef<HTMLDivElement>(null)
 
   // Close menus on outside click
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
-      if (filterRef.current && !filterRef.current.contains(event.target as Node)) {
-        setIsFilterOpen(false)
-      }
       if (actionMenuRef.current && !actionMenuRef.current.contains(event.target as Node)) {
         setActiveMenuId(null)
       }
@@ -215,41 +205,26 @@ export function ItemsPage({
     }
   }
 
-  const selectedTypeName = useMemo(() => {
-    if (selectedTypeFilter === 'all') return null
-    const found = itemTypes.find((t) => String(t.id) === selectedTypeFilter)
-    return found ? found.name : 'Unknown Type'
-  }, [selectedTypeFilter, itemTypes])
-
   const hasActiveFilters = selectedTypeFilter !== 'all' || selectedStatusFilter !== 'all'
 
   const clearAllFilters = () => {
     setSelectedTypeFilter('all')
     setSelectedStatusFilter('all')
-    setIsFilterOpen(false)
   }
 
   return (
     <div className="space-y-6">
-      {/* 1. Optional Standalone Header (skipped when rendered inside MasterDataPage) */}
       {showHeader && (
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h1 className="text-headline text-ink">
-              Items
-            </h1>
-            <p className="text-sm font-normal text-ink-subtle mt-1">
-              Manage materials, components and finished products.
-            </p>
-          </div>
-
-          <Button
-            onClick={() => setIsModalOpen(true)}
-            className="gap-2 bg-primary text-primary-foreground hover:opacity-90 font-medium px-4 py-2.5 rounded-md text-sm self-start sm:self-auto cursor-pointer"
-          >
-            <span>Add item</span>
-          </Button>
-        </div>
+        <PageHeader
+          title="Items"
+          description="Manage materials, components and finished products."
+          actions={
+            <Button variant="primary" size="sm" onClick={() => setIsModalOpen(true)}>
+              <Plus className="h-3.5 w-3.5" />
+              Add item
+            </Button>
+          }
+        />
       )}
 
       <SummaryStrip
@@ -270,265 +245,126 @@ export function ItemsPage({
         ]}
       />
 
-      {/* 3. Toolbar: Search + Filter on Left, Export on Right */}
       <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           <SearchInput
             value={search}
             onChange={setSearch}
             placeholder="Search name, code, barcode, HSN..."
+            className="w-64 sm:w-72"
           />
 
-          {/* Filter Dropdown Button & Popover */}
-          <div className="relative" ref={filterRef}>
-            <button
-              type="button"
-              onClick={() => setIsFilterOpen(!isFilterOpen)}
-              className={`h-8 w-8 flex items-center justify-center rounded-md border transition-colors cursor-pointer relative ${
-                isFilterOpen || hasActiveFilters
-                  ? 'border-primary bg-surface-2 text-ink'
-                  : 'border-hairline bg-surface-1 text-ink-subtle hover:text-ink'
-              }`}
-              title="Filter by type or status"
-            >
-              <Filter className="h-3.5 w-3.5" />
-              {hasActiveFilters && (
-                <span className="absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full bg-primary" />
-              )}
-            </button>
+          <FilterToolbar
+            label="Type"
+            options={[
+              { id: 'all', label: 'All types' },
+              ...itemTypes.map((type) => ({ id: String(type.id), label: type.name })),
+            ]}
+            value={selectedTypeFilter}
+            onChange={(v) => setSelectedTypeFilter(v)}
+          />
 
-            {isFilterOpen && (
-              <div className="absolute left-0 top-full mt-2 z-30 w-72 rounded-lg border border-hairline-strong bg-surface-4 p-3.5 shadow-panel animate-in fade-in-50 zoom-in-95 duration-150">
-                <div className="flex items-center justify-between pb-2.5 border-b border-hairline">
-                  <span className="text-xs font-semibold text-ink-subtle uppercase tracking-wider">
-                    Filter by
-                  </span>
-                  {hasActiveFilters && (
-                    <button
-                      type="button"
-                      onClick={clearAllFilters}
-                      className="text-xs font-medium text-ink-subtle hover:text-ink flex items-center gap-1 cursor-pointer"
-                    >
-                      <RotateCcw className="h-3 w-3" />
-                      <span>Reset</span>
-                    </button>
-                  )}
-                </div>
-
-                {/* Filter by Item Type */}
-                <div className="py-2.5 border-b border-hairline">
-                  <p className="text-xs font-semibold text-ink-subtle uppercase tracking-wider mb-2">
-                    Item Type
-                  </p>
-                  <div className="max-h-44 overflow-y-auto space-y-1">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedTypeFilter('all')
-                        setIsFilterOpen(false)
-                      }}
-                      className={`flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-sm transition-colors cursor-pointer ${
-                        selectedTypeFilter === 'all'
-                          ? 'bg-surface-2 font-medium text-ink'
-                          : 'text-ink-subtle hover:bg-surface-2 hover:text-ink'
-                      }`}
-                    >
-                      <span>All Types</span>
-                      {selectedTypeFilter === 'all' && (
-                        <Check className="h-4 w-4 text-primary-hover" />
-                      )}
-                    </button>
-
-                    {itemTypes.map((type) => (
-                      <button
-                        key={type.id}
-                        type="button"
-                        onClick={() => {
-                          setSelectedTypeFilter(String(type.id))
-                          setIsFilterOpen(false)
-                        }}
-                        className={`flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-sm transition-colors cursor-pointer ${
-                          selectedTypeFilter === String(type.id)
-                            ? 'bg-surface-2 font-medium text-ink'
-                            : 'text-ink-subtle hover:bg-surface-2 hover:text-ink'
-                        }`}
-                      >
-                        <span className="truncate">{type.name}</span>
-                        {selectedTypeFilter === String(type.id) && (
-                          <Check className="h-4 w-4 text-primary-hover" />
-                        )}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Filter by Status */}
-                <div className="pt-2.5">
-                  <p className="text-xs font-semibold text-ink-subtle uppercase tracking-wider mb-2">
-                    Status
-                  </p>
-                  <div className="space-y-1">
-                    {[
-                      { value: 'all', label: 'All Statuses' },
-                      { value: 'active', label: 'Active Only' },
-                      { value: 'inactive', label: 'Inactive Only' },
-                    ].map((s) => (
-                      <button
-                        key={s.value}
-                        type="button"
-                        onClick={() => {
-                          setSelectedStatusFilter(s.value)
-                          setIsFilterOpen(false)
-                        }}
-                        className={`flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-sm transition-colors cursor-pointer ${
-                          selectedStatusFilter === s.value
-                            ? 'bg-surface-2 font-medium text-ink'
-                            : 'text-ink-subtle hover:bg-surface-2 hover:text-ink'
-                        }`}
-                      >
-                        <span>{s.label}</span>
-                        {selectedStatusFilter === s.value && (
-                          <Check className="h-4 w-4 text-primary-hover" />
-                        )}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-
-          {selectedTypeName && (
-            <span className="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-surface-1 px-2.5 py-1 text-xs text-ink">
-              <span className="text-ink-subtle">Type:</span>
-              <span className="font-medium">{selectedTypeName}</span>
-              <button
-                type="button"
-                onClick={() => setSelectedTypeFilter('all')}
-                className="p-0.5 rounded-md hover:bg-surface-2 text-ink-subtle hover:text-ink cursor-pointer"
-                title="Clear type filter"
-              >
-                <X className="h-3 w-3" />
-              </button>
-            </span>
-          )}
-
-          {selectedStatusFilter !== 'all' && (
-            <span className="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-surface-1 px-2.5 py-1 text-xs text-ink">
-              <span className="text-ink-subtle">Status:</span>
-              <span className="font-medium">
-                {selectedStatusFilter === 'active' ? 'Active' : 'Inactive'}
-              </span>
-              <button
-                type="button"
-                onClick={() => setSelectedStatusFilter('all')}
-                className="p-0.5 rounded-md hover:bg-surface-2 text-ink-subtle hover:text-ink cursor-pointer"
-                title="Clear status filter"
-              >
-                <X className="h-3 w-3" />
-              </button>
-            </span>
-          )}
+          <FilterToolbar
+            label="Status"
+            options={[
+              { id: 'all', label: 'All statuses' },
+              { id: 'active', label: 'Active' },
+              { id: 'inactive', label: 'Inactive' },
+            ]}
+            value={selectedStatusFilter}
+            onChange={(v) => setSelectedStatusFilter(v)}
+          />
 
           {hasActiveFilters && (
-            <button
-              type="button"
-              onClick={clearAllFilters}
-              className="inline-flex items-center gap-1.5 text-xs text-ink-subtle hover:text-ink underline underline-offset-4 cursor-pointer"
-            >
+            <Button type="button" variant="ghost" size="sm" onClick={clearAllFilters}>
               <RotateCcw className="h-3 w-3" />
               Reset
-            </button>
+            </Button>
           )}
         </div>
 
-        <button
+        <Button
           type="button"
+          variant="secondary"
+          size="sm"
           onClick={handleExport}
           disabled={items.length === 0}
-          className="ml-auto flex h-9 items-center gap-1.5 rounded-lg border border-hairline bg-surface-1 px-3 text-xs font-medium text-ink hover:bg-surface-2 disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
+          className="ml-auto"
         >
           <Download className="h-3.5 w-3.5 text-ink-subtle" />
           <span className="hidden sm:inline">Export</span>
-        </button>
+        </Button>
       </div>
 
-      {/* 4. Clean Enterprise Data Table */}
-      <div className="rounded-lg border border-hairline bg-surface-1 overflow-visible">
-        <Table className="border-0 rounded-t-lg rounded-b-none overflow-visible" tableClassName="table-fixed">
-          <THead>
-            <tr>
-              <TH className="w-[4%] text-center">#</TH>
-              <TH icon={<Hash />} className="w-[17%]">Item code</TH>
-              <TH icon={<Package />} className="w-[33%]">Item name</TH>
-              <TH icon={<Layers />} className="w-[18%]">Type</TH>
-              <TH icon={<Ruler />} className="w-[10%]">UOM</TH>
-              <TH icon={<Activity />} className="w-[11%]">Status</TH>
-              <TH className="w-[7%] text-right" />
-            </tr>
-          </THead>
-          <TBody>
-            {isLoading ? (
-              <TR>
-                <TD colSpan={7} className="py-16 text-center text-ink-subtle font-normal">
-                  Loading items...
-                </TD>
-              </TR>
-            ) : error ? (
-              <TR>
-                <TD colSpan={7} className="py-16 text-center text-destructive font-normal">
-                  {error}
-                </TD>
-              </TR>
-            ) : items.length === 0 ? (
-              <TR>
-                <TD colSpan={7} className="p-0">
-                  <TableEmptyState
-                    icon={<Package className="h-5 w-5" />}
-                    title="No items found"
-                    description={
-                      search || selectedTypeFilter !== 'all' || selectedStatusFilter !== 'all'
-                        ? 'Try clearing your filters or changing your search terms.'
-                        : 'Create your first raw material, component, or finished product.'
-                    }
-                    action={
-                      hasActiveFilters || search ? (
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => {
-                            setSearch('')
-                            clearAllFilters()
-                          }}
-                        >
-                          <RotateCcw className="h-3.5 w-3.5" />
-                          Reset filters
-                        </Button>
-                      ) : (
-                        <Button variant="primary" size="sm" onClick={() => setIsModalOpen(true)}>
-                          <Plus className="h-3.5 w-3.5" />
-                          Add item
-                        </Button>
-                      )
-                    }
-                  />
-                </TD>
-              </TR>
-            ) : (
-              items.map((item, idx) => (
-                <TR
-                  key={item.id}
-                  clickable
-                  className={cn(
-                    'group',
-                    cursorIndex === idx && 'bg-surface-2 ring-1 ring-inset ring-primary/40'
-                  )}
-                >
-                  <TD className="text-center font-mono text-xs text-ink-tertiary">
-                    {currentPage * pageSize + idx + 1}
-                  </TD>
-
-                  <TD className="text-ref text-ink">
+      <Table variant="list" bare tableClassName="table-fixed">
+        <THead>
+          <tr>
+            <TH className="w-[18%]">Item code</TH>
+            <TH className="w-[35%]">Item name</TH>
+            <TH className="w-[19%]">Type</TH>
+            <TH className="w-[10%]">UOM</TH>
+            <TH className="w-[11%]">Status</TH>
+            <TH className="w-[7%] text-right" aria-label="Actions" />
+          </tr>
+        </THead>
+        <TBody>
+          {isLoading ? (
+            <TR>
+              <TD colSpan={6} className="py-16 text-center text-ink-subtle font-normal">
+                Loading items...
+              </TD>
+            </TR>
+          ) : error ? (
+            <TR>
+              <TD colSpan={6} className="py-16 text-center text-destructive font-normal">
+                {error}
+              </TD>
+            </TR>
+          ) : items.length === 0 ? (
+            <TR>
+              <TD colSpan={6} className="p-0">
+                <TableEmptyState
+                  icon={<Package className="h-5 w-5" />}
+                  title="No items found"
+                  description={
+                    search || selectedTypeFilter !== 'all' || selectedStatusFilter !== 'all'
+                      ? 'Try clearing your filters or changing your search terms.'
+                      : 'Create your first raw material, component, or finished product.'
+                  }
+                  action={
+                    hasActiveFilters || search ? (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => {
+                          setSearch('')
+                          clearAllFilters()
+                        }}
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        Reset filters
+                      </Button>
+                    ) : (
+                      <Button variant="primary" size="sm" onClick={() => setIsModalOpen(true)}>
+                        <Plus className="h-3.5 w-3.5" />
+                        Add item
+                      </Button>
+                    )
+                  }
+                />
+              </TD>
+            </TR>
+          ) : (
+            items.map((item, idx) => (
+              <TR
+                key={item.id}
+                clickable
+                className={cn(
+                  'group',
+                  cursorIndex === idx && 'bg-surface-2 ring-1 ring-inset ring-primary/40'
+                )}
+              >
+                <TD className="text-ref text-ink">
                     {item.itemCode}
                   </TD>
 
@@ -620,34 +456,23 @@ export function ItemsPage({
               ))
             )}
           </TBody>
-          {items.length > 0 && (
-            <TFoot>
-              <tr>
-                <td colSpan={7} className="text-ink-subtle">
-                  Page summary · {items.length} {items.length === 1 ? 'item' : 'items'}
-                </td>
-              </tr>
-            </TFoot>
-          )}
-        </Table>
+      </Table>
 
-        {/* 5. Pagination Bar */}
-        {pageData && (
-          <TablePagination
-            page={currentPage}
-            totalPages={pageData.totalPages}
-            totalElements={pageData.totalElements}
-            count={items.length}
-            itemLabel="items"
-            pageSize={pageSize}
-            onPageSizeChange={(sz) => {
-              setPageSize(sz)
-              setCurrentPage(0)
-            }}
-            onPageChange={loadItems}
-          />
-        )}
-      </div>
+      {pageData && (
+        <TablePagination
+          page={currentPage}
+          totalPages={pageData.totalPages}
+          totalElements={pageData.totalElements}
+          count={items.length}
+          itemLabel="items"
+          pageSize={pageSize}
+          onPageSizeChange={(sz) => {
+            setPageSize(sz)
+            setCurrentPage(0)
+          }}
+          onPageChange={loadItems}
+        />
+      )}
 
       {/* 6. Modal for Adding New Item */}
       <CreateItemModal

@@ -1,15 +1,9 @@
 import { useState, useEffect, useCallback } from 'react'
 import {
-  Activity,
-  Building2,
-  Calendar,
   CheckCircle2,
-  CircleDollarSign,
   Download,
   Edit,
   Eye,
-  Gauge,
-  Hash,
   MoreHorizontal,
   Plus,
   Receipt,
@@ -20,13 +14,13 @@ import {
 } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { SearchInput } from '../../components/ui/Input'
+import { FilterToolbar } from '../../components/ui/FilterToolbar'
 import { SummaryStrip } from '../../components/ui/SummaryStrip'
 import { Badge } from '../../components/ui/Badge'
 import {
   Table,
   THead,
   TBody,
-  TFoot,
   TR,
   TH,
   TD,
@@ -42,7 +36,6 @@ import { financeService } from '../../services/financeService'
 import { useAuth } from '../../hooks/useAuth'
 import { formatMoney, formatShortDate } from '../../lib/format'
 import { confirmAction, toast } from '../../lib/feedback'
-import { cn } from '../../lib/cn'
 import { POST_STATUS_FILTERS } from './financeHelpers'
 import type { PurchaseInvoice, PurchaseInvoiceStatus } from '../../types/finance'
 import type { PageResponse } from '../../types/masterData'
@@ -182,26 +175,12 @@ export function PurchaseInvoicesPage({
           placeholder="Search invoices..."
         />
 
-        <div className="flex flex-wrap items-center gap-1.5">
-          {POST_STATUS_FILTERS.map((pill) => {
-            const active = statusFilter === pill.value
-            return (
-              <button
-                key={pill.label}
-                type="button"
-                onClick={() => setStatusFilter(pill.value)}
-                className={cn(
-                  'h-8 px-3 rounded-md text-xs font-medium border transition-colors cursor-pointer whitespace-nowrap',
-                  active
-                    ? 'bg-surface-3 text-ink border-hairline-strong'
-                    : 'bg-surface-1 text-ink-subtle border-hairline hover:text-ink hover:bg-surface-2'
-                )}
-              >
-                {pill.label}
-              </button>
-            )
-          })}
-        </div>
+        <FilterToolbar
+          label="Status"
+          options={POST_STATUS_FILTERS.map((p) => ({ id: p.value, label: p.label }))}
+          value={statusFilter}
+          onChange={(id) => setStatusFilter(id as PurchaseInvoiceStatus | '')}
+        />
 
         {hasFilters && (
           <Button variant="ghost" size="sm" onClick={clearFilters}>
@@ -214,70 +193,67 @@ export function PurchaseInvoicesPage({
       {error && <Alert variant="destructive">{error}</Alert>}
 
       <SummaryStrip
-        variant="cards"
         items={[
           {
             label: 'Total bills',
             value: pageData?.totalElements ?? invoices.length,
             hint: `${invoices.length} shown on page`,
+            info: 'Total supplier purchase invoices matching your current filters.',
           },
           {
-            label: 'Posted bills',
+            label: 'Posted (page)',
             value: invoices.filter((i) => i.status === 'POSTED').length,
             tone: 'success',
-            hint: 'In payables ledger',
+            hint: 'Recorded in payables',
+            info: 'Posted bills on this page that count toward supplier payables.',
           },
           {
-            label: 'Page billed',
+            label: 'Billed (page)',
             value: formatMoney(
               invoices.reduce((sum, i) => sum + (i.totalAmount ?? 0), 0),
               currency
             ),
-            hint: 'Gross supplier bills',
+            hint: 'Gross total on page',
+            info: 'Gross total amount across all purchase invoices shown on this page.',
           },
           {
-            label: 'Page outstanding',
+            label: 'Outstanding (page)',
             value: formatMoney(
               invoices.reduce((sum, i) => sum + (i.outstandingAmount ?? 0), 0),
               currency
             ),
             tone:
               invoices.some((i) => (i.outstandingAmount ?? 0) > 0) ? 'warning' : 'default',
-            hint: 'Remaining payable',
+            hint: 'Unpaid balance',
+            info: 'Remaining unpaid supplier balance across invoices shown on this page.',
           },
         ]}
       />
 
-      <div className="rounded-lg border border-hairline bg-surface-1 overflow-visible">
-        <Table
-          variant="grid"
-          className="border-0 rounded-none shadow-none bg-transparent overflow-visible"
-          tableClassName="table-fixed"
-        >
-          <THead>
-            <tr>
-              <TH className="w-10 text-center">#</TH>
-              <TH className="w-[12%]" icon={<Hash />}>Invoice no.</TH>
-              <TH className="w-[23%]" icon={<Building2 />}>Supplier &amp; bill #</TH>
-              <TH className="w-[10%]" icon={<Calendar />}>Date</TH>
-              <TH className="w-[12%] text-right" icon={<CircleDollarSign />}>Total</TH>
-              <TH className="w-[12%] text-right" icon={<Wallet />}>Outstanding</TH>
-              <TH className="w-[11%]" icon={<Gauge />}>Settled</TH>
-              <TH className="w-[9%]" icon={<Activity />}>Status</TH>
-              <TH className="w-[12%] text-right">Actions</TH>
-            </tr>
-          </THead>
-          <TBody>
-            {isLoading && invoices.length === 0 ? (
-              <TR>
-                <TD colSpan={9} className="py-16 text-center text-ink-subtle">
-                  <RefreshCw className="h-4 w-4 animate-spin mx-auto mb-2 text-ink" />
-                  Loading invoices...
-                </TD>
-              </TR>
-            ) : invoices.length === 0 ? (
-              <TR>
-                <TD colSpan={9} className="p-0">
+      <Table variant="list" bare className="overflow-visible">
+        <THead>
+          <tr>
+            <TH className="w-[13%]">Invoice no.</TH>
+            <TH className="w-[24%]">Supplier &amp; bill #</TH>
+            <TH className="w-[10%]">Date</TH>
+            <TH className="w-[12%] text-right">Amount</TH>
+            <TH className="w-[12%] text-right">Outstanding</TH>
+            <TH className="w-[11%]">Settled</TH>
+            <TH className="w-[9%]">Status</TH>
+            <TH className="w-[11%] text-right" aria-label="Actions" />
+          </tr>
+        </THead>
+        <TBody>
+          {isLoading && invoices.length === 0 ? (
+            <TR>
+              <TD colSpan={8} className="py-16 text-center text-ink-subtle">
+                <RefreshCw className="h-4 w-4 animate-spin mx-auto mb-2 text-ink" />
+                Loading invoices...
+              </TD>
+            </TR>
+          ) : invoices.length === 0 ? (
+            <TR className="hover:bg-transparent">
+              <TD colSpan={8} className="p-0">
                   <TableEmptyState
                     icon={<Receipt className="h-5 w-5" />}
                     title="No purchase invoices found"
@@ -310,28 +286,25 @@ export function PurchaseInvoicesPage({
                 </TD>
               </TR>
             ) : (
-              invoices.map((inv, idx) => {
-                const isPosted = inv.status === 'POSTED'
-                const isBusy = processingId === inv.id
-                const hasBalance = isPosted && inv.outstandingAmount > 0
-                const settledPct =
-                  inv.totalAmount > 0
-                    ? Math.round(((inv.paidAmount ?? 0) / inv.totalAmount) * 100)
-                    : 0
+            invoices.map((inv) => {
+              const isPosted = inv.status === 'POSTED'
+              const isBusy = processingId === inv.id
+              const hasBalance = isPosted && inv.outstandingAmount > 0
+              const settledPct =
+                inv.totalAmount > 0
+                  ? Math.round(((inv.paidAmount ?? 0) / inv.totalAmount) * 100)
+                  : 0
 
-                return (
-                  <TR key={inv.id} clickable onClick={() => handleOpenDetails(inv)}>
-                    <TD className="text-center font-mono text-[11px] text-ink-tertiary">
-                      {currentPage * 10 + idx + 1}
-                    </TD>
-                    <TD>
-                      <span className="text-ref-link">{inv.invoiceNumber}</span>
-                    </TD>
+              return (
+                <TR key={inv.id} clickable onClick={() => handleOpenDetails(inv)}>
+                  <TD className="whitespace-nowrap">
+                    <span className="text-ref-link">{inv.invoiceNumber}</span>
+                  </TD>
 
                     <TD>
                       <div className="flex items-center gap-1.5 min-w-0">
                         <span className="font-medium text-ink truncate">{inv.supplierName}</span>
-                        <span className="text-[11px] font-mono text-ink-tertiary truncate shrink-0">
+                        <span className="text-[11px] text-ink-tertiary truncate shrink-0 tabular-nums">
                           {inv.supplierInvoiceNumber}
                         </span>
                       </div>
@@ -495,30 +468,6 @@ export function PurchaseInvoicesPage({
               })
             )}
           </TBody>
-          {invoices.length > 0 && (
-            <TFoot>
-              <tr>
-                <TD colSpan={4} className="text-xs text-ink-subtle">
-                  Page summary · {invoices.length} invoice{invoices.length === 1 ? '' : 's'}
-                </TD>
-                <TD className="text-right tabular-nums font-semibold text-ink">
-                  {formatMoney(
-                    invoices.reduce((s, i) => s + (i.totalAmount ?? 0), 0),
-                    currency,
-                    2
-                  )}
-                </TD>
-                <TD className="text-right tabular-nums font-semibold text-ink">
-                  {formatMoney(
-                    invoices.reduce((s, i) => s + (i.outstandingAmount ?? 0), 0),
-                    currency,
-                    2
-                  )}
-                </TD>
-                <TD colSpan={3} />
-              </tr>
-            </TFoot>
-          )}
         </Table>
 
         {pageData && (
@@ -536,7 +485,6 @@ export function PurchaseInvoicesPage({
             onPageChange={(nextPage) => loadInvoices(nextPage)}
           />
         )}
-      </div>
 
       <CreatePurchaseInvoiceModal
         isOpen={isCreateModalOpen}

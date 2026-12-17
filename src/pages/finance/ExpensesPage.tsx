@@ -1,13 +1,8 @@
 import { useState, useEffect, useCallback } from 'react'
 import {
-  Activity,
-  Calendar,
   CheckCircle2,
-  CircleDollarSign,
-  CreditCard,
   Edit,
   Eye,
-  Hash,
   MoreHorizontal,
   Receipt,
   RefreshCw,
@@ -16,20 +11,19 @@ import {
 } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { SearchInput } from '../../components/ui/Input'
+import { FilterToolbar } from '../../components/ui/FilterToolbar'
 import { SummaryStrip } from '../../components/ui/SummaryStrip'
 import { Badge } from '../../components/ui/Badge'
 import {
   Table,
   THead,
   TBody,
-  TFoot,
   TR,
   TH,
   TD,
   TableEmptyState,
   TablePagination,
 } from '../../components/ui/Table'
-import { NativeSelect } from '../../components/ui/NativeSelect'
 import { Alert } from '../../components/ui/Alert'
 import { CreateExpenseModal } from './CreateExpenseModal'
 import { ExpenseDetailsModal } from './ExpenseDetailsModal'
@@ -38,7 +32,6 @@ import { financeService } from '../../services/financeService'
 import { useAuth } from '../../hooks/useAuth'
 import { formatMoney, formatShortDate } from '../../lib/format'
 import { confirmAction, toast } from '../../lib/feedback'
-import { cn } from '../../lib/cn'
 import { PAYMENT_METHOD_LABELS, POST_STATUS_FILTERS } from './financeHelpers'
 import type {
   Expense,
@@ -238,75 +231,54 @@ export function ExpensesPage({
             className="w-56"
           />
 
-          <div className="flex flex-wrap items-center gap-1.5">
-            {POST_STATUS_FILTERS.map((pill) => {
-              const active = statusFilter === pill.value
-              return (
-                <button
-                  key={pill.label}
-                  type="button"
-                  onClick={() => setStatusFilter(pill.value)}
-                  className={cn(
-                    'h-8 px-3 rounded-md text-xs font-medium border transition-colors cursor-pointer whitespace-nowrap',
-                    active
-                      ? 'bg-surface-3 text-ink border-hairline-strong'
-                      : 'bg-surface-1 text-ink-subtle border-hairline hover:text-ink hover:bg-surface-2'
-                  )}
-                >
-                  {pill.label}
-                </button>
-              )
-            })}
-          </div>
+          <FilterToolbar
+            label="Status"
+            options={POST_STATUS_FILTERS.map((p) => ({ id: p.value, label: p.label }))}
+            value={statusFilter}
+            onChange={(id) => setStatusFilter(id as ExpenseStatus | '')}
+          />
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <label className="inline-flex items-center gap-1.5 h-9 rounded-lg border border-hairline bg-surface-1 px-2.5 text-xs text-ink-subtle">
+          <label className="inline-flex items-center gap-1.5 h-8 rounded-md border border-hairline bg-surface-1 px-2.5 text-xs text-ink-subtle">
             <span>From</span>
             <input
               type="date"
               value={fromDate}
               onChange={(e) => setFromDate(e.target.value)}
-              className="border-0 bg-transparent text-xs font-medium text-ink tabular-nums focus:outline-none"
+              className="border-0 bg-transparent text-xs font-medium text-ink tabular-nums focus:outline-none [color-scheme:light]"
             />
           </label>
-          <label className="inline-flex items-center gap-1.5 h-9 rounded-lg border border-hairline bg-surface-1 px-2.5 text-xs text-ink-subtle">
+          <label className="inline-flex items-center gap-1.5 h-8 rounded-md border border-hairline bg-surface-1 px-2.5 text-xs text-ink-subtle">
             <span>To</span>
             <input
               type="date"
               value={toDate}
               onChange={(e) => setToDate(e.target.value)}
-              className="border-0 bg-transparent text-xs font-medium text-ink tabular-nums focus:outline-none"
+              className="border-0 bg-transparent text-xs font-medium text-ink tabular-nums focus:outline-none [color-scheme:light]"
             />
           </label>
-          <NativeSelect
-            dense
-            className="w-auto min-w-[8.5rem]"
+          <FilterToolbar
+            label="Category"
+            options={[
+              { id: '', label: 'All categories' },
+              ...categories.map((c) => ({ id: String(c.id), label: c.name })),
+            ]}
             value={categoryFilter === '' ? '' : String(categoryFilter)}
-            onChange={(e) =>
-              setCategoryFilter(e.target.value ? Number(e.target.value) : '')
-            }
-          >
-            <option value="">All categories</option>
-            {categories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </NativeSelect>
-          <NativeSelect
-            dense
-            className="w-auto min-w-[7.5rem]"
+            onChange={(id) => setCategoryFilter(id ? Number(id) : '')}
+          />
+          <FilterToolbar
+            label="Method"
+            options={[
+              { id: '', label: 'All methods' },
+              ...(Object.keys(PAYMENT_METHOD_LABELS) as PaymentMethod[]).map((m) => ({
+                id: m,
+                label: PAYMENT_METHOD_LABELS[m],
+              })),
+            ]}
             value={methodFilter}
-            onChange={(e) => setMethodFilter(e.target.value as PaymentMethod | '')}
-          >
-            <option value="">All methods</option>
-            {(Object.keys(PAYMENT_METHOD_LABELS) as PaymentMethod[]).map((m) => (
-              <option key={m} value={m}>
-                {PAYMENT_METHOD_LABELS[m]}
-              </option>
-            ))}
-          </NativeSelect>
+            onChange={(id) => setMethodFilter(id as PaymentMethod | '')}
+          />
           {hasFilters && (
             <Button variant="ghost" size="sm" onClick={clearFilters}>
               <RotateCcw className="h-3.5 w-3.5" />
@@ -319,97 +291,91 @@ export function ExpensesPage({
       {error && <Alert variant="destructive">{error}</Alert>}
 
       <SummaryStrip
-        variant="cards"
         items={[
           {
             label: 'Posted this month',
             value: formatMoney(overview?.totalPostedThisMonth, currency, 2),
             tone: 'info',
-            hint: 'Period operating spend',
+            hint: 'Current month total',
+            info: 'Sum of all posted operating expenses dated in the current calendar month.',
           },
           {
             label: 'Total entries',
             value: pageData?.totalElements ?? expenses.length,
             hint: `${expenses.length} shown on page`,
+            info: 'Total expense records matching your active filters.',
           },
           {
-            label: 'Categories with spend',
+            label: 'Active categories',
             value: overview?.byCategory?.length ?? 0,
-            hint: 'Active expense buckets',
+            hint: 'Categories with spend',
+            info: 'Number of expense categories with posted spend this month.',
           },
           {
-            label: 'Page spend',
+            label: 'Page total',
             value: formatMoney(
               expenses.reduce((s, e) => s + (e.amount ?? 0), 0),
               currency,
               2
             ),
-            hint: 'Current view total',
+            hint: 'Sum on this page',
+            info: 'Combined expense amount across the rows visible on the current page.',
           },
         ]}
       />
 
-      <div className="rounded-lg border border-hairline bg-surface-1 overflow-visible">
-        <Table
-          variant="grid"
-          className="border-0 rounded-none shadow-none bg-transparent overflow-visible"
-          tableClassName="table-fixed"
-        >
-          <THead>
-            <tr>
-              <TH className="w-10 text-center">#</TH>
-              <TH className="w-[12%]" icon={<Hash />}>Reference</TH>
-              <TH className="w-[27%]" icon={<Receipt />}>Category &amp; description</TH>
-              <TH className="w-[10%]" icon={<Calendar />}>Date</TH>
-              <TH className="w-[12%]" icon={<CreditCard />}>Method</TH>
-              <TH className="w-[12%] text-right" icon={<CircleDollarSign />}>Amount</TH>
-              <TH className="w-[10%]" icon={<Activity />}>Status</TH>
-              <TH className="w-[12%] text-right">Actions</TH>
-            </tr>
-          </THead>
-          <TBody>
-            {isLoading && expenses.length === 0 ? (
-              <TR>
-                <TD colSpan={8} className="py-16 text-center text-ink-subtle">
-                  <RefreshCw className="h-4 w-4 animate-spin mx-auto mb-2 text-ink" />
-                  Loading expenses...
-                </TD>
-              </TR>
-            ) : expenses.length === 0 ? (
-              <TR>
-                <TD colSpan={8} className="p-0">
-                  <TableEmptyState
-                    icon={<Receipt className="h-5 w-5" />}
-                    title="No expenses found"
-                    description={
-                      hasFilters
-                        ? 'No expenses match your current search, date range, or filters.'
-                        : 'Record paid operating costs like rent, utilities, and repairs.'
-                    }
-                    action={
-                      hasFilters ? (
-                        <Button variant="secondary" size="sm" onClick={clearFilters}>
-                          <RotateCcw className="h-3.5 w-3.5" />
-                          Reset filters
-                        </Button>
-                      ) : undefined
-                    }
-                  />
-                </TD>
-              </TR>
-            ) : (
-              expenses.map((expense, idx) => {
-                const isPosted = expense.status === 'POSTED'
-                const isBusy = processingId === expense.id
+      <Table variant="list" bare className="overflow-visible">
+        <THead>
+          <tr>
+            <TH className="w-[13%]">Reference</TH>
+            <TH className="w-[29%]">Category &amp; description</TH>
+            <TH className="w-[10%]">Date</TH>
+            <TH className="w-[12%]">Method</TH>
+            <TH className="w-[12%] text-right">Amount</TH>
+            <TH className="w-[10%]">Status</TH>
+            <TH className="w-[12%] text-right" aria-label="Actions" />
+          </tr>
+        </THead>
+        <TBody>
+          {isLoading && expenses.length === 0 ? (
+            <TR>
+              <TD colSpan={7} className="py-16 text-center text-ink-subtle">
+                <RefreshCw className="h-4 w-4 animate-spin mx-auto mb-2 text-ink" />
+                Loading expenses...
+              </TD>
+            </TR>
+          ) : expenses.length === 0 ? (
+            <TR className="hover:bg-transparent">
+              <TD colSpan={7} className="p-0">
+                <TableEmptyState
+                  icon={<Receipt className="h-5 w-5" />}
+                  title="No expenses found"
+                  description={
+                    hasFilters
+                      ? 'No expenses match your current search, date range, or filters.'
+                      : 'Record paid operating costs like rent, utilities, and repairs.'
+                  }
+                  action={
+                    hasFilters ? (
+                      <Button variant="secondary" size="sm" onClick={clearFilters}>
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        Reset filters
+                      </Button>
+                    ) : undefined
+                  }
+                />
+              </TD>
+            </TR>
+          ) : (
+            expenses.map((expense) => {
+              const isPosted = expense.status === 'POSTED'
+              const isBusy = processingId === expense.id
 
-                return (
-                  <TR key={expense.id} clickable onClick={() => handleOpenDetails(expense)}>
-                    <TD className="text-center font-mono text-[11px] text-ink-tertiary">
-                      {currentPage * 10 + idx + 1}
-                    </TD>
-                    <TD>
-                      <span className="text-ref-link">{expense.expenseNumber}</span>
-                    </TD>
+              return (
+                <TR key={expense.id} clickable onClick={() => handleOpenDetails(expense)}>
+                  <TD className="whitespace-nowrap">
+                    <span className="text-ref-link">{expense.expenseNumber}</span>
+                  </TD>
                     <TD>
                       <div className="flex items-center gap-1.5 min-w-0">
                         <span className="font-medium text-ink truncate shrink-0">
@@ -525,23 +491,6 @@ export function ExpensesPage({
               })
             )}
           </TBody>
-          {expenses.length > 0 && (
-            <TFoot>
-              <tr>
-                <TD colSpan={5} className="text-xs text-ink-subtle">
-                  Page summary · {expenses.length} expense{expenses.length === 1 ? '' : 's'}
-                </TD>
-                <TD className="text-right tabular-nums font-semibold text-ink">
-                  {formatMoney(
-                    expenses.reduce((s, e) => s + (e.amount ?? 0), 0),
-                    currency,
-                    2
-                  )}
-                </TD>
-                <TD colSpan={2} />
-              </tr>
-            </TFoot>
-          )}
         </Table>
 
         {pageData && (
@@ -559,12 +508,11 @@ export function ExpensesPage({
             onPageChange={(nextPage) => loadExpenses(nextPage)}
           />
         )}
-      </div>
 
       {overview && overview.byCategory.length > 0 && (
-        <section className="rounded-lg border border-hairline bg-surface-1 p-5 space-y-4">
+        <section className="border-t border-hairline pt-6 space-y-4">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-ink">Expenses by category</h3>
+            <h3 className="text-[13px] font-medium text-ink">Expenses by category</h3>
             <span className="text-xs font-medium text-ink-subtle tabular-nums">
               Total {formatMoney(totalByCategories, currency, 2)}
             </span>

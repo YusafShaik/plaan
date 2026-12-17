@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ChevronLeft, ChevronRight, Search } from 'lucide-react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { ReportPageLayout, ReportSummaryCards } from './ReportPageLayout'
+import { SearchInput } from '../../components/ui/Input'
 import { Select } from '../../components/ui/Select'
 import { Button } from '../../components/ui/Button'
 import { Alert } from '../../components/ui/Alert'
@@ -133,20 +134,16 @@ export function StockSummaryReport({ onBack }: StockSummaryReportProps) {
       exportDisabled={isExporting || isLoading || !report || report.rows.totalElements === 0}
       filters={
         <div className="space-y-3">
-          <div className="relative max-w-xl">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-subtle pointer-events-none" />
-            <input
-              type="search"
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value)
-                setPage(0)
-              }}
-              placeholder="Search item code or name..."
-              className="flex h-10 w-full rounded-md border border-hairline bg-surface-2 pl-10 pr-3.5 text-xs text-ink placeholder:text-ink-subtle focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/25"
-            />
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <SearchInput
+            value={search}
+            onChange={(v) => {
+              setSearch(v)
+              setPage(0)
+            }}
+            placeholder="Search item code or name..."
+            className="max-w-xl"
+          />
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <Select
               label="Warehouse"
               value={warehouseId === '' ? '' : warehouseId}
@@ -240,8 +237,7 @@ export function StockSummaryReport({ onBack }: StockSummaryReportProps) {
     >
       {error && <Alert variant="destructive">{error}</Alert>}
 
-      <div className="overflow-hidden rounded-lg border border-hairline bg-surface-1">
-        <Table className="border-0 rounded-none shadow-none bg-transparent">
+      <Table variant="list" bare>
           <THead>
             <tr>
               <TH>Item</TH>
@@ -313,7 +309,7 @@ export function StockSummaryReport({ onBack }: StockSummaryReportProps) {
             )}
           </TBody>
         </Table>
-      </div>
+      
     </ReportPageLayout>
   )
 }

@@ -1,20 +1,15 @@
-import { useState, useEffect, useMemo, type FormEvent } from 'react'
-import {
-  Sparkles,
-  Building2,
-  Warehouse as WarehouseIcon,
-  PackageCheck,
-} from 'lucide-react'
-import { Modal, ModalHeader, ModalFooter } from '../../components/ui/Modal'
+import { useState, useEffect, useMemo, useCallback, type FormEvent } from 'react'
+import { createPortal } from 'react-dom'
+import { X, PackageCheck } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
-import { Input } from '../../components/ui/Input'
+import { Input, Textarea } from '../../components/ui/Input'
 import { Select } from '../../components/ui/Select'
 import { DateField } from '../../components/ui/DateField'
 import { Alert } from '../../components/ui/Alert'
 import { Badge } from '../../components/ui/Badge'
-import { Table, THead, TBody, TR, TH, TD } from '../../components/ui/Table'
 import { procurementService } from '../../services/procurementService'
 import { useAuth } from '../../hooks/useAuth'
+import { formatQuantity, formatShortDate } from '../../lib/format'
 import type {
   PoEligibleForGrn,
   CreateGoodsReceiptPayload,
@@ -42,54 +37,84 @@ interface ReceiptItemRow {
   expiryDate: string
 }
 
+/**
+ * Mercury Bill-Pay style split-pane GRN creator — matches CreatePurchaseOrderModal.
+ */
 export function CreateGoodsReceiptModal({
   isOpen,
   onClose,
   onSuccess,
   preselectedPoId,
 }: CreateGoodsReceiptModalProps) {
-  const { orgConfig } = useAuth()
+  const { organization, orgConfig } = useAuth()
   const lotMode = orgConfig?.flowPolicies?.lotTracking ?? 'NONE'
   const lotEnabled = lotMode !== 'NONE'
   const lotRequired = lotMode === 'REQUIRED'
 
-  // Form states
   const [grnNumber, setGrnNumber] = useState('GRN-...')
   const [receiptDate, setReceiptDate] = useState(() => new Date().toISOString().split('T')[0])
   const [selectedPoId, setSelectedPoId] = useState<string>('')
+  const [editingPo, setEditingPo] = useState(false)
   const [deliveryNoteNumber, setDeliveryNoteNumber] = useState('')
   const [notes, setNotes] = useState('')
+  const [showNotes, setShowNotes] = useState(false)
 
-  // Collections
   const [eligiblePos, setEligiblePos] = useState<PoEligibleForGrn[]>([])
   const [receiptItems, setReceiptItems] = useState<ReceiptItemRow[]>([])
-
-  // Loading and errors
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  // Populate line items when PO is selected
+  const handleClose = useCallback(() => {
+    setError(null)
+    setEditingPo(false)
+    onClose()
+  }, [onClose])
+
+  useEffect(() => {
+    if (!isOpen) return
+    document.body.style.overflow = 'hidden'
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') handleClose()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.body.style.overflow = ''
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [isOpen, handleClose])
+
   const loadPoItems = (po: PoEligibleForGrn) => {
-    const rows: ReceiptItemRow[] = po.items.map((item) => ({
-      purchaseOrderItemId: item.purchaseOrderItemId,
-      itemId: item.itemId,
-      itemCode: item.itemCode,
-      itemName: item.itemName,
-      unitOfMeasure: item.unitOfMeasure,
-      orderedQuantity: item.orderedQuantity,
-      previouslyReceivedQuantity: item.previouslyReceivedQuantity,
-      remainingQuantity: item.remainingQuantity,
-      receivingNow: item.remainingQuantity > 0 ? item.remainingQuantity : '',
-      lotCode: '',
-      expiryDate: '',
-    }))
-    setReceiptItems(rows)
+    setReceiptItems(
+      po.items.map((item) => ({
+        purchaseOrderItemId: item.purchaseOrderItemId,
+        itemId: item.itemId,
+        itemCode: item.itemCode,
+        itemName: item.itemName,
+        unitOfMeasure: item.unitOfMeasure,
+        orderedQuantity: item.orderedQuantity,
+        previouslyReceivedQuantity: item.previouslyReceivedQuantity,
+        remainingQuantity: item.remainingQuantity,
+        receivingNow: item.remainingQuantity > 0 ? item.remainingQuantity : '',
+        lotCode: '',
+        expiryDate: '',
+      }))
+    )
   }
 
-  // Fetch initial eligible POs and Next GRN Number
   useEffect(() => {
     let isMounted = true
     if (!isOpen) return
+
+    const timer = window.setTimeout(() => {
+      if (!isMounted) return
+      setError(null)
+      setEditingPo(false)
+      setDeliveryNoteNumber('')
+      setNotes('')
+      setShowNotes(false)
+      setSelectedPoId('')
+      setReceiptItems([])
+    }, 0)
 
     procurementService
       .getNextGrnNumber()
@@ -103,7 +128,6 @@ export function CreateGoodsReceiptModal({
       .then((pos) => {
         if (!isMounted) return
         setEligiblePos(pos)
-
         if (preselectedPoId) {
           const match = pos.find((p) => p.id === preselectedPoId)
           if (match) {
@@ -116,16 +140,18 @@ export function CreateGoodsReceiptModal({
 
     return () => {
       isMounted = false
+      window.clearTimeout(timer)
     }
   }, [isOpen, preselectedPoId])
 
-  // Currently selected PO object
-  const currentPo = useMemo(() => {
-    return eligiblePos.find((p) => String(p.id) === selectedPoId) || null
-  }, [eligiblePos, selectedPoId])
+  const currentPo = useMemo(
+    () => eligiblePos.find((p) => String(p.id) === selectedPoId) || null,
+    [eligiblePos, selectedPoId]
+  )
 
   const handlePoChange = (poId: string) => {
     setSelectedPoId(poId)
+    if (poId) setEditingPo(false)
     const po = eligiblePos.find((p) => String(p.id) === poId)
     if (po) {
       loadPoItems(po)
@@ -138,9 +164,7 @@ export function CreateGoodsReceiptModal({
     setReceiptItems((prev) =>
       prev.map((row) => {
         if (row.purchaseOrderItemId !== purchaseOrderItemId) return row
-        if (val === '') {
-          return { ...row, receivingNow: '' }
-        }
+        if (val === '') return { ...row, receivingNow: '' }
         const num = parseFloat(val)
         return {
           ...row,
@@ -150,28 +174,20 @@ export function CreateGoodsReceiptModal({
     )
   }
 
-  // Dynamic calculations: resulting PO status & inventory movements
-  const { expectedPoStatus, activeMovements } = useMemo(() => {
+  const { expectedPoStatus, totalReceivingUnits } = useMemo(() => {
     let allFulfilled = true
-    const movements: { itemName: string; qty: number; uom: string }[] = []
+    let total = 0
 
     receiptItems.forEach((row) => {
       const rec = typeof row.receivingNow === 'number' ? row.receivingNow : 0
-      if (rec > 0) {
-        movements.push({
-          itemName: row.itemName,
-          qty: rec,
-          uom: row.unitOfMeasure,
-        })
-      }
-      const remAfter = row.remainingQuantity - rec
-      if (remAfter > 0) {
-        allFulfilled = false
-      }
+      total += rec
+      if (row.remainingQuantity - rec > 0) allFulfilled = false
     })
 
-    const status = allFulfilled ? 'Completed' : 'Partially Received'
-    return { expectedPoStatus: status, activeMovements: movements }
+    return {
+      expectedPoStatus: allFulfilled ? 'Completed' : 'Partially Received',
+      totalReceivingUnits: total,
+    }
   }, [receiptItems])
 
   const handleSubmit = async (e: FormEvent, targetStatus: GoodsReceiptStatus) => {
@@ -183,24 +199,19 @@ export function CreateGoodsReceiptModal({
       return
     }
 
-    const itemsToSubmit = receiptItems.map((r) => {
-      const qty = typeof r.receivingNow === 'number' ? r.receivingNow : 0
-      return {
-        purchaseOrderItemId: r.purchaseOrderItemId,
-        itemId: r.itemId,
-        receivedQuantity: qty,
-        lotCode: r.lotCode.trim() || null,
-        expiryDate: r.expiryDate || null,
-      }
-    })
+    const itemsToSubmit = receiptItems.map((r) => ({
+      purchaseOrderItemId: r.purchaseOrderItemId,
+      itemId: r.itemId,
+      receivedQuantity: typeof r.receivingNow === 'number' ? r.receivingNow : 0,
+      lotCode: r.lotCode.trim() || null,
+      expiryDate: r.expiryDate || null,
+    }))
 
-    const totalReceiving = itemsToSubmit.reduce((acc, i) => acc + i.receivedQuantity, 0)
-    if (targetStatus === 'POSTED' && totalReceiving <= 0) {
+    if (targetStatus === 'POSTED' && itemsToSubmit.reduce((a, i) => a + i.receivedQuantity, 0) <= 0) {
       setError('Please enter a receiving quantity greater than 0 for at least one item to post the receipt.')
       return
     }
 
-    // Validate that no item exceeds remaining quantity
     for (const row of receiptItems) {
       const rec = typeof row.receivingNow === 'number' ? row.receivingNow : 0
       if (rec > row.remainingQuantity) {
@@ -229,7 +240,7 @@ export function CreateGoodsReceiptModal({
 
       await procurementService.createGoodsReceipt(payload)
       onSuccess()
-      onClose()
+      handleClose()
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to save goods receipt.')
     } finally {
@@ -237,303 +248,424 @@ export function CreateGoodsReceiptModal({
     }
   }
 
-  return (
-    <Modal
-      isOpen={isOpen}
-      onClose={onClose}
-      className="!max-w-[780px] max-h-[90vh] overflow-y-auto p-5 sm:p-6"
-    >
-      <form onSubmit={(e) => handleSubmit(e, 'DRAFT')} className="space-y-5">
-        <ModalHeader
-          title="Create goods receipt"
-          subtitle="Record incoming physical inventory shipments against issued purchase orders."
-          onClose={onClose}
-          disabled={isLoading}
-        />
+  if (!isOpen) return null
 
-        {error && <Alert variant="destructive">{error}</Alert>}
+  const supplierInitials = (currentPo?.supplierName || '?')
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() || '')
+    .join('')
 
-        {/* Section 1: Order Details */}
-        <div className="space-y-3">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <Input
-              label="GRN number *"
-              placeholder="e.g. GRN-001"
-              value={grnNumber}
-              onChange={(e) => setGrnNumber(e.target.value.toUpperCase())}
+  return createPortal(
+    <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 sm:p-8">
+      <div
+        className="fixed inset-0 bg-ink/25 backdrop-blur-[3px] animate-mercury-overlay"
+        onClick={handleClose}
+        aria-hidden="true"
+      />
+
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Create goods receipt"
+        className="relative z-10 flex flex-col lg:flex-row w-full max-w-[1040px] max-h-[88vh] rounded-2xl border border-hairline bg-surface-1 text-ink shadow-panel overflow-hidden animate-mercury-modal"
+      >
+        {/* Left pane — form */}
+        <div className="flex flex-1 flex-col min-h-0 bg-surface-1 lg:w-[56%]">
+          <div className="flex items-center justify-between px-6 pt-5 lg:hidden">
+            <span className="text-[13px] text-ink-tertiary">{grnNumber}</span>
+            <button
+              type="button"
+              onClick={handleClose}
               disabled={isLoading}
-              className="font-mono"
-              rightElement={
-                <span className="text-xs font-medium text-primary-hover flex items-center gap-1">
-                  <Sparkles className="h-3 w-3" /> Auto
-                </span>
-              }
-              hint="Unique receipt document reference. Auto-generated."
-            />
+              aria-label="Close"
+              className="flex h-8 w-8 items-center justify-center rounded-full text-ink-tertiary hover:bg-surface-2 hover:text-ink cursor-pointer"
+            >
+              <X className="h-4 w-4 stroke-[1.6]" />
+            </button>
+          </div>
 
-            <DateField
-              label="Receipt date *"
-              value={receiptDate}
-              onChange={(e) => setReceiptDate(e.target.value)}
-              disabled={isLoading}
-            />
+          <div className="flex-1 overflow-y-auto px-6 sm:px-8 py-6 sm:py-8">
+            <form onSubmit={(e) => handleSubmit(e, 'DRAFT')} className="mx-auto w-full max-w-[520px] space-y-5">
+              <h2 className="text-[22px] leading-[1.25] font-normal tracking-[-0.02em] text-ink">
+                Create goods receipt
+              </h2>
 
-            <div className="sm:col-span-2">
-              <Select
-                label="Purchase order *"
-                value={selectedPoId}
-                onChange={handlePoChange}
-                disabled={isLoading}
-                placeholder="Select an issued or partially received PO..."
-                options={eligiblePos.map((po) => ({
-                  value: po.id,
-                  label: `${po.poNumber} — ${po.supplierName} (${po.status.replace('_', ' ')}) • Ordered on ${po.orderDate}`,
-                }))}
-              />
-              {eligiblePos.length === 0 && (
-                <p className="mt-1 text-xs text-ink-subtle">
-                  No pending purchase orders available for receiving. Issue a new purchase order first.
+              {error && <Alert variant="destructive">{error}</Alert>}
+
+              {/* Purchase order selector / card */}
+              <div className="space-y-1.5">
+                <p className="text-[12.5px] font-normal text-ink-subtle">
+                  Receiving from purchase order
                 </p>
+                {currentPo && !editingPo ? (
+                  <div className="flex items-center justify-between gap-3 rounded-lg border border-hairline bg-surface-1 px-4 py-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary-soft text-[12px] font-medium text-primary">
+                        {supplierInitials}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="truncate text-[13.5px] font-medium text-ink">
+                          {currentPo.poNumber} · {currentPo.supplierName}
+                        </p>
+                        <p className="truncate text-[12px] text-ink-tertiary">
+                          {currentPo.warehouseName} ({currentPo.warehouseCode})
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setEditingPo(true)}
+                      className="text-[13px] font-medium text-primary hover:text-primary-hover cursor-pointer shrink-0"
+                    >
+                      Edit
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <Select
+                      value={selectedPoId}
+                      onChange={handlePoChange}
+                      disabled={isLoading}
+                      placeholder="Select an issued or partially received PO..."
+                      options={eligiblePos.map((po) => ({
+                        value: String(po.id),
+                        label: `${po.poNumber} · ${po.supplierName}`,
+                        meta: `${po.status.replace('_', ' ')} · ${po.warehouseName}`,
+                      }))}
+                    />
+                    {eligiblePos.length === 0 && (
+                      <p className="text-[12px] text-ink-tertiary pt-0.5">
+                        No pending purchase orders available for receiving. Issue a purchase order first.
+                      </p>
+                    )}
+                  </>
+                )}
+              </div>
+
+              {/* Receipt details */}
+              <div className="space-y-3.5">
+                <p className="text-[13.5px] font-medium text-ink">Receipt details</p>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <Input
+                    label="GRN number *"
+                    value={grnNumber}
+                    onChange={(e) => setGrnNumber(e.target.value.toUpperCase())}
+                    disabled={isLoading}
+                    className="tabular-nums"
+                    rightElement={<span className="text-[11.5px] text-ink-tertiary">Auto</span>}
+                  />
+
+                  <DateField
+                    label="Receipt date *"
+                    value={receiptDate}
+                    onChange={(e) => setReceiptDate(e.target.value)}
+                    disabled={isLoading}
+                  />
+                </div>
+
+                <Input
+                  label="Supplier delivery note no."
+                  value={deliveryNoteNumber}
+                  onChange={(e) => setDeliveryNoteNumber(e.target.value)}
+                  disabled={isLoading}
+                />
+              </div>
+
+              {/* Borderless inline line items */}
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <p className="text-[13.5px] font-medium text-ink">Received items</p>
+                  {receiptItems.length > 0 && (
+                    <span className="text-[12px] text-ink-tertiary tabular-nums">
+                      {receiptItems.length} {receiptItems.length === 1 ? 'line' : 'lines'}
+                    </span>
+                  )}
+                </div>
+
+                {receiptItems.length === 0 ? (
+                  <p className="border-y border-hairline/70 py-5 text-center text-[13px] text-ink-tertiary">
+                    Select a purchase order above to load pending line items.
+                  </p>
+                ) : (
+                  <div className="space-y-2.5">
+                    <div className="grid grid-cols-[1fr_64px_92px_64px] gap-2 text-[12px] font-normal text-ink-tertiary">
+                      <span>Item</span>
+                      <span className="text-right">Rem.</span>
+                      <span className="text-right">Receiving</span>
+                      <span className="text-right">After</span>
+                    </div>
+
+                    <div className="divide-y divide-hairline/60 border-y border-hairline/70">
+                      {receiptItems.map((row) => {
+                        const receivingVal = typeof row.receivingNow === 'number' ? row.receivingNow : 0
+                        const remainingAfter = Math.max(0, row.remainingQuantity - receivingVal)
+
+                        return (
+                          <div key={row.purchaseOrderItemId} className="py-2.5 space-y-2">
+                            <div className="grid grid-cols-[1fr_64px_92px_64px] items-center gap-2">
+                              <div className="min-w-0">
+                                <p className="truncate text-[13px] font-medium text-ink">
+                                  {row.itemName}
+                                </p>
+                                <p className="text-[11.5px] text-ink-tertiary uppercase">
+                                  {row.itemCode} · {row.unitOfMeasure}
+                                </p>
+                              </div>
+
+                              <span className="text-right text-[13px] tabular-nums text-ink-subtle">
+                                {formatQuantity(row.remainingQuantity)}
+                              </span>
+
+                              <Input
+                                dense
+                                type="number"
+                                min="0"
+                                max={row.remainingQuantity}
+                                step="any"
+                                placeholder="0"
+                                value={row.receivingNow}
+                                onChange={(e) =>
+                                  handleReceivingChange(row.purchaseOrderItemId, e.target.value)
+                                }
+                                disabled={isLoading || row.remainingQuantity <= 0}
+                                className="text-right tabular-nums px-2.5"
+                              />
+
+                              <span
+                                className={`text-right text-[13px] tabular-nums ${
+                                  remainingAfter === 0 ? 'text-success' : 'text-ink'
+                                }`}
+                              >
+                                {formatQuantity(remainingAfter)}
+                              </span>
+                            </div>
+
+                            {lotEnabled && (
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pl-0 sm:pl-2">
+                                <Input
+                                  dense
+                                  label={lotRequired ? 'Lot / batch *' : 'Lot / batch'}
+                                  placeholder="LOT-…"
+                                  value={row.lotCode}
+                                  onChange={(e) =>
+                                    setReceiptItems((prev) =>
+                                      prev.map((r) =>
+                                        r.purchaseOrderItemId === row.purchaseOrderItemId
+                                          ? { ...r, lotCode: e.target.value }
+                                          : r
+                                      )
+                                    )
+                                  }
+                                  disabled={isLoading || row.remainingQuantity <= 0}
+                                />
+                                <DateField
+                                  label={lotRequired ? 'Expiry *' : 'Expiry'}
+                                  value={row.expiryDate}
+                                  onChange={(e) =>
+                                    setReceiptItems((prev) =>
+                                      prev.map((r) =>
+                                        r.purchaseOrderItemId === row.purchaseOrderItemId
+                                          ? { ...r, expiryDate: e.target.value }
+                                          : r
+                                      )
+                                    )
+                                  }
+                                  disabled={isLoading || row.remainingQuantity <= 0}
+                                />
+                              </div>
+                            )}
+                          </div>
+                        )
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {!showNotes && (
+                  <button
+                    type="button"
+                    onClick={() => setShowNotes(true)}
+                    className="inline-flex h-8 items-center rounded-full px-3 text-[13px] font-medium text-ink-subtle hover:bg-surface-2 hover:text-ink transition-colors cursor-pointer"
+                  >
+                    Add Notes
+                  </button>
+                )}
+
+                {showNotes && (
+                  <Textarea
+                    label="Notes & remarks"
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    disabled={isLoading}
+                  />
+                )}
+              </div>
+
+              <div className="flex items-center justify-between border-t border-hairline pt-4">
+                <span className="text-[14px] font-normal text-ink">Total receiving</span>
+                <span className="text-[18px] font-medium tabular-nums text-ink">
+                  {formatQuantity(totalReceivingUnits)} units
+                </span>
+              </div>
+            </form>
+          </div>
+
+          <div className="border-t border-hairline/70 bg-surface-1 px-6 sm:px-8 py-4">
+            <div className="mx-auto flex max-w-[520px] items-center justify-between gap-2">
+              <Button type="button" variant="secondary" onClick={handleClose} disabled={isLoading}>
+                Cancel
+              </Button>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={isLoading || !selectedPoId}
+                  onClick={(e) => handleSubmit(e, 'DRAFT')}
+                >
+                  Save draft
+                </Button>
+                <Button
+                  type="button"
+                  variant="primary"
+                  disabled={isLoading || !selectedPoId}
+                  onClick={(e) => handleSubmit(e, 'POSTED')}
+                >
+                  Post goods receipt
+                </Button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Right pane — Live Goods Receipt Preview */}
+        <div className="hidden lg:flex lg:w-[44%] flex-col bg-surface-2 p-6 overflow-y-auto border-l border-hairline/60">
+          <div className="flex justify-end pb-3">
+            <button
+              type="button"
+              onClick={handleClose}
+              disabled={isLoading}
+              aria-label="Close"
+              className="flex h-8 w-8 items-center justify-center rounded-full text-ink-subtle hover:bg-surface-3 hover:text-ink transition-colors cursor-pointer"
+            >
+              <X className="h-4 w-4 stroke-[1.6]" />
+            </button>
+          </div>
+
+          <div className="mx-auto w-full rounded-xl border border-hairline bg-surface-1 p-6 shadow-xs space-y-6">
+            <div className="flex items-start justify-between gap-3">
+              <h3 className="text-[24px] leading-tight font-normal tracking-[-0.02em] text-ink">
+                Goods Receipt
+              </h3>
+              {currentPo && receiptItems.length > 0 && (
+                <Badge variant={expectedPoStatus === 'Completed' ? 'success' : 'warning'} size="sm">
+                  {expectedPoStatus}
+                </Badge>
               )}
             </div>
 
-            <div className="group relative flex min-h-14 w-full flex-col justify-center rounded-md border border-hairline bg-surface-1 px-3.5 py-2 select-none">
-              <span className="text-xs font-medium text-ink-subtle leading-none">
-                Supplier
-              </span>
-              <div className="mt-1.5 flex items-center gap-1.5 text-sm font-medium text-ink truncate">
-                <Building2 className="h-3.5 w-3.5 text-ink-subtle shrink-0" />
-                <span className="truncate">
-                  {currentPo ? `${currentPo.supplierName} (${currentPo.supplierCode})` : '—'}
-                </span>
-              </div>
-            </div>
-
-            <div className="group relative flex min-h-14 w-full flex-col justify-center rounded-md border border-hairline bg-surface-1 px-3.5 py-2 select-none">
-              <span className="text-xs font-medium text-ink-subtle leading-none">
-                Receiving warehouse
-              </span>
-              <div className="mt-1.5 flex items-center gap-1.5 text-sm font-medium text-ink truncate">
-                <WarehouseIcon className="h-3.5 w-3.5 text-ink-subtle shrink-0" />
-                <span className="truncate">
-                  {currentPo ? `${currentPo.warehouseName} (${currentPo.warehouseCode})` : '—'}
-                </span>
-              </div>
-            </div>
-
-            <div className="sm:col-span-2">
-              <Input
-                label="Supplier delivery note no."
-                placeholder="Optional vendor reference number or challan ID"
-                value={deliveryNoteNumber}
-                onChange={(e) => setDeliveryNoteNumber(e.target.value)}
-                disabled={isLoading}
-              />
-            </div>
-          </div>
-        </div>
-
-        {/* Section 2: Received items Table */}
-        <div className="space-y-2 pt-1">
-          <div className="flex items-center justify-between">
-            <span className="text-eyebrow">
-              Received items
-            </span>
-            <span className="text-xs text-ink-subtle tabular-nums">
-              {receiptItems.length} {receiptItems.length === 1 ? 'item line' : 'item lines'}
-            </span>
-          </div>
-
-          <Table tableClassName="table-fixed">
-              <THead>
-                <tr>
-                  <TH className="py-2.5">Item</TH>
-                  <TH className="py-2.5 text-right">Ordered</TH>
-                  <TH className="py-2.5 text-right">Prev. received</TH>
-                  <TH className="py-2.5 text-center">Receiving now</TH>
-                  {lotEnabled && <TH className="py-2.5">Lot / batch{lotRequired ? ' *' : ''}</TH>}
-                  {lotEnabled && <TH className="py-2.5">Expiry{lotRequired ? ' *' : ''}</TH>}
-                  <TH className="py-2.5 text-right">Remaining</TH>
-                </tr>
-              </THead>
-              <TBody className="divide-y divide-hairline text-sm">
-                {receiptItems.length === 0 ? (
-                  <TR className="hover:bg-transparent">
-                    <TD colSpan={lotEnabled ? 7 : 5} className="py-8 text-center text-xs text-ink-subtle">
-                      Select a purchase order above to view line items available for receipt.
-                    </TD>
-                  </TR>
-                ) : (
-                  receiptItems.map((row) => {
-                    const receivingVal = typeof row.receivingNow === 'number' ? row.receivingNow : 0
-                    const remainingAfter = Math.max(0, row.remainingQuantity - receivingVal)
-
-                    return (
-                      <TR key={row.purchaseOrderItemId}>
-                        <TD className="py-2.5 px-3">
-                          <p className="text-xs font-medium text-ink truncate">{row.itemName}</p>
-                          <span className="inline-block px-1.5 py-0.5 rounded-sm border border-hairline bg-surface-2 text-xs font-medium text-ink-subtle uppercase mt-1 tabular-nums">
-                            {row.unitOfMeasure}
-                          </span>
-                        </TD>
-
-                        <TD className="py-2.5 px-2 text-right text-xs font-medium tabular-nums text-ink-subtle">
-                          {row.orderedQuantity}
-                        </TD>
-
-                        <TD className="py-2.5 px-2 text-right text-xs font-medium tabular-nums text-ink-subtle">
-                          {row.previouslyReceivedQuantity}
-                        </TD>
-
-                        <TD className="py-2.5 px-2.5">
-                          <input
-                            type="number"
-                            min="0"
-                            max={row.remainingQuantity}
-                            step="any"
-                            placeholder="0"
-                            value={row.receivingNow}
-                            onChange={(e) => handleReceivingChange(row.purchaseOrderItemId, e.target.value)}
-                            disabled={isLoading || row.remainingQuantity <= 0}
-                            className="h-9 w-full rounded-md border border-hairline bg-surface-1 px-2.5 py-1 text-xs font-medium tabular-nums text-ink text-center focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/25 disabled:opacity-50"
-                          />
-                        </TD>
-
-                        {lotEnabled && (
-                          <TD className="py-2.5 px-2">
-                            <input
-                              type="text"
-                              placeholder="LOT-…"
-                              value={row.lotCode}
-                              onChange={(e) =>
-                                setReceiptItems((prev) =>
-                                  prev.map((r) =>
-                                    r.purchaseOrderItemId === row.purchaseOrderItemId
-                                      ? { ...r, lotCode: e.target.value }
-                                      : r
-                                  )
-                                )
-                              }
-                              disabled={isLoading || row.remainingQuantity <= 0}
-                              className="h-9 w-full rounded-md border border-hairline bg-surface-1 px-2.5 py-1 text-xs text-ink focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/25 disabled:opacity-50"
-                            />
-                          </TD>
-                        )}
-
-                        {lotEnabled && (
-                          <TD className="py-2.5 px-2">
-                            <input
-                              type="date"
-                              value={row.expiryDate}
-                              onChange={(e) =>
-                                setReceiptItems((prev) =>
-                                  prev.map((r) =>
-                                    r.purchaseOrderItemId === row.purchaseOrderItemId
-                                      ? { ...r, expiryDate: e.target.value }
-                                      : r
-                                  )
-                                )
-                              }
-                              disabled={isLoading || row.remainingQuantity <= 0}
-                              className="h-9 w-full rounded-md border border-hairline bg-surface-1 px-2 py-1 text-xs text-ink focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/25 disabled:opacity-50"
-                            />
-                          </TD>
-                        )}
-
-                        <TD className="py-2.5 px-3 text-right text-xs font-medium tabular-nums">
-                          <span
-                            className={
-                              remainingAfter === 0
-                                ? 'text-success font-semibold'
-                                : 'text-ink'
-                            }
-                          >
-                            {remainingAfter}
-                          </span>
-                        </TD>
-                      </TR>
-                    )
-                  })
-                )}
-              </TBody>
-          </Table>
-        </div>
-
-        {/* Section 3: Live Post-Status & Inventory Movements Preview Card */}
-        {currentPo && receiptItems.length > 0 && (
-          <div className="rounded-lg border border-hairline bg-surface-1 p-4 space-y-3">
-            <div>
-              <span className="text-xs font-medium text-ink-subtle select-none block">
-                Purchase order status after posting
-              </span>
-              <div className="mt-1.5 flex items-center gap-2">
-                {expectedPoStatus === 'Completed' ? (
-                  <Badge variant="success">Completed (All items fulfilled)</Badge>
-                ) : (
-                  <Badge variant="warning">Partially received (Items remaining)</Badge>
+            <div className="grid grid-cols-3 gap-4 text-[11.5px] leading-relaxed">
+              <div>
+                <p className="text-ink-tertiary mb-1">Supplier</p>
+                <p className="font-medium text-ink">
+                  {currentPo?.supplierName || 'Select purchase order'}
+                </p>
+                {currentPo?.supplierCode && (
+                  <p className="text-ink-subtle mt-0.5">{currentPo.supplierCode}</p>
                 )}
               </div>
-            </div>
-
-            {activeMovements.length > 0 && (
-              <div className="pt-2.5 border-t border-hairline">
-                <span className="text-eyebrow block mb-2">
-                  Expected inventory inbound movements
-                </span>
-                <div className="flex flex-wrap items-center gap-2">
-                  {activeMovements.map((m, idx) => (
-                    <span
-                      key={idx}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-success-soft px-2.5 py-1 text-xs font-medium text-success border border-success/25"
-                    >
-                      <PackageCheck className="h-3.5 w-3.5 text-success" />
-                      <span>{m.itemName}:</span>
-                      <strong className="font-medium tabular-nums">+{m.qty} {m.uom}</strong>
-                    </span>
-                  ))}
+              <div>
+                <p className="text-ink-tertiary mb-1">Receive to</p>
+                <p className="font-medium text-ink">{organization?.name || 'Plaan'}</p>
+                {currentPo?.warehouseName && (
+                  <p className="text-ink-subtle mt-0.5">{currentPo.warehouseName}</p>
+                )}
+              </div>
+              <div className="space-y-1">
+                <p className="text-ink-tertiary mb-1">Details</p>
+                <div className="flex justify-between gap-2">
+                  <span className="text-ink-tertiary">GRN no.</span>
+                  <span className="tabular-nums text-ink">{grnNumber}</span>
                 </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-ink-tertiary">Date</span>
+                  <span className="tabular-nums text-ink">
+                    {receiptDate ? formatShortDate(receiptDate) : '—'}
+                  </span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-ink-tertiary">PO ref</span>
+                  <span className="tabular-nums text-ink">{currentPo?.poNumber || '—'}</span>
+                </div>
+                {deliveryNoteNumber.trim() && (
+                  <div className="flex justify-between gap-2">
+                    <span className="text-ink-tertiary">Challan</span>
+                    <span className="truncate tabular-nums text-ink">{deliveryNoteNumber}</span>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="border-t border-hairline pt-4">
+              <div className="grid grid-cols-[1fr_56px_64px_56px] gap-2 pb-2 text-[11px] text-ink-tertiary border-b border-hairline/70">
+                <span>Item</span>
+                <span className="text-right">Ord.</span>
+                <span className="text-right">Rec.</span>
+                <span className="text-right">Rem.</span>
+              </div>
+              {receiptItems.length === 0 ? (
+                <p className="py-5 text-center text-[12px] text-ink-tertiary">
+                  Line items appear when a PO is selected.
+                </p>
+              ) : (
+                <div className="divide-y divide-hairline/60">
+                  {receiptItems.map((row) => {
+                    const rec = typeof row.receivingNow === 'number' ? row.receivingNow : 0
+                    const rem = Math.max(0, row.remainingQuantity - rec)
+                    return (
+                      <div
+                        key={row.purchaseOrderItemId}
+                        className="grid grid-cols-[1fr_56px_64px_56px] gap-2 py-2.5 text-[12px] text-ink"
+                      >
+                        <span className="truncate text-ink">{row.itemName}</span>
+                        <span className="text-right tabular-nums text-ink-subtle">
+                          {formatQuantity(row.orderedQuantity)}
+                        </span>
+                        <span className="text-right tabular-nums font-medium text-success">
+                          +{formatQuantity(rec)}
+                        </span>
+                        <span className="text-right tabular-nums text-ink-subtle">
+                          {formatQuantity(rem)}
+                        </span>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+
+              <div className="mt-3 flex items-center justify-between border-t border-hairline pt-3">
+                <span className="flex items-center gap-1.5 text-[12.5px] text-ink-subtle">
+                  <PackageCheck className="h-3.5 w-3.5 text-success" />
+                  Inbound stock
+                </span>
+                <span className="text-[13.5px] font-medium tabular-nums text-ink">
+                  +{formatQuantity(totalReceivingUnits)} units
+                </span>
+              </div>
+            </div>
+
+            {notes.trim() && (
+              <div className="border-t border-hairline pt-4 text-[11.5px]">
+                <p className="text-ink-tertiary mb-1">Memo</p>
+                <p className="text-ink-subtle whitespace-pre-wrap">{notes}</p>
               </div>
             )}
           </div>
-        )}
-
-        {/* Section 4: Notes */}
-        <div className="group relative flex min-h-14 w-full flex-col rounded-md border border-hairline bg-surface-1 px-3.5 py-2 transition-colors focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25">
-          <span className="text-xs font-medium text-ink-subtle leading-none">
-            Notes &amp; remarks
-          </span>
-          <textarea
-            rows={2}
-            placeholder="Optional receipt notes, condition of goods, or packaging details..."
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            disabled={isLoading}
-            className="mt-1.5 w-full resize-none border-0 bg-transparent p-0 text-sm text-ink placeholder:text-ink-tertiary focus:outline-none focus:ring-0"
-          />
         </div>
-
-        <ModalFooter>
-          <Button type="button" variant="ghost" onClick={onClose} disabled={isLoading}>
-            Cancel
-          </Button>
-          <Button
-            type="button"
-            variant="secondary"
-            disabled={isLoading || !selectedPoId}
-            onClick={(e) => handleSubmit(e, 'DRAFT')}
-          >
-            Save draft
-          </Button>
-          <Button
-            type="button"
-            variant="primary"
-            disabled={isLoading || !selectedPoId}
-            onClick={(e) => handleSubmit(e, 'POSTED')}
-          >
-            Post goods receipt
-          </Button>
-        </ModalFooter>
-      </form>
-    </Modal>
+      </div>
+    </div>,
+    document.body
   )
 }

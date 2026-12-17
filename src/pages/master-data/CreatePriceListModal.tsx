@@ -1,12 +1,14 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Plus, Trash2, X } from 'lucide-react'
-import { Modal } from '../../components/ui/Modal'
+import { Plus, Trash2 } from 'lucide-react'
+import { Alert } from '../../components/ui/Alert'
+import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { Input } from '../../components/ui/Input'
+import { Modal, ModalHeader } from '../../components/ui/Modal'
 import { Select } from '../../components/ui/Select'
-import { Alert } from '../../components/ui/Alert'
-import { masterDataService } from '../../services/masterDataService'
+import { fieldLabel } from '../../components/ui/fieldStyles'
 import { toast } from '../../lib/feedback'
+import { masterDataService } from '../../services/masterDataService'
 import type { Item, PriceList } from '../../types/masterData'
 
 export interface CreatePriceListModalProps {
@@ -130,137 +132,163 @@ export function CreatePriceListModal({
     }
   }
 
+  const assignedCount = lines.filter((l) => Boolean(l.itemId)).length
+
   return (
-    <Modal isOpen={isOpen} onClose={onClose} className="!max-w-[640px] max-h-[90vh] overflow-y-auto p-5 sm:p-6">
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="flex items-start justify-between border-b border-hairline pb-3">
-          <div>
-            <h2 className="text-lg font-semibold text-ink">
-              {isEditing ? `Edit price list · ${code}` : 'New price list'}
-            </h2>
-            <p className="mt-0.5 text-xs text-ink-subtle">
-              Assign to customers; sales orders pick up unit prices automatically.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex h-8 w-8 items-center justify-center rounded-md border border-hairline bg-surface-2 text-ink-subtle hover:text-ink cursor-pointer"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
+    <Modal isOpen={isOpen} onClose={onClose} className="!max-w-[560px] p-6 sm:p-7">
+      <div className="space-y-4">
+        <ModalHeader
+          title={isEditing ? 'Edit price list' : 'New price list'}
+          subtitle="Assign to customers; sales orders pick up unit prices automatically."
+          badge={
+            isEditing ? (
+              <Badge variant="neutral" size="sm">
+                {code}
+              </Badge>
+            ) : undefined
+          }
+          onClose={onClose}
+          disabled={isSubmitting}
+        />
 
         {error && <Alert variant="destructive">{error}</Alert>}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div className="flex min-h-14 flex-col justify-center rounded-md border border-hairline bg-surface-2 px-3.5 py-2">
-            <span className="text-xs font-medium text-ink-subtle mb-1">Code</span>
-            <span className="tabular-nums text-sm font-medium text-ink">{code}</span>
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-[1fr_148px] gap-3.5">
+            <Input
+              label="Price list name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              disabled={isLoading || isSubmitting}
+              autoFocus
+            />
+            <Input
+              label="Code"
+              value={code}
+              disabled
+              readOnly
+              className="[&_input]:tabular-nums [&_input]:text-ink-subtle"
+              rightElement={<span className="text-[11.5px] text-ink-tertiary">Auto</span>}
+            />
           </div>
-          <Input
-            label="Name *"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            disabled={isLoading || isSubmitting}
-            required
-          />
-        </div>
 
-        <Input
-          label="Notes"
-          value={notes}
-          onChange={(e) => setNotes(e.target.value)}
-          disabled={isLoading || isSubmitting}
-        />
+          <div className="grid grid-cols-1 sm:grid-cols-[1fr_148px] gap-3.5">
+            <Input
+              label="Notes (optional)"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              disabled={isLoading || isSubmitting}
+            />
+            <Select
+              label="Status"
+              value={active ? 'active' : 'inactive'}
+              onChange={(v) => setActive(v === 'active')}
+              options={[
+                { value: 'active', label: 'Active' },
+                { value: 'inactive', label: 'Inactive' },
+              ]}
+              disabled={isLoading || isSubmitting}
+            />
+          </div>
 
-        <Select
-          label="Status"
-          value={active ? 'active' : 'inactive'}
-          onChange={(v) => setActive(v === 'active')}
-          options={[
-            { value: 'active', label: 'Active' },
-            { value: 'inactive', label: 'Inactive' },
-          ]}
-          disabled={isLoading || isSubmitting}
-        />
-
-        <div className="space-y-2">
-          <h3 className="text-sm font-semibold text-ink">Prices</h3>
-          {lines.map((row) => (
-            <div key={row.key} className="flex items-center gap-2">
-              <div className="flex-1 min-w-0">
-                <Select
-                  label="Item"
-                  value={row.itemId}
-                  onChange={(v) =>
-                    setLines((prev) =>
-                      prev.map((r) => (r.key === row.key ? { ...r, itemId: v } : r))
-                    )
-                  }
-                  options={items.map((it) => ({
-                    value: String(it.id),
-                    label: `${it.name} (${it.itemCode})`,
-                  }))}
-                  placeholder="Select item..."
-                  disabled={isLoading || isSubmitting}
-                />
-              </div>
-              <div className="w-32 shrink-0">
-                <Input
-                  label="Unit price"
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={row.unitPrice}
-                  onChange={(e) =>
-                    setLines((prev) =>
-                      prev.map((r) =>
-                        r.key === row.key ? { ...r, unitPrice: e.target.value } : r
-                      )
-                    )
-                  }
-                  className="tabular-nums"
-                  disabled={isLoading || isSubmitting}
-                />
-              </div>
-              <button
-                type="button"
-                className="mt-5 rounded-md p-2 text-ink-subtle hover:text-destructive cursor-pointer"
-                onClick={() =>
-                  setLines((prev) =>
-                    prev.length <= 1
-                      ? [{ key: String(Date.now()), itemId: '', unitPrice: '' }]
-                      : prev.filter((r) => r.key !== row.key)
-                  )
-                }
-              >
-                <Trash2 className="h-4 w-4" />
-              </button>
+          <div className="border-t border-hairline/70 pt-4 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className={fieldLabel + ' mb-0'}>Item prices</span>
+              <span className="text-[11.5px] tabular-nums text-ink-tertiary">
+                {assignedCount} {assignedCount === 1 ? 'item' : 'items'}
+              </span>
             </div>
-          ))}
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            onClick={() =>
-              setLines((prev) => [...prev, { key: String(Date.now()), itemId: '', unitPrice: '' }])
-            }
-          >
-            <Plus className="h-3.5 w-3.5" />
-            Add line
-          </Button>
-        </div>
 
-        <div className="flex justify-end gap-2.5 border-t border-hairline pt-4">
-          <Button type="button" variant="ghost" onClick={onClose} disabled={isSubmitting}>
-            Cancel
-          </Button>
-          <Button type="submit" variant="primary" isLoading={isSubmitting}>
-            {isEditing ? 'Save changes' : 'Create price list'}
-          </Button>
-        </div>
-      </form>
+            <div className="grid grid-cols-[1fr_120px_28px] gap-2 text-[11.5px] text-ink-tertiary">
+              <span>Item</span>
+              <span className="text-right">Unit price</span>
+              <span />
+            </div>
+
+            <div className="space-y-2">
+              {lines.map((row) => (
+                <div
+                  key={row.key}
+                  className="grid grid-cols-[1fr_120px_28px] items-center gap-2"
+                >
+                  <Select
+                    dense
+                    searchable
+                    value={row.itemId}
+                    onChange={(v) =>
+                      setLines((prev) =>
+                        prev.map((r) => (r.key === row.key ? { ...r, itemId: v } : r))
+                      )
+                    }
+                    options={items.map((it) => ({
+                      value: String(it.id),
+                      label: it.name,
+                      meta: `${it.itemCode} · ${it.unitOfMeasure}`,
+                    }))}
+                    placeholder="Select item"
+                    disabled={isLoading || isSubmitting}
+                  />
+                  <Input
+                    dense
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    placeholder="0.00"
+                    value={row.unitPrice}
+                    onChange={(e) =>
+                      setLines((prev) =>
+                        prev.map((r) =>
+                          r.key === row.key ? { ...r, unitPrice: e.target.value } : r
+                        )
+                      )
+                    }
+                    className="[&_input]:text-right [&_input]:tabular-nums"
+                    disabled={isLoading || isSubmitting}
+                  />
+                  {lines.length > 1 ? (
+                    <button
+                      type="button"
+                      className="flex h-8 w-7 items-center justify-center rounded-md text-ink-tertiary hover:bg-destructive-soft hover:text-destructive transition-colors cursor-pointer"
+                      aria-label="Remove item price"
+                      onClick={() =>
+                        setLines((prev) => prev.filter((r) => r.key !== row.key))
+                      }
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  ) : (
+                    <span />
+                  )}
+                </div>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              disabled={isLoading || isSubmitting}
+              onClick={() =>
+                setLines((prev) => [
+                  ...prev,
+                  { key: String(Date.now()), itemId: '', unitPrice: '' },
+                ])
+              }
+              className="inline-flex items-center gap-1 text-[13px] font-medium text-primary hover:text-primary-hover cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Add item
+            </button>
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-2">
+            <Button type="button" variant="secondary" onClick={onClose} disabled={isSubmitting}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" isLoading={isSubmitting}>
+              {isEditing ? 'Save changes' : 'Create price list'}
+            </Button>
+          </div>
+        </form>
+      </div>
     </Modal>
   )
 }

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Download } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
+import { PageHeader } from '../../components/ui/PageHeader'
 import { Select } from '../../components/ui/Select'
 import { SummaryStrip } from '../../components/ui/SummaryStrip'
 import { ContentCanvas } from '../../components/layout/ContentCanvas'
@@ -23,8 +24,9 @@ export interface ReportPageLayoutProps {
 }
 
 /**
- * Shared Linear shell for reports: report switcher dropdown + CSV export,
- * standalone KPI summary strip, filter controls, and data table card.
+ * Mercury Reports shell (Cards + form field language):
+ * title → open KPI strip → filters (labels outside inputs) → bare table.
+ * Preserve all report switcher / export / data props.
  */
 export function ReportPageLayout({
   title,
@@ -46,59 +48,54 @@ export function ReportPageLayout({
   }))
 
   return (
-    <ContentCanvas className="space-y-4 pt-1">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="text-headline text-ink">{title}</h1>
-          {description && (
-            <p className="mt-1 text-sm text-ink-subtle max-w-2xl">
-              {description}
-            </p>
-          )}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <div className="w-60 sm:w-68">
-            <Select
-              dense
-              searchable
-              aria-label="Switch report"
-              value={matched?.id ?? DEFAULT_REPORT_ID}
-              onChange={(nextId) => {
-                if (nextId && nextId !== matched?.id) {
-                  saveLastReportId(nextId)
-                  navigatePlaan({ tab: 'reports', reportId: nextId })
-                }
-              }}
-              options={switcherOptions}
-              placeholder={title}
-            />
+    <ContentCanvas className="space-y-6 pt-1">
+      <PageHeader
+        title={title}
+        description={description}
+        actions={
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="w-56 sm:w-64">
+              <Select
+                label="Report"
+                dense
+                searchable
+                value={matched?.id ?? DEFAULT_REPORT_ID}
+                onChange={(nextId) => {
+                  if (nextId && nextId !== matched?.id) {
+                    saveLastReportId(nextId)
+                    navigatePlaan({ tab: 'reports', reportId: nextId })
+                  }
+                }}
+                options={switcherOptions}
+                placeholder={title}
+              />
+            </div>
+            {showExport ? (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={exportDisabled || !onExport}
+                onClick={onExport}
+                title="Export all matching records as CSV"
+                className="gap-1.5 mb-0.5"
+              >
+                <Download className="h-3.5 w-3.5 text-ink-subtle" />
+                Export CSV
+              </Button>
+            ) : null}
           </div>
+        }
+      />
 
-          {showExport && (
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              disabled={exportDisabled || !onExport}
-              onClick={onExport}
-              title="Export all matching records as CSV"
-              className="gap-1.5"
-            >
-              <Download className="h-3.5 w-3.5 text-ink-subtle" />
-              Export CSV
-            </Button>
-          )}
-        </div>
-      </div>
+      {summary ? <div>{summary}</div> : null}
 
-      {summary && <div>{summary}</div>}
+      {filters ? <div className="space-y-4">{filters}</div> : null}
 
-      {filters && <div className="space-y-3">{filters}</div>}
+      {/* Mercury Cards: table floats — no outer rounded card shell */}
+      <div className="overflow-x-auto">{children}</div>
 
-      <div>{children}</div>
-
-      {footer && <div>{footer}</div>}
+      {footer ? <div>{footer}</div> : null}
     </ContentCanvas>
   )
 }
@@ -107,7 +104,7 @@ export interface ReportSummaryCardsProps {
   items: Array<{ label: string; value: string | number }>
 }
 
-/** Standalone single-row summary strip displayed above report filters & tables. */
+/** Open metric strip above report filters & tables */
 export function ReportSummaryCards({ items }: ReportSummaryCardsProps) {
   if (items.length === 0) return null
   return <SummaryStrip items={items} />

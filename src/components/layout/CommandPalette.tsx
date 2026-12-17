@@ -94,7 +94,7 @@ export interface CommandPaletteProps {
   onClose: () => void
 }
 
-/** Linear-style Cmd/Ctrl+K command, queue & live record search menu */
+/** Mercury Cmd/Ctrl+K command, queue & live record search menu */
 export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
   const { orgConfig, user } = useAuth()
   const isAdmin = isOrgAdminUser(user)
@@ -292,7 +292,7 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
           placeholder="Search POs, orders, items, actions, or jump to module..."
           className="h-7 w-full bg-transparent text-sm text-ink placeholder:text-ink-tertiary focus:outline-none"
         />
-        <kbd className="rounded-xs border border-hairline-strong bg-surface-3 px-1.5 py-0.5 font-mono text-xs text-ink-subtle tabular-nums">
+        <kbd className="rounded-xs border border-hairline-strong bg-surface-3 px-1.5 py-0.5 text-xs text-ink-subtle tabular-nums">
           ESC
         </kbd>
       </div>
@@ -337,7 +337,7 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
                         {item.shortcut && (
-                          <kbd className="rounded-xs border border-hairline bg-surface-1 px-1.5 py-0.5 font-mono text-xs text-ink-subtle tabular-nums">
+                          <kbd className="rounded-xs border border-hairline bg-surface-1 px-1.5 py-0.5 text-xs text-ink-subtle tabular-nums">
                             {item.shortcut}
                           </kbd>
                         )}

@@ -18,29 +18,31 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   isLoading?: boolean
 }
 
+/** Mercury: primary CTAs are pills; outline/filter chrome stays soft-rect */
 const variantStyles: Record<ButtonVariant, string> = {
   primary:
-    'bg-primary text-primary-foreground hover:bg-primary-hover active:bg-primary-focus border border-transparent',
+    'bg-primary text-primary-foreground hover:bg-primary-hover active:bg-primary-hover border border-transparent rounded-full shadow-none',
   brand:
-    'bg-primary text-primary-foreground hover:bg-primary-hover active:bg-primary-focus border border-transparent',
+    'bg-primary text-primary-foreground hover:bg-primary-hover active:bg-primary-hover border border-transparent rounded-full shadow-none',
+  /* Mercury home secondary CTAs: soft gray fill, not lavender */
   secondary:
-    'bg-surface-1 text-ink border border-hairline hover:bg-surface-2 hover:border-hairline-strong',
+    'bg-surface-2 text-ink hover:bg-surface-3 border border-transparent rounded-full shadow-none',
   outline:
-    'bg-canvas text-ink border border-hairline hover:bg-surface-1 hover:border-hairline-strong',
+    'bg-surface-1 text-ink border border-hairline hover:bg-surface-2 hover:border-hairline-strong rounded-full shadow-none',
   ghost:
-    'bg-transparent text-ink-subtle hover:bg-surface-2 hover:text-ink border border-transparent',
+    'bg-transparent text-ink-subtle hover:bg-surface-2 hover:text-ink border border-transparent rounded-md shadow-none',
   inverse:
-    'bg-inverse-canvas text-inverse-ink hover:bg-inverse-surface-1 border border-transparent',
+    'bg-ink text-ink-foreground hover:bg-ink-muted border border-transparent rounded-full shadow-none',
   destructive:
-    'bg-destructive text-destructive-foreground hover:opacity-90 border border-transparent',
+    'bg-destructive text-destructive-foreground hover:opacity-90 border border-transparent rounded-full shadow-none',
   success:
-    'bg-success text-success-foreground hover:opacity-90 border border-transparent',
+    'bg-success text-success-foreground hover:opacity-90 border border-transparent rounded-full shadow-none',
 }
 
 const sizeStyles: Record<ButtonSize, string> = {
   sm: 'h-8 px-3 text-[13px] leading-[1.2] gap-1.5',
-  md: 'h-9 px-[14px] text-[14px] leading-[1.2] gap-1.5',
-  lg: 'h-11 px-5 text-[14px] leading-[1.2] gap-2',
+  md: 'h-9 px-4 text-[14px] leading-[1.2] gap-1.5',
+  lg: 'h-10 px-5 text-[14px] leading-[1.2] gap-2',
   icon: 'h-8 w-8 p-0',
 }
 
@@ -64,11 +66,16 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
         type={type}
         disabled={disabled || isLoading}
         className={cn(
-          'inline-flex items-center justify-center font-medium rounded-md transition-colors duration-150',
-          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 focus-visible:ring-offset-1 focus-visible:ring-offset-canvas',
+          'inline-flex items-center justify-center font-medium transition-colors duration-150',
+          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-1 focus-visible:ring-offset-canvas',
           'disabled:pointer-events-none disabled:opacity-50 cursor-pointer select-none',
           variantStyles[variant],
           sizeStyles[size],
+          size === 'icon' && variant !== 'outline' && variant !== 'ghost'
+            ? 'rounded-full'
+            : size === 'icon'
+              ? 'rounded-md'
+              : null,
           className
         )}
         {...props}

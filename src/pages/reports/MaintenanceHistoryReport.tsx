@@ -183,7 +183,7 @@ export function MaintenanceHistoryReport({ onBack }: MaintenanceHistoryReportPro
           isExporting || isLoading || !report || report.summary.completedWorkOrders === 0
         }
         filters={
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             <DateField
               label="From Date"
               value={fromDate}
@@ -322,8 +322,7 @@ export function MaintenanceHistoryReport({ onBack }: MaintenanceHistoryReportPro
 
         <section className="space-y-2 mb-5">
           <h2 className="text-sm font-semibold text-ink">Maintenance records</h2>
-          <div className="overflow-hidden rounded-lg border border-hairline bg-surface-1">
-            <Table className="border-0 rounded-none shadow-none bg-transparent">
+          <Table variant="list" bare>
               <THead>
                 <tr>
                   <TH>Equipment / WO</TH>
@@ -399,7 +398,7 @@ export function MaintenanceHistoryReport({ onBack }: MaintenanceHistoryReportPro
                 )}
               </TBody>
             </Table>
-          </div>
+          
         </section>
 
         {report && report.byEquipment.length > 0 && (
@@ -407,7 +406,7 @@ export function MaintenanceHistoryReport({ onBack }: MaintenanceHistoryReportPro
             <h2 className="text-sm font-semibold text-ink">
               Maintenance work orders by equipment
             </h2>
-            <div className="rounded-lg border border-hairline bg-surface-1 px-4 py-4 space-y-4">
+            <div className="space-y-4 py-1">
               {report.byEquipment.map((item) => {
                 const widthPct =
                   maxEquipmentOrders > 0
@@ -423,7 +422,7 @@ export function MaintenanceHistoryReport({ onBack }: MaintenanceHistoryReportPro
                     : 0
                 return (
                   <div key={item.equipmentId} className="space-y-1.5">
-                    <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center justify-between gap-4">
                       <span className="text-sm font-medium text-ink">
                         {item.equipmentName}
                       </span>

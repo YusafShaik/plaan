@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Play, CheckCircle2, X, Ban } from 'lucide-react'
-import { Modal } from '../../components/ui/Modal'
+import { Play, CheckCircle2, Ban } from 'lucide-react'
+import { Drawer, DrawerCloseButton } from '../../components/ui/Drawer'
 import { Button } from '../../components/ui/Button'
 import { Badge } from '../../components/ui/Badge'
 import { Alert } from '../../components/ui/Alert'
@@ -22,7 +22,7 @@ export interface MaintenanceWorkOrderDetailsModalProps {
 
 const STATUS_LABEL: Record<MaintenanceWorkOrderStatus, string> = {
   OPEN: 'Open',
-  IN_PROGRESS: 'In Progress',
+  IN_PROGRESS: 'In progress',
   COMPLETED: 'Completed',
   CANCELLED: 'Cancelled',
 }
@@ -39,10 +39,9 @@ const PRIORITY_LABEL: Record<MaintenanceWorkOrderPriority, string> = {
 }
 
 function statusBadge(status: MaintenanceWorkOrderStatus) {
-  if (status === 'COMPLETED') return <Badge variant="success">{STATUS_LABEL[status]}</Badge>
-  if (status === 'IN_PROGRESS') return <Badge variant="warning">{STATUS_LABEL[status]}</Badge>
-  if (status === 'CANCELLED') return <Badge variant="neutral">{STATUS_LABEL[status]}</Badge>
-  return <Badge variant="neutral">{STATUS_LABEL[status]}</Badge>
+  if (status === 'COMPLETED') return <Badge variant="success" size="sm">{STATUS_LABEL[status]}</Badge>
+  if (status === 'IN_PROGRESS') return <Badge variant="warning" size="sm">{STATUS_LABEL[status]}</Badge>
+  return <Badge variant="neutral" size="sm">{STATUS_LABEL[status]}</Badge>
 }
 
 function formatDate(value?: string | null) {
@@ -93,11 +92,14 @@ export function MaintenanceWorkOrderDetailsModal({
   const [isCompleteOpen, setIsCompleteOpen] = useState(false)
 
   useEffect(() => {
-    if (isOpen && workOrder) setCurrent(workOrder)
-    if (!isOpen) {
-      setError(null)
-      setIsCompleteOpen(false)
-    }
+    const timer = window.setTimeout(() => {
+      if (isOpen && workOrder) setCurrent(workOrder)
+      if (!isOpen) {
+        setError(null)
+        setIsCompleteOpen(false)
+      }
+    }, 0)
+    return () => window.clearTimeout(timer)
   }, [isOpen, workOrder])
 
   if (!isOpen || !current) return null
@@ -125,164 +127,191 @@ export function MaintenanceWorkOrderDetailsModal({
 
   return (
     <>
-      <Modal
-        isOpen={isOpen}
-        onClose={onClose}
-        className="!max-w-[640px] max-h-[92vh] overflow-y-auto p-5 sm:p-7"
-      >
-        <div className="space-y-5">
-          <div className="flex items-start justify-between border-b border-hairline pb-3.5">
-            <div>
-              <p className="text-xs font-semibold text-ink-subtle uppercase tracking-wider mb-0.5">
-                Maintenance / Work Orders / {current.workOrderNumber}
-              </p>
-              <div className="flex items-center gap-2.5 flex-wrap">
-                <h2 className="text-xl font-semibold tracking-[-0.4px] text-ink">
-                  {current.activityName}
-                </h2>
-                {statusBadge(current.status)}
-              </div>
-              <p className="mt-1 text-xs text-ink-subtle">
-                <span className="text-ref text-ink">{current.equipmentCode}</span>
-                {' · '}
-                {current.equipmentName}
-                {' · '}
-                {TYPE_LABEL[current.maintenanceType]}
-              </p>
+      <Drawer isOpen={isOpen} onClose={onClose} width="md">
+        <div className="space-y-6 pb-2">
+          <div className="flex items-center justify-between">
+            <span className="text-[12px] text-ink-tertiary tabular-nums">
+              Work order · {current.workOrderNumber}
+            </span>
+            <DrawerCloseButton onClick={onClose} />
+          </div>
+
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h2 className="text-[22px] font-normal tracking-tight text-ink">
+                {current.activityName}
+              </h2>
+              {statusBadge(current.status)}
             </div>
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-md p-1.5 text-ink-subtle hover:bg-surface-2 hover:text-ink transition-colors cursor-pointer"
-            >
-              <X className="h-4 w-4" />
-            </button>
+            <p className="text-sm text-ink-subtle">
+              <span className="font-medium text-ink">{current.equipmentName}</span>
+              {' · '}
+              <span className="tabular-nums">{current.equipmentCode}</span>
+              {' · '}
+              {TYPE_LABEL[current.maintenanceType]}
+            </p>
+
+            {!readOnly && (
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                {current.status === 'OPEN' && (
+                  <>
+                    <Button
+                      type="button"
+                      variant="primary"
+                      size="sm"
+                      disabled={isProcessing}
+                      onClick={() => run(() => maintenanceService.startWorkOrder(current.id))}
+                    >
+                      <Play className="h-3.5 w-3.5" />
+                      Start maintenance
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      disabled={isProcessing}
+                      onClick={() => run(() => maintenanceService.cancelWorkOrder(current.id))}
+                    >
+                      <Ban className="h-3.5 w-3.5" />
+                      Cancel
+                    </Button>
+                  </>
+                )}
+                {current.status === 'IN_PROGRESS' && (
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="sm"
+                    disabled={isProcessing}
+                    onClick={() => setIsCompleteOpen(true)}
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    Complete maintenance
+                  </Button>
+                )}
+              </div>
+            )}
           </div>
 
           {error && <Alert variant="destructive">{error}</Alert>}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-3 text-sm">
-            <MetaRow label="Work Order Number" value={current.workOrderNumber} />
-            <MetaRow label="Work Order Date" value={formatDate(current.workOrderDate)} />
-            <MetaRow label="Type" value={TYPE_LABEL[current.maintenanceType]} />
-            <MetaRow label="Priority" value={PRIORITY_LABEL[current.priority]} />
-            <MetaRow label="Assigned To" value={current.assignedTo || '—'} />
+          <div className="divide-y divide-hairline/60 border-y border-hairline/60 text-[13px]">
+            <div className="flex items-center justify-between py-2.5 gap-4">
+              <span className="text-ink-subtle">Work order number</span>
+              <span className="tabular-nums font-medium text-ink">{current.workOrderNumber}</span>
+            </div>
+            <div className="flex items-center justify-between py-2.5 gap-4">
+              <span className="text-ink-subtle">Work order date</span>
+              <span className="tabular-nums text-ink">{formatDate(current.workOrderDate)}</span>
+            </div>
+            <div className="flex items-center justify-between py-2.5 gap-4">
+              <span className="text-ink-subtle">Type</span>
+              <span className="text-ink">{TYPE_LABEL[current.maintenanceType]}</span>
+            </div>
+            <div className="flex items-center justify-between py-2.5 gap-4">
+              <span className="text-ink-subtle">Priority</span>
+              <span className="text-ink">{PRIORITY_LABEL[current.priority]}</span>
+            </div>
+            <div className="flex items-center justify-between py-2.5 gap-4">
+              <span className="text-ink-subtle">Assigned to</span>
+              <span className="text-ink">{current.assignedTo || '—'}</span>
+            </div>
             {current.planNumber && (
-              <MetaRow
-                label="Maintenance Plan"
-                value={`${current.planNumber} — ${current.planName || ''}`}
-              />
+              <div className="flex items-center justify-between py-2.5 gap-4">
+                <span className="text-ink-subtle">Maintenance plan</span>
+                <span className="text-ink text-right tabular-nums">
+                  {current.planNumber} · {current.planName || ''}
+                </span>
+              </div>
             )}
             {current.maintenanceType === 'BREAKDOWN' && (
               <>
-                <MetaRow label="Breakdown Date" value={formatDate(current.breakdownDate)} />
-                <MetaRow label="Breakdown Time" value={formatTime(current.breakdownTime)} />
+                <div className="flex items-center justify-between py-2.5 gap-4">
+                  <span className="text-ink-subtle">Breakdown date</span>
+                  <span className="tabular-nums text-ink">{formatDate(current.breakdownDate)}</span>
+                </div>
+                <div className="flex items-center justify-between py-2.5 gap-4">
+                  <span className="text-ink-subtle">Breakdown time</span>
+                  <span className="tabular-nums text-ink">{formatTime(current.breakdownTime)}</span>
+                </div>
               </>
             )}
-            <MetaRow label="Started" value={formatDateTime(current.actualStartAt)} />
-            <MetaRow label="Completed" value={formatDateTime(current.actualEndAt)} />
-            <MetaRow label="Duration" value={formatDuration(current.durationMinutes)} />
+            <div className="flex items-center justify-between py-2.5 gap-4">
+              <span className="text-ink-subtle">Started</span>
+              <span className="tabular-nums text-ink">{formatDateTime(current.actualStartAt)}</span>
+            </div>
+            <div className="flex items-center justify-between py-2.5 gap-4">
+              <span className="text-ink-subtle">Completed</span>
+              <span className="tabular-nums text-ink">{formatDateTime(current.actualEndAt)}</span>
+            </div>
+            <div className="flex items-center justify-between py-2.5 gap-4">
+              <span className="text-ink-subtle">Duration</span>
+              <span className="tabular-nums text-ink">{formatDuration(current.durationMinutes)}</span>
+            </div>
             {current.maintenanceType === 'BREAKDOWN' && (
-              <MetaRow
-                label="Downtime"
-                value={
-                  current.downtimeMinutes != null
+              <div className="flex items-center justify-between py-2.5 gap-4">
+                <span className="text-ink-subtle">Downtime</span>
+                <span className="tabular-nums text-ink">
+                  {current.downtimeMinutes != null
                     ? formatDuration(current.downtimeMinutes)
                     : current.status === 'COMPLETED' && current.machineOperational === false
                       ? 'Ongoing'
-                      : '—'
-                }
-              />
+                      : '—'}
+                </span>
+              </div>
             )}
           </div>
 
           {current.problemDescription && (
-            <div>
-              <p className="text-xs font-medium text-ink-subtle mb-1">
-                {current.maintenanceType === 'BREAKDOWN' ? 'Problem Description' : 'Activity'}
-              </p>
-              <p className="text-sm text-ink whitespace-pre-wrap">
+            <section className="space-y-1.5">
+              <h3 className="text-[12.5px] font-medium text-ink-subtle">
+                {current.maintenanceType === 'BREAKDOWN' ? 'Problem description' : 'Activity'}
+              </h3>
+              <p className="text-[13px] leading-relaxed text-ink whitespace-pre-wrap">
                 {current.problemDescription}
               </p>
-            </div>
+            </section>
           )}
 
           {current.instructions && (
-            <div>
-              <p className="text-xs font-medium text-ink-subtle mb-1">
-                Maintenance Instructions
-              </p>
-              <div className="rounded-md border border-hairline bg-surface-2 px-3.5 py-3 text-sm text-ink whitespace-pre-wrap">
+            <section className="space-y-1.5">
+              <h3 className="text-[12.5px] font-medium text-ink-subtle">
+                Maintenance instructions
+              </h3>
+              <p className="text-[13px] leading-relaxed text-ink whitespace-pre-wrap">
                 {current.instructions}
-              </div>
-            </div>
+              </p>
+            </section>
           )}
 
           {current.workPerformed && (
-            <div>
-              <p className="text-xs font-medium text-ink-subtle mb-1">Work Performed</p>
-              <p className="text-sm text-ink whitespace-pre-wrap">{current.workPerformed}</p>
-            </div>
+            <section className="space-y-1.5 border-t border-hairline/60 pt-4">
+              <h3 className="text-[12.5px] font-medium text-ink-subtle">Work performed</h3>
+              <p className="text-[13px] leading-relaxed text-ink whitespace-pre-wrap">
+                {current.workPerformed}
+              </p>
+            </section>
           )}
 
           {current.notes && (
-            <div>
-              <p className="text-xs font-medium text-ink-subtle mb-1">Notes</p>
-              <p className="text-sm text-ink whitespace-pre-wrap">{current.notes}</p>
-            </div>
+            <section className="space-y-1.5 border-t border-hairline/60 pt-4">
+              <h3 className="text-[12.5px] font-medium text-ink-subtle">Notes</h3>
+              <p className="text-[13px] leading-relaxed text-ink-subtle whitespace-pre-wrap">
+                {current.notes}
+              </p>
+            </section>
           )}
 
           {current.completionRemarks && (
-            <div>
-              <p className="text-xs font-medium text-ink-subtle mb-1">Remarks</p>
-              <p className="text-sm text-ink whitespace-pre-wrap">
+            <section className="space-y-1.5 border-t border-hairline/60 pt-4">
+              <h3 className="text-[12.5px] font-medium text-ink-subtle">Remarks</h3>
+              <p className="text-[13px] leading-relaxed text-ink-subtle whitespace-pre-wrap">
                 {current.completionRemarks}
               </p>
-            </div>
-          )}
-
-          {!readOnly && (
-            <div className="flex items-center justify-end gap-2.5 border-t border-hairline pt-4">
-              {current.status === 'OPEN' && (
-                <>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    disabled={isProcessing}
-                    onClick={() => run(() => maintenanceService.cancelWorkOrder(current.id))}
-                    className="gap-1.5"
-                  >
-                    <Ban className="h-3.5 w-3.5" />
-                    Cancel
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="primary"
-                    disabled={isProcessing}
-                    onClick={() => run(() => maintenanceService.startWorkOrder(current.id))}
-                    className="gap-1.5"
-                  >
-                    <Play className="h-3.5 w-3.5" />
-                    Start Maintenance
-                  </Button>
-                </>
-              )}
-              {current.status === 'IN_PROGRESS' && (
-                <Button
-                  type="button"
-                  variant="primary"
-                  disabled={isProcessing}
-                  onClick={() => setIsCompleteOpen(true)}
-                  className="gap-1.5"
-                >
-                  <CheckCircle2 className="h-3.5 w-3.5" />
-                  Complete Maintenance
-                </Button>
-              )}
-            </div>
+            </section>
           )}
         </div>
-      </Modal>
+      </Drawer>
 
       <CompleteMaintenanceModal
         isOpen={isCompleteOpen}
@@ -293,14 +322,5 @@ export function MaintenanceWorkOrderDetailsModal({
         }}
       />
     </>
-  )
-}
-
-function MetaRow({ label, value }: { label: string; value: string }) {
-  return (
-    <div>
-      <p className="text-xs font-medium text-ink-subtle">{label}</p>
-      <p className="mt-0.5 text-sm font-medium text-ink">{value}</p>
-    </div>
   )
 }

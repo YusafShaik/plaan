@@ -4,6 +4,7 @@ import { Button } from '../../components/ui/Button'
 import { Input } from '../../components/ui/Input'
 import { Select } from '../../components/ui/Select'
 import { Alert } from '../../components/ui/Alert'
+import { Checkbox } from '../../components/ui/Checkbox'
 import type { CreateOrganizationPayload } from '../../types/platform'
 
 export interface CreateOrganizationModalProps {
@@ -115,7 +116,6 @@ export function CreateOrganizationModal({
         <Input
           id="orgName"
           label="Organization name *"
-          placeholder="e.g. Acme Manufacturing Pvt. Ltd."
           value={name}
           onChange={(e) => setName(e.target.value)}
           disabled={isLoading}
@@ -173,7 +173,6 @@ export function CreateOrganizationModal({
             <Input
               id="adminName"
               label="Full name *"
-              placeholder="e.g. Ravi Kumar"
               value={adminFullName}
               onChange={(e) => setAdminFullName(e.target.value)}
               disabled={isLoading}
@@ -182,7 +181,6 @@ export function CreateOrganizationModal({
               id="adminEmail"
               label="Work email *"
               type="email"
-              placeholder="admin@example.com"
               value={adminEmail}
               onChange={(e) => setAdminEmail(e.target.value)}
               disabled={isLoading}
@@ -193,21 +191,19 @@ export function CreateOrganizationModal({
           </p>
         </div>
 
-        <label className="flex items-center gap-2.5 text-xs text-ink cursor-pointer pt-1">
-          <input
-            type="checkbox"
+        <div className="pt-1">
+          <Checkbox
+            label="Allow Org Admin to customize flows, approvals, fields & metrics"
             checked={allowOrgAdminCustomization}
             onChange={(e) => setAllowOrgAdminCustomization(e.target.checked)}
             disabled={isLoading}
-            className="h-4 w-4 accent-primary cursor-pointer"
           />
-          <span>Allow Org Admin to customize flows, approvals, fields &amp; metrics</span>
-        </label>
+        </div>
 
         <ModalFooter>
           <Button
             type="button"
-            variant="outline"
+            variant="secondary"
             onClick={onClose}
             disabled={isLoading}
           >

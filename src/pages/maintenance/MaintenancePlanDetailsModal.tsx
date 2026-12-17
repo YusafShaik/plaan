@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { Edit, Plus, Power, X } from 'lucide-react'
-import { Modal } from '../../components/ui/Modal'
+import { Edit, Plus, Power } from 'lucide-react'
+import { Drawer, DrawerCloseButton } from '../../components/ui/Drawer'
 import { Button } from '../../components/ui/Button'
 import { Badge } from '../../components/ui/Badge'
 import { Alert } from '../../components/ui/Alert'
@@ -18,14 +18,14 @@ export interface MaintenancePlanDetailsModalProps {
 
 const SCHEDULE_LABEL: Record<MaintenanceScheduleStatus, string> = {
   UPCOMING: 'Upcoming',
-  DUE_TODAY: 'Due Today',
+  DUE_TODAY: 'Due today',
   OVERDUE: 'Overdue',
 }
 
 function scheduleBadge(status: MaintenanceScheduleStatus) {
-  if (status === 'OVERDUE') return <Badge variant="destructive">{SCHEDULE_LABEL[status]}</Badge>
-  if (status === 'DUE_TODAY') return <Badge variant="warning">{SCHEDULE_LABEL[status]}</Badge>
-  return <Badge variant="success">{SCHEDULE_LABEL[status]}</Badge>
+  if (status === 'OVERDUE') return <Badge variant="destructive" size="sm">{SCHEDULE_LABEL[status]}</Badge>
+  if (status === 'DUE_TODAY') return <Badge variant="warning" size="sm">{SCHEDULE_LABEL[status]}</Badge>
+  return <Badge variant="success" size="sm">{SCHEDULE_LABEL[status]}</Badge>
 }
 
 function formatDate(value?: string | null) {
@@ -64,149 +64,142 @@ export function MaintenancePlanDetailsModal({
 
   return (
     <>
-    <Modal
-      isOpen={isOpen}
-      onClose={onClose}
-      className="!max-w-[640px] max-h-[92vh] overflow-y-auto p-5 sm:p-7"
-    >
-      <div className="space-y-5">
-        <div className="flex items-start justify-between border-b border-hairline pb-3.5">
-          <div>
-            <p className="text-xs font-semibold text-ink-subtle uppercase tracking-wider mb-0.5">
-              Maintenance / Maintenance Plans / {plan.planNumber}
-            </p>
-            <div className="flex items-center gap-2.5 flex-wrap">
-              <h2 className="text-xl font-semibold tracking-[-0.4px] text-ink">
+      <Drawer isOpen={isOpen} onClose={onClose} width="md">
+        <div className="space-y-6 pb-2">
+          <div className="flex items-center justify-between">
+            <span className="text-[12px] text-ink-tertiary tabular-nums">
+              Maintenance plan · {plan.planNumber}
+            </span>
+            <DrawerCloseButton onClick={onClose} />
+          </div>
+
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h2 className="text-[22px] font-normal tracking-tight text-ink">
                 {plan.planName}
               </h2>
               {plan.status === 'ACTIVE' ? (
                 scheduleBadge(plan.scheduleStatus)
               ) : (
-                <Badge variant="neutral">Inactive</Badge>
+                <Badge variant="neutral" size="sm">Inactive</Badge>
               )}
             </div>
-            <p className="mt-1 text-xs text-ink-subtle">
-              <span className="text-ref text-ink">{plan.equipmentCode}</span>
+            <p className="text-sm text-ink-subtle">
+              <span className="font-medium text-ink">{plan.equipmentName}</span>
               {' · '}
-              {plan.equipmentName}
+              <span className="tabular-nums">{plan.equipmentCode}</span>
             </p>
+
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              {plan.status === 'ACTIVE' && (
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  disabled={isProcessing}
+                  onClick={() => setIsCreateWoOpen(true)}
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Create work order
+                </Button>
+              )}
+              {onEdit && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={isProcessing}
+                  onClick={() => {
+                    onClose()
+                    onEdit(plan)
+                  }}
+                >
+                  <Edit className="h-3.5 w-3.5" />
+                  Edit
+                </Button>
+              )}
+              {plan.status === 'ACTIVE' ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={isProcessing}
+                  onClick={() => run(() => maintenanceService.deactivateMaintenancePlan(plan.id))}
+                >
+                  <Power className="h-3.5 w-3.5" />
+                  Deactivate
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={isProcessing}
+                  onClick={() => run(() => maintenanceService.activateMaintenancePlan(plan.id))}
+                >
+                  <Power className="h-3.5 w-3.5" />
+                  Activate
+                </Button>
+              )}
+            </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-md p-1.5 text-ink-subtle hover:bg-surface-2 hover:text-ink transition-colors cursor-pointer"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
 
-        {error && <Alert variant="destructive">{error}</Alert>}
+          {error && <Alert variant="destructive">{error}</Alert>}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-3 text-sm">
-          <MetaRow label="Plan Number" value={plan.planNumber} />
-          <MetaRow label="Frequency" value={`Every ${plan.frequencyDays} days`} />
-          <MetaRow label="First Due Date" value={formatDate(plan.firstDueDate)} />
-          <MetaRow label="Next Due Date" value={formatDate(plan.nextDueDate)} />
-          <MetaRow label="Last Completed" value={formatDate(plan.lastCompletedDate)} />
-          <MetaRow
-            label="Plan Status"
-            value={plan.status === 'ACTIVE' ? 'Active' : 'Inactive'}
-          />
-        </div>
-
-        <div>
-          <p className="text-xs font-medium text-ink-subtle mb-1">
-            Maintenance Instructions
-          </p>
-          <div className="rounded-md border border-hairline bg-surface-2 px-3.5 py-3 text-sm text-ink whitespace-pre-wrap">
-            {plan.instructions}
+          <div className="divide-y divide-hairline/60 border-y border-hairline/60 text-[13px]">
+            <div className="flex items-center justify-between py-2.5 gap-4">
+              <span className="text-ink-subtle">Plan number</span>
+              <span className="tabular-nums font-medium text-ink">{plan.planNumber}</span>
+            </div>
+            <div className="flex items-center justify-between py-2.5 gap-4">
+              <span className="text-ink-subtle">Frequency</span>
+              <span className="tabular-nums text-ink">Every {plan.frequencyDays} days</span>
+            </div>
+            <div className="flex items-center justify-between py-2.5 gap-4">
+              <span className="text-ink-subtle">First due date</span>
+              <span className="tabular-nums text-ink">{formatDate(plan.firstDueDate)}</span>
+            </div>
+            <div className="flex items-center justify-between py-2.5 gap-4">
+              <span className="text-ink-subtle">Next due date</span>
+              <span className="tabular-nums font-medium text-ink">{formatDate(plan.nextDueDate)}</span>
+            </div>
+            <div className="flex items-center justify-between py-2.5 gap-4">
+              <span className="text-ink-subtle">Last completed</span>
+              <span className="tabular-nums text-ink">{formatDate(plan.lastCompletedDate)}</span>
+            </div>
+            <div className="flex items-center justify-between py-2.5 gap-4">
+              <span className="text-ink-subtle">Plan status</span>
+              <span className="text-ink">{plan.status === 'ACTIVE' ? 'Active' : 'Inactive'}</span>
+            </div>
           </div>
-        </div>
 
-        {plan.notes && (
-          <div>
-            <p className="text-xs font-medium text-ink-subtle mb-1">Notes</p>
-            <p className="text-sm text-ink whitespace-pre-wrap">{plan.notes}</p>
-          </div>
-        )}
+          <section className="space-y-1.5">
+            <h3 className="text-[12.5px] font-medium text-ink-subtle">Maintenance instructions</h3>
+            <p className="text-[13px] leading-relaxed text-ink whitespace-pre-wrap">
+              {plan.instructions}
+            </p>
+          </section>
 
-        <div className="flex items-center justify-end gap-2.5 border-t border-hairline pt-4">
-          {plan.status === 'ACTIVE' ? (
-            <Button
-              type="button"
-              variant="secondary"
-              disabled={isProcessing}
-              onClick={() =>
-                run(() => maintenanceService.deactivateMaintenancePlan(plan.id))
-              }
-              className="gap-1.5"
-            >
-              <Power className="h-3.5 w-3.5" />
-              Deactivate
-            </Button>
-          ) : (
-            <Button
-              type="button"
-              variant="secondary"
-              disabled={isProcessing}
-              onClick={() =>
-                run(() => maintenanceService.activateMaintenancePlan(plan.id))
-              }
-              className="gap-1.5"
-            >
-              <Power className="h-3.5 w-3.5" />
-              Activate
-            </Button>
-          )}
-          {plan.status === 'ACTIVE' && (
-            <Button
-              type="button"
-              variant="secondary"
-              disabled={isProcessing}
-              onClick={() => setIsCreateWoOpen(true)}
-              className="gap-1.5"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              Create Work Order
-            </Button>
-          )}
-          {onEdit && (
-            <Button
-              type="button"
-              variant="primary"
-              disabled={isProcessing}
-              onClick={() => {
-                onClose()
-                onEdit(plan)
-              }}
-              className="gap-1.5"
-            >
-              <Edit className="h-3.5 w-3.5" />
-              Edit
-            </Button>
+          {plan.notes && (
+            <section className="space-y-1.5 border-t border-hairline/60 pt-4">
+              <h3 className="text-[12.5px] font-medium text-ink-subtle">Notes</h3>
+              <p className="text-[13px] leading-relaxed text-ink-subtle whitespace-pre-wrap">
+                {plan.notes}
+              </p>
+            </section>
           )}
         </div>
-      </div>
-    </Modal>
+      </Drawer>
 
-    <CreateMaintenanceWorkOrderModal
-      isOpen={isCreateWoOpen}
-      defaultType="PREVENTIVE"
-      defaultPlan={plan}
-      onClose={() => setIsCreateWoOpen(false)}
-      onSuccess={() => {
-        onChanged?.()
-      }}
-    />
+      <CreateMaintenanceWorkOrderModal
+        isOpen={isCreateWoOpen}
+        defaultType="PREVENTIVE"
+        defaultPlan={plan}
+        onClose={() => setIsCreateWoOpen(false)}
+        onSuccess={() => {
+          onChanged?.()
+        }}
+      />
     </>
-  )
-}
-
-function MetaRow({ label, value }: { label: string; value: string }) {
-  return (
-    <div>
-      <p className="text-xs font-medium text-ink-subtle">{label}</p>
-      <p className="mt-0.5 text-sm font-medium text-ink">{value}</p>
-    </div>
   )
 }

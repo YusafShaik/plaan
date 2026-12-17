@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Search } from 'lucide-react'
 import { ReportPageLayout, ReportSummaryCards } from './ReportPageLayout'
+import { SearchInput } from '../../components/ui/Input'
 import { DateField } from '../../components/ui/DateField'
 import { Select } from '../../components/ui/Select'
 import { Alert } from '../../components/ui/Alert'
@@ -163,20 +163,16 @@ export function ExpenseReport({ onBack }: ExpenseReportProps) {
         }
         filters={
           <div className="space-y-3">
-            <div className="relative max-w-xl">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-subtle pointer-events-none" />
-              <input
-                type="search"
-                value={search}
-                onChange={(e) => {
-                  setSearch(e.target.value)
-                  setPage(0)
-                }}
-                placeholder="Search expense number, description or payee..."
-                className="flex h-10 w-full rounded-md border border-hairline bg-surface-2 pl-10 pr-3.5 text-xs text-ink placeholder:text-ink-subtle focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/25"
-              />
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <SearchInput
+              value={search}
+              onChange={(v) => {
+                setSearch(v)
+                setPage(0)
+              }}
+              placeholder="Search expense number, description or payee..."
+              className="max-w-xl"
+            />
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               <DateField
                 label="From Date"
                 value={fromDate}
@@ -250,7 +246,7 @@ export function ExpenseReport({ onBack }: ExpenseReportProps) {
             {report.byCategory.length > 0 && (
               <section className="space-y-3">
                 <h2 className="text-sm font-semibold text-ink">Expenses by category</h2>
-                <div className="rounded-lg border border-hairline bg-surface-1 px-4 py-4 space-y-4">
+                <div className="space-y-4 py-1">
                   {report.byCategory.map((category) => {
                     const pct =
                       maxCategoryValue > 0
@@ -258,7 +254,7 @@ export function ExpenseReport({ onBack }: ExpenseReportProps) {
                         : 0
                     return (
                       <div key={category.categoryId} className="space-y-1.5">
-                        <div className="flex items-center justify-between gap-3">
+                        <div className="flex items-center justify-between gap-4">
                           <span className="text-sm font-medium text-ink">
                             {category.categoryName}
                           </span>
@@ -287,7 +283,7 @@ export function ExpenseReport({ onBack }: ExpenseReportProps) {
                 <h2 className="text-sm font-semibold text-ink">
                   Payment method breakdown
                 </h2>
-                <div className="rounded-lg border border-hairline bg-surface-1 px-4 py-4 space-y-4">
+                <div className="space-y-4 py-1">
                   {report.byPaymentMethod.map((method) => {
                     const pct =
                       maxPaymentValue > 0
@@ -295,7 +291,7 @@ export function ExpenseReport({ onBack }: ExpenseReportProps) {
                         : 0
                     return (
                       <div key={method.paymentMethod} className="space-y-1.5">
-                        <div className="flex items-center justify-between gap-3">
+                        <div className="flex items-center justify-between gap-4">
                           <span className="text-sm font-medium text-ink">
                             {METHOD_LABEL[method.paymentMethod]}
                           </span>
@@ -329,8 +325,7 @@ export function ExpenseReport({ onBack }: ExpenseReportProps) {
 
         <section className="space-y-2">
           <h2 className="text-sm font-semibold text-ink">Expense transactions</h2>
-          <div className="overflow-hidden rounded-lg border border-hairline bg-surface-1">
-            <Table className="border-0 rounded-none shadow-none bg-transparent">
+          <Table variant="list" bare>
               <THead>
                 <tr>
                   <TH>Expense</TH>
@@ -411,7 +406,6 @@ export function ExpenseReport({ onBack }: ExpenseReportProps) {
                 onPageChange={setPage}
               />
             )}
-          </div>
         </section>
       </ReportPageLayout>
 

@@ -146,7 +146,7 @@ export function EquipmentDowntimeReport({ onBack }: EquipmentDowntimeReportProps
           isExporting || isLoading || !report || report.summary.totalBreakdownEvents === 0
         }
         filters={
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <DateField
               label="From Date"
               value={fromDate}
@@ -223,7 +223,7 @@ export function EquipmentDowntimeReport({ onBack }: EquipmentDowntimeReportProps
         {report && report.byEquipment.length > 0 && (
           <section className="space-y-3 mb-5">
             <h2 className="text-sm font-semibold text-ink">Downtime by equipment</h2>
-            <div className="rounded-lg border border-hairline bg-surface-1 px-4 py-4 space-y-4">
+            <div className="space-y-4 py-1">
               {report.byEquipment.map((item) => {
                 const pct =
                   maxDowntime > 0
@@ -231,7 +231,7 @@ export function EquipmentDowntimeReport({ onBack }: EquipmentDowntimeReportProps
                     : 0
                 return (
                   <div key={item.equipmentId} className="space-y-1.5">
-                    <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center justify-between gap-4">
                       <span className="text-sm font-medium text-ink">
                         {item.equipmentName}
                       </span>
@@ -254,8 +254,7 @@ export function EquipmentDowntimeReport({ onBack }: EquipmentDowntimeReportProps
 
         <section className="space-y-2">
           <h2 className="text-sm font-semibold text-ink">Breakdown history</h2>
-          <div className="overflow-hidden rounded-lg border border-hairline bg-surface-1">
-            <Table className="border-0 rounded-none shadow-none bg-transparent">
+          <Table variant="list" bare>
               <THead>
                 <tr>
                   <TH>Equipment / WO</TH>
@@ -345,7 +344,6 @@ export function EquipmentDowntimeReport({ onBack }: EquipmentDowntimeReportProps
                 onPageChange={setPage}
               />
             )}
-          </div>
         </section>
       </ReportPageLayout>
 

@@ -1,32 +1,28 @@
 import { useEffect, useState, useCallback } from 'react'
 import {
-  Activity,
-  Hash,
   Pencil,
   Phone,
   Plus,
   Power,
   RotateCcw,
-  Search,
-  ShieldCheck,
   Trash2,
-  User,
   Users,
 } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { Badge } from '../../components/ui/Badge'
+import { SearchInput } from '../../components/ui/Input'
+import { FilterToolbar } from '../../components/ui/FilterToolbar'
 import { SummaryStrip } from '../../components/ui/SummaryStrip'
 import {
   Table,
   THead,
   TBody,
-  TFoot,
   TR,
   TH,
   TD,
+  TableEmptyState,
   TablePagination,
 } from '../../components/ui/Table'
-import { NativeSelect } from '../../components/ui/NativeSelect'
 import { CreateCustomerModal } from './CreateCustomerModal'
 import { masterDataService } from '../../services/masterDataService'
 import { confirmAction, toast } from '../../lib/feedback'
@@ -135,55 +131,47 @@ export function CustomersPage({
 
   return (
     <div className="space-y-4">
-      {/* Toolbar matching Screenshot 1: Search customers... on Left, + Add Customer on Right */}
-      <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
-        <div className="flex items-center gap-2.5">
-          {/* Search bar */}
-          <div className="relative w-64 sm:w-80">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-subtle pointer-events-none" />
-            <input
-              type="text"
-              placeholder="Search customers..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="flex h-10 w-full rounded-md border border-hairline bg-surface-2 pl-10 pr-3.5 text-xs text-ink placeholder:text-ink-subtle focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/25"
-            />
-          </div>
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <SearchInput
+            value={search}
+            onChange={setSearch}
+            placeholder="Search customers..."
+            className="w-64 sm:w-72"
+          />
 
-          {/* Status filter dropdown */}
-          <NativeSelect
-            dense
-            className="w-auto min-w-[9.5rem]"
+          <FilterToolbar
+            label="Status"
+            options={[
+              { id: 'all', label: 'All statuses' },
+              { id: 'active', label: 'Active' },
+              { id: 'inactive', label: 'Inactive' },
+            ]}
             value={statusFilter}
-            onChange={(e) =>
-              setStatusFilter(e.target.value as 'all' | 'active' | 'inactive')
-            }
-          >
-            <option value="all">All Statuses</option>
-            <option value="active">Active Only</option>
-            <option value="inactive">Inactive Only</option>
-          </NativeSelect>
+            onChange={(v) => setStatusFilter(v as 'all' | 'active' | 'inactive')}
+          />
 
           {(search || statusFilter !== 'all') && (
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="sm"
               onClick={() => {
                 setSearch('')
                 setStatusFilter('all')
               }}
-              className="inline-flex items-center gap-1.5 text-xs text-ink-subtle hover:text-ink underline cursor-pointer ml-1"
             >
               <RotateCcw className="h-3 w-3" />
               Reset
-            </button>
+            </Button>
           )}
         </div>
 
         {/* Add lives in MasterDataPage header when embedded (showHeader=false) */}
         {showHeader && (
           <div className="flex items-center gap-2.5">
-            <Button type="button" variant="primary" onClick={handleOpenAdd}>
-              <Plus className="h-4 w-4" />
+            <Button type="button" variant="primary" size="sm" onClick={handleOpenAdd}>
+              <Plus className="h-3.5 w-3.5" />
               Add customer
             </Button>
           </div>
@@ -213,78 +201,65 @@ export function CustomersPage({
             </Button>
           </div>
         ) : customers.length === 0 ? (
-          <div className="py-16 text-center rounded-lg border border-hairline bg-surface-1">
-            <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-md border border-hairline bg-surface-2 text-ink-subtle mb-3">
-              <Users className="h-5 w-5" />
-            </div>
-            <p className="text-base font-semibold text-ink">No customers found</p>
-            <p className="mt-1 text-xs text-ink-subtle max-w-sm mx-auto">
-              Customer Master maintains customer organizations and shipping details for sales and dispatch.
-            </p>
-            <Button
-              size="sm"
-              variant="primary"
-              className="mt-4"
-              onClick={handleOpenAdd}
-            >
-              <Plus className="h-3.5 w-3.5" />
-              Add customer
-            </Button>
-          </div>
+          <TableEmptyState
+            icon={<Users className="h-5 w-5" />}
+            title="No customers found"
+            description="Customer Master maintains customer organizations and shipping details for sales and dispatch."
+            action={
+              <Button size="sm" variant="primary" onClick={handleOpenAdd}>
+                <Plus className="h-3.5 w-3.5" />
+                Add customer
+              </Button>
+            }
+          />
         ) : (
           <div className="space-y-4">
             <SummaryStrip
-              variant="cards"
               items={[
                 {
                   label: 'Total customers',
                   value: pageData?.totalElements ?? customers.length,
                   hint: `${customers.length} shown on page`,
+                  info: 'Total customers matching your active search and status filter.',
                 },
                 {
-                  label: 'Active',
+                  label: 'Active (page)',
                   value: customers.filter((c) => c.active).length,
-                  hint: 'Available for sales',
                   tone: 'success',
+                  info: 'Active customers shown on this page.',
                 },
                 {
-                  label: 'Inactive',
+                  label: 'Inactive (page)',
                   value: customers.filter((c) => !c.active).length,
-                  hint: 'Archived accounts',
+                  info: 'Inactive customers shown on this page.',
                 },
                 {
-                  label: 'With GSTIN / Tax ID',
+                  label: 'With Tax ID (page)',
                   value: customers.filter((c) => Boolean(c.taxId)).length,
-                  hint: 'Tax registered',
                   tone: 'info',
+                  info: 'Customers on this page with a GSTIN / Tax ID recorded.',
                 },
               ]}
             />
-            <div className="rounded-lg border border-hairline bg-surface-1 overflow-visible">
-              <Table className="border-0 rounded-none overflow-visible" tableClassName="table-fixed">
+            <Table variant="list" bare tableClassName="table-fixed">
               <THead>
                 <tr>
-                  <TH className="w-[4%] text-center">#</TH>
-                  <TH icon={<Hash />} className="w-[13%]">Code</TH>
-                  <TH icon={<Users />} className="w-[27%]">Customer name</TH>
-                  <TH icon={<ShieldCheck />} className="w-[15%]">Tax ID</TH>
-                  <TH icon={<User />} className="w-[21%]">Contact &amp; phone</TH>
-                  <TH icon={<Activity />} className="w-[10%]">Status</TH>
-                  <TH className="w-[10%] text-right">Actions</TH>
+                  <TH className="w-[15%]">Code</TH>
+                  <TH className="w-[29%]">Customer name</TH>
+                  <TH className="w-[15%]">Tax ID</TH>
+                  <TH className="w-[21%]">Contact &amp; phone</TH>
+                  <TH className="w-[10%]">Status</TH>
+                  <TH className="w-[10%] text-right" aria-label="Actions" />
                 </tr>
               </THead>
               <TBody>
-                {customers.map((c, idx) => (
+                {customers.map((c) => (
                   <TR
                     key={c.id}
                     clickable
                     className="group"
                     onClick={() => handleOpenEdit(c)}
                   >
-                    <TD className="text-center font-mono text-xs text-ink-tertiary">
-                      {currentPage * pageSize + idx + 1}
-                    </TD>
-
                     <TD>
                       <span className="text-ref-link">
                         {c.customerCode}
@@ -310,7 +285,7 @@ export function CustomersPage({
                       <p className="truncate">
                         <span className="text-ink">{c.contactPerson || '—'}</span>
                         {c.phone && (
-                          <span className="ml-1.5 inline-flex items-center gap-1 text-xs text-ink-subtle font-mono">
+                          <span className="ml-1.5 inline-flex items-center gap-1 text-xs text-ink-subtle tabular-nums">
                             <Phone className="h-3 w-3 inline" />
                             {c.phone}
                           </span>
@@ -362,16 +337,6 @@ export function CustomersPage({
                   </TR>
                 ))}
               </TBody>
-              {customers.length > 0 && (
-                <TFoot>
-                  <tr>
-                    <td colSpan={7} className="text-ink-subtle">
-                      Page summary · {customers.length}{' '}
-                      {customers.length === 1 ? 'customer' : 'customers'}
-                    </td>
-                  </tr>
-                </TFoot>
-              )}
             </Table>
 
             {pageData && (
@@ -389,7 +354,6 @@ export function CustomersPage({
                 onPageChange={loadCustomers}
               />
             )}
-            </div>
           </div>
         )}
       </div>

@@ -1,20 +1,38 @@
-import { useEffect, useMemo, useState } from 'react'
+import {
+  useEffect,
+  useMemo,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
+} from 'react'
 import {
   ArrowDownRight,
   ArrowLeftRight,
   ArrowUpRight,
+  BadgeCheck,
+  Check,
+  ChevronDown,
   ChevronRight,
+  CircleDollarSign,
+  ClipboardCheck,
+  Factory,
+  Info,
+  LineChart,
+  PackageX,
   Plus,
+  Receipt,
+  ShoppingCart,
+  Table2,
+  Truck,
   Wrench,
+  type LucideIcon,
 } from 'lucide-react'
 import { Alert } from '../../components/ui/Alert'
-import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
-import { KpiCard, KpiCardGrid, type KpiTone } from '../../components/ui/KpiCard'
-import { PageHeader } from '../../components/ui/PageHeader'
+import { SummaryStrip } from '../../components/ui/SummaryStrip'
 import { ContentCanvas } from '../../components/layout/ContentCanvas'
 import { navigatePlaan } from '../../lib/navigate'
-import { formatMoney as formatCurrency, getCurrencySymbol } from '../../lib/format'
+import { formatMoney as formatCurrency } from '../../lib/format'
 import { cn } from '../../lib/cn'
 import { dashboardService } from '../../services/dashboardService'
 import { orgConfigService } from '../../services/orgConfigService'
@@ -24,39 +42,6 @@ import type { DashboardOverview, DashboardTrendMonth } from '../../types/dashboa
 
 function formatMoney(amount: number, currency: string) {
   return formatCurrency(amount, currency, 0)
-}
-
-function formatCompactAxisMoney(amount: number, currency: string) {
-  const symbol = getCurrencySymbol(currency)
-  if (amount <= 0) return `${symbol}0`
-  const isInr = !currency || currency.toUpperCase() === 'INR'
-  if (isInr) {
-    if (amount >= 10_000_000) {
-      const scaled = amount / 10_000_000
-      return `${symbol}${Number.isInteger(scaled) ? scaled : scaled.toFixed(1)}Cr`
-    }
-    if (amount >= 100_000) {
-      const scaled = amount / 100_000
-      return `${symbol}${Number.isInteger(scaled) ? scaled : scaled.toFixed(1)}L`
-    }
-  } else if (amount >= 1_000_000) {
-    const scaled = amount / 1_000_000
-    return `${symbol}${Number.isInteger(scaled) ? scaled : scaled.toFixed(1)}M`
-  }
-  if (amount >= 1_000) {
-    const scaled = amount / 1_000
-    return `${symbol}${Number.isInteger(scaled) ? scaled : scaled.toFixed(1)}k`
-  }
-  return `${symbol}${Math.round(amount)}`
-}
-
-/** Round positive values up to clean 1 / 2 / 2.5 / 5 / 10 × 10^k axis intervals. */
-function niceCeiling(value: number): number {
-  if (value <= 0) return 100
-  const magnitude = Math.pow(10, Math.floor(Math.log10(value)))
-  const fraction = value / magnitude
-  const step = fraction <= 1 ? 1 : fraction <= 2 ? 2 : fraction <= 2.5 ? 2.5 : fraction <= 5 ? 5 : 10
-  return step * magnitude
 }
 
 type AttentionSeverity = 'critical' | 'warning'
@@ -123,9 +108,7 @@ const SETUP_STEP_DEFS: Omit<SetupStep, 'step'>[] = [
 interface PulseKpi {
   key: string
   label: string
-  hint: string
   value: string | number
-  tone?: KpiTone
   onClick: () => void
 }
 
@@ -137,8 +120,47 @@ interface HeaderCta {
   onClick: () => void
 }
 
+function renderMercuryAmount(amount: number, currency: string) {
+  const formatted = formatCurrency(amount, currency, 2)
+  const dotIdx = formatted.lastIndexOf('.')
+  if (dotIdx === -1) return formatted
+  return (
+    <>
+      <span>{formatted.slice(0, dotIdx)}</span>
+      <span className="ml-0.5 align-top text-[17px] leading-[1.35] text-ink-muted">
+        {formatted.slice(dotIdx)}
+      </span>
+    </>
+  )
+}
+
+/** Monochrome Mercury-style medallion icons per Pulse KPI */
+const PULSE_ICONS: Record<string, LucideIcon> = {
+  'active-production': Factory,
+  'material-shortages': PackageX,
+  'equipment-health': Wrench,
+  'pending-qc': ClipboardCheck,
+  'overdue-pos': Truck,
+  'overdue-dispatches': Truck,
+  receivables: CircleDollarSign,
+  'sales-invoiced': Receipt,
+  'purchases-invoiced': ShoppingCart,
+}
+
+function PulseIcon({ kpiKey }: { kpiKey: string }) {
+  const Icon = PULSE_ICONS[kpiKey] ?? BadgeCheck
+  return (
+    <span
+      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-hairline bg-surface-2 text-ink-subtle"
+      aria-hidden
+    >
+      <Icon className="h-3.5 w-3.5" strokeWidth={1.5} />
+    </span>
+  )
+}
+
 export function DashboardPage() {
-  const { organization, orgConfig } = useAuth()
+  const { user, organization, orgConfig } = useAuth()
   const [overview, setOverview] = useState<DashboardOverview | null>(null)
   const [customMetrics, setCustomMetrics] = useState<CustomMetricValue[]>([])
   const [isLoading, setIsLoading] = useState(true)
@@ -151,7 +173,6 @@ export function DashboardPage() {
         ...s,
         step: i + 1,
       })),
-    // hasMod closes over enabledModules
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [enabledModules]
   )
@@ -276,7 +297,6 @@ export function DashboardPage() {
         if (x.severity !== y.severity) return x.severity === 'critical' ? -1 : 1
         return y.count - x.count
       })
-    // hasMod closes over enabledModules
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [overview, enabledModules])
 
@@ -310,26 +330,16 @@ export function DashboardPage() {
   }, [overview, productionTotal, equipmentTotal, attentionItems.length])
 
   const openAttentionTotal = attentionItems.reduce((sum, item) => sum + item.count, 0)
-  const hasCriticalAttention = attentionItems.some((item) => item.severity === 'critical')
 
   const activeProductionCount = overview
     ? overview.productionOrders.released + overview.productionOrders.inProgress
     : 0
   const shortageCount = overview?.attention.productionOrdersWithMaterialShortage ?? 0
   const pendingQcCount = overview?.attention.pendingQualityInspections ?? 0
-  const breakdownCount = equipment?.breakdown ?? 0
   const overduePoCount = overview?.attention.overduePurchaseOrders ?? 0
   const overdueDispatchCount = overview?.attention.overdueCustomerDispatches ?? 0
-  const overdueArCount = overview?.attention.overdueCustomerInvoices ?? 0
-  const overdueApCount = overview?.attention.overdueSupplierInvoices ?? 0
 
   const showPlantSide = hasMod('MANUFACTURING') || hasMod('MAINTENANCE')
-  const showCommercialSide =
-    !showPlantSide &&
-    (hasMod('SALES') || hasMod('PROCUREMENT') || hasMod('FINANCE') || hasMod('DISPATCH'))
-  const showSidePanel = showPlantSide || showCommercialSide
-  const showFinanceChart =
-    hasMod('FINANCE') || hasMod('SALES') || hasMod('PROCUREMENT')
 
   const pulseKpis = useMemo((): PulseKpi[] => {
     if (!overview) return []
@@ -342,7 +352,6 @@ export function DashboardPage() {
       push({
         key: 'active-production',
         label: 'Active production',
-        hint: `${overview.productionOrders.released} released · ${overview.productionOrders.inProgress} in progress`,
         value: activeProductionCount,
         onClick: () =>
           navigatePlaan({ tab: 'manufacturing', section: 'production-orders' }),
@@ -350,9 +359,7 @@ export function DashboardPage() {
       push({
         key: 'material-shortages',
         label: 'Material shortages',
-        hint: shortageCount > 0 ? 'Production orders blocked' : 'All active orders ready',
         value: shortageCount,
-        tone: shortageCount > 0 ? 'destructive' : 'default',
         onClick: () =>
           navigatePlaan({
             tab: 'manufacturing',
@@ -365,14 +372,7 @@ export function DashboardPage() {
       push({
         key: 'equipment-health',
         label: 'Equipment health',
-        hint:
-          breakdownCount > 0
-            ? `${breakdownCount} in breakdown`
-            : equipmentTotal > 0
-              ? `${equipment!.underMaintenance} under maintenance`
-              : 'No machines registered',
-        value: equipmentTotal > 0 ? `${equipment!.operational}/${equipmentTotal}` : '0',
-        tone: breakdownCount > 0 ? 'destructive' : 'default',
+        value: equipmentTotal > 0 ? `${equipment!.operational}/${equipmentTotal}` : '—',
         onClick: () => navigatePlaan({ tab: 'maintenance', section: 'work-orders' }),
       })
     }
@@ -380,12 +380,7 @@ export function DashboardPage() {
       push({
         key: 'pending-qc',
         label: 'Pending QC',
-        hint:
-          overdueDispatchCount > 0
-            ? `${overdueDispatchCount} overdue dispatches`
-            : 'Incoming & finished goods',
-        value: pendingQcCount,
-        tone: pendingQcCount > 0 ? 'warning' : 'default',
+        value: pendingQcCount > 0 ? pendingQcCount : '—',
         onClick: () =>
           navigatePlaan({ tab: 'quality', section: 'incoming-inspections' }),
       })
@@ -394,9 +389,7 @@ export function DashboardPage() {
       push({
         key: 'overdue-pos',
         label: 'Overdue POs',
-        hint: overduePoCount > 0 ? 'Past expected delivery' : 'Purchase orders on track',
-        value: overduePoCount,
-        tone: overduePoCount > 0 ? 'warning' : 'default',
+        value: overduePoCount > 0 ? overduePoCount : '—',
         onClick: () =>
           navigatePlaan({
             tab: 'procurement',
@@ -409,9 +402,7 @@ export function DashboardPage() {
       push({
         key: 'overdue-dispatches',
         label: 'Overdue dispatches',
-        hint: overdueDispatchCount > 0 ? 'Customer deliveries late' : 'Dispatches on schedule',
-        value: overdueDispatchCount,
-        tone: overdueDispatchCount > 0 ? 'destructive' : 'default',
+        value: overdueDispatchCount > 0 ? overdueDispatchCount : '—',
         onClick: () => navigatePlaan({ tab: 'dispatch' }),
       })
     }
@@ -419,12 +410,7 @@ export function DashboardPage() {
       push({
         key: 'receivables',
         label: 'Receivables',
-        hint:
-          overdueArCount > 0
-            ? `${overdueArCount} overdue invoices`
-            : 'Customer outstanding',
         value: formatMoney(overview.metrics.customerOutstanding, currency),
-        tone: overdueArCount > 0 ? 'warning' : 'default',
         onClick: () => navigatePlaan({ tab: 'finance', section: 'sales-invoices' }),
       })
     }
@@ -432,7 +418,6 @@ export function DashboardPage() {
       push({
         key: 'sales-invoiced',
         label: 'Sales invoiced',
-        hint: overview.periodLabel || 'This period',
         value: formatMoney(overview.metrics.salesInvoiced, currency),
         onClick: () => navigatePlaan({ tab: 'finance', section: 'sales-invoices' }),
       })
@@ -441,7 +426,6 @@ export function DashboardPage() {
       push({
         key: 'purchases-invoiced',
         label: 'Purchases invoiced',
-        hint: overview.periodLabel || 'This period',
         value: formatMoney(overview.metrics.purchasesInvoiced, currency),
         onClick: () => navigatePlaan({ tab: 'finance', section: 'purchase-invoices' }),
       })
@@ -499,462 +483,385 @@ export function DashboardPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabledModules])
 
+  const welcomeName =
+    user?.fullName?.trim().split(/\s+/)[0] ||
+    user?.email?.split('@')[0] ||
+    'there'
+
   return (
-    <ContentCanvas className="space-y-4 pt-1">
-      <PageHeader
-        title="Dashboard"
-        description={
-          <>
-            Operations pulse &amp; business overview
-            {overview?.periodLabel ? (
-              <span className="text-ink-muted font-medium"> · {overview.periodLabel}</span>
-            ) : null}
-          </>
-        }
-        actions={
-          <>
-            {headerCtas.map((cta) => (
+    <ContentCanvas className="space-y-8 pt-1 pb-10" maxWidth={1060}>
+      {/* Mercury: Welcome + existing action pills — Mobbin a0539f69 */}
+      <div className="space-y-4">
+        <h1 className="text-[28px] leading-[1.2] font-normal tracking-[-0.025em] text-ink">
+          Welcome, {welcomeName}
+        </h1>
+        {headerCtas.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
+            {headerCtas.map((cta, i) => (
               <Button
                 key={cta.key}
-                variant={cta.variant}
+                variant={i === 0 ? 'primary' : 'secondary'}
                 size="sm"
                 onClick={cta.onClick}
+                className="h-[34px] px-3.5 text-[13px]"
               >
                 {cta.icon === 'transfer' ? (
-                  <ArrowLeftRight className="h-3.5 w-3.5" />
+                  <ArrowLeftRight className="h-3.5 w-3.5 stroke-[1.6]" />
                 ) : (
-                  <Plus className="h-3.5 w-3.5" />
+                  <Plus className="h-3.5 w-3.5 stroke-[1.6]" />
                 )}
                 {cta.label}
               </Button>
             ))}
-          </>
-        }
-      />
+          </div>
+        )}
+      </div>
 
       {error && <Alert variant="destructive">{error}</Alert>}
 
       {isLoading && !overview ? (
-        <div className="rounded-lg border border-hairline bg-surface-1 px-6 py-12 text-center">
+        <div className="rounded-[14px] border border-hairline bg-surface-1 px-6 py-16 text-center shadow-xs">
           <p className="text-sm text-ink-subtle">Loading overview…</p>
         </div>
       ) : overview ? (
         <>
-          {customMetrics.length > 0 && (
-            <KpiCardGrid columns={4}>
-              {customMetrics.map((m) => (
-                <KpiCard
-                  key={m.id}
-                  label={m.name}
-                  hint={`${m.entityType.replace('_', ' ')} · ${m.aggregation}`}
-                  value={
-                    m.format === 'CURRENCY'
-                      ? formatMoney(m.value, currency)
-                      : Number(m.value ?? 0).toLocaleString('en-IN')
-                  }
-                />
-              ))}
-            </KpiCardGrid>
-          )}
+          {/* Mercury 2×2 — Mobbin a0539f69 / d575358b */}
+          {(() => {
+            const att = overview.attention
+            const fmtDash = (n: number) => (n > 0 ? String(n) : '—')
+            const listItems = pulseKpis
+              .filter((k) => k.key !== 'sales-invoiced' && k.key !== 'receivables')
+              .slice(0, 4)
+            const inboxCount =
+              att.overduePurchaseOrders +
+              att.productionOrdersWithMaterialShortage +
+              att.pendingQualityInspections
 
-          {pulseKpis.length > 0 && (
-            <KpiCardGrid columns={pulseKpis.length <= 3 ? 3 : 4}>
-              {pulseKpis.map((kpi) => (
-                <KpiCard
-                  key={kpi.key}
-                  label={kpi.label}
-                  hint={kpi.hint}
-                  value={kpi.value}
-                  tone={kpi.tone}
-                  onClick={kpi.onClick}
+            return (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <SalesInvoicedCard
+                  amount={overview.metrics.salesInvoiced ?? 0}
+                  currency={currency}
+                  periodLabel={overview.periodLabel || 'This period'}
+                  trend={overview.trend}
+                  metrics={overview.metrics}
                 />
-              ))}
-            </KpiCardGrid>
-          )}
 
-          {/* Row 2: Action Queue + module side panel */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
-            <div className={showSidePanel ? 'lg:col-span-7 flex' : 'lg:col-span-12 flex'}>
-              {isBlankWorkspace ? (
-                <section className="flex w-full flex-col rounded-lg border border-hairline bg-surface-1 overflow-hidden">
-                  <div className="flex items-center justify-between gap-2 border-b border-hairline px-5 py-3.5">
-                    <div>
-                      <h2 className="text-sm font-medium text-ink">
-                        Get started
-                      </h2>
-                      <p className="text-xs text-ink-subtle mt-0.5">
-                        Configure core operations for this workspace
-                      </p>
-                    </div>
-                    <Badge variant="brand" dot={false}>
-                      Setup
-                    </Badge>
+                {/* Pulse — Mercury Accounts card craft (no row hairline stripes) */}
+                <div className="flex h-[320px] flex-col rounded-[14px] border border-hairline bg-surface-1 p-6 shadow-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-[13px] font-medium text-ink">Pulse</p>
+                    <button
+                      type="button"
+                      onClick={() => navigatePlaan({ tab: 'reports' })}
+                      className="flex h-7 w-7 items-center justify-center rounded-full bg-surface-2 text-ink-subtle hover:bg-surface-3 hover:text-ink transition-colors cursor-pointer"
+                      aria-label="Open reports"
+                    >
+                      <Plus className="h-3.5 w-3.5 stroke-[1.6]" />
+                    </button>
                   </div>
-                  <ul className="flex-1 flex flex-col divide-y divide-hairline">
-                    {setupSteps.map((item) => (
-                      <li key={item.step} className="flex-1 flex">
-                        <button
-                          type="button"
-                          onClick={item.onClick}
-                          className="group flex h-full w-full items-center justify-between gap-3 px-5 py-3 text-left hover:bg-surface-2 transition-colors cursor-pointer"
-                        >
-                          <div className="flex items-start gap-3 min-w-0">
-                            <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-xs border border-hairline bg-surface-2 text-xs font-medium tabular-nums text-ink-muted">
-                              {item.step}
-                            </span>
-                            <div className="min-w-0">
-                              <p className="text-sm font-medium text-ink truncate">
-                                {item.title}
-                              </p>
-                              <p className="text-xs text-ink-subtle truncate mt-0.5">
-                                {item.description}
-                              </p>
-                            </div>
-                          </div>
-                          <ChevronRight className="h-4 w-4 shrink-0 text-ink-tertiary transition-transform group-hover:translate-x-0.5 group-hover:text-ink" />
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              ) : (
-                <section className="flex w-full flex-col rounded-lg border border-hairline bg-surface-1 overflow-hidden">
-                  <div className="flex items-center justify-between gap-2 border-b border-hairline px-5 py-3.5">
-                    <div>
-                      <h2 className="text-sm font-medium text-ink">
-                        Requires attention
-                      </h2>
-                      <p className="text-xs text-ink-subtle mt-0.5">
-                        Click any exception to jump straight to the action queue
-                      </p>
-                    </div>
-                    {attentionItems.length > 0 ? (
-                      <Badge variant={hasCriticalAttention ? 'destructive' : 'warning'}>
-                        {openAttentionTotal} open
-                      </Badge>
-                    ) : (
-                      <Badge variant="success">All caught up</Badge>
-                    )}
-                  </div>
-                  {attentionItems.length === 0 ? (
-                    <div className="flex flex-1 flex-col items-center justify-center px-5 py-10 text-center">
-                      <p className="text-sm font-medium text-ink">
-                        No open exceptions
-                      </p>
-                      <p className="text-xs text-ink-subtle mt-1 max-w-xs">
-                        Overdue orders, collections, and other exceptions for your
-                        enabled modules will surface here.
-                      </p>
-                    </div>
-                  ) : (
-                    <ul className="flex-1 max-h-[300px] overflow-y-auto divide-y divide-hairline">
-                      {attentionItems.map((item) => (
+                  <ul className="mt-3 flex-1 space-y-0.5">
+                    {(listItems.length > 0 ? listItems : pulseKpis.slice(0, 4)).map(
+                      (item) => (
                         <li key={item.key}>
                           <button
                             type="button"
                             onClick={item.onClick}
-                            className="group flex w-full items-center justify-between gap-3 px-5 py-3 text-left hover:bg-surface-2 transition-colors cursor-pointer"
+                            className="flex w-full items-center justify-between gap-3 rounded-lg px-2.5 -mx-2.5 py-2.5 text-left hover:bg-surface-2/60 transition-colors cursor-pointer"
                           >
-                            <span className="flex items-center gap-2.5 min-w-0">
-                              <span
-                                className={cn(
-                                  'h-1.5 w-1.5 shrink-0 rounded-full',
-                                  item.severity === 'critical'
-                                    ? 'bg-destructive'
-                                    : 'bg-warning'
-                                )}
-                                aria-hidden="true"
-                              />
-                              <span className="text-sm font-medium text-ink truncate">
+                            <span className="flex min-w-0 items-center gap-3">
+                              <PulseIcon kpiKey={item.key} />
+                              <span className="truncate text-[13.5px] font-normal text-ink">
                                 {item.label}
                               </span>
                             </span>
-                            <span className="inline-flex items-center gap-2 shrink-0">
-                              <span className="text-sm font-medium tabular-nums text-ink">
-                                {item.count}
-                              </span>
-                              <ChevronRight className="h-4 w-4 text-ink-tertiary transition-transform group-hover:translate-x-0.5 group-hover:text-ink" />
+                            <span className="shrink-0 text-[13.5px] font-normal tabular-nums text-ink">
+                              {item.value}
                             </span>
                           </button>
                         </li>
-                      ))}
-                    </ul>
-                  )}
-                </section>
-              )}
-            </div>
+                      )
+                    )}
+                  </ul>
+                </div>
 
-            {showPlantSide && (
-              <div className="lg:col-span-5 flex flex-col gap-3">
+                {/* Operations — Mercury Bill Pay card craft */}
+                <button
+                  type="button"
+                  onClick={() =>
+                    navigatePlaan({
+                      tab: 'procurement',
+                      section: 'orders',
+                      filter: { status: 'ISSUED' },
+                    })
+                  }
+                  className="flex min-h-[172px] flex-col rounded-[14px] border border-hairline bg-surface-1 p-6 text-left shadow-xs hover:bg-surface-2/25 transition-colors cursor-pointer"
+                >
+                  <p className="text-[13px] font-medium text-ink">Operations</p>
+                  <div className="mt-5 grid grid-cols-3 gap-4">
+                    <div>
+                      <p className="text-[12px] text-ink-tertiary">Shortages</p>
+                      <p className="mt-1.5 text-[15px] font-normal tabular-nums text-ink">
+                        {fmtDash(att.productionOrdersWithMaterialShortage)}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[12px] text-ink-tertiary">Overdue POs</p>
+                      <p className="mt-1.5 text-[15px] font-normal tabular-nums text-ink">
+                        {fmtDash(att.overduePurchaseOrders)}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[12px] text-ink-tertiary">Pending QC</p>
+                      <p className="mt-1.5 text-[15px] font-normal tabular-nums text-ink">
+                        {fmtDash(att.pendingQualityInspections)}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="mt-auto pt-4 border-t border-hairline flex items-center justify-between">
+                    <p className="text-[12px] text-ink-tertiary">
+                      Inbox{' '}
+                      <span className="text-ink tabular-nums">
+                        {inboxCount} {inboxCount === 1 ? 'item' : 'items'}
+                      </span>
+                    </p>
+                    <span className="inline-flex items-center gap-0.5 text-[13px] font-medium text-primary">
+                      View <ChevronRight className="h-3.5 w-3.5" />
+                    </span>
+                  </div>
+                </button>
+
+                {/* Receivables — Mercury Invoicing card craft */}
+                <button
+                  type="button"
+                  onClick={() =>
+                    navigatePlaan({ tab: 'finance', section: 'sales-invoices' })
+                  }
+                  className="flex min-h-[172px] flex-col rounded-[14px] border border-hairline bg-surface-1 p-6 text-left shadow-xs hover:bg-surface-2/25 transition-colors cursor-pointer"
+                >
+                  <p className="text-[13px] font-medium text-ink">Receivables</p>
+                  <div className="mt-5 grid grid-cols-3 gap-4">
+                    <div>
+                      <p className="text-[12px] text-ink-tertiary">Overdue</p>
+                      <p className="mt-1.5 text-[15px] font-normal tabular-nums text-ink">
+                        {fmtDash(att.overdueCustomerInvoices)}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[12px] text-ink-tertiary">Outstanding</p>
+                      <p className="mt-1.5 text-[15px] font-normal tabular-nums text-ink">
+                        {overview.metrics.customerOutstanding > 0
+                          ? formatMoney(overview.metrics.customerOutstanding, currency)
+                          : '—'}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[12px] text-ink-tertiary">Late dispatch</p>
+                      <p className="mt-1.5 text-[15px] font-normal tabular-nums text-ink">
+                        {fmtDash(att.overdueCustomerDispatches)}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="mt-auto pt-4 border-t border-hairline flex items-center justify-between">
+                    <p className="text-[12px] text-ink-tertiary">
+                      Open{' '}
+                      <span className="text-ink tabular-nums">
+                        {formatMoney(overview.metrics.customerOutstanding ?? 0, currency)}
+                      </span>
+                    </p>
+                    <span className="inline-flex items-center gap-0.5 text-[13px] font-medium text-primary">
+                      View <ChevronRight className="h-3.5 w-3.5" />
+                    </span>
+                  </div>
+                </button>
+              </div>
+            )
+          })()}
+
+          {customMetrics.length > 0 && (
+            <SummaryStrip
+              items={customMetrics.map((m) => ({
+                label: m.name,
+                hint: `${m.entityType.replace('_', ' ')} · ${m.aggregation}`,
+                value:
+                  m.format === 'CURRENCY'
+                    ? formatMoney(m.value, currency)
+                    : Number(m.value ?? 0).toLocaleString('en-IN'),
+              }))}
+            />
+          )}
+
+          {/* Below-fold: Mercury money-movement language (Mobbin 77963885) */}
+          {showPlantSide && (
+            <section className="space-y-3 pt-1">
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="text-[17px] font-normal tracking-[-0.01em] text-ink">
+                  Plant movement
+                </h2>
                 {hasMod('MANUFACTURING') && (
-                  <section className="rounded-lg border border-hairline bg-surface-1 px-5 py-4 space-y-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <h2 className="text-sm font-medium text-ink">
-                          Production orders
-                        </h2>
-                        <span className="text-xs text-ink-subtle tabular-nums">
-                          {productionTotal} total
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          navigatePlaan({ tab: 'manufacturing', section: 'production-orders' })
-                        }
-                        className="text-xs font-medium text-ink-subtle hover:text-ink transition-colors cursor-pointer"
-                      >
-                        View all →
-                      </button>
-                    </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <StatusCount
-                        label="Released"
-                        value={overview.productionOrders.released}
-                        dotClass="bg-primary-hover"
-                        onClick={() =>
-                          navigatePlaan({
-                            tab: 'manufacturing',
-                            section: 'production-orders',
-                            filter: { status: 'RELEASED' },
-                          })
-                        }
-                      />
-                      <StatusCount
-                        label="In progress"
-                        value={overview.productionOrders.inProgress}
-                        dotClass="bg-warning"
-                        onClick={() =>
-                          navigatePlaan({
-                            tab: 'manufacturing',
-                            section: 'production-orders',
-                            filter: { status: 'IN_PROGRESS' },
-                          })
-                        }
-                      />
-                      <StatusCount
-                        label="Completed"
-                        value={overview.productionOrders.completed}
-                        dotClass="bg-success"
-                        onClick={() =>
-                          navigatePlaan({
-                            tab: 'manufacturing',
-                            section: 'production-orders',
-                            filter: { status: 'COMPLETED' },
-                          })
-                        }
-                      />
-                      <StatusCount
-                        label="Closed"
-                        value={overview.productionOrders.closed}
-                        dotClass="bg-ink-subtle"
-                        onClick={() =>
-                          navigatePlaan({
-                            tab: 'manufacturing',
-                            section: 'production-orders',
-                            filter: { status: 'CLOSED' },
-                          })
-                        }
-                      />
-                    </div>
-                  </section>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      navigatePlaan({ tab: 'manufacturing', section: 'production-orders' })
+                    }
+                    className="inline-flex items-center gap-0.5 text-[13px] font-medium text-primary cursor-pointer"
+                  >
+                    View all <ChevronRight className="h-3.5 w-3.5" />
+                  </button>
                 )}
-
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {hasMod('MANUFACTURING') && (
+                  <MovementCard
+                    title="Active production"
+                    value={
+                      overview.productionOrders.released +
+                      overview.productionOrders.inProgress
+                    }
+                    emptyHint="No orders released or in progress"
+                    onClick={() =>
+                      navigatePlaan({
+                        tab: 'manufacturing',
+                        section: 'production-orders',
+                        filter: { status: 'IN_PROGRESS' },
+                      })
+                    }
+                  />
+                )}
                 {hasMod('MAINTENANCE') && (
-                  <section className="flex-1 rounded-lg border border-hairline bg-surface-1 px-5 py-4 space-y-3 flex flex-col justify-between">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <h2 className="text-sm font-medium text-ink">
-                          Equipment status
-                        </h2>
-                        {equipmentTotal > 0 && (
-                          <span className="text-xs text-ink-subtle tabular-nums">
-                            {equipmentTotal} active
-                          </span>
-                        )}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          navigatePlaan({ tab: 'maintenance', section: 'equipment' })
-                        }
-                        className="text-xs font-medium text-ink-subtle hover:text-ink transition-colors cursor-pointer"
-                      >
-                        View all →
-                      </button>
-                    </div>
-                    {equipmentTotal === 0 ? (
-                      <div className="flex flex-1 flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-md border border-dashed border-hairline-strong bg-surface-2 px-4 py-3.5">
-                        <div className="flex items-center gap-3 min-w-0">
-                          <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-hairline bg-surface-1 text-ink-subtle">
-                            <Wrench className="h-4 w-4" />
-                          </span>
-                          <div className="min-w-0">
-                            <p className="text-sm font-medium text-ink">
-                              No equipment registered
-                            </p>
-                            <p className="text-xs text-ink-subtle mt-0.5">
-                              Track machine availability &amp; breakdowns
-                            </p>
-                          </div>
-                        </div>
+                  <MovementCard
+                    title="Equipment"
+                    value={equipment?.operational ?? 0}
+                    emptyHint="No machines registered"
+                    valueTone={
+                      (equipment?.breakdown ?? 0) > 0 ? 'destructive' : 'success'
+                    }
+                    suffix={
+                      equipmentTotal > 0
+                        ? ` of ${equipmentTotal} operational`
+                        : undefined
+                    }
+                    onClick={() =>
+                      navigatePlaan({ tab: 'maintenance', section: 'equipment' })
+                    }
+                    action={
+                      equipmentTotal === 0 ? (
                         <Button
                           variant="secondary"
                           size="sm"
-                          onClick={() =>
+                          onClick={(e) => {
+                            e.stopPropagation()
                             navigatePlaan({
                               tab: 'maintenance',
                               section: 'equipment',
                               action: 'create',
                             })
-                          }
-                          className="shrink-0"
+                          }}
                         >
+                          <Plus className="h-3.5 w-3.5" />
                           Register machine
                         </Button>
-                      </div>
-                    ) : (
-                      <div className="space-y-3">
-                        <div className="h-2 w-full rounded-full bg-surface-2 overflow-hidden flex gap-0.5">
-                          {equipment!.breakdown > 0 && (
-                            <div
-                              className="h-full bg-destructive"
-                              style={{
-                                width: `${(equipment!.breakdown / equipmentTotal) * 100}%`,
-                              }}
-                            />
-                          )}
-                          {equipment!.operational > 0 && (
-                            <div
-                              className="h-full bg-success"
-                              style={{
-                                width: `${(equipment!.operational / equipmentTotal) * 100}%`,
-                              }}
-                            />
-                          )}
-                          {equipment!.underMaintenance > 0 && (
-                            <div
-                              className="h-full bg-warning"
-                              style={{
-                                width: `${(equipment!.underMaintenance / equipmentTotal) * 100}%`,
-                              }}
-                            />
-                          )}
-                        </div>
-                        <div className="grid grid-cols-3 gap-2">
-                          <StatusCount
-                            label="Breakdown"
-                            value={equipment!.breakdown}
-                            dotClass="bg-destructive"
-                            onClick={() =>
-                              navigatePlaan({ tab: 'maintenance', section: 'work-orders' })
-                            }
-                          />
-                          <StatusCount
-                            label="Operational"
-                            value={equipment!.operational}
-                            dotClass="bg-success"
-                            onClick={() =>
-                              navigatePlaan({ tab: 'maintenance', section: 'equipment' })
-                            }
-                          />
-                          <StatusCount
-                            label="Under maint."
-                            value={equipment!.underMaintenance}
-                            dotClass="bg-warning"
-                            onClick={() =>
-                              navigatePlaan({ tab: 'maintenance', section: 'work-orders' })
-                            }
-                          />
-                        </div>
-                      </div>
-                    )}
-                  </section>
+                      ) : undefined
+                    }
+                  />
+                )}
+                {hasMod('MANUFACTURING') && !hasMod('MAINTENANCE') && (
+                  <MovementCard
+                    title="Completed"
+                    value={overview.productionOrders.completed}
+                    emptyHint="No completed production orders yet"
+                    onClick={() =>
+                      navigatePlaan({
+                        tab: 'manufacturing',
+                        section: 'production-orders',
+                        filter: { status: 'COMPLETED' },
+                      })
+                    }
+                  />
                 )}
               </div>
-            )}
+            </section>
+          )}
 
-            {showCommercialSide && (
-              <div className="lg:col-span-5 flex">
-                <section className="flex w-full flex-col rounded-lg border border-hairline bg-surface-1 px-5 py-4 space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <h2 className="text-sm font-medium text-ink">
-                        Orders &amp; collections
-                      </h2>
-                      <p className="text-xs text-ink-subtle mt-0.5">
-                        Open exceptions across buy, sell &amp; cash
-                      </p>
-                    </div>
-                    {(hasMod('FINANCE') || hasMod('SALES')) && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          navigatePlaan({ tab: 'finance', section: 'sales-invoices' })
-                        }
-                        className="text-xs font-medium text-ink-subtle hover:text-ink transition-colors cursor-pointer"
-                      >
-                        Finance →
-                      </button>
-                    )}
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    {hasMod('PROCUREMENT') && (
-                      <StatusCount
-                        label="Overdue POs"
-                        value={overduePoCount}
-                        dotClass={overduePoCount > 0 ? 'bg-warning' : 'bg-ink-subtle'}
-                        onClick={() =>
-                          navigatePlaan({
-                            tab: 'procurement',
-                            section: 'orders',
-                            filter: { status: 'ISSUED' },
-                          })
-                        }
-                      />
-                    )}
-                    {hasMod('DISPATCH') && (
-                      <StatusCount
-                        label="Overdue dispatches"
-                        value={overdueDispatchCount}
-                        dotClass={
-                          overdueDispatchCount > 0 ? 'bg-destructive' : 'bg-ink-subtle'
-                        }
-                        onClick={() => navigatePlaan({ tab: 'dispatch' })}
-                      />
-                    )}
-                    {hasMod('FINANCE') && (
-                      <StatusCount
-                        label="Overdue AR"
-                        value={overdueArCount}
-                        dotClass={overdueArCount > 0 ? 'bg-warning' : 'bg-ink-subtle'}
-                        onClick={() =>
-                          navigatePlaan({ tab: 'finance', section: 'sales-invoices' })
-                        }
-                      />
-                    )}
-                    {hasMod('FINANCE') && (
-                      <StatusCount
-                        label="Overdue AP"
-                        value={overdueApCount}
-                        dotClass={overdueApCount > 0 ? 'bg-warning' : 'bg-ink-subtle'}
-                        onClick={() =>
-                          navigatePlaan({ tab: 'finance', section: 'purchase-invoices' })
-                        }
-                      />
-                    )}
-                  </div>
-                </section>
+          {/* Transactions-style list — only when blank setup OR open attention */}
+          {(isBlankWorkspace || attentionItems.length > 0) && (
+            <section className="space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="text-[17px] font-normal tracking-[-0.01em] text-ink">
+                  {isBlankWorkspace ? 'Get started' : 'Requires attention'}
+                </h2>
+                {!isBlankWorkspace && (
+                  <span className="text-[12px] text-ink-tertiary tabular-nums">
+                    {openAttentionTotal} open
+                  </span>
+                )}
               </div>
-            )}
-          </div>
-
-          {showFinanceChart && (
-            <SalesVsPurchasesCard
-              trend={overview.trend}
-              metrics={overview.metrics}
-              currency={currency}
-            />
+              <div className="rounded-[14px] border border-hairline bg-surface-1 overflow-hidden shadow-xs">
+                {isBlankWorkspace ? (
+                  <ul>
+                    {setupSteps.map((item, idx) => (
+                      <li key={item.step}>
+                        <button
+                          type="button"
+                          onClick={item.onClick}
+                          className={cn(
+                            'group flex w-full items-center justify-between gap-3 px-5 py-3.5 text-left hover:bg-surface-2/60 transition-colors cursor-pointer',
+                            idx < setupSteps.length - 1 && 'border-b border-hairline'
+                          )}
+                        >
+                          <span className="flex min-w-0 items-center gap-3">
+                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface-2 text-[11px] font-medium tabular-nums text-ink-subtle">
+                              {item.step}
+                            </span>
+                            <span className="min-w-0">
+                              <span className="block truncate text-[13px] font-medium text-ink">
+                                {item.title}
+                              </span>
+                              <span className="block truncate text-[12px] text-ink-tertiary">
+                                {item.description}
+                              </span>
+                            </span>
+                          </span>
+                          <ChevronRight className="h-4 w-4 shrink-0 text-ink-tertiary group-hover:text-ink" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <ul className="max-h-[280px] overflow-y-auto">
+                    {attentionItems.map((item, idx) => (
+                      <li key={item.key}>
+                        <button
+                          type="button"
+                          onClick={item.onClick}
+                          className={cn(
+                            'group flex w-full items-center justify-between gap-3 px-5 py-3.5 text-left hover:bg-surface-2/60 transition-colors cursor-pointer',
+                            idx < attentionItems.length - 1 && 'border-b border-hairline'
+                          )}
+                        >
+                          <span className="flex min-w-0 items-center gap-3">
+                            <span
+                              className={cn(
+                                'flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[11px] font-medium tabular-nums',
+                                item.severity === 'critical'
+                                  ? 'bg-destructive-soft text-destructive'
+                                  : 'bg-warning-soft text-warning'
+                              )}
+                            >
+                              {item.count}
+                            </span>
+                            <span className="truncate text-[13px] font-medium text-ink">
+                              {item.label}
+                            </span>
+                          </span>
+                          <ChevronRight className="h-4 w-4 shrink-0 text-ink-tertiary group-hover:text-ink" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </section>
           )}
         </>
       ) : null}
@@ -962,470 +869,515 @@ export function DashboardPage() {
   )
 }
 
-function SeriesSummary({
-  label,
-  swatch,
-  latest,
-  prev,
+type SalesRangeKey = '30d' | '3m' | '6m'
+
+const SALES_RANGE_OPTIONS: { key: SalesRangeKey; label: string; months: number }[] = [
+  /* months = client slice of monthly trend until daily filter API exists */
+  { key: '30d', label: 'Last 30 days', months: 4 },
+  { key: '3m', label: 'Last 3 months', months: 3 },
+  { key: '6m', label: 'Last 6 months', months: 6 },
+]
+
+/** Catmull-Rom → cubic Bezier — Mercury curved area line (not jagged polyline) */
+function smoothLinePath(
+  pts: { x: number; y: number }[],
+  tension = 1
+): string {
+  if (pts.length === 0) return ''
+  if (pts.length === 1) return `M ${pts[0].x} ${pts[0].y}`
+  if (pts.length === 2) {
+    const mx = (pts[0].x + pts[1].x) / 2
+    const my = (pts[0].y + pts[1].y) / 2
+    return `M ${pts[0].x.toFixed(2)} ${pts[0].y.toFixed(2)} Q ${mx.toFixed(2)} ${my.toFixed(2)}, ${pts[1].x.toFixed(2)} ${pts[1].y.toFixed(2)}`
+  }
+  let d = `M ${pts[0].x.toFixed(2)} ${pts[0].y.toFixed(2)}`
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[i - 1] ?? pts[i]
+    const p1 = pts[i]
+    const p2 = pts[i + 1]
+    const p3 = pts[i + 2] ?? p2
+    const cp1x = p1.x + ((p2.x - p0.x) / 6) * tension
+    const cp1y = p1.y + ((p2.y - p0.y) / 6) * tension
+    const cp2x = p2.x - ((p3.x - p1.x) / 6) * tension
+    const cp2y = p2.y - ((p3.y - p1.y) / 6) * tension
+    d += ` C ${cp1x.toFixed(2)} ${cp1y.toFixed(2)}, ${cp2x.toFixed(2)} ${cp2y.toFixed(2)}, ${p2.x.toFixed(2)} ${p2.y.toFixed(2)}`
+  }
+  return d
+}
+
+function formatDeltaCompact(amount: number, currency: string) {
+  const symbol = currency?.toUpperCase() === 'INR' ? '₹' : ''
+  const abs = Math.abs(amount)
+  const sign = amount < 0 ? '−' : ''
+  if (abs >= 1_000_000) {
+    const v = abs / 1_000_000
+    return `${sign}${symbol}${v >= 10 ? Math.round(v) : v.toFixed(1)}M`
+  }
+  if (abs >= 1_000) {
+    const v = abs / 1_000
+    return `${sign}${symbol}${v >= 10 ? Math.round(v) : v.toFixed(1)}K`
+  }
+  return `${sign}${formatMoney(abs, currency)}`
+}
+
+/**
+ * Sales invoiced — Mercury balance craft (Mobbin dbbf7fd1 / 219afb2b).
+ *
+ * Design Engineer (anti-shuffle):
+ * - Hero amount NEVER changes on hover (Mercury keeps balance fixed)
+ * - Filter + delta chips stay mounted; no conditional header rows
+ * - Tooltip/crosshair are overlays inside a fixed-height plot (overflow hidden)
+ * - Scrub via continuous mousemove → nearest point (no column thrash)
+ */
+function SalesInvoicedCard({
+  amount,
   currency,
-  positiveIsGood,
+  periodLabel,
+  trend,
+  metrics,
 }: {
-  label: string
-  swatch: 'primary' | 'dashed'
-  latest: number
-  prev: number
+  amount: number
   currency: string
-  positiveIsGood: boolean
+  periodLabel: string
+  trend: DashboardTrendMonth[]
+  metrics: DashboardOverview['metrics']
 }) {
-  const delta = latest - prev
-  const showDelta = !(latest === 0 && prev === 0)
+  const [view, setView] = useState<'graph' | 'table'>('graph')
+  const [range, setRange] = useState<SalesRangeKey>('30d')
+  const [rangeOpen, setRangeOpen] = useState(false)
+  const [hoveredIndex, setHoveredIndex] = useState<number | null>(null)
+
+  const rangeOpt =
+    SALES_RANGE_OPTIONS.find((o) => o.key === range) ?? SALES_RANGE_OPTIONS[0]
+  const filtered = useMemo(() => {
+    if (!trend.length) return []
+    return trend.slice(-Math.min(rangeOpt.months, trend.length))
+  }, [trend, rangeOpt.months])
+
+  const latest = filtered.length > 0 ? filtered[filtered.length - 1] : undefined
+  const prev = filtered.length > 1 ? filtered[filtered.length - 2] : undefined
+  const inflow = latest && prev ? Math.max(0, latest.salesInvoiced - prev.salesInvoiced) : 0
+  const outflow =
+    latest && prev ? Math.max(0, latest.purchasesInvoiced - prev.purchasesInvoiced) : 0
+
+  const svgW = 440
+  const svgH = 120
+  const padY = 14
+  const max = Math.max(...filtered.map((m) => Number(m.salesInvoiced || 0)), 1)
+
+  const points = useMemo(() => {
+    return filtered.map((m, i) => {
+      const count = filtered.length
+      const x = count <= 1 ? svgW / 2 : (i / (count - 1)) * svgW
+      const val = Number(m.salesInvoiced || 0)
+      const y = svgH - padY - (val / max) * (svgH - padY * 2)
+      const xPct = count <= 1 ? 50 : (i / (count - 1)) * 100
+      const yPct = (y / svgH) * 100
+      return {
+        ...m,
+        idx: i,
+        val,
+        x,
+        y,
+        xPct,
+        yPct,
+        axisLabel: m.monthLabel || '',
+      }
+    })
+  }, [filtered, max])
+
+  const linePath = useMemo(
+    () => smoothLinePath(points.map((p) => ({ x: p.x, y: p.y })), 1),
+    [points]
+  )
+  const areaPath =
+    points.length > 0
+      ? `${linePath} L ${points[points.length - 1].x.toFixed(2)} ${svgH} L ${points[0].x.toFixed(2)} ${svgH} Z`
+      : ''
+
+  const axisTicks = useMemo(() => {
+    if (points.length <= 5) return points
+    const mid = Math.floor((points.length - 1) / 2)
+    return [points[0], points[mid], points[points.length - 1]].filter(Boolean)
+  }, [points])
+
+  const active =
+    hoveredIndex !== null && hoveredIndex >= 0 && hoveredIndex < points.length
+      ? points[hoveredIndex]
+      : null
+
+  const scrubNearest = (e: ReactMouseEvent<HTMLDivElement>) => {
+    if (points.length === 0) return
+    const rect = e.currentTarget.getBoundingClientRect()
+    if (rect.width <= 0) return
+    const pct = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)) * 100
+    let best = 0
+    let bestDist = Infinity
+    for (const p of points) {
+      const d = Math.abs(p.xPct - pct)
+      if (d < bestDist) {
+        bestDist = d
+        best = p.idx
+      }
+    }
+    setHoveredIndex((prevIdx) => (prevIdx === best ? prevIdx : best))
+  }
+
+  const tooltipX =
+    active == null
+      ? '50%'
+      : active.xPct < 16
+        ? '0%'
+        : active.xPct > 84
+          ? '100%'
+          : `${active.xPct}%`
+  const tooltipTransform =
+    active == null
+      ? 'translateX(-50%)'
+      : active.xPct < 16
+        ? 'translateX(0)'
+        : active.xPct > 84
+          ? 'translateX(-100%)'
+          : 'translateX(-50%)'
 
   return (
-    <div className="flex flex-col sm:items-end">
-      <div className="flex items-center gap-1.5 text-xs text-ink-subtle">
-        {swatch === 'primary' ? (
-          <span className="h-2 w-2 rounded-full bg-primary" aria-hidden="true" />
-        ) : (
+    <div className="relative flex h-[320px] flex-col overflow-hidden rounded-[14px] border border-hairline bg-surface-1 p-6 shadow-xs">
+      <div className="flex shrink-0 items-start justify-between gap-3">
+        <div className="flex items-center gap-1.5">
+          <p className="text-[13px] font-medium text-ink">Sales invoiced</p>
           <span
-            className="w-3 border-t-2 border-dashed border-ink-subtle"
-            aria-hidden="true"
-          />
-        )}
-        <span>{label}</span>
+            className="inline-flex h-3.5 w-3.5 items-center justify-center rounded-full bg-primary text-primary-foreground"
+            aria-hidden
+          >
+            <Check className="h-2.5 w-2.5" strokeWidth={3} />
+          </span>
+        </div>
+        <div
+          className="inline-flex items-center rounded-md border border-hairline bg-surface-2/50 p-0.5"
+          role="group"
+          aria-label="Chart view"
+        >
+          <button
+            type="button"
+            onClick={() => {
+              setView('graph')
+              setHoveredIndex(null)
+            }}
+            className={cn(
+              'flex h-7 w-7 items-center justify-center rounded-[5px] cursor-pointer transition-colors',
+              view === 'graph'
+                ? 'bg-surface-1 text-primary shadow-xs'
+                : 'text-ink-tertiary hover:text-ink'
+            )}
+            aria-label="Graph view"
+            aria-pressed={view === 'graph'}
+          >
+            <LineChart className="h-3.5 w-3.5" strokeWidth={1.6} />
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setView('table')
+              setHoveredIndex(null)
+              setRangeOpen(false)
+            }}
+            className={cn(
+              'flex h-7 w-7 items-center justify-center rounded-[5px] cursor-pointer transition-colors',
+              view === 'table'
+                ? 'bg-surface-1 text-primary shadow-xs'
+                : 'text-ink-tertiary hover:text-ink'
+            )}
+            aria-label="Data view"
+            aria-pressed={view === 'table'}
+          >
+            <Table2 className="h-3.5 w-3.5" strokeWidth={1.6} />
+          </button>
+        </div>
       </div>
-      <div className="mt-0.5 flex items-baseline gap-2">
-        <span className="text-sm font-medium tabular-nums text-ink">
-          {formatMoney(latest, currency)}
-        </span>
-        {showDelta ? (
-          delta === 0 ? (
-            <span className="text-xs text-ink-tertiary">No change</span>
-          ) : (
-            <span
-              className={cn(
-                'inline-flex items-center gap-0.5 text-xs font-medium tabular-nums',
-                positiveIsGood
-                  ? delta > 0
-                    ? 'text-success'
-                    : 'text-destructive'
-                  : 'text-ink-subtle'
-              )}
+
+      {/* Fixed hero — never mutates on scrub (Mercury) */}
+      <button
+        type="button"
+        onClick={() => navigatePlaan({ tab: 'finance', section: 'sales-invoices' })}
+        className="mt-2.5 h-10 shrink-0 text-left cursor-pointer"
+      >
+        <p className="text-[34px] leading-none font-normal tracking-[-0.03em] tabular-nums text-ink">
+          {renderMercuryAmount(amount, currency)}
+        </p>
+      </button>
+
+      {/* Graph meta row — only mounted in graph mode so table view uses full card height (Mobbin 607720b2) */}
+      {view === 'graph' && (
+        <div className="mt-2.5 flex h-7 shrink-0 flex-wrap items-center gap-3">
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setRangeOpen((o) => !o)}
+              className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 -ml-1.5 text-[12px] text-ink-subtle hover:bg-surface-2 hover:text-ink cursor-pointer"
+              aria-expanded={rangeOpen}
+              aria-haspopup="listbox"
             >
-              {delta > 0 ? (
-                <ArrowUpRight className="h-3 w-3" />
-              ) : (
-                <ArrowDownRight className="h-3 w-3" />
-              )}
-              {delta > 0 ? '+' : '−'}
-              {formatCompactAxisMoney(Math.abs(delta), currency)}
-            </span>
-          )
-        ) : null}
+              {rangeOpt.label}
+              <ChevronDown className="h-3.5 w-3.5" />
+            </button>
+            {rangeOpen && (
+              <>
+                <button
+                  type="button"
+                  className="fixed inset-0 z-30 cursor-default"
+                  aria-label="Close range menu"
+                  onClick={() => setRangeOpen(false)}
+                />
+                <ul
+                  role="listbox"
+                  className="absolute left-0 top-full z-40 mt-1 min-w-[160px] overflow-hidden rounded-lg border border-hairline bg-surface-1 py-1 shadow-panel"
+                >
+                  {SALES_RANGE_OPTIONS.map((opt) => (
+                    <li key={opt.key}>
+                      <button
+                        type="button"
+                        role="option"
+                        aria-selected={opt.key === range}
+                        onClick={() => {
+                          setRange(opt.key)
+                          setRangeOpen(false)
+                          setHoveredIndex(null)
+                        }}
+                        className={cn(
+                          'flex w-full px-3 py-2 text-left text-[12px] cursor-pointer',
+                          opt.key === range
+                            ? 'bg-surface-2 font-medium text-ink'
+                            : 'text-ink-subtle hover:bg-surface-2 hover:text-ink'
+                        )}
+                      >
+                        {opt.label}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </div>
+
+          <span className="inline-flex items-center gap-1 text-[12px] font-normal tabular-nums text-success">
+            <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.75} />
+            {formatDeltaCompact(inflow, currency)}
+          </span>
+          <span className="inline-flex items-center gap-1 text-[12px] font-normal tabular-nums text-destructive">
+            <ArrowDownRight className="h-3.5 w-3.5" strokeWidth={1.75} />
+            {outflow > 0
+              ? `−${formatDeltaCompact(outflow, currency).replace(/^−/, '')}`
+              : formatDeltaCompact(0, currency)}
+          </span>
+        </div>
+      )}
+
+      <div className="mt-auto flex min-h-0 flex-1 flex-col pt-3">
+        {view === 'graph' ? (
+          <div className="flex h-full flex-col">
+            {/* Fixed plot — overlays only; no layout participation from tooltip */}
+            <div
+              className="relative h-[120px] w-full shrink-0 overflow-hidden cursor-crosshair"
+              onMouseMove={scrubNearest}
+              onMouseLeave={() => setHoveredIndex(null)}
+            >
+              <svg
+                viewBox={`0 0 ${svgW} ${svgH}`}
+                preserveAspectRatio="none"
+                className="absolute inset-0 h-full w-full pointer-events-none text-primary"
+                aria-hidden
+              >
+                <defs>
+                  <linearGradient id="homeHeroAreaSmooth" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="currentColor" stopOpacity="0.16" />
+                    <stop offset="60%" stopColor="currentColor" stopOpacity="0.04" />
+                    <stop offset="100%" stopColor="currentColor" stopOpacity="0" />
+                  </linearGradient>
+                </defs>
+                {areaPath && <path d={areaPath} fill="url(#homeHeroAreaSmooth)" />}
+                {linePath && (
+                  <path
+                    d={linePath}
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                    strokeLinejoin="round"
+                    strokeLinecap="round"
+                    vectorEffect="non-scaling-stroke"
+                  />
+                )}
+              </svg>
+
+              {/* Scrub overlays — opacity only, never mount/unmount layout */}
+              <div
+                className={cn(
+                  'pointer-events-none absolute inset-0 z-10 transition-opacity duration-75',
+                  active ? 'opacity-100' : 'opacity-0'
+                )}
+                aria-hidden={!active}
+              >
+                <div
+                  className="absolute top-0 bottom-0 w-px bg-ink/20"
+                  style={{ left: active ? `${active.xPct}%` : '50%' }}
+                />
+                <div
+                  className="absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-surface-1 bg-primary"
+                  style={{
+                    left: active ? `${active.xPct}%` : '50%',
+                    top: active ? `${active.yPct}%` : '50%',
+                  }}
+                />
+                {/* Tooltip pinned to top of plot — X only moves (no vertical shuffle) */}
+                <div
+                  className="absolute top-2 z-20 min-w-[104px] rounded-md border border-hairline bg-surface-1 px-2.5 py-1.5 shadow-panel"
+                  style={{
+                    left: tooltipX,
+                    transform: tooltipTransform,
+                  }}
+                >
+                  <div className="text-[12px] font-medium tabular-nums text-ink">
+                    {formatMoney(active?.val ?? 0, currency)}
+                  </div>
+                  <div className="text-[10px] text-ink-tertiary">
+                    {active?.monthLabel ?? ''}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="relative mt-2 h-4 shrink-0">
+              {axisTicks.map((p) => (
+                <span
+                  key={p.monthKey}
+                  className={cn(
+                    'absolute top-0 text-[10px] tabular-nums whitespace-nowrap transition-colors',
+                    hoveredIndex === p.idx ? 'font-medium text-ink' : 'text-ink-tertiary'
+                  )}
+                  style={{
+                    left: `${p.xPct}%`,
+                    transform:
+                      p.xPct < 8
+                        ? 'translateX(0)'
+                        : p.xPct > 92
+                          ? 'translateX(-100%)'
+                          : 'translateX(-50%)',
+                  }}
+                >
+                  {p.axisLabel}
+                </span>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <div className="flex h-full flex-col justify-between">
+            <ul className="space-y-1.5">
+              {[
+                {
+                  key: 'sales',
+                  label: 'Sales invoiced',
+                  value: metrics.salesInvoiced,
+                  indent: false,
+                },
+                {
+                  key: 'purchases',
+                  label: 'Purchases invoiced',
+                  value: metrics.purchasesInvoiced,
+                  indent: false,
+                },
+                {
+                  key: 'ar',
+                  label: 'Customer outstanding',
+                  value: metrics.customerOutstanding,
+                  indent: false,
+                  info: true,
+                },
+                {
+                  key: 'ap',
+                  label: 'Supplier outstanding',
+                  value: metrics.supplierOutstanding,
+                  indent: true,
+                },
+              ].map((row) => (
+                <li
+                  key={row.key}
+                  className="flex items-center justify-between gap-3 py-0.5"
+                >
+                  <span
+                    className={cn(
+                      'inline-flex items-center gap-1 text-[13px] text-ink-subtle',
+                      row.indent && 'pl-4'
+                    )}
+                  >
+                    {row.label}
+                    {row.info && (
+                      <Info className="h-3 w-3 text-ink-tertiary" strokeWidth={1.75} />
+                    )}
+                  </span>
+                  <span className="text-[13px] font-normal tabular-nums text-ink">
+                    {formatMoney(row.value ?? 0, currency)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-3 border-t border-hairline pt-2.5 text-[11px] leading-snug text-ink-tertiary">
+              Sales invoiced is a period view of billed revenue
+              {periodLabel ? ` (${periodLabel})` : ''}, including open receivables still
+              collecting.
+            </p>
+          </div>
+        )}
       </div>
     </div>
   )
 }
 
-function SalesVsPurchasesCard({
-  trend,
-  metrics,
-  currency,
-}: {
-  trend: DashboardTrendMonth[]
-  metrics: DashboardOverview['metrics']
-  currency: string
-}) {
-  const [hoveredIndex, setHoveredIndex] = useState<number | null>(null)
-
-  const latest = trend.length > 0 ? trend[trend.length - 1] : undefined
-  const prev = trend.length > 1 ? trend[trend.length - 2] : undefined
-  const latestSales = Number(latest?.salesInvoiced || 0)
-  const prevSales = Number(prev?.salesInvoiced || 0)
-  const latestPurchases = Number(latest?.purchasesInvoiced || 0)
-  const prevPurchases = Number(prev?.purchasesInvoiced || 0)
-
-  const sharedMax = useMemo(
-    () =>
-      trend.reduce(
-        (max, m) =>
-          Math.max(max, Number(m.salesInvoiced || 0), Number(m.purchasesInvoiced || 0)),
-        0
-      ),
-    [trend]
-  )
-
-  const yTop = sharedMax > 0 ? niceCeiling(sharedMax * 1.12) : 10_000
-  const yTicks = [yTop, yTop * 0.75, yTop * 0.5, yTop * 0.25, 0]
-
-  const chartPoints = trend.map((month, idx) => {
-    const count = trend.length
-    const salesVal = Number(month.salesInvoiced || 0)
-    const purchaseVal = Number(month.purchasesInvoiced || 0)
-    const xPct = count <= 1 ? 50 : (idx / (count - 1)) * 100
-    const salesYPct = 100 - Math.min(100, Math.max(0, (salesVal / yTop) * 100))
-    const purchaseYPct = 100 - Math.min(100, Math.max(0, (purchaseVal / yTop) * 100))
-    return {
-      ...month,
-      idx,
-      salesVal,
-      purchaseVal,
-      xPct,
-      salesYPct,
-      purchaseYPct,
-    }
-  })
-
-  const svgWidth = 800
-  const svgHeight = 200
-  const toSvgX = (xPct: number) => (xPct / 100) * svgWidth
-  const toSvgY = (yPct: number) => (yPct / 100) * svgHeight
-
-  const salesLinePoints = chartPoints
-    .map((p) => `${toSvgX(p.xPct).toFixed(2)},${toSvgY(p.salesYPct).toFixed(2)}`)
-    .join(' ')
-  const purchasesLinePoints = chartPoints
-    .map((p) => `${toSvgX(p.xPct).toFixed(2)},${toSvgY(p.purchaseYPct).toFixed(2)}`)
-    .join(' ')
-
-  const salesAreaPath =
-    chartPoints.length > 0
-      ? `M ${toSvgX(chartPoints[0].xPct).toFixed(2)},${svgHeight} ` +
-        chartPoints
-          .map((p) => `L ${toSvgX(p.xPct).toFixed(2)},${toSvgY(p.salesYPct).toFixed(2)}`)
-          .join(' ') +
-        ` L ${toSvgX(chartPoints[chartPoints.length - 1].xPct).toFixed(2)},${svgHeight} Z`
-      : ''
-
-  const hoveredItem =
-    hoveredIndex !== null && hoveredIndex >= 0 && hoveredIndex < chartPoints.length
-      ? chartPoints[hoveredIndex]
-      : null
-
-  const activePoint =
-    hoveredItem ?? (chartPoints.length > 0 ? chartPoints[chartPoints.length - 1] : null)
-
-  return (
-    <section className="flex w-full flex-col justify-between rounded-lg border border-hairline bg-surface-1 px-5 py-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <h2 className="text-sm font-medium text-ink">Revenue vs. purchases</h2>
-          <p className="text-xs text-ink-subtle mt-0.5">
-            Monthly invoice trend · last 6 months ({currency})
-          </p>
-        </div>
-
-        <div className="flex items-center gap-5">
-          <SeriesSummary
-            label="Revenue (Sales)"
-            swatch="primary"
-            latest={latestSales}
-            prev={prevSales}
-            currency={currency}
-            positiveIsGood
-          />
-          <SeriesSummary
-            label="Purchases"
-            swatch="dashed"
-            latest={latestPurchases}
-            prev={prevPurchases}
-            currency={currency}
-            positiveIsGood={false}
-          />
-        </div>
-      </div>
-
-      <div className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-hairline rounded-md border border-hairline bg-surface-2/40 mt-3 overflow-hidden">
-        {[
-          {
-            label: 'Sales invoiced',
-            value: metrics.salesInvoiced,
-            onClick: () => navigatePlaan({ tab: 'finance', section: 'sales-invoices' }),
-          },
-          {
-            label: 'Purchases invoiced',
-            value: metrics.purchasesInvoiced,
-            onClick: () => navigatePlaan({ tab: 'finance', section: 'purchase-invoices' }),
-          },
-          {
-            label: 'Customer outstanding',
-            value: metrics.customerOutstanding,
-            onClick: () => navigatePlaan({ tab: 'reports', reportId: 'customer-outstanding' }),
-          },
-          {
-            label: 'Supplier outstanding',
-            value: metrics.supplierOutstanding,
-            onClick: () => navigatePlaan({ tab: 'reports', reportId: 'supplier-outstanding' }),
-          },
-        ].map((item) => (
-          <button
-            key={item.label}
-            type="button"
-            onClick={item.onClick}
-            className="flex items-center justify-between gap-2 px-3 py-1.5 text-left hover:bg-surface-2 transition-colors cursor-pointer"
-          >
-            <span className="text-xs text-ink-subtle truncate">{item.label}</span>
-            <span className="text-xs font-medium tabular-nums text-ink shrink-0">
-              {formatMoney(item.value, currency)}
-            </span>
-          </button>
-        ))}
-      </div>
-
-      <div className="relative mt-4">
-        <div className="flex items-stretch gap-3">
-          {/* Interactive Plot Area */}
-          <div
-            className="relative flex-1 min-w-0"
-            onMouseLeave={() => setHoveredIndex(null)}
-          >
-            <div className="relative h-[200px] w-full">
-              {/* Dotted horizontal gridlines */}
-              <div className="pointer-events-none absolute inset-0 flex flex-col justify-between">
-                {yTicks.map((tick, idx) => (
-                  <div
-                    key={tick}
-                    className={cn(
-                      'w-full border-t',
-                      idx === yTicks.length - 1
-                        ? 'border-hairline'
-                        : 'border-dashed border-hairline'
-                    )}
-                  />
-                ))}
-              </div>
-
-              {sharedMax === 0 && (
-                <div className="pointer-events-auto absolute inset-0 z-20 flex items-center justify-center px-3">
-                  <div className="rounded-lg border border-hairline-strong bg-surface-2 px-5 py-3.5 text-center">
-                    <p className="text-sm font-medium text-ink">
-                      No invoice activity yet
-                    </p>
-                    <p className="text-xs text-ink-subtle mt-0.5">
-                      Sales revenue and purchase invoices will plot here as transactions post.
-                    </p>
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() =>
-                        navigatePlaan({ tab: 'finance', section: 'sales-invoices' })
-                      }
-                      className="mt-2.5"
-                    >
-                      Record invoice
-                    </Button>
-                  </div>
-                </div>
-              )}
-
-              {/* Dual-series SVG area + dashed comparison line */}
-              {chartPoints.length > 0 && (
-                <svg
-                  viewBox={`0 0 ${svgWidth} ${svgHeight}`}
-                  preserveAspectRatio="none"
-                  className="absolute inset-0 h-full w-full overflow-visible pointer-events-none"
-                  aria-hidden="true"
-                >
-                  <defs>
-                    <linearGradient id="revenueAreaFill" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="var(--primary)" stopOpacity="0.22" />
-                      <stop offset="100%" stopColor="var(--primary)" stopOpacity="0.01" />
-                    </linearGradient>
-                  </defs>
-
-                  {sharedMax > 0 && salesAreaPath && (
-                    <path d={salesAreaPath} fill="url(#revenueAreaFill)" />
-                  )}
-
-                  {purchasesLinePoints && (
-                    <polyline
-                      fill="none"
-                      stroke="var(--ink-tertiary)"
-                      strokeWidth={1.75}
-                      strokeDasharray="4 4"
-                      strokeLinejoin="round"
-                      strokeLinecap="round"
-                      vectorEffect="non-scaling-stroke"
-                      points={purchasesLinePoints}
-                    />
-                  )}
-
-                  {salesLinePoints && (
-                    <polyline
-                      fill="none"
-                      stroke="var(--primary)"
-                      strokeWidth={2.25}
-                      strokeLinejoin="round"
-                      strokeLinecap="round"
-                      vectorEffect="non-scaling-stroke"
-                      points={salesLinePoints}
-                    />
-                  )}
-                </svg>
-              )}
-
-              {/* Hover vertical crosshair */}
-              {hoveredItem && sharedMax > 0 && (
-                <div
-                  className="pointer-events-none absolute top-0 bottom-0 z-10 w-px border-l border-dashed border-hairline-strong"
-                  style={{ left: `${hoveredItem.xPct}%` }}
-                />
-              )}
-
-              {/* Circular point markers (crisp non-distorted HTML dots) */}
-              {activePoint && sharedMax > 0 && (
-                <>
-                  <div
-                    className="pointer-events-none absolute z-10 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-ink-subtle bg-surface-1 transition-all duration-150"
-                    style={{
-                      left: `${activePoint.xPct}%`,
-                      top: `${activePoint.purchaseYPct}%`,
-                    }}
-                  />
-                  <div
-                    className="pointer-events-none absolute z-10 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-surface-1 bg-primary shadow-xs transition-all duration-150"
-                    style={{
-                      left: `${activePoint.xPct}%`,
-                      top: `${activePoint.salesYPct}%`,
-                    }}
-                  />
-                </>
-              )}
-
-              {/* Invisible interactive hover columns */}
-              <div className="absolute inset-0 z-20 flex">
-                {chartPoints.map((pt) => (
-                  <div
-                    key={pt.monthKey}
-                    onMouseEnter={() => sharedMax > 0 && setHoveredIndex(pt.idx)}
-                    className={cn(
-                      'h-full flex-1',
-                      sharedMax > 0 ? 'cursor-crosshair' : ''
-                    )}
-                  />
-                ))}
-              </div>
-
-              {/* Interactive hover tooltip showing actual INR values */}
-              {hoveredItem && sharedMax > 0 && (
-                <div
-                  className="pointer-events-none absolute top-2 z-30 min-w-[190px] rounded-lg border border-hairline-strong bg-surface-4 px-3 py-2.5 text-xs shadow-panel"
-                  style={
-                    hoveredItem.xPct < 55
-                      ? { left: `calc(${hoveredItem.xPct}% + 14px)` }
-                      : { right: `calc(${100 - hoveredItem.xPct}% + 14px)` }
-                  }
-                >
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="font-medium text-ink">{hoveredItem.monthLabel}</span>
-                    <span className="text-[11px] text-ink-tertiary">{hoveredItem.monthKey}</span>
-                  </div>
-                  <div className="mt-1.5 space-y-1 tabular-nums">
-                    <div className="flex items-center justify-between gap-4">
-                      <span className="inline-flex items-center gap-1.5 text-ink-subtle">
-                        <span className="h-2 w-2 rounded-full bg-primary" />
-                        Revenue
-                      </span>
-                      <span className="font-medium text-ink">
-                        {formatMoney(hoveredItem.salesVal, currency)}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between gap-4">
-                      <span className="inline-flex items-center gap-1.5 text-ink-subtle">
-                        <span className="w-2.5 border-t-2 border-dashed border-ink-subtle" />
-                        Purchases
-                      </span>
-                      <span className="font-medium text-ink">
-                        {formatMoney(hoveredItem.purchaseVal, currency)}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between gap-4 border-t border-hairline pt-1">
-                      <span className="text-ink-subtle">Net</span>
-                      <span
-                        className={cn(
-                          'font-medium',
-                          hoveredItem.salesVal - hoveredItem.purchaseVal >= 0
-                            ? 'text-success'
-                            : 'text-destructive'
-                        )}
-                      >
-                        {hoveredItem.salesVal - hoveredItem.purchaseVal > 0 ? '+' : ''}
-                        {formatMoney(hoveredItem.salesVal - hoveredItem.purchaseVal, currency)}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* X-axis labels aligned directly under points */}
-            <div className="relative mt-2.5 h-4">
-              {chartPoints.map((pt, idx) => {
-                const isLast = idx === chartPoints.length - 1
-                const alignClass =
-                  idx === 0
-                    ? 'translate-x-0 text-left'
-                    : isLast
-                      ? '-translate-x-full text-right'
-                      : '-translate-x-1/2 text-center'
-                return (
-                  <span
-                    key={pt.monthKey}
-                    style={{ left: `${pt.xPct}%` }}
-                    className={cn(
-                      'absolute top-0 text-xs tabular-nums transition-colors whitespace-nowrap',
-                      alignClass,
-                      hoveredIndex === idx || (hoveredIndex === null && isLast)
-                        ? 'font-medium text-ink'
-                        : 'text-ink-subtle'
-                    )}
-                  >
-                    {pt.monthLabel}
-                  </span>
-                )
-              })}
-            </div>
-          </div>
-
-          {/* Right-aligned Y-axis INR ticks */}
-          <div className="flex h-[200px] flex-col justify-between text-right text-xs tabular-nums text-ink-subtle shrink-0 select-none pl-1">
-            {yTicks.map((tick) => (
-              <span key={tick} className="leading-none">
-                {formatCompactAxisMoney(tick, currency)}
-              </span>
-            ))}
-          </div>
-        </div>
-      </div>
-    </section>
-  )
-}
-
-function StatusCount({
-  label,
+/** Mercury money-in / money-out card — Mobbin 7fec2a74 */
+function MovementCard({
+  title,
   value,
-  dotClass,
+  emptyHint,
   onClick,
+  valueTone = 'default',
+  suffix,
+  action,
 }: {
-  label: string
+  title: string
   value: number
-  dotClass: string
+  emptyHint: string
   onClick: () => void
+  valueTone?: 'default' | 'success' | 'warning' | 'destructive'
+  suffix?: string
+  action?: ReactNode
 }) {
+  const empty = value === 0
   return (
     <button
       type="button"
       onClick={onClick}
-      className="group rounded-md border border-hairline bg-surface-2 px-3 py-2.5 text-left hover:border-hairline-strong hover:bg-surface-3 transition-colors cursor-pointer"
+      className="flex min-h-[148px] flex-col rounded-[14px] border border-hairline bg-surface-1 p-6 text-left shadow-xs hover:bg-surface-2/25 transition-colors cursor-pointer"
     >
-      <div className="flex items-center gap-1.5">
-        <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', dotClass)} aria-hidden="true" />
-        <p className="text-xs font-medium text-ink-subtle group-hover:text-ink transition-colors truncate">
-          {label}
-        </p>
-      </div>
-      <p className="text-[20px] leading-6 font-medium tracking-[-0.2px] tabular-nums mt-1 text-ink">
-        {value}
-      </p>
+      <p className="text-[13px] font-medium text-ink">{title}</p>
+      {empty ? (
+        <p className="mt-7 text-[13px] text-ink-tertiary">{emptyHint}</p>
+      ) : (
+        <>
+          <p
+            className={cn(
+              'mt-4 text-[26px] leading-none font-normal tracking-[-0.025em] tabular-nums',
+              valueTone === 'success' && 'text-success',
+              valueTone === 'warning' && 'text-warning',
+              valueTone === 'destructive' && 'text-destructive',
+              valueTone === 'default' && 'text-ink'
+            )}
+          >
+            {value}
+          </p>
+          {suffix && (
+            <p className="mt-2 text-[12px] text-ink-tertiary">{suffix}</p>
+          )}
+        </>
+      )}
+      {action && <div className="mt-auto pt-4">{action}</div>}
     </button>
   )
 }

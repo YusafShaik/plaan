@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
-import { CheckCheck, Download } from 'lucide-react'
+import { Check, CheckCheck, Download, X } from 'lucide-react'
 import { Drawer, DrawerCloseButton } from '../../components/ui/Drawer'
 import { DocumentPreviewModal, type DocumentPreviewData } from '../../components/ui/DocumentPreviewModal'
 import { Button } from '../../components/ui/Button'
 import { Badge } from '../../components/ui/Badge'
 import { DateField } from '../../components/ui/DateField'
-import { Input } from '../../components/ui/Input'
+import { Input, Textarea } from '../../components/ui/Input'
 import { Alert } from '../../components/ui/Alert'
 import { useAuth } from '../../hooks/useAuth'
 import { cn } from '../../lib/cn'
@@ -220,19 +220,22 @@ export function InspectionWorkbenchDrawer<T extends InspectionWorkbenchRecord>({
           {error && <Alert variant="destructive">{error}</Alert>}
         </div>
       ) : (
-        <div className="flex flex-col gap-5">
-          <div className="flex items-start justify-between gap-4 border-b border-hairline pb-4">
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <h2 className="tabular-nums text-xl font-semibold tracking-[-0.4px] text-ink">
-                  {inspection.inspectionNumber}
-                </h2>
-                {statusBadge(inspection.status)}
-              </div>
-              <p className="mt-1 text-xs text-ink-subtle">{title}</p>
+        <div className="flex flex-col gap-6 pb-2">
+          <div className="flex items-center justify-between">
+            <span className="text-[12px] text-ink-tertiary">{title}</span>
+            <DrawerCloseButton onClick={onClose} />
+          </div>
+
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h2 className="tabular-nums text-[22px] font-normal tracking-tight text-ink">
+                {inspection.inspectionNumber}
+              </h2>
+              {statusBadge(inspection.status)}
             </div>
-            <div className="flex items-center gap-2 shrink-0">
-              {(buildPreview || onDownloadPdf) && (
+
+            {(buildPreview || onDownloadPdf) && (
+              <div className="flex items-center gap-2 pt-1">
                 <Button
                   type="button"
                   variant="secondary"
@@ -253,25 +256,24 @@ export function InspectionWorkbenchDrawer<T extends InspectionWorkbenchRecord>({
                   <Download className="h-3.5 w-3.5 text-ink-subtle" />
                   PDF
                 </Button>
-              )}
-              <DrawerCloseButton onClick={onClose} />
-            </div>
+              </div>
+            )}
           </div>
 
           {error && <Alert variant="destructive">{error}</Alert>}
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-x-5 gap-y-3 rounded-md border border-hairline bg-surface-2 p-3.5">
+          <div className="divide-y divide-hairline/60 border-y border-hairline/60 text-[13px]">
             {getMetaItems(inspection).map((meta) => (
-              <div key={meta.label} className="min-w-0">
-                <p className="text-xs font-medium text-ink-subtle">{meta.label}</p>
-                <p
+              <div key={meta.label} className="flex items-center justify-between py-2.5 gap-4">
+                <span className="text-ink-subtle shrink-0">{meta.label}</span>
+                <span
                   className={cn(
-                    'mt-0.5 text-sm font-medium text-ink truncate',
+                    'font-medium text-ink truncate text-right',
                     meta.mono && 'tabular-nums'
                   )}
                 >
                   {meta.value}
-                </p>
+                </span>
               </div>
             ))}
           </div>
@@ -284,66 +286,120 @@ export function InspectionWorkbenchDrawer<T extends InspectionWorkbenchRecord>({
           />
 
           <section className="space-y-2.5">
-            <div className="flex items-center justify-between gap-3">
-              <h3 className="text-sm font-semibold text-ink">Inspection parameters</h3>
-              {!readOnly && inspection.parameters.length > 0 && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={handleMarkAllPass}
-                  disabled={isSaving}
-                >
-                  <CheckCheck className="h-3.5 w-3.5" />
-                  Mark all pass
-                </Button>
-              )}
-            </div>
-
-            <div className="space-y-2">
-              {inspection.parameters.map((param) => (
-                <div
-                  key={param.id}
-                  className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-lg border border-hairline bg-surface-1 px-4 py-3"
-                >
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium text-ink">{param.parameterName}</p>
-                    <p className="text-xs text-ink-subtle mt-0.5">
-                      {param.acceptanceCriteria}
-                    </p>
+            {(() => {
+              const totalParams = inspection.parameters.length
+              const evaluatedCount = inspection.parameters.filter(
+                (p) => results[p.id] === 'PASS' || results[p.id] === 'FAIL'
+              ).length
+              return (
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-1.5">
+                    <h3 className="text-[12.5px] font-medium text-ink-subtle">
+                      Inspection parameters
+                    </h3>
+                    {totalParams > 0 && (
+                      <span
+                        className={cn(
+                          'text-[11.5px] tabular-nums',
+                          !readOnly && evaluatedCount < totalParams
+                            ? 'font-medium text-warning'
+                            : 'text-ink-tertiary'
+                        )}
+                      >
+                        · {evaluatedCount}/{totalParams} checked
+                      </span>
+                    )}
                   </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    {(['PASS', 'FAIL'] as const).map((opt) => {
-                      const selected = results[param.id] === opt
-                      return (
-                        <button
-                          key={opt}
-                          type="button"
-                          disabled={readOnly || isSaving}
-                          onClick={() =>
-                            setResults((prev) => ({ ...prev, [param.id]: opt }))
-                          }
-                          className={cn(
-                            'h-8 px-3 text-xs font-medium rounded-md border transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-60',
-                            selected
-                              ? opt === 'PASS'
-                                ? 'bg-success-soft text-success border-success/30'
-                                : 'bg-destructive-soft text-destructive border-destructive/30'
-                              : 'bg-surface-1 text-ink-subtle border-hairline hover:text-ink hover:bg-surface-2'
-                          )}
-                        >
-                          {opt === 'PASS' ? 'Pass' : 'Fail'}
-                        </button>
-                      )
-                    })}
-                  </div>
+                  {!readOnly && totalParams > 0 && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={handleMarkAllPass}
+                      disabled={isSaving}
+                    >
+                      <CheckCheck className="h-3.5 w-3.5" />
+                      Mark all pass
+                    </Button>
+                  )}
                 </div>
-              ))}
+              )
+            })()}
+
+            <div className="divide-y divide-hairline/60 border-y border-hairline/60">
+              {inspection.parameters.map((param) => {
+                const current = results[param.id]
+                const needsSelection = !readOnly && current == null
+                return (
+                  <div
+                    key={param.id}
+                    className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 py-3"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <p className="text-sm font-medium text-ink">{param.parameterName}</p>
+                        {needsSelection && (
+                          <span className="text-[11px] font-medium text-warning shrink-0">
+                            Select result
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-ink-subtle mt-0.5">
+                        {param.acceptanceCriteria}
+                      </p>
+                    </div>
+                    <div
+                      role="group"
+                      aria-label={`${param.parameterName} result`}
+                      className={cn(
+                        'inline-flex items-center gap-0.5 rounded-lg border p-0.5 shrink-0 self-start sm:self-center',
+                        needsSelection
+                          ? 'border-warning/45 bg-warning-soft/25'
+                          : 'border-hairline bg-surface-2'
+                      )}
+                    >
+                      {(['PASS', 'FAIL'] as const).map((opt) => {
+                        const selected = current === opt
+                        const isPass = opt === 'PASS'
+                        return (
+                          <button
+                            key={opt}
+                            type="button"
+                            aria-pressed={selected}
+                            disabled={readOnly || isSaving}
+                            onClick={() =>
+                              setResults((prev) => ({ ...prev, [param.id]: opt }))
+                            }
+                            className={cn(
+                              'inline-flex h-7 items-center gap-1 rounded-md px-2.5 text-xs font-medium transition-all cursor-pointer disabled:cursor-default',
+                              selected
+                                ? isPass
+                                  ? 'bg-success text-primary-foreground shadow-xs'
+                                  : 'bg-destructive text-primary-foreground shadow-xs'
+                                : cn(
+                                    'text-ink-subtle hover:bg-surface-1 hover:text-ink',
+                                    readOnly && 'opacity-40'
+                                  )
+                            )}
+                          >
+                            {isPass ? (
+                              <Check className="h-3.5 w-3.5 stroke-[2.2]" />
+                            ) : (
+                              <X className="h-3.5 w-3.5 stroke-[2.2]" />
+                            )}
+                            <span>{isPass ? 'Pass' : 'Fail'}</span>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+                )
+              })}
             </div>
           </section>
 
-          <section className="space-y-3 border-t border-hairline pt-4">
-            <h3 className="text-sm font-semibold text-ink">Inspection result</h3>
+          <section className="space-y-3 pt-2">
+            <h3 className="text-[12.5px] font-medium text-ink-subtle">Inspection result</h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <Input
                 label="Accepted quantity *"
@@ -355,50 +411,38 @@ export function InspectionWorkbenchDrawer<T extends InspectionWorkbenchRecord>({
                 onChange={(e) => setAcceptedQty(e.target.value)}
                 disabled={readOnly || isSaving}
               />
-              <div className="flex min-h-14 flex-col justify-center rounded-md border border-hairline bg-surface-2 px-3.5 py-2">
-                <span className="text-xs font-medium text-ink-subtle select-none leading-none mb-1.5">
-                  Rejected quantity
-                </span>
-                <span className="tabular-nums text-sm font-medium text-ink">
-                  {formatQuantity(rejectedNum)}
-                </span>
-              </div>
-            </div>
-
-            <div className="group flex min-h-[76px] w-full flex-col justify-start px-3.5 py-2 rounded-lg border border-hairline bg-surface-1 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25">
-              <span className="text-xs font-medium text-ink-subtle select-none leading-none mb-1.5">
-                Remarks
-              </span>
-              <textarea
-                rows={2}
-                value={remarks}
-                onChange={(e) => setRemarks(e.target.value)}
-                disabled={readOnly || isSaving}
-                placeholder="Required when quantity is rejected or a parameter fails"
-                className="w-full resize-none border-0 bg-transparent p-0 text-sm font-medium text-ink placeholder:text-ink-tertiary focus:outline-none focus:ring-0 disabled:cursor-not-allowed"
+              <Input
+                label="Rejected quantity"
+                value={formatQuantity(rejectedNum)}
+                disabled
+                readOnly
+                className="[&_input]:tabular-nums"
               />
             </div>
 
-            <div className="rounded-md border border-hairline bg-surface-2 px-4 py-3.5 space-y-2.5">
-              <div className="flex items-center justify-between gap-4">
-                <div>
-                  <p className="text-xs font-medium text-ink-subtle">Accepted</p>
-                  <p className="text-base font-semibold text-success tabular-nums">
-                    {formatQuantity(Number.isFinite(acceptedNum) ? Math.max(0, acceptedNum) : 0)}{' '}
-                    {inspection.unitOfMeasure}
-                  </p>
-                </div>
-                <div className="text-right">
-                  <p className="text-xs font-medium text-ink-subtle">Rejected</p>
-                  <p
-                    className={cn(
-                      'text-base font-semibold tabular-nums',
-                      rejectedNum > 0 ? 'text-destructive' : 'text-ink-subtle'
-                    )}
-                  >
-                    {formatQuantity(rejectedNum)} {inspection.unitOfMeasure}
-                  </p>
-                </div>
+            <Textarea
+              label="Remarks"
+              rows={2}
+              value={remarks}
+              onChange={(e) => setRemarks(e.target.value)}
+              disabled={readOnly || isSaving}
+              placeholder="Required when quantity is rejected or a parameter fails"
+            />
+
+            <div className="space-y-2 pt-1">
+              <div className="flex items-center justify-between text-xs tabular-nums">
+                <span className="text-success font-medium">
+                  Accepted {formatQuantity(Number.isFinite(acceptedNum) ? Math.max(0, acceptedNum) : 0)}{' '}
+                  {inspection.unitOfMeasure}
+                </span>
+                <span
+                  className={cn(
+                    'font-medium',
+                    rejectedNum > 0 ? 'text-destructive' : 'text-ink-subtle'
+                  )}
+                >
+                  Rejected {formatQuantity(rejectedNum)} {inspection.unitOfMeasure}
+                </span>
               </div>
               <div className="h-1.5 w-full rounded-md bg-destructive/20 overflow-hidden flex">
                 <div
@@ -416,8 +460,8 @@ export function InspectionWorkbenchDrawer<T extends InspectionWorkbenchRecord>({
           </section>
 
           {!readOnly ? (
-            <div className="flex items-center justify-end gap-2.5 border-t border-hairline pt-4">
-              <Button type="button" variant="ghost" onClick={onClose} disabled={isSaving}>
+            <div className="flex items-center justify-end gap-2.5 pt-2">
+              <Button type="button" variant="secondary" onClick={onClose} disabled={isSaving}>
                 Cancel
               </Button>
               <Button type="button" variant="secondary" onClick={handleSaveDraft} disabled={isSaving}>
@@ -429,7 +473,7 @@ export function InspectionWorkbenchDrawer<T extends InspectionWorkbenchRecord>({
             </div>
           ) : (
             inspection.inspectedByName && (
-              <p className="text-xs text-ink-subtle border-t border-hairline pt-4">
+              <p className="text-xs text-ink-subtle border-t border-hairline/60 pt-3">
                 Inspected by {inspection.inspectedByName}
                 {inspection.inspectionDate
                   ? ` on ${formatShortDate(inspection.inspectionDate)}`

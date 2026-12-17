@@ -7,12 +7,8 @@ import { PlatformSidebar } from './components/layout/PlatformSidebar'
 import { ContentCanvas } from './components/layout/ContentCanvas'
 import { OrganizationsPage } from './pages/platform/OrganizationsPage'
 import { FeedbackHost } from './components/ui/FeedbackHost'
-import { Button } from './components/ui/Button'
-import { useThemeMode } from './hooks/useThemeMode'
-
 function PlatformSettingsView() {
   const { user } = useAuth()
-  const { isDark, toggle } = useThemeMode()
   return (
     <ContentCanvas className="space-y-6 pt-2">
       <div>
@@ -31,13 +27,8 @@ function PlatformSettingsView() {
         <div className="flex items-center justify-between border-t border-hairline pt-4">
           <div>
             <p className="text-sm font-medium text-foreground">Appearance</p>
-            <p className="text-xs text-ink-subtle">
-              Currently using {isDark ? 'Dark' : 'Light'} mode
-            </p>
+            <p className="text-xs text-ink-subtle">Mercury light theme (only mode)</p>
           </div>
-          <Button variant="secondary" size="sm" onClick={toggle}>
-            Switch to {isDark ? 'Light' : 'Dark'}
-          </Button>
         </div>
       </div>
     </ContentCanvas>
@@ -89,8 +80,8 @@ function MainContent() {
 
 export default function App() {
   useEffect(() => {
-    const saved = localStorage.getItem('plaan_theme')
-    document.documentElement.classList.toggle('dark', saved !== 'light')
+    document.documentElement.classList.remove('dark')
+    localStorage.setItem('plaan_theme', 'light')
   }, [])
 
   return (

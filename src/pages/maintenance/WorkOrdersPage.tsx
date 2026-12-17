@@ -1,22 +1,18 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
-  Activity,
-  Cog,
   Eye,
-  Hash,
   Plus,
   RotateCcw,
-  Tag,
   Wrench,
 } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { SearchInput } from '../../components/ui/Input'
+import { FilterToolbar } from '../../components/ui/FilterToolbar'
 import { Badge } from '../../components/ui/Badge'
 import {
   Table,
   THead,
   TBody,
-  TFoot,
   TR,
   TH,
   TD,
@@ -24,7 +20,6 @@ import {
   TableEmptyState,
   TablePagination,
 } from '../../components/ui/Table'
-import { NativeSelect } from '../../components/ui/NativeSelect'
 import { Alert } from '../../components/ui/Alert'
 import { SummaryStrip } from '../../components/ui/SummaryStrip'
 import { CreateMaintenanceWorkOrderModal } from './CreateMaintenanceWorkOrderModal'
@@ -155,37 +150,33 @@ export function WorkOrdersPage({
             onChange={setSearch}
             placeholder="Search work orders..."
           />
-          <NativeSelect
-            dense
-            className="w-auto min-w-[9rem]"
+          <FilterToolbar
+            label="Status"
+            options={[
+              { id: '', label: 'All statuses' },
+              { id: 'OPEN', label: 'Open' },
+              { id: 'IN_PROGRESS', label: 'In progress' },
+              { id: 'COMPLETED', label: 'Completed' },
+              { id: 'CANCELLED', label: 'Cancelled' },
+            ]}
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as MaintenanceWorkOrderStatus | '')}
-          >
-            <option value="">All statuses</option>
-            <option value="OPEN">Open</option>
-            <option value="IN_PROGRESS">In progress</option>
-            <option value="COMPLETED">Completed</option>
-            <option value="CANCELLED">Cancelled</option>
-          </NativeSelect>
-          <NativeSelect
-            dense
-            className="w-auto min-w-[9rem]"
+            onChange={(id) => setStatusFilter(id as MaintenanceWorkOrderStatus | '')}
+          />
+          <FilterToolbar
+            label="Type"
+            options={[
+              { id: '', label: 'All types' },
+              { id: 'PREVENTIVE', label: 'Preventive' },
+              { id: 'BREAKDOWN', label: 'Breakdown' },
+            ]}
             value={typeFilter}
-            onChange={(e) => setTypeFilter(e.target.value as MaintenanceWorkOrderType | '')}
-          >
-            <option value="">All types</option>
-            <option value="PREVENTIVE">Preventive</option>
-            <option value="BREAKDOWN">Breakdown</option>
-          </NativeSelect>
+            onChange={(id) => setTypeFilter(id as MaintenanceWorkOrderType | '')}
+          />
           {hasFilters && (
-            <button
-              type="button"
-              onClick={clearFilters}
-              className="inline-flex items-center gap-1.5 text-xs text-ink-subtle hover:text-ink underline cursor-pointer ml-1"
-            >
-              <RotateCcw className="h-3 w-3" />
+            <Button variant="ghost" size="sm" onClick={clearFilters}>
+              <RotateCcw className="h-3.5 w-3.5" />
               Reset
-            </button>
+            </Button>
           )}
         </div>
       </div>
@@ -193,98 +184,96 @@ export function WorkOrdersPage({
       {error && <Alert variant="destructive">{error}</Alert>}
 
       <SummaryStrip
-        variant="cards"
         items={[
           {
             label: 'Total work orders',
             value: pageData?.totalElements ?? orders.length,
             hint: `${orders.length} shown on page`,
+            info: 'Total maintenance work orders matching your current filters.',
           },
           {
-            label: 'Open',
+            label: 'Open (page)',
             value: openCount,
             tone: openCount > 0 ? 'warning' : 'default',
-            hint: 'Awaiting technician start',
+            hint: 'Awaiting start',
+            info: 'Work orders on this page waiting for technician assignment or start.',
           },
           {
-            label: 'In progress',
+            label: 'In progress (page)',
             value: inProgressCount,
             tone: inProgressCount > 0 ? 'info' : 'default',
-            hint: 'Active maintenance jobs',
+            hint: 'Active jobs',
+            info: 'Work orders on this page currently in progress.',
           },
           {
-            label: 'Completed',
+            label: 'Completed (page)',
             value: completedCount,
             tone: completedCount > 0 ? 'success' : 'default',
-            hint: 'Equipment restored',
+            hint: 'Closed jobs',
+            info: 'Completed maintenance work orders on the current page.',
           },
         ]}
       />
 
-      <div className="overflow-hidden rounded-lg border border-hairline bg-surface-1">
-        <Table variant="grid" className="border-0 rounded-none shadow-none bg-transparent" tableClassName="table-fixed">
-          <THead>
-            <tr>
-              <TH className="w-10 text-center">#</TH>
-              <TH className="w-[14%]" icon={<Hash />}>Reference</TH>
-              <TH className="w-[26%]" icon={<Wrench />}>Activity &amp; asset</TH>
-              <TH className="w-[20%]" icon={<Cog />}>Equipment</TH>
-              <TH className="w-[14%]" icon={<Tag />}>Type</TH>
-              <TH className="w-[14%]" icon={<Activity />}>Status</TH>
-              <TH className="w-[10%] text-right">Actions</TH>
-            </tr>
-          </THead>
-          <TBody>
-            {isLoading && orders.length === 0 ? (
-              <TR>
-                <TD colSpan={7} className="py-16 text-center text-ink-subtle">
-                  Loading work orders...
+      <Table variant="list" bare>
+        <THead>
+          <tr>
+            <TH className="w-[15%]">Reference</TH>
+            <TH className="w-[27%]">Activity &amp; asset</TH>
+            <TH className="w-[22%]">Equipment</TH>
+            <TH className="w-[14%]">Type</TH>
+            <TH className="w-[12%]">Status</TH>
+            <TH className="w-[10%] text-right" aria-label="Actions" />
+          </tr>
+        </THead>
+        <TBody>
+          {isLoading && orders.length === 0 ? (
+            <TR>
+              <TD colSpan={6} className="py-16 text-center text-ink-subtle">
+                Loading work orders...
+              </TD>
+            </TR>
+          ) : orders.length === 0 ? (
+            <TR className="hover:bg-transparent">
+              <TD colSpan={6} className="p-0">
+                <TableEmptyState
+                  icon={<Wrench className="h-5 w-5" />}
+                  title="No work orders found"
+                  description={
+                    hasFilters
+                      ? 'No work orders match your current search or filter criteria.'
+                      : 'Create a breakdown work order or start one from a maintenance plan.'
+                  }
+                  action={
+                    hasFilters ? (
+                      <Button variant="secondary" size="sm" onClick={clearFilters}>
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        Reset filters
+                      </Button>
+                    ) : (
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        onClick={() => setIsCreateOpen(true)}
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        New work order
+                      </Button>
+                    )
+                  }
+                />
+              </TD>
+            </TR>
+          ) : (
+            orders.map((wo) => (
+              <TR
+                key={wo.id}
+                clickable
+                onClick={() => openDetails(wo)}
+              >
+                <TD className="whitespace-nowrap">
+                  <RefLink>{wo.workOrderNumber}</RefLink>
                 </TD>
-              </TR>
-            ) : orders.length === 0 ? (
-              <TR>
-                <TD colSpan={7} className="p-0">
-                  <TableEmptyState
-                    icon={<Wrench className="h-5 w-5" />}
-                    title="No work orders found"
-                    description={
-                      hasFilters
-                        ? 'No work orders match your current search or filter criteria.'
-                        : 'Create a breakdown work order or start one from a maintenance plan.'
-                    }
-                    action={
-                      hasFilters ? (
-                        <Button variant="secondary" size="sm" onClick={clearFilters}>
-                          <RotateCcw className="h-3.5 w-3.5" />
-                          Reset filters
-                        </Button>
-                      ) : (
-                        <Button
-                          variant="primary"
-                          size="sm"
-                          onClick={() => setIsCreateOpen(true)}
-                        >
-                          <Plus className="h-3.5 w-3.5" />
-                          New work order
-                        </Button>
-                      )
-                    }
-                  />
-                </TD>
-              </TR>
-            ) : (
-              orders.map((wo, idx) => (
-                <TR
-                  key={wo.id}
-                  className="cursor-pointer"
-                  onClick={() => openDetails(wo)}
-                >
-                  <TD className="text-center font-mono text-[11px] text-ink-tertiary">
-                    {currentPage * 10 + idx + 1}
-                  </TD>
-                  <TD>
-                    <RefLink>{wo.workOrderNumber}</RefLink>
-                  </TD>
                   <TD className="font-medium text-ink truncate">{wo.activityName}</TD>
                   <TD className="text-ink-muted truncate">{wo.equipmentName}</TD>
                   <TD className="text-ink-subtle">
@@ -310,15 +299,6 @@ export function WorkOrdersPage({
               ))
             )}
           </TBody>
-          {orders.length > 0 && (
-            <TFoot>
-              <tr>
-                <TD colSpan={7} className="text-xs text-ink-subtle">
-                  Page summary · {orders.length} work order{orders.length === 1 ? '' : 's'}
-                </TD>
-              </tr>
-            </TFoot>
-          )}
         </Table>
 
         {pageData && (
@@ -336,7 +316,6 @@ export function WorkOrdersPage({
             onPageChange={load}
           />
         )}
-      </div>
 
       <CreateMaintenanceWorkOrderModal
         isOpen={isCreateOpen}

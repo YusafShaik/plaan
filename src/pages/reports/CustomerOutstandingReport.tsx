@@ -171,7 +171,9 @@ export function CustomerOutstandingReport({ onBack }: CustomerOutstandingReportP
         filters={
           <div className="space-y-4">
             <div>
-              <p className="text-xs font-medium text-ink-subtle mb-2">Due Status</p>
+              <p className="mb-1.5 text-[12px] font-medium leading-none text-ink-subtle">
+                Due status
+              </p>
               <UnderlineTabs
                 items={[
                   { id: 'all', label: 'All' },
@@ -187,7 +189,7 @@ export function CustomerOutstandingReport({ onBack }: CustomerOutstandingReportP
                 }}
               />
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               <Select
                 label="Customer"
                 value={customerId === '' ? '' : customerId}
@@ -278,7 +280,7 @@ export function CustomerOutstandingReport({ onBack }: CustomerOutstandingReportP
         {report && report.byCustomer.length > 0 && (
           <section className="space-y-3 mb-5">
             <h2 className="text-sm font-semibold text-ink">Customer-wise outstanding</h2>
-            <div className="rounded-lg border border-hairline bg-surface-1 px-4 py-4 space-y-4">
+            <div className="space-y-4 py-1">
               {report.byCustomer.map((customer) => {
                 const pct =
                   maxCustomerValue > 0
@@ -289,7 +291,7 @@ export function CustomerOutstandingReport({ onBack }: CustomerOutstandingReportP
                     : 0
                 return (
                   <div key={customer.customerId} className="space-y-1.5">
-                    <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center justify-between gap-4">
                       <span className="text-sm font-medium text-ink">
                         {customer.customerName}
                       </span>
@@ -310,10 +312,9 @@ export function CustomerOutstandingReport({ onBack }: CustomerOutstandingReportP
           </section>
         )}
 
-        <section className="space-y-2">
-          <h2 className="text-sm font-semibold text-ink">Outstanding invoice details</h2>
-          <div className="overflow-hidden rounded-lg border border-hairline bg-surface-1">
-            <Table className="border-0 rounded-none shadow-none bg-transparent">
+        <section className="space-y-3">
+          <h2 className="text-[15px] font-medium text-ink">Outstanding invoice details</h2>
+          <Table variant="list" bare>
               <THead>
                 <tr>
                   <TH>Invoice / Customer</TH>
@@ -376,23 +377,22 @@ export function CustomerOutstandingReport({ onBack }: CustomerOutstandingReportP
                   ))
                 )}
               </TBody>
-            </Table>
-            {report && (
-              <TablePagination
-                page={page}
-                totalPages={report.invoices.totalPages}
-                totalElements={report.invoices.totalElements}
-                count={report.invoices.content.length}
-                itemLabel="invoices"
-                pageSize={pageSize}
-                onPageSizeChange={(sz) => {
-                  setPageSize(sz)
-                  setPage(0)
-                }}
-                onPageChange={setPage}
-              />
-            )}
-          </div>
+          </Table>
+          {report && (
+            <TablePagination
+              page={page}
+              totalPages={report.invoices.totalPages}
+              totalElements={report.invoices.totalElements}
+              count={report.invoices.content.length}
+              itemLabel="invoices"
+              pageSize={pageSize}
+              onPageSizeChange={(sz) => {
+                setPageSize(sz)
+                setPage(0)
+              }}
+              onPageChange={setPage}
+            />
+          )}
         </section>
       </ReportPageLayout>
 

@@ -1,8 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Plus, Trash2, X } from 'lucide-react'
-import { Modal } from '../../components/ui/Modal'
+import { Plus, Trash2 } from 'lucide-react'
+import { Modal, ModalHeader, ModalFooter } from '../../components/ui/Modal'
 import { Button } from '../../components/ui/Button'
-import { Input } from '../../components/ui/Input'
+import { Input, ReadOnlyField, Textarea } from '../../components/ui/Input'
 import { Select } from '../../components/ui/Select'
 import { Alert } from '../../components/ui/Alert'
 import { Table, THead, TBody, TR, TH, TD } from '../../components/ui/Table'
@@ -218,50 +218,30 @@ export function CreateInspectionTemplateModal({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      className="!max-w-[740px] max-h-[90vh] overflow-y-auto p-5 sm:p-6"
+      className="!max-w-[740px] max-h-[90vh] overflow-y-auto"
     >
       <form onSubmit={(e) => handleSubmit(false, e)} className="space-y-4">
-        <div className="flex items-start justify-between border-b border-hairline pb-3">
-          <div>
-            <h2 className="text-lg font-semibold tracking-[-0.3px] text-ink">
-              {isEditing ? `Edit template · ${templateCode}` : 'Create inspection template'}
-            </h2>
-            <p className="mt-0.5 text-xs text-ink-subtle">
-              Define parameters and acceptance criteria used during quality checks.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="flex h-8 w-8 items-center justify-center rounded-md border border-hairline bg-surface-2 text-ink-subtle hover:bg-surface-2 hover:text-ink transition-colors cursor-pointer"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
+        <ModalHeader
+          title={isEditing ? `Edit template · ${templateCode}` : 'Create inspection template'}
+          subtitle="Define parameters and acceptance criteria used during quality checks."
+          onClose={onClose}
+          disabled={isSubmitting}
+        />
 
         {error && <Alert variant="destructive">{error}</Alert>}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div className="flex min-h-14 flex-col justify-center rounded-md border border-hairline bg-surface-2 px-3.5 py-2">
-            <span className="text-xs font-medium text-ink-subtle select-none leading-none mb-1.5">
-              Template code
-            </span>
-            <div className="flex items-center justify-between gap-2">
-              <span className="tabular-nums text-sm font-medium text-ink">
-                {templateCode}
-              </span>
-              {!isEditing && (
-                <span className="text-xs text-ink-subtle select-none">Auto</span>
-              )}
-            </div>
-          </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <ReadOnlyField
+            label="Template code"
+            value={templateCode}
+            suffix={!isEditing ? 'Auto' : undefined}
+            valueClassName="tabular-nums"
+          />
 
           <Input
             label="Template name *"
             value={templateName}
             onChange={(e) => setTemplateName(e.target.value)}
-            placeholder="e.g. Raw steel rod check"
             required
             disabled={isLoading || isSubmitting}
           />
@@ -288,91 +268,81 @@ export function CreateInspectionTemplateModal({
         </div>
 
         <div className="space-y-2">
-          <p className="text-xs font-semibold text-ink">Inspection parameters</p>
-          <div className="rounded-lg border border-hairline bg-surface-1 overflow-hidden">
-            <Table className="border-0 rounded-none" tableClassName="table-fixed">
-              <THead>
-                <tr>
-                  <TH className="w-[8%]">#</TH>
-                  <TH className="w-[40%]">Parameter</TH>
-                  <TH className="w-[44%]">Acceptance criteria</TH>
-                  <TH className="w-[8%]" />
-                </tr>
-              </THead>
-              <TBody>
-                {parameters.map((row, idx) => (
-                  <TR key={row.key}>
-                    <TD className="text-xs tabular-nums text-ink-subtle">{idx + 1}</TD>
-                    <TD>
-                      <input
-                        value={row.parameterName}
-                        onChange={(e) => updateParameter(row.key, 'parameterName', e.target.value)}
-                        placeholder="e.g. Surface finish"
-                        disabled={isSubmitting}
-                        className="h-9 w-full rounded-lg border border-hairline bg-surface-1 px-2.5 text-sm text-ink placeholder:text-ink-tertiary focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/25"
-                      />
-                    </TD>
-                    <TD>
-                      <input
-                        value={row.acceptanceCriteria}
-                        onChange={(e) =>
-                          updateParameter(row.key, 'acceptanceCriteria', e.target.value)
-                        }
-                        placeholder="e.g. No scratches or cracks"
-                        disabled={isSubmitting}
-                        className="h-9 w-full rounded-lg border border-hairline bg-surface-1 px-2.5 text-sm text-ink placeholder:text-ink-tertiary focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/25"
-                      />
-                    </TD>
-                    <TD className="text-right">
-                      <button
-                        type="button"
-                        onClick={() => removeParameter(row.key)}
-                        disabled={parameters.length <= 1 || isSubmitting}
-                        aria-label="Remove parameter"
-                        className="rounded-md p-1.5 text-ink-subtle hover:bg-destructive-soft hover:text-destructive disabled:opacity-40 cursor-pointer"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </TD>
-                  </TR>
-                ))}
-              </TBody>
-            </Table>
+          <div className="flex items-center justify-between">
+            <p className="text-[12.5px] font-medium text-ink-subtle">Inspection parameters</p>
+            <span className="text-xs text-ink-tertiary tabular-nums">
+              {validParamCount} {validParamCount === 1 ? 'parameter' : 'parameters'} defined
+            </span>
+          </div>
+          <Table variant="list" bare>
+            <THead>
+              <tr>
+                <TH className="w-[44%]">Parameter</TH>
+                <TH className="w-[48%]">Acceptance criteria</TH>
+                <TH className="w-[8%]" aria-label="Remove" />
+              </tr>
+            </THead>
+            <TBody>
+              {parameters.map((row) => (
+                <TR key={row.key}>
+                  <TD>
+                    <Input
+                      dense
+                      value={row.parameterName}
+                      onChange={(e) => updateParameter(row.key, 'parameterName', e.target.value)}
+                      disabled={isSubmitting}
+                    />
+                  </TD>
+                  <TD>
+                    <Input
+                      dense
+                      value={row.acceptanceCriteria}
+                      onChange={(e) =>
+                        updateParameter(row.key, 'acceptanceCriteria', e.target.value)
+                      }
+                      disabled={isSubmitting}
+                    />
+                  </TD>
+                  <TD className="text-right">
+                    <button
+                      type="button"
+                      onClick={() => removeParameter(row.key)}
+                      disabled={parameters.length <= 1 || isSubmitting}
+                      aria-label="Remove parameter"
+                      className="rounded-md p-1.5 text-ink-subtle hover:bg-destructive-soft hover:text-destructive disabled:opacity-40 cursor-pointer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </TD>
+                </TR>
+              ))}
+            </TBody>
+          </Table>
 
-            <div className="flex items-center justify-between border-t border-hairline bg-surface-2/50 px-3 py-2">
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={addParameter}
-                disabled={isSubmitting}
-              >
-                <Plus className="h-3.5 w-3.5" />
-                Add parameter
-              </Button>
-              <span className="text-xs text-ink-subtle tabular-nums">
-                {validParamCount} {validParamCount === 1 ? 'parameter' : 'parameters'} defined
-              </span>
-            </div>
+          <div className="pt-1">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={addParameter}
+              disabled={isSubmitting}
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Add parameter
+            </Button>
           </div>
         </div>
 
-        <div className="group flex min-h-[72px] w-full flex-col justify-start px-3.5 py-2 rounded-lg border border-hairline bg-surface-1 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25">
-          <span className="text-xs font-medium text-ink-subtle select-none leading-none mb-1.5">
-            Notes
-          </span>
-          <textarea
-            rows={2}
-            placeholder="Optional assembly or sampling instructions..."
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            disabled={isLoading || isSubmitting}
-            className="w-full resize-none border-0 bg-transparent p-0 text-sm font-medium text-ink placeholder:text-ink-tertiary focus:outline-none focus:ring-0"
-          />
-        </div>
+        <Textarea
+          label="Notes"
+          rows={2}
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+          disabled={isLoading || isSubmitting}
+        />
 
-        <div className="flex items-center justify-end gap-2.5 border-t border-hairline pt-4">
-          <Button type="button" variant="ghost" disabled={isSubmitting} onClick={onClose}>
+        <ModalFooter>
+          <Button type="button" variant="secondary" disabled={isSubmitting} onClick={onClose}>
             Cancel
           </Button>
           <Button
@@ -391,7 +361,7 @@ export function CreateInspectionTemplateModal({
           >
             Activate template
           </Button>
-        </div>
+        </ModalFooter>
       </form>
     </Modal>
   )

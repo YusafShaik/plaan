@@ -1,4 +1,6 @@
 export { Button, type ButtonProps, type ButtonVariant, type ButtonSize } from './Button'
+export { Checkbox, type CheckboxProps } from './Checkbox'
+export { Switch, type SwitchProps } from './Switch'
 export {
   Badge,
   StatusText,
@@ -7,7 +9,14 @@ export {
   type BadgeVariant,
   type StatusTone,
 } from './Badge'
-export { Input, SearchInput, type InputProps, type SearchInputProps } from './Input'
+export {
+  Input,
+  Textarea,
+  SearchInput,
+  type InputProps,
+  type TextareaProps,
+  type SearchInputProps,
+} from './Input'
 export { Select, type SelectProps, type SelectOption } from './Select'
 export { NativeSelect, type NativeSelectProps } from './NativeSelect'
 export { DateField, type DateFieldProps } from './DateField'
@@ -16,9 +25,11 @@ export { Modal, ModalHeader, ModalFooter, type ModalProps } from './Modal'
 export { Drawer, DrawerCloseButton, type DrawerProps } from './Drawer'
 export { FeedbackHost } from './FeedbackHost'
 export { Label, type LabelProps } from './Label'
-export { UnderlineTabs, type TabItem } from './Tabs'
+export { PillTabs, UnderlineTabs, type TabItem } from './Tabs'
 export { PageHeader, type PageHeaderProps } from './PageHeader'
 export { FilterChips, type FilterChipsProps, type FilterChipOption } from './FilterChips'
+export { FilterToolbar, type FilterToolbarProps, type FilterToolbarOption } from './FilterToolbar'
+export { ListPageShell, type ListPageShellProps } from './ListPageShell'
 export { Panel, PanelLoading, PanelError, ActionMenu } from './Panel'
 export { SummaryStrip, type SummaryStripItem } from './SummaryStrip'
 export {
@@ -44,6 +55,7 @@ export {
   fieldChrome,
   controlInput,
   controlSelect,
+  controlTextarea,
   monoRef,
   monoNum,
 } from './fieldStyles'

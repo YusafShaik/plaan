@@ -1,8 +1,8 @@
-import { useState, useEffect, useMemo, type FormEvent } from 'react'
-import { X } from 'lucide-react'
-import { Modal } from '../../components/ui/Modal'
+import { useState, useEffect, useMemo, useCallback, type FormEvent } from 'react'
+import { Modal, ModalHeader, ModalFooter } from '../../components/ui/Modal'
 import { Button } from '../../components/ui/Button'
-import { Input } from '../../components/ui/Input'
+import { Input, ReadOnlyField } from '../../components/ui/Input'
+import { Checkbox } from '../../components/ui/Checkbox'
 import { Select } from '../../components/ui/Select'
 import { DateField } from '../../components/ui/DateField'
 import { Alert } from '../../components/ui/Alert'
@@ -57,6 +57,22 @@ export function CreateSalesCreditNoteModal({
   const [isLoading, setIsLoading] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  const applyInvoice = useCallback((inv: EligibleCreditInvoice) => {
+    setSelectedInvoiceId(inv.id)
+    setSelectedInvoice(inv)
+    setLines(
+      inv.items.map((it) => ({
+        salesInvoiceItemId: it.salesInvoiceItemId,
+        itemCode: it.itemCode,
+        itemName: it.itemName,
+        unitOfMeasure: it.unitOfMeasure,
+        returnableQuantity: it.returnableQuantity,
+        unitPrice: it.unitPrice,
+        quantity: it.returnableQuantity,
+      }))
+    )
+  }, [])
 
   useEffect(() => {
     if (!isOpen) return
@@ -148,23 +164,7 @@ export function CreateSalesCreditNoteModal({
     return () => {
       mounted = false
     }
-  }, [isOpen, creditNoteToEdit, preselectedInvoiceId])
-
-  const applyInvoice = (inv: EligibleCreditInvoice) => {
-    setSelectedInvoiceId(inv.id)
-    setSelectedInvoice(inv)
-    setLines(
-      inv.items.map((it) => ({
-        salesInvoiceItemId: it.salesInvoiceItemId,
-        itemCode: it.itemCode,
-        itemName: it.itemName,
-        unitOfMeasure: it.unitOfMeasure,
-        returnableQuantity: it.returnableQuantity,
-        unitPrice: it.unitPrice,
-        quantity: it.returnableQuantity,
-      }))
-    )
-  }
+  }, [isOpen, creditNoteToEdit, preselectedInvoiceId, applyInvoice])
 
   const creditTotal = useMemo(() => {
     return lines.reduce((sum, row) => {
@@ -280,37 +280,24 @@ export function CreateSalesCreditNoteModal({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      className="!max-w-[820px] max-h-[90vh] overflow-y-auto p-5 sm:p-6"
+      className="!max-w-[820px] max-h-[90vh] overflow-y-auto"
     >
       <form onSubmit={(e) => handleSubmit('DRAFT', e)} className="space-y-4">
-        <div className="flex items-start justify-between border-b border-hairline pb-3">
-          <div>
-            <h2 className="text-lg font-semibold tracking-[-0.3px] text-ink">
-              {isEditing ? `Edit credit note · ${creditNoteNumber}` : 'Issue credit note'}
-            </h2>
-            <p className="mt-0.5 text-xs text-ink-subtle">
-              Return lines from a posted sales invoice. Optionally restock the warehouse.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="flex h-8 w-8 items-center justify-center rounded-md border border-hairline bg-surface-2 text-ink-subtle hover:text-ink transition-colors cursor-pointer"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
+        <ModalHeader
+          title={isEditing ? `Edit credit note · ${creditNoteNumber}` : 'Issue credit note'}
+          subtitle="Return lines from a posted sales invoice. Optionally restock the warehouse."
+          onClose={onClose}
+          disabled={isSubmitting}
+        />
 
         {error && <Alert variant="destructive">{error}</Alert>}
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div className="flex min-h-14 flex-col justify-center rounded-md border border-hairline bg-surface-2 px-3.5 py-2">
-            <span className="text-xs font-medium text-ink-subtle leading-none mb-1.5">
-              Credit note number
-            </span>
-            <span className="tabular-nums text-sm font-medium text-ink">{creditNoteNumber}</span>
-          </div>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+          <ReadOnlyField
+            label="Credit note number"
+            value={creditNoteNumber}
+            valueClassName="tabular-nums"
+          />
           <DateField
             label="Credit note date *"
             value={creditNoteDate}
@@ -319,14 +306,11 @@ export function CreateSalesCreditNoteModal({
             disabled={isLoading || isSubmitting}
           />
           {isEditing ? (
-            <div className="flex min-h-14 flex-col justify-center rounded-md border border-hairline bg-surface-2 px-3.5 py-2">
-              <span className="text-xs font-medium text-ink-subtle leading-none mb-1.5">
-                Sales invoice
-              </span>
-              <span className="tabular-nums text-sm font-medium text-ink">
-                {selectedInvoice?.invoiceNumber || '—'}
-              </span>
-            </div>
+            <ReadOnlyField
+              label="Sales invoice"
+              value={selectedInvoice?.invoiceNumber || '—'}
+              valueClassName="tabular-nums"
+            />
           ) : (
             <Select
               label="Sales invoice *"
@@ -343,7 +327,7 @@ export function CreateSalesCreditNoteModal({
         </div>
 
         {selectedInvoice && (
-          <div className="rounded-md border border-hairline bg-surface-2 px-3.5 py-2.5 text-xs flex flex-wrap gap-x-5 gap-y-1">
+          <div className="border-y border-hairline/70 py-2.5 text-xs flex flex-wrap gap-x-6 gap-y-1">
             <span>
               <span className="text-ink-subtle">Customer </span>
               <span className="font-medium text-ink">{selectedInvoice.customerName}</span>
@@ -363,8 +347,8 @@ export function CreateSalesCreditNoteModal({
           </div>
         )}
 
-        <div className="rounded-md border border-hairline overflow-hidden">
-          <Table tableClassName="table-fixed">
+        <div>
+          <Table variant="list" bare tableClassName="table-fixed">
             <THead>
               <tr>
                 <TH>Item</TH>
@@ -395,7 +379,8 @@ export function CreateSalesCreditNoteModal({
                         {formatQuantity(row.returnableQuantity)} {row.unitOfMeasure}
                       </TD>
                       <TD className="text-right">
-                        <input
+                        <Input
+                          dense
                           type="number"
                           min="0"
                           step="any"
@@ -403,7 +388,7 @@ export function CreateSalesCreditNoteModal({
                           value={row.quantity}
                           onChange={(e) => handleQtyChange(row.salesInvoiceItemId, e.target.value)}
                           disabled={isLoading || isSubmitting}
-                          className="h-9 w-24 rounded-md border border-hairline bg-surface-1 px-2.5 text-right text-sm tabular-nums text-ink focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/25"
+                          className="w-24 ml-auto [&_input]:text-right [&_input]:tabular-nums"
                         />
                       </TD>
                       <TD className="text-right tabular-nums text-sm">
@@ -418,22 +403,19 @@ export function CreateSalesCreditNoteModal({
               )}
             </TBody>
           </Table>
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-hairline bg-surface-2/50 px-4 py-2.5 text-xs">
-            <label className="inline-flex items-center gap-2 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={receiveStock}
-                onChange={(e) => setReceiveStock(e.target.checked)}
-                disabled={isLoading || isSubmitting || !selectedInvoice?.defaultWarehouseId}
-                className="rounded-sm border-hairline"
-              />
-              <span className="text-ink">
-                Receive stock back
-                {selectedInvoice?.defaultWarehouseName
-                  ? ` to ${selectedInvoice.defaultWarehouseName}`
-                  : ''}
-              </span>
-            </label>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-hairline/70 pt-3 text-xs">
+            <Checkbox
+              size="sm"
+              label={
+                selectedInvoice?.defaultWarehouseName
+                  ? `Receive stock back to ${selectedInvoice.defaultWarehouseName}`
+                  : 'Receive stock back'
+              }
+              checked={receiveStock}
+              onChange={(e) => setReceiveStock(e.target.checked)}
+              disabled={isLoading || isSubmitting || !selectedInvoice?.defaultWarehouseId}
+              className="[&_span]:text-xs"
+            />
             <div className="flex items-center gap-2">
               <span className="text-ink-subtle">Credit total</span>
               <span className="text-sm font-semibold tabular-nums text-ink">
@@ -451,8 +433,8 @@ export function CreateSalesCreditNoteModal({
           disabled={isLoading || isSubmitting}
         />
 
-        <div className="flex items-center justify-end gap-2.5 border-t border-hairline pt-4">
-          <Button type="button" variant="ghost" disabled={isSubmitting} onClick={onClose}>
+        <ModalFooter>
+          <Button type="button" variant="secondary" disabled={isSubmitting} onClick={onClose}>
             Cancel
           </Button>
           <Button
@@ -471,7 +453,7 @@ export function CreateSalesCreditNoteModal({
           >
             Post credit note
           </Button>
-        </div>
+        </ModalFooter>
       </form>
     </Modal>
   )

@@ -1,13 +1,16 @@
-import { useState, useEffect, useMemo } from 'react'
-import { Plus, Trash2, PackageCheck, AlertCircle } from 'lucide-react'
-import { Modal } from '../../components/ui/Modal'
+import { useState, useEffect, useMemo, useCallback } from 'react'
+import { createPortal } from 'react-dom'
+import { Layers, Plus, Trash2, X } from 'lucide-react'
+import { Alert } from '../../components/ui/Alert'
+import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
-import { Input } from '../../components/ui/Input'
+import { Input, Textarea } from '../../components/ui/Input'
 import { Select } from '../../components/ui/Select'
-import { Table, THead, TBody, TR, TH, TD } from '../../components/ui/Table'
+import { useAuth } from '../../hooks/useAuth'
+import { toast } from '../../lib/feedback'
+import { formatQuantity } from '../../lib/format'
 import { manufacturingService } from '../../services/manufacturingService'
 import { masterDataService } from '../../services/masterDataService'
-import { toast } from '../../lib/feedback'
 import type { Item } from '../../types/masterData'
 import type { Bom, BomItemPayload } from '../../types/manufacturing'
 
@@ -25,39 +28,56 @@ interface ComponentRowState {
   unitOfMeasure: string
 }
 
+const emptyBomRow = (id: string): ComponentRowState => ({
+  id,
+  materialId: null,
+  quantity: '',
+  unitOfMeasure: '',
+})
+
 export function CreateBomModal({
   isOpen,
   onClose,
   onSuccess,
   initialDraft,
 }: CreateBomModalProps) {
+  const { organization } = useAuth()
   const [bomCode, setBomCode] = useState('BOM-...')
   const [productId, setProductId] = useState<number | null>(null)
+  const [editingProduct, setEditingProduct] = useState(false)
   const [outputQuantity, setOutputQuantity] = useState<string | number>(1)
   const [expectedYieldPercent, setExpectedYieldPercent] = useState<string | number>(100)
   const [notes, setNotes] = useState('')
-  const [rows, setRows] = useState<ComponentRowState[]>([
-    { id: 'row-1', materialId: null, quantity: '', unitOfMeasure: '' },
-  ])
+  const [rows, setRows] = useState<ComponentRowState[]>([emptyBomRow('row-1')])
 
   const [items, setItems] = useState<Item[]>([])
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const resetForm = () => {
+  const resetForm = useCallback(() => {
     setProductId(null)
+    setEditingProduct(false)
     setOutputQuantity(1)
     setExpectedYieldPercent(100)
     setNotes('')
     setError(null)
-    setRows([{ id: `row-${Date.now()}`, materialId: null, quantity: '', unitOfMeasure: '' }])
-  }
+    setRows([emptyBomRow(`row-${Date.now()}`)])
+  }, [])
 
-  const handleClose = () => {
+  const handleClose = useCallback(() => {
     if (isSubmitting) return
     resetForm()
     onClose()
-  }
+  }, [isSubmitting, onClose, resetForm])
+
+  useEffect(() => {
+    if (!isOpen) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') handleClose()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [isOpen, handleClose])
 
   useEffect(() => {
     if (!isOpen) return
@@ -74,6 +94,7 @@ export function CreateBomModal({
         setError(null)
         setBomCode(initialDraft.bomCode)
         setProductId(initialDraft.productId)
+        setEditingProduct(false)
         setOutputQuantity(initialDraft.outputQuantity)
         setExpectedYieldPercent(initialDraft.expectedYieldPercent ?? 100)
         setNotes(initialDraft.notes || '')
@@ -92,7 +113,7 @@ export function CreateBomModal({
       .getItems({ active: true, size: 200 })
       .then((res) => setItems(res.content))
       .catch(console.error)
-  }, [isOpen, initialDraft])
+  }, [isOpen, initialDraft, resetForm])
 
   const selectedProduct = useMemo(
     () => items.find((i) => i.id === productId) || null,
@@ -128,18 +149,13 @@ export function CreateBomModal({
   const handleAddRow = () => {
     setRows((prev) => [
       ...prev,
-      {
-        id: `row-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-        materialId: null,
-        quantity: '',
-        unitOfMeasure: '',
-      },
+      emptyBomRow(`row-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`),
     ])
   }
 
   const handleRemoveRow = (rowId: string) => {
     if (rows.length === 1) {
-      setRows([{ id: `row-${Date.now()}`, materialId: null, quantity: '', unitOfMeasure: '' }])
+      setRows([emptyBomRow(`row-${Date.now()}`)])
       return
     }
     setRows((prev) => prev.filter((r) => r.id !== rowId))
@@ -243,147 +259,167 @@ export function CreateBomModal({
     }
   }
 
-  const selectedCount = rows.filter((r) => r.materialId !== null).length
-
   if (!isOpen) return null
 
-  return (
-    <Modal
-      isOpen={isOpen}
-      onClose={handleClose}
-      className="!max-w-[760px] max-h-[90vh] overflow-y-auto p-5 sm:p-6"
-    >
-      <div className="space-y-4">
-        <div className="flex items-center justify-between pb-3 border-b border-hairline">
-          <div>
-            <h2 className="text-xl font-semibold tracking-[-0.4px] text-ink">
-              {initialDraft
-                ? `Edit bill of materials (${bomCode})`
-                : 'Create bill of materials'}
-            </h2>
-            <p className="mt-0.5 text-xs text-ink-subtle">
-              Define finished product batch output and required component materials.
-            </p>
+  const productInitials = (selectedProduct?.name || '?')
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() || '')
+    .join('')
+
+  const previewRows = rows.filter((r) => r.materialId !== null)
+
+  return createPortal(
+    <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 sm:p-8">
+      <div
+        className="fixed inset-0 bg-ink/25 backdrop-blur-[3px] animate-mercury-overlay"
+        onClick={handleClose}
+        aria-hidden="true"
+      />
+
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={initialDraft ? 'Edit bill of materials' : 'Create bill of materials'}
+        className="relative z-10 flex flex-col lg:flex-row w-full max-w-[1040px] max-h-[88vh] rounded-2xl border border-hairline bg-surface-1 text-ink shadow-panel overflow-hidden animate-mercury-modal"
+      >
+        {/* Left pane — BOM Form */}
+        <div className="flex flex-1 flex-col min-h-0 bg-surface-1 lg:w-[56%]">
+          <div className="flex items-center justify-between px-6 pt-5 lg:hidden">
+            <span className="text-[13px] tabular-nums text-ink-tertiary">{bomCode}</span>
+            <button
+              type="button"
+              onClick={handleClose}
+              disabled={isSubmitting}
+              aria-label="Close"
+              className="flex h-8 w-8 items-center justify-center rounded-full text-ink-tertiary hover:bg-surface-2 hover:text-ink cursor-pointer"
+            >
+              <X className="h-4 w-4 stroke-[1.6]" />
+            </button>
           </div>
 
-          <button
-            type="button"
-            onClick={handleClose}
-            className="flex h-8 w-8 items-center justify-center rounded-md border border-hairline bg-surface-2 text-ink-subtle hover:bg-surface-2 hover:text-ink transition-colors cursor-pointer"
-            title="Close"
-          >
-            <span className="sr-only">Close</span>
-            ×
-          </button>
-        </div>
+          <div className="flex-1 overflow-y-auto px-6 sm:px-8 py-6 sm:py-8">
+            <div className="mx-auto w-full max-w-[520px] space-y-5">
+              <h2 className="text-[22px] leading-[1.25] font-normal tracking-[-0.02em] text-ink">
+                {initialDraft ? `Edit bill of materials (${bomCode})` : 'Create bill of materials'}
+              </h2>
 
-        {error && (
-          <div className="flex items-start gap-2.5 rounded-md border border-destructive/30 bg-destructive-soft p-3 text-xs text-destructive">
-            <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
-            <p className="flex-1 font-medium">{error}</p>
-          </div>
-        )}
+              {error && <Alert variant="destructive">{error}</Alert>}
 
-        <div className="space-y-3">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="flex min-h-14 w-full flex-col justify-center rounded-md border border-hairline bg-surface-2 px-3.5 py-2 select-none">
-              <span className="text-xs font-medium text-ink-subtle leading-none">
-                BOM code
-              </span>
-              <div className="mt-1 flex items-center justify-between">
-                <span className="text-sm font-medium tabular-nums text-ink">
-                  {bomCode}
-                </span>
-                <span className="text-xs text-ink-subtle">Auto</span>
+              {/* Output product card / selector */}
+              <div className="space-y-1.5">
+                <p className="text-[12.5px] font-normal text-ink-subtle">Output product *</p>
+                {selectedProduct && !editingProduct ? (
+                  <div className="flex items-center justify-between gap-3 rounded-lg border border-hairline bg-surface-1 px-4 py-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary-soft text-[12px] font-medium text-primary">
+                        {productInitials}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="truncate text-[13.5px] font-medium text-ink">
+                          {selectedProduct.name}
+                        </p>
+                        <p className="truncate text-[12px] tabular-nums text-ink-tertiary">
+                          {selectedProduct.itemCode} · {selectedProduct.unitOfMeasure}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setEditingProduct(true)}
+                      className="text-[13px] font-medium text-primary hover:text-primary-hover cursor-pointer shrink-0"
+                    >
+                      Edit
+                    </button>
+                  </div>
+                ) : (
+                  <Select
+                    searchable
+                    value={productId ?? ''}
+                    onChange={(val) => {
+                      setProductId(val ? Number(val) : null)
+                      if (val) setEditingProduct(false)
+                    }}
+                    disabled={isSubmitting}
+                    placeholder="Select finished product..."
+                    options={items.map((it) => ({
+                      value: it.id,
+                      label: it.name,
+                      meta: `${it.itemCode} · ${it.unitOfMeasure}`,
+                    }))}
+                  />
+                )}
               </div>
-            </div>
 
-            <Select
-              label="Product *"
-              value={productId ?? ''}
-              onChange={(val) => setProductId(val ? Number(val) : null)}
-              disabled={isSubmitting}
-              placeholder="Select product..."
-              options={items.map((it) => ({
-                value: it.id,
-                label: `${it.name} (${it.itemCode})`,
-              }))}
-            />
-
-            <Input
-              label="Output quantity *"
-              type="number"
-              min="0.0001"
-              step="any"
-              placeholder="1"
-              value={outputQuantity}
-              onChange={(e) => {
-                const val = e.target.value
-                if (val !== '' && Number(val) < 0) return
-                setOutputQuantity(val)
-              }}
-              disabled={isSubmitting}
-            />
-
-            <Input
-              label="Expected yield %"
-              type="number"
-              min="0.01"
-              max="200"
-              step="any"
-              placeholder="100"
-              value={expectedYieldPercent}
-              onChange={(e) => {
-                const val = e.target.value
-                if (val !== '' && Number(val) < 0) return
-                setExpectedYieldPercent(val)
-              }}
-              disabled={isSubmitting}
-            />
-
-            <div className="flex min-h-14 w-full flex-col justify-center rounded-md border border-hairline bg-surface-2 px-3.5 py-2 select-none sm:col-span-2">
-              <span className="text-xs font-medium text-ink-subtle leading-none">
-                UOM
-              </span>
-              <div className="mt-1 flex items-center justify-between">
-                <span className="text-sm font-medium uppercase text-ink">
-                  {selectedProduct ? selectedProduct.unitOfMeasure : '—'}
-                </span>
-                <span className="text-xs text-ink-subtle">
-                  Process recipes use yield &lt; 100%; discrete leave at 100
-                </span>
+              {/* Recipe details */}
+              <div className="space-y-3.5">
+                <p className="text-[13.5px] font-medium text-ink">Batch settings</p>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <Input
+                    label="BOM code"
+                    value={bomCode}
+                    disabled
+                    className="[&_input]:tabular-nums [&_input]:text-ink-subtle"
+                    rightElement={<span className="text-[11.5px] text-ink-tertiary">Auto</span>}
+                  />
+                  <Input
+                    label="Output qty *"
+                    type="number"
+                    min="0.0001"
+                    step="any"
+                    placeholder="1"
+                    value={outputQuantity}
+                    onChange={(e) => {
+                      const val = e.target.value
+                      if (val !== '' && Number(val) < 0) return
+                      setOutputQuantity(val)
+                    }}
+                    disabled={isSubmitting}
+                    className="[&_input]:tabular-nums [&_input]:pr-11"
+                    rightElement={
+                      selectedProduct ? (
+                        <span className="text-[11px] font-medium uppercase text-ink-tertiary">
+                          {selectedProduct.unitOfMeasure}
+                        </span>
+                      ) : undefined
+                    }
+                  />
+                  <Input
+                    label="Expected yield"
+                    type="number"
+                    min="0.01"
+                    max="200"
+                    step="any"
+                    placeholder="100"
+                    value={expectedYieldPercent}
+                    onChange={(e) => {
+                      const val = e.target.value
+                      if (val !== '' && Number(val) < 0) return
+                      setExpectedYieldPercent(val)
+                    }}
+                    disabled={isSubmitting}
+                    className="[&_input]:tabular-nums [&_input]:pr-7"
+                    rightElement={<span className="text-[11.5px] text-ink-tertiary">%</span>}
+                  />
+                </div>
               </div>
-            </div>
-          </div>
-        </div>
 
-        {/* Component Materials Table */}
-        <div className="space-y-2 pt-1">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-ink-subtle">
-              Component materials
-            </span>
-            {!productId && (
-              <span className="text-xs text-ink-subtle">
-                Select an output product above
-              </span>
-            )}
-          </div>
+              {/* Borderless inline component materials */}
+              <div className="space-y-3">
+                <div className="grid grid-cols-[1fr_108px_44px_24px] gap-2 text-[12px] font-normal text-ink-tertiary">
+                  <span>Component material</span>
+                  <span className="text-right">Quantity</span>
+                  <span className="text-right">UOM</span>
+                  <span />
+                </div>
 
-          <div className="rounded-md border border-hairline overflow-visible bg-surface-1">
-            <Table className="border-0 rounded-none overflow-visible" tableClassName="table-fixed">
-              <THead>
-                <tr>
-                  <TH className="py-2.5 w-[56%]">Material</TH>
-                  <TH className="py-2.5 w-[20%] text-right">Quantity</TH>
-                  <TH className="py-2.5 w-[16%] pl-4">UOM</TH>
-                  <TH className="py-2.5 w-[8%]" />
-                </tr>
-              </THead>
-              <TBody className="divide-y divide-hairline">
-                {rows.map((row) => (
-                  <TR key={row.id}>
-                    <TD className="py-2.5 px-3">
+                <div className="space-y-2">
+                  {rows.map((row) => (
+                    <div
+                      key={row.id}
+                      className="grid grid-cols-[1fr_108px_44px_24px] items-center gap-2"
+                    >
                       <Select
                         dense
                         searchable
@@ -399,15 +435,14 @@ export function CreateBomModal({
                             return {
                               value: it.id,
                               label: usedElsewhere ? `${it.name} (Added)` : it.name,
-                              meta: it.itemCode,
+                              meta: `${it.itemCode} · ${it.unitOfMeasure}`,
                               disabled: usedElsewhere,
                             }
                           })}
                       />
-                    </TD>
 
-                    <TD className="py-2.5 px-2.5">
-                      <input
+                      <Input
+                        dense
                         type="number"
                         min="0.0001"
                         step="any"
@@ -415,86 +450,204 @@ export function CreateBomModal({
                         value={row.quantity}
                         onChange={(e) => handleQuantityChange(row.id, e.target.value)}
                         disabled={isSubmitting}
-                        className="h-9 w-full rounded-lg border border-hairline bg-surface-1 px-2.5 py-1 text-right text-xs tabular-nums font-medium text-ink focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/25"
+                        className="[&_input]:text-right [&_input]:tabular-nums"
                       />
-                    </TD>
 
-                    <TD className="py-2.5 pl-4 text-xs text-ink-subtle uppercase">
-                      {row.unitOfMeasure || '—'}
-                    </TD>
+                      <span className="text-right text-[11.5px] uppercase text-ink-tertiary truncate">
+                        {row.unitOfMeasure || '—'}
+                      </span>
 
-                    <TD className="py-2.5 px-1.5 text-center">
                       <button
                         type="button"
                         onClick={() => handleRemoveRow(row.id)}
-                        disabled={rows.length <= 1 && !row.materialId}
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-md text-ink-subtle hover:text-destructive hover:bg-destructive-soft disabled:opacity-30 disabled:pointer-events-none cursor-pointer transition-colors"
-                        title="Remove material"
+                        disabled={isSubmitting || (rows.length <= 1 && !row.materialId)}
+                        aria-label="Remove material"
+                        className="flex h-7 w-7 items-center justify-center rounded-md text-ink-tertiary hover:bg-destructive-soft hover:text-destructive disabled:opacity-30 cursor-pointer"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
-                    </TD>
-                  </TR>
-                ))}
-              </TBody>
-            </Table>
+                    </div>
+                  ))}
+                </div>
 
-            <div className="p-2.5 border-t border-hairline bg-surface-2 flex items-center justify-between">
+                <button
+                  type="button"
+                  onClick={handleAddRow}
+                  disabled={isSubmitting}
+                  className="inline-flex items-center gap-1 text-[13px] font-medium text-primary hover:text-primary-hover cursor-pointer"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Add material
+                </button>
+              </div>
+
+              <Textarea
+                label="Assembly & process notes"
+                rows={2}
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                disabled={isSubmitting}
+              />
+            </div>
+          </div>
+
+          <div className="border-t border-hairline/70 bg-surface-1 px-6 sm:px-8 py-4">
+            <div className="mx-auto flex max-w-[520px] items-center justify-between gap-2">
               <Button
                 type="button"
                 variant="secondary"
-                size="sm"
-                onClick={handleAddRow}
+                onClick={handleClose}
                 disabled={isSubmitting}
               >
-                <Plus className="h-3.5 w-3.5" />
-                Add material
+                Cancel
               </Button>
-              <span className="text-xs tabular-nums text-ink-subtle">
-                {selectedCount} {selectedCount === 1 ? 'material' : 'materials'} selected
-              </span>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={isSubmitting}
+                  onClick={() => handleSubmit(false)}
+                >
+                  Save draft
+                </Button>
+                <Button
+                  type="button"
+                  variant="primary"
+                  disabled={isSubmitting}
+                  onClick={() => handleSubmit(true)}
+                >
+                  {isSubmitting ? 'Saving...' : 'Save & activate'}
+                </Button>
+              </div>
             </div>
           </div>
         </div>
 
-        {/* Notes */}
-        <div className="flex min-h-14 w-full flex-col rounded-lg border border-hairline bg-surface-1 px-3.5 py-2 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25">
-          <span className="text-xs font-medium text-ink-subtle leading-none">
-            Notes &amp; manufacturing instructions
-          </span>
-          <textarea
-            rows={2}
-            placeholder="Optional assembly steps or process notes..."
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            disabled={isSubmitting}
-            className="mt-1 w-full resize-none border-0 bg-transparent p-0 text-sm font-medium text-ink placeholder:text-ink-tertiary focus:outline-none focus:ring-0"
-          />
-        </div>
+        {/* Right pane — Live BOM Preview */}
+        <div className="hidden lg:flex lg:w-[44%] flex-col bg-surface-2 p-6 overflow-y-auto border-l border-hairline/60">
+          <div className="flex justify-end pb-3">
+            <button
+              type="button"
+              onClick={handleClose}
+              disabled={isSubmitting}
+              aria-label="Close"
+              className="flex h-8 w-8 items-center justify-center rounded-full text-ink-subtle hover:bg-surface-3 hover:text-ink transition-colors cursor-pointer"
+            >
+              <X className="h-4 w-4 stroke-[1.6]" />
+            </button>
+          </div>
 
-        <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-hairline">
-          <Button type="button" variant="ghost" onClick={handleClose} disabled={isSubmitting}>
-            Cancel
-          </Button>
-          <Button
-            type="button"
-            variant="secondary"
-            disabled={isSubmitting}
-            onClick={() => handleSubmit(false)}
-          >
-            Save draft
-          </Button>
-          <Button
-            type="button"
-            variant="primary"
-            disabled={isSubmitting}
-            onClick={() => handleSubmit(true)}
-          >
-            <PackageCheck className="h-3.5 w-3.5" />
-            <span>{isSubmitting ? 'Saving...' : 'Save & activate'}</span>
-          </Button>
+          <div className="mx-auto w-full rounded-xl border border-hairline bg-surface-1 p-6 shadow-xs space-y-6">
+            <div className="flex items-start justify-between gap-3">
+              <h3 className="text-[24px] leading-tight font-normal tracking-[-0.02em] text-ink">
+                Bill of Materials
+              </h3>
+              <Badge variant={initialDraft ? 'warning' : 'neutral'} size="sm">
+                {initialDraft ? 'Editing draft' : 'Recipe'}
+              </Badge>
+            </div>
+
+            <div className="grid grid-cols-3 gap-4 text-[11.5px] leading-relaxed">
+              <div>
+                <p className="text-ink-tertiary mb-1">Output product</p>
+                <p className="font-medium text-ink">
+                  {selectedProduct?.name || 'Select product'}
+                </p>
+                {selectedProduct?.itemCode && (
+                  <p className="text-ink-subtle tabular-nums mt-0.5">
+                    {selectedProduct.itemCode}
+                  </p>
+                )}
+              </div>
+              <div>
+                <p className="text-ink-tertiary mb-1">Organization</p>
+                <p className="font-medium text-ink">{organization?.name || 'Plaan'}</p>
+                <p className="text-ink-subtle tabular-nums mt-0.5">
+                  Yield {expectedYieldPercent || 100}%
+                </p>
+              </div>
+              <div className="space-y-1">
+                <p className="text-ink-tertiary mb-1">Details</p>
+                <div className="flex justify-between gap-2">
+                  <span className="text-ink-tertiary">BOM code</span>
+                  <span className="tabular-nums text-ink">{bomCode}</span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-ink-tertiary">Batch qty</span>
+                  <span className="tabular-nums text-ink">
+                    {formatQuantity(Number(outputQuantity || 0))}{' '}
+                    {selectedProduct?.unitOfMeasure || ''}
+                  </span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-ink-tertiary">Components</span>
+                  <span className="tabular-nums text-ink">{previewRows.length}</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="border-t border-hairline pt-4">
+              <div className="grid grid-cols-[1fr_64px_56px] gap-2 pb-2 text-[11px] text-ink-tertiary border-b border-hairline/70">
+                <span>Material</span>
+                <span className="text-right">Qty</span>
+                <span className="text-right">UOM</span>
+              </div>
+
+              {previewRows.length === 0 ? (
+                <p className="py-5 text-center text-[12px] text-ink-tertiary">
+                  Selected component materials appear here.
+                </p>
+              ) : (
+                <div className="divide-y divide-hairline/60">
+                  {previewRows.map((row) => {
+                    const mat = items.find((i) => i.id === row.materialId)
+                    const qty = row.quantity !== '' ? Number(row.quantity) : 0
+                    return (
+                      <div
+                        key={row.id}
+                        className="grid grid-cols-[1fr_64px_56px] gap-2 py-2.5 text-[12px] text-ink"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate text-ink">{mat?.name || 'Material'}</p>
+                          {mat?.itemCode && (
+                            <p className="text-[11px] text-ink-tertiary tabular-nums">
+                              {mat.itemCode}
+                            </p>
+                          )}
+                        </div>
+                        <span className="text-right tabular-nums font-medium text-ink">
+                          {formatQuantity(qty)}
+                        </span>
+                        <span className="text-right text-ink-subtle uppercase">
+                          {row.unitOfMeasure || '—'}
+                        </span>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+
+              <div className="mt-3 flex items-center justify-between border-t border-hairline pt-3">
+                <span className="flex items-center gap-1.5 text-[12.5px] text-ink-subtle">
+                  <Layers className="h-3.5 w-3.5 text-primary" />
+                  Total components
+                </span>
+                <span className="text-[13.5px] font-medium tabular-nums text-ink">
+                  {previewRows.length} {previewRows.length === 1 ? 'material' : 'materials'}
+                </span>
+              </div>
+            </div>
+
+            {notes.trim() && (
+              <div className="border-t border-hairline pt-4 text-[11.5px]">
+                <p className="text-ink-tertiary mb-1">Instructions</p>
+                <p className="text-ink-subtle whitespace-pre-wrap">{notes}</p>
+              </div>
+            )}
+          </div>
         </div>
       </div>
-    </Modal>
+    </div>,
+    document.body
   )
 }

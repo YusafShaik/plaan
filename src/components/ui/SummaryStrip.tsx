@@ -1,10 +1,13 @@
 import type { ReactNode } from 'react'
+import { HelpCircle } from 'lucide-react'
 import { cn } from '../../lib/cn'
 
 export interface SummaryStripItem {
   label: string
   value: ReactNode
   hint?: string
+  /** Hover/focus explanation clarifying scope and calculation */
+  info?: string
   tone?: 'default' | 'success' | 'warning' | 'destructive' | 'info'
   onClick?: () => void
 }
@@ -14,49 +17,132 @@ const toneText: Record<NonNullable<SummaryStripItem['tone']>, string> = {
   success: 'text-success',
   warning: 'text-warning',
   destructive: 'text-destructive',
-  info: 'text-primary-hover',
+  info: 'text-primary',
+}
+
+function KpiInfoTooltip({ text }: { text: string }) {
+  return (
+    <span
+      role="note"
+      tabIndex={0}
+      aria-label={text}
+      onClick={(e) => e.stopPropagation()}
+      className="group/kpi relative inline-flex items-center text-ink-tertiary hover:text-ink focus:outline-none"
+    >
+      <HelpCircle className="h-3.5 w-3.5" />
+      <span
+        role="tooltip"
+        className="pointer-events-none invisible opacity-0 group-hover/kpi:visible group-hover/kpi:opacity-100 group-focus/kpi:visible group-focus/kpi:opacity-100 transition-opacity duration-150 absolute left-0 top-full mt-1.5 z-50 w-56 rounded-lg border border-hairline-strong bg-surface-1 px-3 py-2 text-[12px] font-normal leading-snug text-ink shadow-panel"
+      >
+        {text}
+      </span>
+    </span>
+  )
 }
 
 /**
- * Compact single-row metric strip (`default`) or flush 4-column hairline-divided
- * KPI header (`flush`) that docks cleanly above data tables.
+ * Mercury metric strip.
+ * Default (`divided`) = open non-boxed columns with subtle vertical hairlines and bottom divider.
+ * Cards = Bill Pay bordered metric tiles.
+ * Refs: mobbin.com/screens/aabcc897… · 868560a8… · 4ede51e2…
  */
 export function SummaryStrip({
   items,
-  variant = 'default',
+  variant = 'divided',
   className,
 }: {
   items: SummaryStripItem[]
-  variant?: 'default' | 'cards' | 'flush'
+  variant?: 'default' | 'cards' | 'flush' | 'divided'
   className?: string
 }) {
   if (items.length === 0) return null
 
-  if (variant === 'cards' || variant === 'flush') {
+  if (variant === 'divided') {
     return (
       <div
         className={cn(
-          'grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-hairline bg-surface-1 overflow-hidden',
-          variant === 'cards'
-            ? 'rounded-lg border border-hairline'
-            : 'rounded-t-lg border-b border-hairline',
+          'grid grid-cols-2 sm:grid-flow-col sm:auto-cols-fr gap-y-4 sm:divide-x sm:divide-hairline/70 pb-5 border-b border-hairline/60',
           className
         )}
       >
         {items.map((item) => {
+          const tooltipText = item.info || item.hint
           const inner = (
-            <div className="px-4 py-3 text-left">
-              <p className="text-xs font-medium text-ink-subtle truncate">{item.label}</p>
+            <>
+              <div className="flex items-center gap-1.5">
+                <p className="text-[12.5px] font-medium text-ink-subtle leading-none">
+                  {item.label}
+                </p>
+                {tooltipText && <KpiInfoTooltip text={tooltipText} />}
+              </div>
               <p
                 className={cn(
-                  'mt-1 text-[20px] leading-tight font-semibold tabular-nums tracking-[-0.4px] truncate',
+                  'mt-2.5 text-[24px] leading-none font-medium tabular-nums tracking-[-0.025em]',
                   toneText[item.tone ?? 'default']
                 )}
               >
                 {item.value}
               </p>
+            </>
+          )
+
+          if (item.onClick) {
+            return (
+              <button
+                key={item.label}
+                type="button"
+                onClick={item.onClick}
+                className="sm:px-6 first:sm:pl-0 text-left cursor-pointer hover:opacity-80 transition-opacity"
+              >
+                {inner}
+              </button>
+            )
+          }
+
+          return (
+            <div key={item.label} className="sm:px-6 first:sm:pl-0">
+              {inner}
+            </div>
+          )
+        })}
+      </div>
+    )
+  }
+
+  if (variant === 'cards' || variant === 'flush') {
+    return (
+      <div
+        className={cn(
+          'grid grid-cols-2 lg:grid-cols-4',
+          variant === 'cards'
+            ? 'gap-3'
+            : 'divide-y lg:divide-y-0 lg:divide-x divide-hairline rounded-xl border border-hairline bg-surface-1 overflow-hidden',
+          className
+        )}
+      >
+        {items.map((item) => {
+          const inner = (
+            <div
+              className={cn(
+                'text-left',
+                variant === 'cards'
+                  ? 'rounded-xl border border-hairline bg-surface-1 px-5 py-4'
+                  : 'px-5 py-4'
+              )}
+            >
+              <p
+                className={cn(
+                  'text-[24px] leading-none font-normal tabular-nums tracking-[-0.025em] truncate',
+                  toneText[item.tone ?? 'default']
+                )}
+              >
+                {item.value}
+              </p>
+              <p className="mt-2.5 text-[13px] font-medium text-ink truncate">
+                {item.label}
+              </p>
               {item.hint && (
-                <p className="mt-0.5 text-xs text-ink-tertiary truncate">{item.hint}</p>
+                <p className="mt-1 text-[12px] text-ink-tertiary truncate">{item.hint}</p>
               )}
             </div>
           )
@@ -67,7 +153,7 @@ export function SummaryStrip({
                 key={item.label}
                 type="button"
                 onClick={item.onClick}
-                className="hover:bg-surface-2/70 transition-colors cursor-pointer text-left"
+                className="hover:opacity-90 transition-opacity cursor-pointer text-left"
               >
                 {inner}
               </button>
@@ -80,27 +166,29 @@ export function SummaryStrip({
     )
   }
 
+  /* Mercury Transactions: crisp label (+ optional info popover) -> clean tabular value */
   return (
-    <div
-      className={cn(
-        'flex flex-wrap items-center divide-x divide-hairline rounded-lg border border-hairline bg-surface-1 min-h-10 overflow-hidden',
-        className
-      )}
-    >
+    <div className={cn('flex flex-wrap items-start gap-x-10 gap-y-3', className)}>
       {items.map((item) => {
-        const inner = (
-          <div className="flex items-center gap-2 px-3.5 py-2">
-            <span className="text-xs text-ink-subtle whitespace-nowrap">
-              {item.label}
-            </span>
-            <span
+        const block = (
+          <div className="min-w-[6.5rem]">
+            <div className="flex items-center gap-1">
+              <p className="text-[12.5px] font-medium text-ink-subtle leading-none">
+                {item.label}
+              </p>
+              {item.info && <KpiInfoTooltip text={item.info} />}
+            </div>
+            <p
               className={cn(
-                'text-sm font-medium tabular-nums whitespace-nowrap',
+                'mt-2 text-[20px] leading-none font-normal tabular-nums tracking-[-0.02em]',
                 toneText[item.tone ?? 'default']
               )}
             >
               {item.value}
-            </span>
+            </p>
+            {item.hint && (
+              <p className="mt-1.5 text-[11.5px] text-ink-tertiary">{item.hint}</p>
+            )}
           </div>
         )
 
@@ -110,14 +198,14 @@ export function SummaryStrip({
               key={item.label}
               type="button"
               onClick={item.onClick}
-              className="hover:bg-surface-2 transition-colors cursor-pointer text-left"
+              className="text-left cursor-pointer hover:opacity-80"
             >
-              {inner}
+              {block}
             </button>
           )
         }
 
-        return <div key={item.label}>{inner}</div>
+        return <div key={item.label}>{block}</div>
       })}
     </div>
   )

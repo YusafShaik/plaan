@@ -1,10 +1,10 @@
 import { useEffect, useState, useMemo, useCallback } from 'react'
-import { Activity, Building2, GitBranch, Globe, KeyRound, Mail, Plus, Power } from 'lucide-react'
+import { Building2, GitBranch, KeyRound, Plus, Power } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { Badge } from '../../components/ui/Badge'
 import { SearchInput } from '../../components/ui/Input'
-import { Table, THead, TBody, TFoot, TR, TH, TD } from '../../components/ui/Table'
-import { KpiCard, KpiCardGrid } from '../../components/ui/KpiCard'
+import { Table, THead, TBody, TR, TH, TD, TableEmptyState } from '../../components/ui/Table'
+import { SummaryStrip } from '../../components/ui/SummaryStrip'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { ContentCanvas } from '../../components/layout/ContentCanvas'
 import { CreateOrganizationModal } from './CreateOrganizationModal'
@@ -122,11 +122,13 @@ export function OrganizationsPage() {
         }
       />
 
-      <KpiCardGrid columns={3}>
-        <KpiCard label="Total workspaces" value={stats.total} />
-        <KpiCard label="Active" value={stats.active} />
-        <KpiCard label="Suspended" value={stats.suspended} />
-      </KpiCardGrid>
+      <SummaryStrip
+        items={[
+          { label: 'Total workspaces', value: stats.total },
+          { label: 'Active', value: stats.active, tone: stats.active > 0 ? 'success' : 'default' },
+          { label: 'Suspended', value: stats.suspended },
+        ]}
+      />
 
       {/* 3. Search Bar */}
       <div className="flex items-center gap-3">
@@ -139,51 +141,42 @@ export function OrganizationsPage() {
       </div>
 
       {/* 4. Organizations Table */}
-      <div className="rounded-lg border border-hairline bg-surface-1">
+      <div className="w-full">
         {isLoading ? (
-          <div className="p-8 text-center text-sm text-ink-subtle">
+          <div className="py-12 text-center text-sm text-ink-subtle">
             Loading workspaces...
           </div>
         ) : error ? (
-          <div className="p-8 text-center text-sm text-destructive flex flex-col items-center gap-2">
+          <div className="py-12 text-center text-sm text-destructive flex flex-col items-center gap-2">
             <span>{error}</span>
             <Button variant="secondary" size="sm" onClick={loadData}>
               Retry
             </Button>
           </div>
         ) : filteredOrgs.length === 0 ? (
-          <div className="p-12 text-center">
-            <Building2 className="mx-auto h-8 w-8 text-ink-subtle opacity-50" />
-            <h3 className="mt-3 text-sm font-semibold text-ink">
-              No organizations found
-            </h3>
-            <p className="mt-1 text-xs text-ink-subtle">
-              {searchQuery ? 'Try adjusting your search query.' : 'Get started by creating your first customer organization.'}
-            </p>
-          </div>
+          <TableEmptyState
+            icon={<Building2 className="h-5 w-5" />}
+            title="No organizations found"
+            description={searchQuery ? 'Try adjusting your search query.' : 'Get started by creating your first customer organization.'}
+          />
         ) : (
-          <Table variant="grid" className="border-0 rounded-none shadow-none bg-transparent">
+          <Table variant="list" bare>
             <THead>
               <tr>
-                <TH className="w-10 text-center">#</TH>
-                <TH icon={<Building2 />}>Organization</TH>
-                <TH icon={<Globe />}>Location &amp; Currency</TH>
-                <TH icon={<Mail />}>Admin Contact</TH>
-                <TH icon={<Activity />} className="w-px whitespace-nowrap">Status</TH>
-                <TH className="w-px whitespace-nowrap text-right">Actions</TH>
+                <TH>Organization</TH>
+                <TH>Location &amp; Currency</TH>
+                <TH>Admin Contact</TH>
+                <TH className="w-px whitespace-nowrap">Status</TH>
+                <TH className="w-px whitespace-nowrap text-right" aria-label="Actions" />
               </tr>
             </THead>
             <TBody>
-              {filteredOrgs.map((org, idx) => (
+              {filteredOrgs.map((org) => (
                 <TR key={org.id}>
-                  <TD className="text-center font-mono text-xs text-ink-tertiary">
-                    {idx + 1}
-                  </TD>
-
                   <TD className="max-w-[210px]">
                     <div className="truncate">
                       <span className="font-medium text-ink">{org.name}</span>
-                      <span className="ml-1.5 text-xs font-mono text-ink-subtle">
+                      <span className="ml-1.5 text-xs text-ink-subtle tabular-nums">
                         {org.slug}
                       </span>
                     </div>
@@ -250,15 +243,6 @@ export function OrganizationsPage() {
                 </TR>
               ))}
             </TBody>
-            {filteredOrgs.length > 0 && (
-              <TFoot>
-                <tr>
-                  <td colSpan={6} className="text-ink-subtle">
-                    {filteredOrgs.length} {filteredOrgs.length === 1 ? 'organization' : 'organizations'}
-                  </td>
-                </tr>
-              </TFoot>
-            )}
           </Table>
         )}
       </div>

@@ -1,21 +1,31 @@
 import type { HTMLAttributes, ReactNode, TdHTMLAttributes, ThHTMLAttributes } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { cn } from '../../lib/cn'
-import { Button } from './Button'
 
+/**
+ * Mercury list table — airy rows, muted headers.
+ * `bare`: no rounded border box (Transactions floats on canvas).
+ * `variant="list"`: document-like. `variant="grid"`: denser chrome.
+ * Never wrap ledger tables in a rounded card shell — Mobbin 868560a8 / user Transactions refs.
+ */
 export function Table({
   className,
   tableClassName,
-  variant = 'grid',
+  variant = 'list',
+  /** Default true — Mercury Cards/Transactions float on canvas. Opt into a shell with bare={false}. */
+  bare = true,
   ...props
 }: HTMLAttributes<HTMLTableElement> & {
   tableClassName?: string
-  variant?: 'default' | 'grid'
+  variant?: 'default' | 'grid' | 'list'
+  /** No outer rounded border — list floats on canvas (default). Set false only for rare enclosed grids. */
+  bare?: boolean
 }) {
   return (
     <div
       className={cn(
-        'table-wrapper w-full overflow-x-auto rounded-lg border border-hairline bg-surface-1',
+        'table-wrapper w-full overflow-x-auto',
+        bare ? 'bg-transparent' : 'rounded-xl border border-hairline bg-surface-1',
         className
       )}
     >
@@ -37,7 +47,7 @@ export function THead({
 }: HTMLAttributes<HTMLTableSectionElement>) {
   return (
     <thead
-      className={cn('border-b border-hairline bg-surface-2', className)}
+      className={cn('border-b border-hairline/60', className)}
       {...props}
     />
   )
@@ -49,7 +59,7 @@ export function TBody({
 }: HTMLAttributes<HTMLTableSectionElement>) {
   return (
     <tbody
-      className={cn('divide-y divide-hairline', className)}
+      className={cn('divide-y divide-hairline/45', className)}
       {...props}
     />
   )
@@ -58,12 +68,17 @@ export function TBody({
 export function TR({
   className,
   clickable,
+  selected,
   ...props
-}: HTMLAttributes<HTMLTableRowElement> & { clickable?: boolean }) {
+}: HTMLAttributes<HTMLTableRowElement> & {
+  clickable?: boolean
+  selected?: boolean
+}) {
   return (
     <tr
       className={cn(
-        'transition-colors hover:bg-surface-2',
+        'transition-colors hover:bg-surface-2/65',
+        selected && 'bg-primary-soft hover:bg-primary-soft',
         clickable && 'cursor-pointer',
         className
       )}
@@ -72,7 +87,6 @@ export function TR({
   )
 }
 
-/** Linear table header cell — subtle ink, medium weight, optional compact 12px icon */
 export function TH({
   className,
   icon,
@@ -82,7 +96,7 @@ export function TH({
   return (
     <th
       className={cn(
-        'py-2.5 px-3 text-xs font-medium text-ink-subtle tracking-normal',
+        'py-2 px-3 text-[12px] font-normal text-ink-tertiary tracking-normal',
         className
       )}
       {...props}
@@ -101,7 +115,6 @@ export function TH({
   )
 }
 
-/** Optional pinned aggregation row footer for spreadsheet-style grids */
 export function TFoot({
   className,
   ...props
@@ -109,7 +122,7 @@ export function TFoot({
   return (
     <tfoot
       className={cn(
-        'border-t border-hairline-strong bg-surface-2 text-xs font-medium text-ink-muted tabular-nums',
+        'border-t border-hairline bg-transparent text-xs font-normal text-ink-subtle tabular-nums',
         className
       )}
       {...props}
@@ -117,7 +130,6 @@ export function TFoot({
   )
 }
 
-/** Inline micro progress bar for dense grid cells (orders, QC, payments, stock) */
 export function InlineProgress({
   value,
   label,
@@ -151,23 +163,54 @@ export function InlineProgress({
   )
 }
 
-/** Linear table body cell */
 export function TD({
   className,
   ...props
 }: TdHTMLAttributes<HTMLTableCellElement>) {
   return (
     <td
-      className={cn(
-        'py-3.5 px-4 text-sm font-normal text-ink',
-        className
-      )}
+      className={cn('py-3.5 px-3 text-[13.5px] font-normal text-ink align-middle', className)}
       {...props}
     />
   )
 }
 
-/** Non-clickable reference code (Linear Mono) */
+/** Mercury circular entity mark beside To/From cells — Mobbin d14e9441 */
+export function EntityMark({
+  label,
+  className,
+}: {
+  label: string
+  className?: string
+}) {
+  const initial = (label || '?').trim().charAt(0).toUpperCase() || '?'
+  return (
+    <span
+      className={cn(
+        'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-surface-2 text-[11px] font-medium text-ink-subtle',
+        className
+      )}
+      aria-hidden
+    >
+      {initial}
+    </span>
+  )
+}
+
+export function MoneyIn({
+  children,
+  className,
+}: {
+  children: ReactNode
+  className?: string
+}) {
+  return (
+    <span className={cn('tabular-nums text-success font-medium', className)}>
+      {children}
+    </span>
+  )
+}
+
 export function RefCode({
   className,
   ...props
@@ -177,7 +220,6 @@ export function RefCode({
   )
 }
 
-/** Clickable reference code — lavender-blue interactive link */
 export function RefLink({
   className,
   ...props
@@ -185,7 +227,6 @@ export function RefLink({
   return <span className={cn('text-ref-link', className)} {...props} />
 }
 
-/** Linear empty state for tables and lists */
 export function TableEmptyState({
   icon,
   title,
@@ -198,27 +239,25 @@ export function TableEmptyState({
   action?: ReactNode
 }) {
   return (
-    <div className="flex flex-col items-center justify-center py-12 text-center">
+    <div className="flex flex-col items-center justify-center py-16 text-center">
       {icon && (
-        <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-lg border border-hairline bg-surface-2 text-ink-subtle">
+        <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-surface-2 text-ink-subtle">
           {icon}
         </div>
       )}
-      <p className="text-sm font-medium text-ink">{title}</p>
+      <p className="text-[15px] font-medium text-ink">{title}</p>
       {description && (
-        <p className="mt-1 max-w-lg text-xs text-ink-subtle">{description}</p>
+        <p className="mt-1.5 max-w-md text-sm text-ink-subtle">{description}</p>
       )}
-      {action && <div className="mt-4">{action}</div>}
+      {action && <div className="mt-5">{action}</div>}
     </div>
   )
 }
 
-/** Unified pagination bar for list tables with optional rows-per-page selector */
 export function TablePagination({
   page,
   totalPages,
   totalElements,
-  count,
   itemLabel = 'records',
   onPageChange,
   pageSize,
@@ -228,7 +267,7 @@ export function TablePagination({
   page: number
   totalPages: number
   totalElements: number
-  count: number
+  count?: number
   itemLabel?: string
   onPageChange: (nextPage: number) => void
   pageSize?: number
@@ -237,64 +276,57 @@ export function TablePagination({
 }) {
   if (totalElements === 0 && totalPages <= 1) return null
   const safeTotalPages = Math.max(1, totalPages)
-  const startIdx = count > 0 && pageSize ? page * pageSize + 1 : count > 0 ? 1 : 0
-  const endIdx = count > 0 && pageSize ? Math.min(page * pageSize + count, totalElements) : count
   return (
     <div
       className={cn(
-        'flex flex-wrap items-center justify-between gap-2 rounded-b-lg border-t border-hairline px-4 py-2.5 text-xs text-ink-subtle bg-surface-2',
+        'flex flex-wrap items-center justify-between gap-2 pt-3 text-[12.5px] text-ink-tertiary bg-transparent',
         className
       )}
     >
       <div className="flex items-center gap-3">
         <span className="tabular-nums">
-          Showing {startIdx}–{endIdx} of {totalElements} {itemLabel}
+          {totalElements} {itemLabel}
         </span>
-        {onPageSizeChange && pageSize !== undefined && (
-          <div className="inline-flex items-center gap-1" role="group" aria-label="Rows per page">
-            {[10, 25, 50].map((sz) => (
-              <button
-                key={sz}
-                type="button"
-                onClick={() => onPageSizeChange(sz)}
-                className={cn(
-                  'h-6 rounded-md px-2 font-mono text-xs border transition-colors cursor-pointer tabular-nums',
-                  pageSize === sz
-                    ? 'bg-surface-3 border-hairline-strong text-ink'
-                    : 'bg-surface-1 border-hairline text-ink-subtle hover:text-ink'
-                )}
-              >
-                {sz}
-              </button>
-            ))}
-          </div>
-        )}
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => onPageChange(Math.max(0, page - 1))}
+            disabled={page === 0}
+            className="flex h-6 w-6 items-center justify-center rounded-md text-ink-subtle hover:bg-surface-2 hover:text-ink disabled:opacity-35 disabled:pointer-events-none cursor-pointer"
+            aria-label="Previous page"
+          >
+            <ChevronLeft className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => onPageChange(Math.min(safeTotalPages - 1, page + 1))}
+            disabled={page >= safeTotalPages - 1}
+            className="flex h-6 w-6 items-center justify-center rounded-md text-ink-subtle hover:bg-surface-2 hover:text-ink disabled:opacity-35 disabled:pointer-events-none cursor-pointer"
+            aria-label="Next page"
+          >
+            <ChevronRight className="h-3.5 w-3.5" />
+          </button>
+        </div>
       </div>
-      <div className="flex items-center gap-1.5">
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={() => onPageChange(Math.max(0, page - 1))}
-          disabled={page === 0}
-          className="h-7 w-7 p-0"
-          aria-label="Previous page"
-        >
-          <ChevronLeft className="h-3.5 w-3.5" />
-        </Button>
-        <span className="px-2 tabular-nums text-ink font-medium">
-          {page + 1} / {safeTotalPages}
-        </span>
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={() => onPageChange(Math.min(safeTotalPages - 1, page + 1))}
-          disabled={page >= safeTotalPages - 1}
-          className="h-7 w-7 p-0"
-          aria-label="Next page"
-        >
-          <ChevronRight className="h-3.5 w-3.5" />
-        </Button>
-      </div>
+      {onPageSizeChange && pageSize !== undefined && totalElements > 10 && (
+        <div className="inline-flex items-center gap-1" role="group" aria-label="Rows per page">
+          {[10, 25, 50].map((sz) => (
+            <button
+              key={sz}
+              type="button"
+              onClick={() => onPageSizeChange(sz)}
+              className={cn(
+                'h-6 rounded-md px-2 text-[11.5px] transition-colors cursor-pointer tabular-nums',
+                pageSize === sz
+                  ? 'bg-surface-2 font-medium text-ink'
+                  : 'text-ink-tertiary hover:bg-surface-2 hover:text-ink'
+              )}
+            >
+              {sz}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   )
 }

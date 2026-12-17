@@ -2,12 +2,12 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Ban, Layers, MoreHorizontal, Pencil, RotateCcw, Trash2 } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { SearchInput } from '../../components/ui/Input'
+import { FilterToolbar } from '../../components/ui/FilterToolbar'
 import { Badge, type BadgeVariant } from '../../components/ui/Badge'
 import {
   Table,
   THead,
   TBody,
-  TFoot,
   TR,
   TH,
   TD,
@@ -16,7 +16,6 @@ import {
 } from '../../components/ui/Table'
 import { manufacturingService } from '../../services/manufacturingService'
 import { confirmAction, toast } from '../../lib/feedback'
-import { cn } from '../../lib/cn'
 import { CreateRoutingModal } from './CreateRoutingModal'
 import type { Routing, RoutingStatus } from '../../types/manufacturing'
 import type { PageResponse } from '../../types/masterData'
@@ -108,50 +107,38 @@ export function RoutingsPage({
           value={search}
           onChange={setSearch}
           placeholder="Search routing or product…"
-          className="w-full max-w-xs"
+          className="w-64 sm:w-72"
         />
-        <div className="flex flex-wrap gap-1">
-          {STATUS_FILTERS.map((f) => (
-            <button
-              key={f.id || 'all'}
-              type="button"
-              onClick={() => setStatusFilter(f.id)}
-              className={cn(
-                'rounded-md px-2.5 py-1 text-sm transition-colors',
-                statusFilter === f.id
-                  ? 'bg-ink text-ink-inverse'
-                  : 'text-muted-foreground hover:bg-surface-2 hover:text-ink'
-              )}
-            >
-              {f.label}
-            </button>
-          ))}
-        </div>
+        <FilterToolbar
+          label="Status"
+          options={STATUS_FILTERS}
+          value={statusFilter}
+          onChange={(id) => setStatusFilter(id as RoutingStatus | '')}
+        />
       </div>
 
       {error && <p className="text-sm text-destructive">{error}</p>}
 
-      <Table>
+      <Table variant="list" bare>
         <THead>
           <tr>
-            <TH className="w-10">#</TH>
             <TH>Code</TH>
             <TH>Product</TH>
             <TH>Operations</TH>
             <TH>Status</TH>
-            <TH className="w-12" />
+            <TH className="w-12" aria-label="Actions" />
           </tr>
         </THead>
         <TBody>
           {isLoading ? (
             <TR>
-              <TD colSpan={6} className="text-center text-muted-foreground">
+              <TD colSpan={5} className="text-center text-muted-foreground">
                 Loading…
               </TD>
             </TR>
           ) : rows.length === 0 ? (
-            <TR>
-              <TD colSpan={6}>
+            <TR className="hover:bg-transparent">
+              <TD colSpan={5} className="p-0">
                 <TableEmptyState
                   icon={<Layers className="h-5 w-5" />}
                   title="No routings yet"
@@ -165,12 +152,9 @@ export function RoutingsPage({
               </TD>
             </TR>
           ) : (
-            rows.map((r, idx) => (
+            rows.map((r) => (
               <TR key={r.id}>
-                <TD className="text-center font-mono text-xs text-ink-tertiary">
-                  {currentPage * pageSize + idx + 1}
-                </TD>
-                <TD className="text-ref text-ink">{r.routingCode}</TD>
+                <TD className="text-ref text-ink whitespace-nowrap">{r.routingCode}</TD>
                 <TD>
                   <p className="font-medium text-ink truncate">{r.productName}</p>
                   <span className="block text-xs text-ref text-ink-subtle tabular-nums">
@@ -287,15 +271,6 @@ export function RoutingsPage({
             ))
           )}
         </TBody>
-        {rows.length > 0 && (
-          <TFoot>
-            <tr>
-              <td colSpan={6} className="text-ink-subtle">
-                Page summary · {rows.length} routing{rows.length === 1 ? '' : 's'}
-              </td>
-            </tr>
-          </TFoot>
-        )}
       </Table>
 
       {pageData && (

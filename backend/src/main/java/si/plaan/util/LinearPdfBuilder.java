@@ -32,8 +32,8 @@ import java.util.Locale;
 import java.util.function.Consumer;
 
 /**
- * Shared Swiss-technical Linear Print/PDF builder for all Plaan external, floor,
- * and audit documents (light-surface tokens, hairline rules, single #5e6ad2 accent).
+ * Shared Mercury Print/PDF builder for all Plaan external, floor, and audit documents
+ * (pure white sheet, #272735 ink, #e4e4ea hairlines, #5266eb accent, Inter sans typography).
  */
 public final class LinearPdfBuilder {
 
@@ -151,17 +151,17 @@ public final class LinearPdfBuilder {
         return new StatusCell(humanizeStatus(rawStatus), toneForStatus(rawStatus));
     }
 
-    // Light-Surface Linear Tokens (#ffffff canvas, #fafafa surface-1, #e4e6eb hairline, #5e6ad2 primary)
-    private static final Color SURFACE_1 = new Color(250, 250, 250);
-    private static final Color HAIRLINE = new Color(228, 230, 235);
-    private static final Color HAIRLINE_STRONG = new Color(208, 212, 220);
-    private static final Color INK = new Color(0, 0, 0);
-    private static final Color INK_MUTED = new Color(62, 68, 80);
-    private static final Color INK_SUBTLE = new Color(98, 102, 109);
-    private static final Color INK_TERTIARY = new Color(138, 143, 152);
-    private static final Color PRIMARY = new Color(94, 106, 210);
+    // Mercury Tokens (#ffffff canvas, #fbfcfd surface-1, #e4e4ea hairline, #272735 ink, #5266eb primary)
+    private static final Color SURFACE_1 = new Color(251, 252, 253);
+    private static final Color HAIRLINE = new Color(228, 228, 234);
+    private static final Color HAIRLINE_STRONG = new Color(195, 195, 204);
+    private static final Color INK = new Color(39, 39, 53);
+    private static final Color INK_MUTED = new Color(54, 54, 68);
+    private static final Color INK_SUBTLE = new Color(83, 84, 97);
+    private static final Color INK_TERTIARY = new Color(112, 112, 125);
+    private static final Color PRIMARY = new Color(82, 102, 235);
 
-    private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.ENGLISH);
+    private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.ENGLISH);
 
     private static volatile FontPair cachedFonts;
 
@@ -183,9 +183,8 @@ public final class LinearPdfBuilder {
             }
             BaseFont reg = loadFont("/fonts/Inter-Regular.ttf", BaseFont.HELVETICA);
             BaseFont bold = loadFont("/fonts/Inter-SemiBold.ttf", BaseFont.HELVETICA_BOLD);
-            BaseFont mono = loadFont("/fonts/JetBrainsMonoNL-Regular.ttf", BaseFont.COURIER);
             boolean hasRupee = reg.charExists('\u20B9') && bold.charExists('\u20B9');
-            cachedFonts = new FontPair(reg, bold, mono, hasRupee);
+            cachedFonts = new FontPair(reg, bold, reg, hasRupee);
             return cachedFonts;
         }
     }
@@ -231,16 +230,16 @@ public final class LinearPdfBuilder {
         this.orgName = orgName != null ? orgName : "Plaan Workspace";
 
         FontPair fp = fonts();
-        this.fDocTitle = new Font(fp.sansBold(), 15.5f, Font.NORMAL, INK);
-        this.fDocNum = new Font(fp.monoRegular(), 10.5f, Font.NORMAL, PRIMARY);
-        this.fOrg = new Font(fp.sansBold(), 12f, Font.NORMAL, INK);
-        this.fEyebrow = new Font(fp.sansBold(), 7.5f, Font.NORMAL, INK_SUBTLE);
+        this.fDocTitle = new Font(fp.sansBold(), 21f, Font.NORMAL, INK);
+        this.fDocNum = new Font(fp.sansBold(), 9.5f, Font.NORMAL, INK);
+        this.fOrg = new Font(fp.sansBold(), 9.5f, Font.NORMAL, INK_SUBTLE);
+        this.fEyebrow = new Font(fp.sansRegular(), 7.5f, Font.NORMAL, INK_TERTIARY);
         this.fBody = new Font(fp.sansRegular(), 8.5f, Font.NORMAL, INK_MUTED);
         this.fBodyBold = new Font(fp.sansBold(), 8.5f, Font.NORMAL, INK);
-        this.fSmall = new Font(fp.sansRegular(), 7.5f, Font.NORMAL, INK_SUBTLE);
-        this.fMono = new Font(fp.monoRegular(), 8.5f, Font.NORMAL, INK_MUTED);
-        this.fMonoSmall = new Font(fp.monoRegular(), 7.5f, Font.NORMAL, INK_SUBTLE);
-        this.fTotal = new Font(fp.sansBold(), 11.5f, Font.NORMAL, INK);
+        this.fSmall = new Font(fp.sansRegular(), 7.5f, Font.NORMAL, INK_TERTIARY);
+        this.fMono = new Font(fp.sansRegular(), 8.5f, Font.NORMAL, INK_MUTED);
+        this.fMonoSmall = new Font(fp.sansRegular(), 7.5f, Font.NORMAL, INK_TERTIARY);
+        this.fTotal = new Font(fp.sansBold(), 10.5f, Font.NORMAL, INK);
     }
 
     public static LinearPdfBuilder create(String docType, String docNumber, String orgName) {
@@ -279,11 +278,11 @@ public final class LinearPdfBuilder {
                 cell.setPaddingLeft(i == 0 ? 0f : 8f);
                 cell.setPaddingRight(i == fields.length - 1 ? 0f : 8f);
 
-                Paragraph lbl = new Paragraph(field.label().toUpperCase(Locale.ENGLISH), fEyebrow);
-                lbl.setSpacingAfter(2f);
+                Paragraph lbl = new Paragraph(field.label(), fSmall);
+                lbl.setSpacingAfter(2.5f);
                 cell.addElement(lbl);
 
-                Paragraph val = new Paragraph(field.value(), field.mono() ? fMono : fBodyBold);
+                Paragraph val = new Paragraph(field.value(), fBodyBold);
                 cell.addElement(val);
                 strip.addCell(cell);
             }
@@ -298,10 +297,10 @@ public final class LinearPdfBuilder {
         }
         sections.add(doc -> {
             Paragraph p = new Paragraph(
-                    phraseWithFallback(headline.trim(), new Font(fonts().sansBold(), 12.5f, Font.NORMAL, INK), fBodyBold)
+                    phraseWithFallback(headline.trim(), new Font(fonts().sansBold(), 13.5f, Font.NORMAL, INK), fBodyBold)
             );
-            p.setSpacingBefore(2f);
-            p.setSpacingAfter(8f);
+            p.setSpacingBefore(4f);
+            p.setSpacingAfter(12f);
             doc.add(p);
         });
         return this;
@@ -344,7 +343,7 @@ public final class LinearPdfBuilder {
 
         for (String line : block.lines()) {
             Paragraph p = new Paragraph(line, fBody);
-            p.setLeading(12f);
+            p.setLeading(13f);
             cell.addElement(p);
         }
         return cell;
@@ -360,21 +359,20 @@ public final class LinearPdfBuilder {
             }
             table.setWidths(widths);
             table.setHeaderRows(1);
-            table.setSpacingAfter(14f);
+            table.setSpacingAfter(16f);
 
-            for (ColumnSpec col : columns) {
-                PdfPCell th = new PdfPCell(new Phrase(col.header(), fEyebrow));
+            for (int i = 0; i < columns.size(); i++) {
+                ColumnSpec col = columns.get(i);
+                PdfPCell th = new PdfPCell(new Phrase(formatHeaderLabel(col.header()), fEyebrow));
                 th.setHorizontalAlignment(col.align().pdfAlign);
                 th.setVerticalAlignment(Element.ALIGN_MIDDLE);
-                th.setBorder(Rectangle.TOP | Rectangle.BOTTOM);
-                th.setBorderColorTop(INK);
-                th.setBorderWidthTop(0.9f);
-                th.setBorderColorBottom(HAIRLINE);
-                th.setBorderWidthBottom(0.5f);
-                th.setPaddingTop(7f);
-                th.setPaddingBottom(7f);
-                th.setPaddingLeft(5f);
-                th.setPaddingRight(5f);
+                th.setBorder(Rectangle.BOTTOM);
+                th.setBorderColorBottom(HAIRLINE_STRONG);
+                th.setBorderWidthBottom(0.6f);
+                th.setPaddingTop(6f);
+                th.setPaddingBottom(7.5f);
+                th.setPaddingLeft(i == 0 ? 0f : 5f);
+                th.setPaddingRight(i == columns.size() - 1 ? 0f : 5f);
                 table.addCell(th);
             }
 
@@ -382,7 +380,10 @@ public final class LinearPdfBuilder {
                 for (int i = 0; i < columns.size(); i++) {
                     Cell cellModel = i < cells.length ? cells[i] : text("—");
                     Align colAlign = columns.get(i).align();
-                    table.addCell(renderCell(cellModel, colAlign));
+                    PdfPCell td = renderCell(cellModel, colAlign);
+                    if (i == 0) td.setPaddingLeft(0f);
+                    if (i == columns.size() - 1) td.setPaddingRight(0f);
+                    table.addCell(td);
                 }
             };
             writerConsumer.accept(writer);
@@ -397,8 +398,8 @@ public final class LinearPdfBuilder {
         td.setBorderColor(HAIRLINE);
         td.setBorderWidth(0.5f);
         td.setVerticalAlignment(Element.ALIGN_MIDDLE);
-        td.setPaddingTop(6.5f);
-        td.setPaddingBottom(6.5f);
+        td.setPaddingTop(8f);
+        td.setPaddingBottom(8f);
         td.setPaddingLeft(5f);
         td.setPaddingRight(5f);
 
@@ -474,8 +475,8 @@ public final class LinearPdfBuilder {
         sections.add(doc -> {
             PdfPTable row = new PdfPTable(3);
             row.setWidthPercentage(100);
-            row.setWidths(new float[]{54f, 6f, 40f});
-            row.setSpacingAfter(18f);
+            row.setWidths(new float[]{48f, 6f, 46f});
+            row.setSpacingAfter(20f);
 
             PdfPCell left = new PdfPCell();
             left.setBorder(Rectangle.NO_BORDER);
@@ -485,7 +486,7 @@ public final class LinearPdfBuilder {
                 nt.setSpacingAfter(3f);
                 left.addElement(nt);
                 Paragraph nb = new Paragraph(notes.trim(), fBody);
-                nb.setLeading(12f);
+                nb.setLeading(12.5f);
                 left.addElement(nb);
             }
             row.addCell(left);
@@ -501,7 +502,7 @@ public final class LinearPdfBuilder {
             if (totals != null && totals.length > 0) {
                 PdfPTable totTable = new PdfPTable(2);
                 totTable.setWidthPercentage(100);
-                totTable.setWidths(new float[]{52f, 48f});
+                totTable.setWidths(new float[]{48f, 52f});
                 for (TotalLine tl : totals) {
                     Font lFont = tl.emphasis() ? fBodyBold : fSmall;
                     Font vFont = tl.dividerAbove() ? fTotal : (tl.emphasis() ? fBodyBold : fMono);
@@ -511,20 +512,20 @@ public final class LinearPdfBuilder {
                     lCell.setBorder(tl.dividerAbove() ? Rectangle.TOP : Rectangle.NO_BORDER);
                     vCell.setBorder(tl.dividerAbove() ? Rectangle.TOP : Rectangle.NO_BORDER);
                     if (tl.dividerAbove()) {
-                        lCell.setBorderColor(HAIRLINE_STRONG);
-                        vCell.setBorderColor(HAIRLINE_STRONG);
-                        lCell.setBorderWidth(0.75f);
-                        vCell.setBorderWidth(0.75f);
-                        lCell.setPaddingTop(7f);
-                        vCell.setPaddingTop(7f);
+                        lCell.setBorderColor(HAIRLINE);
+                        vCell.setBorderColor(HAIRLINE);
+                        lCell.setBorderWidth(0.6f);
+                        vCell.setBorderWidth(0.6f);
+                        lCell.setPaddingTop(8f);
+                        vCell.setPaddingTop(8f);
                     } else {
-                        lCell.setPaddingTop(3f);
-                        vCell.setPaddingTop(3f);
+                        lCell.setPaddingTop(3.5f);
+                        vCell.setPaddingTop(3.5f);
                     }
                     lCell.setPaddingLeft(0);
                     vCell.setPaddingRight(0);
-                    lCell.setPaddingBottom(3f);
-                    vCell.setPaddingBottom(3f);
+                    lCell.setPaddingBottom(3.5f);
+                    vCell.setPaddingBottom(3.5f);
                     vCell.setHorizontalAlignment(Element.ALIGN_RIGHT);
                     totTable.addCell(lCell);
                     totTable.addCell(vCell);
@@ -585,9 +586,9 @@ public final class LinearPdfBuilder {
                 inner.setWidthPercentage(100);
                 PdfPCell line = new PdfPCell(new Phrase(roles[i], fSmall));
                 line.setBorder(Rectangle.TOP);
-                line.setBorderColor(HAIRLINE_STRONG);
-                line.setBorderWidth(0.6f);
-                line.setPaddingTop(4f);
+                line.setBorderColor(HAIRLINE);
+                line.setBorderWidth(0.5f);
+                line.setPaddingTop(5f);
                 line.setPaddingLeft(0);
                 line.setPaddingRight(0);
                 line.setPaddingBottom(0);
@@ -602,24 +603,28 @@ public final class LinearPdfBuilder {
 
     public byte[] build() {
         try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            Document document = new Document(PageSize.A4, 40, 40, 36, 48);
+            Document document = new Document(PageSize.A4, 46, 46, 44, 52);
             PdfWriter writer = PdfWriter.getInstance(document, out);
             writer.setPageEvent(new LinearChromePageEvent(orgName, docNumber, fonts().sansRegular()));
             document.open();
 
-            // Header Block
+            // Mercury Header Block — clean open typography (no heavy divider bar below)
             PdfPTable header = new PdfPTable(2);
             header.setWidthPercentage(100);
-            header.setWidths(new float[]{46f, 54f});
-            header.setSpacingAfter(10f);
+            header.setWidths(new float[]{58f, 42f});
+            header.setSpacingAfter(20f);
 
             PdfPCell left = new PdfPCell();
             left.setBorder(Rectangle.NO_BORDER);
             left.setPadding(0);
-            left.addElement(new Paragraph(orgName, fOrg));
+            Paragraph dt = new Paragraph(docType, fDocTitle);
+            left.addElement(dt);
+            Paragraph orgPara = new Paragraph(orgName, fOrg);
+            orgPara.setSpacingBefore(3f);
+            left.addElement(orgPara);
             if (subtitle != null && !subtitle.isBlank()) {
                 Paragraph sub = new Paragraph(subtitle, fSmall);
-                sub.setSpacingBefore(2f);
+                sub.setSpacingBefore(1.5f);
                 left.addElement(sub);
             }
             if (orgMeta != null && !orgMeta.isBlank()) {
@@ -634,13 +639,15 @@ public final class LinearPdfBuilder {
             right.setPadding(0);
             right.setHorizontalAlignment(Element.ALIGN_RIGHT);
 
-            Paragraph dt = new Paragraph(docType, fDocTitle);
-            dt.setAlignment(Element.ALIGN_RIGHT);
-            right.addElement(dt);
+            if (!docNumber.isBlank()) {
+                Paragraph numLbl = new Paragraph("Document number", fSmall);
+                numLbl.setAlignment(Element.ALIGN_RIGHT);
+                right.addElement(numLbl);
+            }
 
             Paragraph dn = new Paragraph(docNumber, fDocNum);
             dn.setAlignment(Element.ALIGN_RIGHT);
-            dn.setSpacingBefore(1f);
+            dn.setSpacingBefore(1.5f);
             right.addElement(dn);
 
             if (rawStatus != null && !rawStatus.isBlank()) {
@@ -648,7 +655,7 @@ public final class LinearPdfBuilder {
                 String statusLabel = humanizeStatus(rawStatus);
                 PdfPTable pillWrap = new PdfPTable(1);
                 pillWrap.setHorizontalAlignment(Element.ALIGN_RIGHT);
-                pillWrap.setSpacingBefore(5f);
+                pillWrap.setSpacingBefore(6f);
                 float pillWidth = fonts().sansBold().getWidthPoint(statusLabel, 7.5f) + 18f;
                 pillWrap.setTotalWidth(pillWidth);
                 pillWrap.setLockedWidth(true);
@@ -667,18 +674,6 @@ public final class LinearPdfBuilder {
             }
             header.addCell(right);
             document.add(header);
-
-            PdfPTable divider = new PdfPTable(1);
-            divider.setWidthPercentage(100);
-            PdfPCell dc = new PdfPCell();
-            dc.setBorder(Rectangle.BOTTOM);
-            dc.setBorderColor(HAIRLINE_STRONG);
-            dc.setBorderWidth(0.75f);
-            dc.setFixedHeight(2f);
-            dc.setPadding(0);
-            divider.addCell(dc);
-            divider.setSpacingAfter(12f);
-            document.add(divider);
 
             for (Consumer<Document> section : sections) {
                 section.accept(document);
@@ -700,11 +695,28 @@ public final class LinearPdfBuilder {
         return value.stripTrailingZeros().toPlainString();
     }
 
+    public static String normalizeCurrencyCode(String currencyCode) {
+        if (currencyCode == null || currencyCode.isBlank()) {
+            return "INR";
+        }
+        String upper = currencyCode.trim().toUpperCase(Locale.ENGLISH);
+        // Strip human suffix like "INR — Indian Rupee" or "USD - US Dollar"
+        for (int i = 0; i < upper.length(); i++) {
+            char ch = upper.charAt(i);
+            if (!Character.isLetter(ch)) {
+                String prefix = upper.substring(0, i).trim();
+                if (prefix.length() >= 3) {
+                    return prefix;
+                }
+                break;
+            }
+        }
+        return upper.length() >= 3 && upper.chars().allMatch(Character::isLetter) ? upper : "INR";
+    }
+
     public static String formatMoney(BigDecimal value, String currencyCode) {
         BigDecimal safe = value != null ? value : BigDecimal.ZERO;
-        String code = (currencyCode != null && !currencyCode.isBlank())
-                ? currencyCode.trim().toUpperCase(Locale.ENGLISH)
-                : "INR";
+        String code = normalizeCurrencyCode(currencyCode);
         DecimalFormat df = new DecimalFormat("#,##0.00", DecimalFormatSymbols.getInstance(Locale.ENGLISH));
         String formatted = df.format(safe);
 
@@ -716,6 +728,32 @@ public final class LinearPdfBuilder {
             case "GBP" -> "\u00A3" + formatted;
             default -> code + " " + formatted;
         };
+    }
+
+    public static String formatHeaderLabel(String raw) {
+        if (raw == null || raw.isBlank()) return "";
+        String trimmed = raw.trim();
+        if (!trimmed.equals(trimmed.toUpperCase(Locale.ENGLISH))) {
+            return trimmed;
+        }
+        String[] words = trimmed.split("\\s+");
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < words.length; i++) {
+            String w = words[i];
+            if (w.isEmpty()) continue;
+            if (out.length() > 0) out.append(' ');
+            if (w.equals("#") || w.equals("UOM") || w.equals("PO") || w.equals("GRN")
+                    || w.equals("QC") || w.equals("SKU") || w.equals("HSN") || w.equals("GST")
+                    || w.equals("PO/GRN")) {
+                out.append(w);
+            } else if (i == 0) {
+                out.append(Character.toUpperCase(w.charAt(0)));
+                if (w.length() > 1) out.append(w.substring(1).toLowerCase(Locale.ENGLISH));
+            } else {
+                out.append(w.toLowerCase(Locale.ENGLISH));
+            }
+        }
+        return out.toString();
     }
 
     public static String humanizeStatus(String raw) {
@@ -782,15 +820,9 @@ public final class LinearPdfBuilder {
             PdfContentByte cb = writer.getDirectContent();
             float left = document.left();
             float right = document.right();
-            float pageTop = document.getPageSize().getTop();
 
-            // Top 2pt #5e6ad2 accent strip
+            // Clean Mercury bottom hairline + footer (no top colored stripe)
             cb.saveState();
-            cb.setColorFill(PRIMARY);
-            cb.rectangle(0, pageTop - 2.5f, document.getPageSize().getWidth(), 2.5f);
-            cb.fill();
-
-            // Bottom hairline + footer
             float footerRuleY = 36f;
             cb.setColorStroke(HAIRLINE);
             cb.setLineWidth(0.5f);

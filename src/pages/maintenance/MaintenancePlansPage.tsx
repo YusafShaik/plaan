@@ -1,16 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
-import {
-  Activity,
-  Calendar,
-  CalendarClock,
-  Clock,
-  Edit,
-  Eye,
-  Layers,
-  RotateCcw,
-  Wrench,
-} from 'lucide-react'
+import { CalendarClock, Edit, Eye, RotateCcw } from 'lucide-react'
+import { Button } from '../../components/ui/Button'
 import { SearchInput } from '../../components/ui/Input'
+import { FilterToolbar } from '../../components/ui/FilterToolbar'
 import { Badge } from '../../components/ui/Badge'
 import { SummaryStrip } from '../../components/ui/SummaryStrip'
 import {
@@ -24,7 +16,6 @@ import {
   TableEmptyState,
   TablePagination,
 } from '../../components/ui/Table'
-import { NativeSelect } from '../../components/ui/NativeSelect'
 import { Alert } from '../../components/ui/Alert'
 import { CreateMaintenancePlanModal } from './CreateMaintenancePlanModal'
 import { MaintenancePlanDetailsModal } from './MaintenancePlanDetailsModal'
@@ -128,42 +119,40 @@ export function MaintenancePlansPage({
             onChange={setSearch}
             placeholder="Search plans or equipment..."
           />
-          <NativeSelect
-            dense
-            className="w-auto min-w-[9rem]"
+          <FilterToolbar
+            label="Schedule"
+            options={[
+              { id: '', label: 'All schedules' },
+              { id: 'OVERDUE', label: 'Overdue' },
+              { id: 'DUE_TODAY', label: 'Due today' },
+              { id: 'UPCOMING', label: 'Upcoming' },
+            ]}
             value={scheduleFilter}
-            onChange={(e) =>
-              setScheduleFilter(e.target.value as MaintenanceScheduleStatus | '')
-            }
-          >
-            <option value="">All schedules</option>
-            <option value="OVERDUE">Overdue</option>
-            <option value="DUE_TODAY">Due today</option>
-            <option value="UPCOMING">Upcoming</option>
-          </NativeSelect>
-          <NativeSelect
-            dense
-            className="w-auto min-w-[8.5rem]"
+            onChange={(id) => setScheduleFilter(id as MaintenanceScheduleStatus | '')}
+          />
+          <FilterToolbar
+            label="Status"
+            options={[
+              { id: '', label: 'All plans' },
+              { id: 'ACTIVE', label: 'Active' },
+              { id: 'INACTIVE', label: 'Inactive' },
+            ]}
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as MaintenancePlanStatus | '')}
-          >
-            <option value="">All plans</option>
-            <option value="ACTIVE">Active</option>
-            <option value="INACTIVE">Inactive</option>
-          </NativeSelect>
+            onChange={(id) => setStatusFilter(id as MaintenancePlanStatus | '')}
+          />
           {hasFilters && (
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="sm"
               onClick={() => {
                 setSearch('')
                 setScheduleFilter('')
                 setStatusFilter('ACTIVE')
               }}
-              className="inline-flex items-center gap-1.5 text-xs text-ink-subtle hover:text-ink underline cursor-pointer ml-1"
             >
-              <RotateCcw className="h-3 w-3" />
+              <RotateCcw className="h-3.5 w-3.5" />
               Reset
-            </button>
+            </Button>
           )}
         </div>
       </div>
@@ -171,31 +160,34 @@ export function MaintenancePlansPage({
       {error && <Alert variant="destructive">{error}</Alert>}
 
       <SummaryStrip
-        variant="cards"
         items={[
           {
             label: 'Total plans',
             value: pageData?.totalElements ?? plans.length,
             hint: `${plans.length} shown on page`,
+            info: 'Total preventive maintenance schedules matching your current filters.',
           },
           {
-            label: 'Upcoming',
+            label: 'Upcoming (page)',
             value: plans.filter((p) => p.status === 'ACTIVE' && p.scheduleStatus === 'UPCOMING').length,
             hint: 'On schedule',
+            info: 'Active plans on this page whose next service date is in the future.',
             tone: 'success',
           },
           {
-            label: 'Due today',
+            label: 'Due today (page)',
             value: plans.filter((p) => p.status === 'ACTIVE' && p.scheduleStatus === 'DUE_TODAY').length,
-            hint: 'Service scheduled today',
+            hint: 'Scheduled today',
+            info: 'Active plans on this page due for service today.',
             tone: plans.some((p) => p.status === 'ACTIVE' && p.scheduleStatus === 'DUE_TODAY')
               ? 'warning'
               : 'default',
           },
           {
-            label: 'Overdue',
+            label: 'Overdue (page)',
             value: plans.filter((p) => p.status === 'ACTIVE' && p.scheduleStatus === 'OVERDUE').length,
             hint: 'Requires action',
+            info: 'Active plans on this page with a past-due service date.',
             tone: plans.some((p) => p.status === 'ACTIVE' && p.scheduleStatus === 'OVERDUE')
               ? 'destructive'
               : 'default',
@@ -203,46 +195,41 @@ export function MaintenancePlansPage({
         ]}
       />
 
-      <div className="rounded-lg border border-hairline bg-surface-1 overflow-hidden">
-        <Table className="border-0 rounded-none overflow-visible" tableClassName="table-fixed">
-          <THead>
-            <tr>
-              <TH className="w-[4%] text-center">#</TH>
-              <TH icon={<Layers />} className="w-[28%]">Activity</TH>
-              <TH icon={<Wrench />} className="w-[24%]">Equipment</TH>
-              <TH icon={<Clock />} className="w-[12%]">Frequency</TH>
-              <TH icon={<Calendar />} className="w-[10%]">Next due</TH>
-              <TH icon={<Activity />} className="w-[12%]">Schedule</TH>
-              <TH className="w-[10%] text-right">Actions</TH>
-            </tr>
-          </THead>
-          <TBody>
-            {isLoading && plans.length === 0 ? (
-              <TR>
-                <TD colSpan={7} className="py-16 text-center text-ink-subtle">
-                  Loading maintenance plans...
-                </TD>
-              </TR>
-            ) : plans.length === 0 ? (
-              <TR>
-                <TD colSpan={7} className="p-0">
-                  <TableEmptyState
-                    icon={<CalendarClock className="h-5 w-5" />}
-                    title="No maintenance plans found"
-                    description="Configure recurring maintenance activities for your equipment."
-                  />
-                </TD>
-              </TR>
-            ) : (
-              plans.map((plan, idx) => (
-                <TR
-                  key={plan.id}
-                  clickable
-                  onClick={() => openDetails(plan)}
-                >
-                  <TD className="text-center font-mono text-xs text-ink-tertiary">
-                    {currentPage * pageSize + idx + 1}
-                  </TD>
+      <Table variant="list" bare>
+        <THead>
+          <tr>
+            <TH className="w-[30%]">Activity</TH>
+            <TH className="w-[26%]">Equipment</TH>
+            <TH className="w-[12%]">Frequency</TH>
+            <TH className="w-[10%]">Next due</TH>
+            <TH className="w-[12%]">Schedule</TH>
+            <TH className="w-[10%] text-right" aria-label="Actions" />
+          </tr>
+        </THead>
+        <TBody>
+          {isLoading && plans.length === 0 ? (
+            <TR>
+              <TD colSpan={6} className="py-16 text-center text-ink-subtle">
+                Loading maintenance plans...
+              </TD>
+            </TR>
+          ) : plans.length === 0 ? (
+            <TR className="hover:bg-transparent">
+              <TD colSpan={6} className="p-0">
+                <TableEmptyState
+                  icon={<CalendarClock className="h-5 w-5" />}
+                  title="No maintenance plans found"
+                  description="Configure recurring maintenance activities for your equipment."
+                />
+              </TD>
+            </TR>
+          ) : (
+            plans.map((plan) => (
+              <TR
+                key={plan.id}
+                clickable
+                onClick={() => openDetails(plan)}
+              >
                   <TD>
                     <p className="truncate">
                       <RefLink className="mr-1.5">{plan.planNumber}</RefLink>
@@ -252,7 +239,7 @@ export function MaintenancePlansPage({
                   <TD>
                     <p className="truncate">
                       <span className="font-medium text-ink">{plan.equipmentName}</span>
-                      <span className="ml-1.5 text-xs font-mono text-ink-subtle">
+                      <span className="ml-1.5 text-xs text-ink-subtle tabular-nums">
                         {plan.equipmentCode}
                       </span>
                     </p>
@@ -315,7 +302,6 @@ export function MaintenancePlansPage({
             onPageChange={load}
           />
         )}
-      </div>
 
       <CreateMaintenancePlanModal
         isOpen={isCreateOpen}

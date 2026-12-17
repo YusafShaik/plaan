@@ -20,8 +20,8 @@ export function ComingSoonReport({ report, onBack }: ComingSoonReportProps) {
       showExport
       exportDisabled
     >
-      <div className="rounded-lg border border-hairline bg-surface-1 px-6 py-16 text-center">
-        <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-lg border border-hairline bg-surface-2 text-ink-subtle">
+      <div className="border-b border-hairline px-2 py-16 text-center">
+        <div className="mx-auto flex h-11 w-11 items-center justify-center text-ink-subtle">
           <FileBarChart className="h-5 w-5" />
         </div>
         <h2 className="mt-4 text-base font-medium text-ink">Coming soon</h2>

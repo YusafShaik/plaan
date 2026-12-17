@@ -187,7 +187,7 @@ export function ProductionSummaryReport({ onBack }: ProductionSummaryReportProps
           isExporting || isLoading || !report || report.summary.productionOrders === 0
         }
         filters={
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             <DateField
               label="From Date"
               value={fromDate}
@@ -307,8 +307,7 @@ export function ProductionSummaryReport({ onBack }: ProductionSummaryReportProps
         {error && <Alert variant="destructive">{error}</Alert>}
 
         <section className="space-y-2">
-          <div className="overflow-hidden rounded-lg border border-hairline bg-surface-1">
-            <Table className="border-0 rounded-none shadow-none bg-transparent">
+          <Table variant="list" bare>
               <THead>
                 <tr>
                   <TH>Product / Order</TH>
@@ -376,7 +375,7 @@ export function ProductionSummaryReport({ onBack }: ProductionSummaryReportProps
                 )}
               </TBody>
             </Table>
-          </div>
+          
         </section>
 
         {report && report.byProduct.length > 0 && (
@@ -384,7 +383,7 @@ export function ProductionSummaryReport({ onBack }: ProductionSummaryReportProps
             <h2 className="text-sm font-semibold text-ink">
               Production progress by product
             </h2>
-            <div className="rounded-lg border border-hairline bg-surface-1 px-4 py-4 space-y-4">
+            <div className="space-y-4 py-1">
               {report.byProduct.map((product) => {
                 const pct =
                   product.plannedQuantity > 0
@@ -395,7 +394,7 @@ export function ProductionSummaryReport({ onBack }: ProductionSummaryReportProps
                     : 0
                 return (
                   <div key={product.productId} className="space-y-1.5">
-                    <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center justify-between gap-4">
                       <span className="text-sm font-medium text-ink">
                         {product.productName}
                       </span>

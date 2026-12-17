@@ -1,0 +1,15 @@
+---
+description: Design Engineer gate — independent Mercury fidelity critique for Plan M UI
+globs:
+alwaysApply: true
+---
+
+# Design Engineer Agent gate
+
+For any UI / layout / component / design-system change in this repo:
+
+1. After Visual Design Agent work (or when the user shares a screenshot and asks to compare), read and follow `.cursor/skills/design-engineer-agent/SKILL.md`.
+2. Query Mobbin for Mercury web screens; cite `mobbin_url`.
+3. Score the rendered Plan M screenshot against Mercury with the Design Engineer checklist.
+4. Do **not** mark a screen `pass` / ≥95% if Design Engineer verdict is `reject` or `revise`.
+5. Preserve business logic; never invent Plan M product features to mimic Mercury IA.

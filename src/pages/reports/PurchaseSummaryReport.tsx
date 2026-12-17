@@ -162,7 +162,7 @@ export function PurchaseSummaryReport({ onBack }: PurchaseSummaryReportProps) {
         onExport={() => void handleExport()}
         exportDisabled={isExporting || isLoading || !report || report.summary.totalPurchaseOrders === 0}
         filters={
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <DateField
               label="From Date"
               value={fromDate}
@@ -281,8 +281,7 @@ export function PurchaseSummaryReport({ onBack }: PurchaseSummaryReportProps) {
 
         <section className="space-y-2">
           <h2 className="text-sm font-semibold text-ink">Purchase Order Details</h2>
-          <div className="overflow-hidden rounded-lg border border-hairline bg-surface-1">
-            <Table className="border-0 rounded-none shadow-none bg-transparent">
+          <Table variant="list" bare>
               <THead>
                 <tr>
                   <TH>PO Number</TH>
@@ -334,7 +333,7 @@ export function PurchaseSummaryReport({ onBack }: PurchaseSummaryReportProps) {
                 )}
               </TBody>
             </Table>
-          </div>
+          
         </section>
 
         {report && report.bySupplier.length > 0 && (
@@ -342,7 +341,7 @@ export function PurchaseSummaryReport({ onBack }: PurchaseSummaryReportProps) {
             <h2 className="text-sm font-semibold text-ink">
               Purchase order value by supplier
             </h2>
-            <div className="rounded-lg border border-hairline bg-surface-1 px-4 py-4 space-y-4">
+            <div className="space-y-4 py-1">
               {report.bySupplier.map((supplier) => {
                 const pct =
                   maxSupplierValue > 0
@@ -350,7 +349,7 @@ export function PurchaseSummaryReport({ onBack }: PurchaseSummaryReportProps) {
                     : 0
                 return (
                   <div key={supplier.supplierId} className="space-y-1.5">
-                    <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center justify-between gap-4">
                       <span className="text-sm font-medium text-ink">
                         {supplier.supplierName}
                       </span>

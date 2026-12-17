@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Cog, Edit, Plus, Power, X } from 'lucide-react'
-import { Modal } from '../../components/ui/Modal'
+import { Edit, Plus, Power } from 'lucide-react'
+import { Drawer, DrawerCloseButton } from '../../components/ui/Drawer'
 import { Button } from '../../components/ui/Button'
 import { Badge } from '../../components/ui/Badge'
 import { Alert } from '../../components/ui/Alert'
@@ -28,26 +28,26 @@ export interface EquipmentDetailsModalProps {
 
 const OPS_LABEL: Record<EquipmentOperationalStatus, string> = {
   OPERATIONAL: 'Operational',
-  UNDER_MAINTENANCE: 'Under Maintenance',
+  UNDER_MAINTENANCE: 'Under maintenance',
   BREAKDOWN: 'Breakdown',
 }
 
 const SCHEDULE_LABEL: Record<MaintenanceScheduleStatus, string> = {
   UPCOMING: 'Upcoming',
-  DUE_TODAY: 'Due Today',
+  DUE_TODAY: 'Due today',
   OVERDUE: 'Overdue',
 }
 
 function operationalBadge(status: EquipmentOperationalStatus) {
-  if (status === 'OPERATIONAL') return <Badge variant="success">{OPS_LABEL[status]}</Badge>
-  if (status === 'UNDER_MAINTENANCE') return <Badge variant="warning">{OPS_LABEL[status]}</Badge>
-  return <Badge variant="destructive">{OPS_LABEL[status]}</Badge>
+  if (status === 'OPERATIONAL') return <Badge variant="success" size="sm">{OPS_LABEL[status]}</Badge>
+  if (status === 'UNDER_MAINTENANCE') return <Badge variant="warning" size="sm">{OPS_LABEL[status]}</Badge>
+  return <Badge variant="destructive" size="sm">{OPS_LABEL[status]}</Badge>
 }
 
 function scheduleBadge(status: MaintenanceScheduleStatus) {
-  if (status === 'OVERDUE') return <Badge variant="destructive">{SCHEDULE_LABEL[status]}</Badge>
-  if (status === 'DUE_TODAY') return <Badge variant="warning">{SCHEDULE_LABEL[status]}</Badge>
-  return <Badge variant="success">{SCHEDULE_LABEL[status]}</Badge>
+  if (status === 'OVERDUE') return <Badge variant="destructive" size="sm">{SCHEDULE_LABEL[status]}</Badge>
+  if (status === 'DUE_TODAY') return <Badge variant="warning" size="sm">{SCHEDULE_LABEL[status]}</Badge>
+  return <Badge variant="success" size="sm">{SCHEDULE_LABEL[status]}</Badge>
 }
 
 function formatDate(value?: string | null) {
@@ -98,13 +98,16 @@ export function EquipmentDetailsModal({
   }
 
   useEffect(() => {
-    if (!isOpen || !equipment) {
-      setPlans([])
-      setHistory([])
-      return
-    }
-    loadPlans(equipment.id)
-    loadHistory(equipment.id)
+    const timer = window.setTimeout(() => {
+      if (!isOpen || !equipment) {
+        setPlans([])
+        setHistory([])
+        return
+      }
+      loadPlans(equipment.id)
+      loadHistory(equipment.id)
+    }, 0)
+    return () => window.clearTimeout(timer)
   }, [isOpen, equipment])
 
   const formatDuration = (minutes?: number | null) => {
@@ -148,94 +151,140 @@ export function EquipmentDetailsModal({
 
   return (
     <>
-      <Modal
-        isOpen={isOpen}
-        onClose={onClose}
-        className="!max-w-[640px] max-h-[92vh] overflow-y-auto p-5 sm:p-7"
-      >
-        <div className="space-y-5">
-          <div className="flex items-start justify-between border-b border-hairline pb-3.5">
-            <div className="flex items-start gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-md border border-hairline bg-surface-2 text-ink-subtle shrink-0">
-                <Cog className="h-5 w-5" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2.5 flex-wrap">
-                  <h2 className="text-xl font-semibold tracking-[-0.4px] text-ink">
-                    {equipment.equipmentName}
-                  </h2>
-                  {operationalBadge(equipment.operationalStatus)}
-                </div>
-                <p className="mt-1 text-xs text-ink-subtle">
-                  <span className="text-ref text-ink">{equipment.equipmentCode}</span>
-                  {equipment.location ? ` · ${equipment.location}` : ''}
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-md p-1.5 text-ink-subtle hover:bg-surface-2 hover:text-ink transition-colors cursor-pointer"
-            >
-              <X className="h-4 w-4" />
-            </button>
+      <Drawer isOpen={isOpen} onClose={onClose} width="lg">
+        <div className="space-y-6 pb-2">
+          <div className="flex items-center justify-between">
+            <span className="text-[12px] text-ink-tertiary tabular-nums">
+              Equipment · {equipment.equipmentCode}
+            </span>
+            <DrawerCloseButton onClick={onClose} />
           </div>
 
-          {error && <Alert variant="destructive">{error}</Alert>}
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-3 text-sm">
-            <MetaRow label="Manufacturer" value={equipment.manufacturer || '—'} />
-            <MetaRow label="Model Number" value={equipment.modelNumber || '—'} />
-            <MetaRow label="Serial Number" value={equipment.serialNumber || '—'} />
-            <MetaRow label="Installation Date" value={formatDate(equipment.installationDate)} />
-            <MetaRow label="Location" value={equipment.location || '—'} />
-            <MetaRow
-              label="Record Status"
-              value={equipment.recordStatus === 'ACTIVE' ? 'Active' : 'Inactive'}
-            />
-          </div>
-
-          {equipment.description && (
-            <div>
-              <p className="text-xs font-medium text-ink-subtle">Description</p>
-              <p className="mt-1 text-sm text-ink">{equipment.description}</p>
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h2 className="text-[22px] font-normal tracking-tight text-ink">
+                {equipment.equipmentName}
+              </h2>
+              {operationalBadge(equipment.operationalStatus)}
             </div>
-          )}
+            {(equipment.manufacturer || equipment.location) && (
+              <p className="text-sm text-ink-subtle">
+                {[equipment.manufacturer, equipment.location].filter(Boolean).join(' · ')}
+              </p>
+            )}
 
-          <section className="space-y-2 border-t border-hairline pt-4">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold text-ink">Maintenance Plans</h3>
+            <div className="flex flex-wrap items-center gap-2 pt-1">
               {equipment.recordStatus === 'ACTIVE' && (
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  disabled={isProcessing}
+                  onClick={() => setIsCreatePlanOpen(true)}
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Add plan
+                </Button>
+              )}
+              {onEdit && (
                 <Button
                   type="button"
                   variant="secondary"
                   size="sm"
-                  className="h-8 gap-1 text-xs"
-                  onClick={() => setIsCreatePlanOpen(true)}
+                  disabled={isProcessing}
+                  onClick={() => {
+                    onClose()
+                    onEdit(equipment)
+                  }}
                 >
-                  <Plus className="h-3.5 w-3.5" />
-                  Add Plan
+                  <Edit className="h-3.5 w-3.5" />
+                  Edit
+                </Button>
+              )}
+              {equipment.recordStatus === 'ACTIVE' ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={isProcessing}
+                  onClick={() => run(() => maintenanceService.deactivateEquipment(equipment.id))}
+                >
+                  <Power className="h-3.5 w-3.5" />
+                  Deactivate
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={isProcessing}
+                  onClick={() => run(() => maintenanceService.activateEquipment(equipment.id))}
+                >
+                  <Power className="h-3.5 w-3.5" />
+                  Activate
                 </Button>
               )}
             </div>
+          </div>
+
+          {error && <Alert variant="destructive">{error}</Alert>}
+
+          <div className="divide-y divide-hairline/60 border-y border-hairline/60 text-[13px]">
+            <div className="flex items-center justify-between py-2.5 gap-4">
+              <span className="text-ink-subtle">Manufacturer</span>
+              <span className="text-ink">{equipment.manufacturer || '—'}</span>
+            </div>
+            <div className="flex items-center justify-between py-2.5 gap-4">
+              <span className="text-ink-subtle">Model number</span>
+              <span className="text-ink tabular-nums">{equipment.modelNumber || '—'}</span>
+            </div>
+            <div className="flex items-center justify-between py-2.5 gap-4">
+              <span className="text-ink-subtle">Serial number</span>
+              <span className="text-ink tabular-nums">{equipment.serialNumber || '—'}</span>
+            </div>
+            <div className="flex items-center justify-between py-2.5 gap-4">
+              <span className="text-ink-subtle">Installation date</span>
+              <span className="text-ink tabular-nums">{formatDate(equipment.installationDate)}</span>
+            </div>
+            <div className="flex items-center justify-between py-2.5 gap-4">
+              <span className="text-ink-subtle">Location</span>
+              <span className="text-ink">{equipment.location || '—'}</span>
+            </div>
+            <div className="flex items-center justify-between py-2.5 gap-4">
+              <span className="text-ink-subtle">Record status</span>
+              <span className="text-ink">
+                {equipment.recordStatus === 'ACTIVE' ? 'Active' : 'Inactive'}
+              </span>
+            </div>
+          </div>
+
+          {equipment.description && (
+            <section className="space-y-1.5">
+              <h3 className="text-[12.5px] font-medium text-ink-subtle">Description</h3>
+              <p className="text-[13px] leading-relaxed text-ink whitespace-pre-wrap">
+                {equipment.description}
+              </p>
+            </section>
+          )}
+
+          <section className="space-y-2.5">
+            <h3 className="text-[12.5px] font-medium text-ink-subtle">Maintenance plans</h3>
             {plansLoading ? (
-              <div className="rounded-md border border-hairline bg-surface-2 px-4 py-6 text-center text-xs text-ink-subtle">
-                Loading plans...
-              </div>
+              <p className="py-4 text-xs text-ink-subtle">Loading plans...</p>
             ) : plans.length === 0 ? (
-              <div className="rounded-md border border-hairline bg-surface-2 px-4 py-6 text-center text-xs text-ink-subtle">
+              <p className="py-4 text-xs text-ink-subtle border-y border-hairline/60">
                 No maintenance plans configured.
-              </div>
+              </p>
             ) : (
-              <div className="space-y-2">
+              <div className="divide-y divide-hairline/60 border-y border-hairline/60">
                 {plans.map((plan) => (
                   <div
                     key={plan.id}
-                    className="flex items-center justify-between gap-3 rounded-lg border border-hairline bg-surface-1 px-3.5 py-2.5"
+                    className="flex items-center justify-between gap-3 py-2.5"
                   >
                     <div className="min-w-0">
-                      <p className="text-sm font-medium text-ink truncate">{plan.planName}</p>
-                      <p className="text-xs text-ink-subtle mt-0.5">
+                      <p className="text-[13px] font-medium text-ink truncate">{plan.planName}</p>
+                      <p className="text-xs text-ink-subtle mt-0.5 tabular-nums">
                         Every {plan.frequencyDays} days · Next {formatDate(plan.nextDueDate)}
                       </p>
                     </div>
@@ -243,7 +292,7 @@ export function EquipmentDetailsModal({
                       {plan.status === 'ACTIVE' ? (
                         scheduleBadge(plan.scheduleStatus)
                       ) : (
-                        <Badge variant="neutral">Inactive</Badge>
+                        <Badge variant="neutral" size="sm">Inactive</Badge>
                       )}
                     </div>
                   </div>
@@ -252,101 +301,52 @@ export function EquipmentDetailsModal({
             )}
           </section>
 
-          <section className="space-y-2">
-            <h3 className="text-sm font-semibold text-ink">Maintenance History</h3>
+          <section className="space-y-2.5">
+            <h3 className="text-[12.5px] font-medium text-ink-subtle">Maintenance history</h3>
             {historyLoading ? (
-              <div className="rounded-md border border-hairline bg-surface-2 px-4 py-6 text-center text-xs text-ink-subtle">
-                Loading history...
-              </div>
+              <p className="py-4 text-xs text-ink-subtle">Loading history...</p>
             ) : history.length === 0 ? (
-              <div className="rounded-md border border-hairline bg-surface-2 px-4 py-6 text-center text-xs text-ink-subtle">
+              <p className="py-4 text-xs text-ink-subtle border-y border-hairline/60">
                 No maintenance records available.
-              </div>
+              </p>
             ) : (
-              <div className="overflow-hidden rounded-md border border-hairline">
-                <Table className="border-0 rounded-none shadow-none bg-transparent">
-                  <THead>
-                    <tr>
-                      <TH>Date</TH>
-                      <TH>Activity</TH>
-                      <TH>Type</TH>
-                      <TH>Duration</TH>
-                    </tr>
-                  </THead>
-                  <TBody>
-                    {history.map((item) => (
-                      <TR
-                        key={item.workOrderId}
-                        className="cursor-pointer"
-                        onClick={() => void openHistoryWorkOrder(item.workOrderId)}
-                      >
-                        <TD className="text-xs text-ink-subtle">
-                          {formatHistoryDate(item.date)}
-                        </TD>
-                        <TD>
-                          <div className="text-sm text-ink">{item.activity}</div>
-                          <RefLink className="text-xs">{item.workOrderNumber}</RefLink>
-                        </TD>
-                        <TD className="text-xs text-ink-subtle">
-                          {TYPE_LABEL[item.type]}
-                        </TD>
-                        <TD className="text-xs text-ink-subtle">
-                          {formatDuration(item.durationMinutes)}
-                        </TD>
-                      </TR>
-                    ))}
-                  </TBody>
-                </Table>
-              </div>
+              <Table variant="list" bare>
+                <THead>
+                  <tr>
+                    <TH>Date</TH>
+                    <TH>Activity</TH>
+                    <TH>Type</TH>
+                    <TH className="text-right">Duration</TH>
+                  </tr>
+                </THead>
+                <TBody>
+                  {history.map((item) => (
+                    <TR
+                      key={item.workOrderId}
+                      clickable
+                      onClick={() => void openHistoryWorkOrder(item.workOrderId)}
+                    >
+                      <TD className="text-xs text-ink-subtle tabular-nums whitespace-nowrap">
+                        {formatHistoryDate(item.date)}
+                      </TD>
+                      <TD>
+                        <div className="text-[13px] font-medium text-ink">{item.activity}</div>
+                        <RefLink className="text-xs">{item.workOrderNumber}</RefLink>
+                      </TD>
+                      <TD className="text-xs text-ink-subtle">
+                        {TYPE_LABEL[item.type]}
+                      </TD>
+                      <TD className="text-xs text-ink-subtle text-right tabular-nums whitespace-nowrap">
+                        {formatDuration(item.durationMinutes)}
+                      </TD>
+                    </TR>
+                  ))}
+                </TBody>
+              </Table>
             )}
           </section>
-
-          <div className="flex items-center justify-end gap-2.5 border-t border-hairline pt-4">
-            {equipment.recordStatus === 'ACTIVE' ? (
-              <Button
-                type="button"
-                variant="secondary"
-                disabled={isProcessing}
-                onClick={() =>
-                  run(() => maintenanceService.deactivateEquipment(equipment.id))
-                }
-                className="gap-1.5"
-              >
-                <Power className="h-3.5 w-3.5" />
-                Deactivate
-              </Button>
-            ) : (
-              <Button
-                type="button"
-                variant="secondary"
-                disabled={isProcessing}
-                onClick={() =>
-                  run(() => maintenanceService.activateEquipment(equipment.id))
-                }
-                className="gap-1.5"
-              >
-                <Power className="h-3.5 w-3.5" />
-                Activate
-              </Button>
-            )}
-            {onEdit && (
-              <Button
-                type="button"
-                variant="primary"
-                disabled={isProcessing}
-                onClick={() => {
-                  onClose()
-                  onEdit(equipment)
-                }}
-                className="gap-1.5"
-              >
-                <Edit className="h-3.5 w-3.5" />
-                Edit
-              </Button>
-            )}
-          </div>
         </div>
-      </Modal>
+      </Drawer>
 
       <CreateMaintenancePlanModal
         isOpen={isCreatePlanOpen}
@@ -371,14 +371,5 @@ export function EquipmentDetailsModal({
         }}
       />
     </>
-  )
-}
-
-function MetaRow({ label, value }: { label: string; value: string }) {
-  return (
-    <div>
-      <p className="text-xs font-medium text-ink-subtle">{label}</p>
-      <p className="mt-0.5 text-sm font-medium text-ink">{value}</p>
-    </div>
   )
 }

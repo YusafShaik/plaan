@@ -1,0 +1,14 @@
+---
+description: Visual Design Agent quality gate — Mobbin MCP + screenshot evidence required for UI work
+alwaysApply: true
+---
+
+# Visual Design Agent gate
+
+For any UI / layout / component / design-system change in this repo:
+
+1. Read and follow `.cursor/skills/visual-design-agent/SKILL.md`.
+2. Query Mobbin MCP for Mercury web screens before implementing. Cite `mobbin_url`.
+3. After implementing, capture Plan M screenshots and compare to Mobbin. Update `docs/visual-design-audit.md`.
+4. Do not mark a screen complete without screenshot-backed validation toward ≥95% Mercury fidelity (where applicable).
+5. Prefer design-system tokens/components over one-off styles. Preserve business logic.

@@ -1,11 +1,5 @@
 import { useEffect, useState, useCallback, useRef } from 'react'
 import {
-  Activity,
-  Building2,
-  Calendar,
-  FileText,
-  Hash,
-  Layers,
   PackageCheck,
   Download,
   RotateCcw,
@@ -15,20 +9,19 @@ import {
   Eye,
   MoreHorizontal,
   History,
-  Warehouse,
 } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { SearchInput } from '../../components/ui/Input'
 import { SummaryStrip } from '../../components/ui/SummaryStrip'
 import { Badge, type BadgeVariant } from '../../components/ui/Badge'
 import { PageHeader } from '../../components/ui/PageHeader'
-import { FilterChips } from '../../components/ui/FilterChips'
+import { FilterToolbar } from '../../components/ui/FilterToolbar'
+import { UnderlineTabs } from '../../components/ui/Tabs'
 import { ActionMenu, PanelError, PanelLoading } from '../../components/ui/Panel'
 import {
   Table,
   THead,
   TBody,
-  TFoot,
   TR,
   TH,
   TD,
@@ -41,7 +34,6 @@ import { procurementService } from '../../services/procurementService'
 import { confirmAction, toast } from '../../lib/feedback'
 import { downloadCsv, fetchAllForExport } from '../../lib/export'
 import { formatQuantity, formatShortDate } from '../../lib/format'
-import { cn } from '../../lib/cn'
 import type { PageResponse } from '../../types/masterData'
 import type {
   GoodsReceipt,
@@ -289,47 +281,22 @@ export function GoodsReceiptsPage({
   const totalCount = pageData?.totalElements ?? receipts.length
 
   const viewSwitcher = (
-    <div
-      className="inline-flex h-8 items-center rounded-md border border-hairline bg-surface-1 p-0.5"
-      role="tablist"
-      aria-label="Goods receipt view"
-    >
-      <button
-        type="button"
-        role="tab"
-        aria-selected={subTab === 'receipts'}
-        onClick={() => setSubTab('receipts')}
-        className={cn(
-          'h-full rounded-sm px-2.5 text-xs font-medium transition-colors cursor-pointer',
-          subTab === 'receipts'
-            ? 'bg-surface-3 text-ink'
-            : 'text-ink-subtle hover:text-ink'
-        )}
-      >
-        Receipts
-      </button>
-      <button
-        type="button"
-        role="tab"
-        aria-selected={subTab === 'movements'}
-        onClick={() => {
-          setSubTab('movements')
-          loadMovements()
-        }}
-        className={cn(
-          'h-full rounded-sm px-2.5 text-xs font-medium transition-colors cursor-pointer',
-          subTab === 'movements'
-            ? 'bg-surface-3 text-ink'
-            : 'text-ink-subtle hover:text-ink'
-        )}
-      >
-        Stock movements
-      </button>
-    </div>
+    <UnderlineTabs
+      value={subTab}
+      onChange={(id) => {
+        const next = id as 'receipts' | 'movements'
+        setSubTab(next)
+        if (next === 'movements') loadMovements()
+      }}
+      items={[
+        { id: 'receipts', label: 'Receipts' },
+        { id: 'movements', label: 'Stock movements' },
+      ]}
+    />
   )
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       {showHeader && (
         <PageHeader
           title="Goods receipts (GRN)"
@@ -343,9 +310,11 @@ export function GoodsReceiptsPage({
         />
       )}
 
+      {viewSwitcher}
+
       {/* VIEW 1: GOODS RECEIPTS */}
       {subTab === 'receipts' && (
-        <div className="space-y-4">
+        <div className="space-y-5">
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex flex-wrap items-center gap-2">
               <SearchInput
@@ -354,27 +323,22 @@ export function GoodsReceiptsPage({
                 placeholder="Search GRN, PO, supplier..."
               />
 
-              <FilterChips
+              <FilterToolbar
+                label="Status"
                 options={GRN_STATUS_FILTERS}
                 value={selectedStatusFilter}
                 onChange={setSelectedStatusFilter}
-                ariaLabel="Filter by status"
               />
 
               {hasActiveFilters && (
-                <button
-                  type="button"
-                  onClick={clearAllFilters}
-                  className="inline-flex items-center gap-1 text-xs text-ink-subtle hover:text-ink underline underline-offset-4 cursor-pointer px-1"
-                >
-                  <RotateCcw className="h-3 w-3" />
+                <Button variant="ghost" size="sm" onClick={clearAllFilters}>
+                  <RotateCcw className="h-3.5 w-3.5" />
                   Reset
-                </button>
+                </Button>
               )}
             </div>
 
             <div className="flex items-center gap-2 self-start lg:self-auto">
-              {viewSwitcher}
               <Button
                 variant="secondary"
                 size="sm"
@@ -394,62 +358,66 @@ export function GoodsReceiptsPage({
             ) : error ? (
               <PanelError message={error} onRetry={() => loadReceipts(0)} />
             ) : (
-              <div className="space-y-4">
+              <div className="space-y-5">
                 <SummaryStrip
-                  variant="cards"
                   items={[
                     {
-                      label: 'Total receipts',
+                      label: 'Total GRNs',
                       value: summary?.totalGrns ?? totalCount,
                       hint: `${receipts.length} shown on page`,
+                      info: 'Total goods receipt notes recorded in procurement.',
                     },
                     {
                       label: 'Posted GRNs',
                       value:
                         summary?.postedCount ??
                         receipts.filter((r) => r.status === 'POSTED').length,
-                      tone: 'success',
-                      hint: 'Stock received into bins',
+                      tone:
+                        (summary?.postedCount ??
+                          receipts.filter((r) => r.status === 'POSTED').length) > 0
+                          ? 'success'
+                          : 'default',
+                      hint: 'Added to stock',
+                      info: summary
+                        ? 'Total posted GRNs whose stock has been received into warehouse bins.'
+                        : 'Posted GRNs on this page.',
                     },
                     {
-                      label: 'Drafts',
+                      label: 'Drafts (this page)',
                       value: receipts.filter((r) => r.status === 'DRAFT').length,
-                      hint: 'Pending QC / post',
+                      hint: 'Not yet posted',
+                      info: 'Draft GRNs on the current page awaiting QC or posting.',
                     },
                     {
-                      label: 'Items received',
+                      label: 'Receipt lines',
                       value:
                         summary?.totalItemsReceived ??
                         receipts.reduce((acc, r) => acc + r.itemsCount, 0),
-                      tone: 'info',
-                      hint: 'Total receipt lines',
+                      hint: summary ? 'Across all GRNs' : 'Across this page',
+                      info: summary
+                        ? 'Total item line entries received across all goods receipts.'
+                        : 'Item lines across receipts on this page.',
                     },
                   ]}
                 />
-                <div className="rounded-lg border border-hairline bg-surface-1 overflow-visible">
-                  <Table
-                    variant="grid"
-                    className="border-0 rounded-none overflow-visible"
-                    tableClassName="table-fixed"
-                  >
+                <Table variant="list" bare className="overflow-visible" tableClassName="table-fixed">
                   <THead>
                     <tr>
-                      <TH className="w-10 text-center">#</TH>
-                      <TH className="w-[11%]" icon={<Hash />}>GRN number</TH>
-                      <TH className="w-[10%]" icon={<FileText />}>PO number</TH>
-                      <TH className="w-[21%]" icon={<Building2 />}>Supplier</TH>
-                      <TH className="w-[14%]" icon={<Warehouse />}>Warehouse</TH>
-                      <TH className="w-[10%]" icon={<Calendar />}>Receipt date</TH>
-                      <TH className="w-[10%]" icon={<FileText />}>Delivery note</TH>
-                      <TH className="w-[6%] text-right" icon={<Layers />}>Items</TH>
-                      <TH className="w-[9%]" icon={<Activity />}>Status</TH>
-                      <TH className="w-[10%] text-right">Actions</TH>
+                      <TH className="w-[12%]">GRN number</TH>
+                      <TH className="w-[11%]">PO number</TH>
+                      <TH className="w-[24%]">Supplier</TH>
+                      <TH className="w-[15%]">Warehouse</TH>
+                      <TH className="w-[12%]">Receipt date</TH>
+                      <TH className="w-[10%]">Delivery note</TH>
+                      <TH className="w-[6%] text-right">Items</TH>
+                      <TH className="w-[10%]">Status</TH>
+                      <TH className="w-[10%] text-right" aria-label="Actions" />
                     </tr>
                   </THead>
                   <TBody>
                     {receipts.length === 0 ? (
                       <TR className="hover:bg-transparent">
-                        <TD colSpan={10} className="p-0">
+                        <TD colSpan={9} className="p-0">
                           <TableEmptyState
                             icon={<PackageCheck className="h-5 w-5" />}
                             title="No goods receipts found"
@@ -479,7 +447,7 @@ export function GoodsReceiptsPage({
                         </TD>
                       </TR>
                     ) : (
-                      receipts.map((grn, idx) => {
+                      receipts.map((grn) => {
                         const badge = GRN_STATUS_BADGE[grn.status] ?? {
                           variant: 'neutral',
                           label: grn.status,
@@ -495,39 +463,36 @@ export function GoodsReceiptsPage({
                             clickable
                             className="group"
                           >
-                            <TD className="text-center font-mono text-[11px] text-ink-tertiary">
-                              {currentPage * pageSize + idx + 1}
-                            </TD>
-                            <TD>
-                              <span className="text-ref-link">{grn.grnNumber}</span>
+                            <TD className="whitespace-nowrap">
+                              <span className="tabular-nums text-ink">{grn.grnNumber}</span>
                             </TD>
 
-                            <TD className="text-ref text-ink font-normal">
+                            <TD className="whitespace-nowrap tabular-nums text-ink-subtle">
                               {grn.poNumber}
                             </TD>
 
                             <TD>
-                              <div className="flex items-center gap-1.5 min-w-0">
-                                <span className="font-medium text-ink truncate">
+                              <div className="min-w-0">
+                                <span className="block font-medium text-ink truncate">
                                   {grn.supplierName}
                                 </span>
-                                <span className="text-[11px] font-mono text-ink-tertiary shrink-0">
+                                <span className="block text-[12px] text-ink-tertiary truncate">
                                   {grn.supplierCode}
                                 </span>
                               </div>
                             </TD>
 
-                            <TD className="truncate text-ink-muted">{grn.warehouseName}</TD>
+                            <TD className="truncate text-ink-subtle">{grn.warehouseName}</TD>
 
-                            <TD className="tabular-nums text-ink-subtle font-normal">
+                            <TD className="whitespace-nowrap tabular-nums text-ink-subtle">
                               {formatShortDate(grn.receiptDate)}
                             </TD>
 
-                            <TD className="text-ref font-normal truncate">
+                            <TD className="truncate tabular-nums text-ink-subtle">
                               {grn.deliveryNoteNumber || '—'}
                             </TD>
 
-                            <TD className="text-right tabular-nums font-normal">
+                            <TD className="text-right tabular-nums text-ink-subtle">
                               {grn.itemsCount}
                             </TD>
 
@@ -541,15 +506,16 @@ export function GoodsReceiptsPage({
                                 onClick={(e) => e.stopPropagation()}
                               >
                                 {grn.status === 'DRAFT' && (
-                                  <button
+                                  <Button
                                     type="button"
+                                    variant="secondary"
+                                    size="sm"
                                     onClick={() => handlePostReceipt(grn.id)}
-                                    className="inline-flex h-7 items-center gap-1 rounded-md border border-hairline bg-surface-2 px-2 text-xs font-medium text-ink hover:border-hairline-strong hover:bg-surface-3 cursor-pointer transition-colors"
                                     title="Post goods receipt to inventory"
                                   >
-                                    <Send className="h-3 w-3 text-ink-subtle" />
+                                    <Send className="h-3 w-3" />
                                     Post
-                                  </button>
+                                  </Button>
                                 )}
 
                                 <button
@@ -616,19 +582,6 @@ export function GoodsReceiptsPage({
                       })
                     )}
                   </TBody>
-                  {receipts.length > 0 && (
-                    <TFoot>
-                      <tr>
-                        <TD colSpan={7} className="text-xs text-ink-subtle">
-                          Page summary · {receipts.length} receipt{receipts.length === 1 ? '' : 's'}
-                        </TD>
-                        <TD className="text-right tabular-nums font-semibold text-ink">
-                          {receipts.reduce((s, r) => s + (r.itemsCount ?? 0), 0)}
-                        </TD>
-                        <TD colSpan={2} />
-                      </tr>
-                    </TFoot>
-                  )}
                 </Table>
 
                 {pageData && (
@@ -646,7 +599,6 @@ export function GoodsReceiptsPage({
                     onPageChange={loadReceipts}
                   />
                 )}
-                </div>
               </div>
             )}
           </div>
@@ -655,36 +607,34 @@ export function GoodsReceiptsPage({
 
       {/* VIEW 2: STOCK MOVEMENTS */}
       {subTab === 'movements' && (
-        <div className="space-y-4">
+        <div className="space-y-5">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <SearchInput
               value={movementSearch}
               onChange={setMovementSearch}
               placeholder="Search reference, item, PO..."
             />
-            {viewSwitcher}
           </div>
 
           {isLoadingMovements ? (
             <PanelLoading message="Loading stock movements..." />
           ) : (
-            <Table tableClassName="table-fixed">
+            <Table variant="list" bare tableClassName="table-fixed">
               <THead>
                 <tr>
-                  <TH className="w-[4%] text-center">#</TH>
-                  <TH icon={<Hash />} className="w-[13%]">Reference</TH>
-                  <TH icon={<FileText />} className="w-[11%]">PO no.</TH>
-                  <TH icon={<Layers />} className="w-[24%]">Item</TH>
-                  <TH icon={<Warehouse />} className="w-[17%]">Warehouse</TH>
-                  <TH icon={<PackageCheck />} className="w-[11%] text-right">Movement</TH>
-                  <TH icon={<Calendar />} className="w-[10%]">Date</TH>
-                  <TH icon={<Activity />} className="w-[10%]">Type</TH>
+                  <TH className="w-[14%]">Reference</TH>
+                  <TH className="w-[12%]">PO no.</TH>
+                  <TH className="w-[26%]">Item</TH>
+                  <TH className="w-[18%]">Warehouse</TH>
+                  <TH className="w-[11%] text-right">Movement</TH>
+                  <TH className="w-[10%]">Date</TH>
+                  <TH className="w-[9%]">Type</TH>
                 </tr>
               </THead>
               <TBody>
                 {filteredMovements.length === 0 ? (
                   <TR className="hover:bg-transparent">
-                    <TD colSpan={8} className="p-0">
+                    <TD colSpan={7} className="p-0">
                       <TableEmptyState
                         icon={<History className="h-5 w-5" />}
                         title="No stock movements yet"
@@ -693,31 +643,25 @@ export function GoodsReceiptsPage({
                     </TD>
                   </TR>
                 ) : (
-                  filteredMovements.map((m, idx) => (
+                  filteredMovements.map((m) => (
                     <TR key={m.id}>
-                      <TD className="text-center font-mono text-xs text-ink-tertiary">
-                        {idx + 1}
-                      </TD>
-                      <TD className="text-ref text-ink">{m.referenceNumber}</TD>
-                      <TD className="text-ref font-normal">{m.poNumber}</TD>
+                      <TD className="whitespace-nowrap tabular-nums text-ink">{m.referenceNumber}</TD>
+                      <TD className="whitespace-nowrap tabular-nums text-ink-subtle">{m.poNumber}</TD>
                       <TD>
                         <p className="truncate">
                           <span className="font-medium text-ink">{m.itemName}</span>
-                          <span className="ml-1.5 text-xs font-mono text-ink-subtle">
+                          <span className="ml-1.5 text-[12px] text-ink-tertiary">
                             {m.itemCode}
                           </span>
                         </p>
                       </TD>
-                      <TD className="truncate">
-                        <span className="text-ref text-ink">{m.warehouseCode}</span>
-                        <span className="ml-1.5 text-ink-subtle font-normal">
-                          {m.warehouseName}
-                        </span>
+                      <TD className="truncate text-ink-subtle">
+                        {m.warehouseName}
                       </TD>
-                      <TD className="text-right tabular-nums font-medium text-success">
+                      <TD className="whitespace-nowrap text-right tabular-nums text-success">
                         +{formatQuantity(m.quantity)} {m.unitOfMeasure}
                       </TD>
-                      <TD className="tabular-nums text-ink-subtle font-normal">
+                      <TD className="whitespace-nowrap tabular-nums text-ink-subtle">
                         {formatShortDate(m.createdAt)}
                       </TD>
                       <TD>
@@ -727,22 +671,6 @@ export function GoodsReceiptsPage({
                   ))
                 )}
               </TBody>
-              {filteredMovements.length > 0 && (
-                <TFoot>
-                  <tr>
-                    <td colSpan={5} className="text-ink-subtle">
-                      Summary · {filteredMovements.length}{' '}
-                      {filteredMovements.length === 1 ? 'movement' : 'movements'}
-                    </td>
-                    <td className="text-right tabular-nums font-medium text-success">
-                      +{formatQuantity(
-                        filteredMovements.reduce((s, m) => s + Number(m.quantity || 0), 0)
-                      )}
-                    </td>
-                    <td colSpan={2} />
-                  </tr>
-                </TFoot>
-              )}
             </Table>
           )}
         </div>

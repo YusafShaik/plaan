@@ -1,8 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { X } from 'lucide-react'
-import { Modal } from '../../components/ui/Modal'
+import { Modal, ModalHeader, ModalFooter } from '../../components/ui/Modal'
 import { Button } from '../../components/ui/Button'
-import { Input } from '../../components/ui/Input'
+import { Input, Textarea } from '../../components/ui/Input'
 import { Select } from '../../components/ui/Select'
 import { DateField } from '../../components/ui/DateField'
 import { Alert } from '../../components/ui/Alert'
@@ -68,53 +67,58 @@ export function CreateMaintenanceWorkOrderModal({
     let mounted = true
     if (!isOpen) return
 
-    setError(null)
-    setIsLoading(true)
-    setMaintenanceType(defaultPlan ? 'PREVENTIVE' : defaultType)
-    setWorkOrderDate(todayIso())
-    setPriority('MEDIUM')
-    setAssignedTo('')
-    setBreakdownDate(todayIso())
-    setBreakdownTime('10:00')
-    setProblemDescription('')
-    setNotes('')
-    setPlanId(defaultPlan?.id ?? '')
-    setEquipmentId(defaultPlan?.equipmentId ?? defaultEquipmentId ?? '')
+    const timer = window.setTimeout(() => {
+      setError(null)
+      setIsLoading(true)
+      setMaintenanceType(defaultPlan ? 'PREVENTIVE' : defaultType)
+      setWorkOrderDate(todayIso())
+      setPriority('MEDIUM')
+      setAssignedTo('')
+      setBreakdownDate(todayIso())
+      setBreakdownTime('10:00')
+      setProblemDescription('')
+      setNotes('')
+      setPlanId(defaultPlan?.id ?? '')
+      setEquipmentId(defaultPlan?.equipmentId ?? defaultEquipmentId ?? '')
 
-    const loadEquipment = maintenanceService.getEquipment({ recordStatus: 'ACTIVE', size: 200 })
-    const loadPlans = maintenanceService.getMaintenancePlans({ status: 'ACTIVE', size: 200 })
-    const loadNext = maintenanceService.getNextWorkOrderNumber()
+      const loadEquipment = maintenanceService.getEquipment({ recordStatus: 'ACTIVE', size: 200 })
+      const loadPlans = maintenanceService.getMaintenancePlans({ status: 'ACTIVE', size: 200 })
+      const loadNext = maintenanceService.getNextWorkOrderNumber()
 
-    Promise.all([loadEquipment, loadPlans, loadNext])
-      .then(([equipPage, planPage, next]) => {
-        if (!mounted) return
-        setEquipmentOptions(equipPage.content)
-        setPlanOptions(planPage.content)
-        setWorkOrderNumber(next.nextCode)
-        if (defaultPlan) {
-          setPlanId(defaultPlan.id)
-          setEquipmentId(defaultPlan.equipmentId)
-          setMaintenanceType('PREVENTIVE')
-        } else if (defaultEquipmentId) {
-          setEquipmentId(defaultEquipmentId)
-        }
-      })
-      .catch((err: unknown) => {
-        if (mounted) setError(err instanceof Error ? err.message : 'Failed to load form data')
-      })
-      .finally(() => {
-        if (mounted) setIsLoading(false)
-      })
+      Promise.all([loadEquipment, loadPlans, loadNext])
+        .then(([equipPage, planPage, next]) => {
+          if (!mounted) return
+          setEquipmentOptions(equipPage.content)
+          setPlanOptions(planPage.content)
+          setWorkOrderNumber(next.nextCode)
+          if (defaultPlan) {
+            setPlanId(defaultPlan.id)
+            setEquipmentId(defaultPlan.equipmentId)
+            setMaintenanceType('PREVENTIVE')
+          } else if (defaultEquipmentId) {
+            setEquipmentId(defaultEquipmentId)
+          }
+        })
+        .catch((err: unknown) => {
+          if (mounted) setError(err instanceof Error ? err.message : 'Failed to load form data')
+        })
+        .finally(() => {
+          if (mounted) setIsLoading(false)
+        })
+    }, 0)
 
     return () => {
       mounted = false
+      window.clearTimeout(timer)
     }
   }, [isOpen, defaultType, defaultPlan, defaultEquipmentId])
 
   useEffect(() => {
     if (maintenanceType !== 'PREVENTIVE' || planId === '') return
     const plan = planOptions.find((p) => p.id === planId)
-    if (plan) setEquipmentId(plan.equipmentId)
+    if (!plan) return
+    const timer = window.setTimeout(() => setEquipmentId(plan.equipmentId), 0)
+    return () => window.clearTimeout(timer)
   }, [planId, maintenanceType, planOptions])
 
   const handleSubmit = async (e: FormEvent) => {
@@ -177,23 +181,12 @@ export function CreateMaintenanceWorkOrderModal({
       className="!max-w-[640px] max-h-[92vh] overflow-y-auto p-5 sm:p-7"
     >
       <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="flex items-start justify-between border-b border-hairline pb-3.5">
-          <div>
-            <p className="text-xs font-semibold text-ink-subtle uppercase tracking-wider mb-0.5">
-              Maintenance / Work Orders / New
-            </p>
-            <h2 className="text-xl font-semibold tracking-[-0.4px] text-ink">
-              Create Maintenance Work Order
-            </h2>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-md p-1.5 text-ink-subtle hover:bg-surface-2 hover:text-ink transition-colors cursor-pointer"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
+        <ModalHeader
+          title="Create maintenance work order"
+          subtitle="Maintenance · Work orders · New"
+          onClose={onClose}
+          disabled={isSubmitting}
+        />
 
         {error && <Alert variant="destructive">{error}</Alert>}
 
@@ -287,7 +280,6 @@ export function CreateMaintenanceWorkOrderModal({
             value={assignedTo}
             onChange={(e) => setAssignedTo(e.target.value)}
             disabled={isLoading || isSubmitting}
-            placeholder="Technician name"
           />
         </div>
 
@@ -308,48 +300,32 @@ export function CreateMaintenanceWorkOrderModal({
                 disabled={isLoading || isSubmitting}
               />
             </div>
-            <div className="w-full">
-              <div className="group relative flex min-h-[6rem] w-full flex-col justify-start px-3.5 py-2 rounded-md border bg-surface-2 border-hairline">
-                <span className="text-xs font-medium text-ink-subtle select-none leading-none">
-                  Problem Description *
-                </span>
-                <textarea
-                  rows={3}
-                  value={problemDescription}
-                  onChange={(e) => setProblemDescription(e.target.value)}
-                  disabled={isLoading || isSubmitting}
-                  placeholder="Motor stopped working during production."
-                  className="mt-1.5 w-full border-0 bg-transparent p-0 text-sm font-medium text-ink placeholder:text-ink-tertiary focus:outline-none resize-none disabled:cursor-not-allowed"
-                />
-              </div>
-            </div>
+            <Textarea
+              label="Problem description *"
+              rows={3}
+              value={problemDescription}
+              onChange={(e) => setProblemDescription(e.target.value)}
+              disabled={isLoading || isSubmitting}
+            />
           </>
         )}
 
-        <div className="w-full">
-          <div className="group relative flex min-h-[4.5rem] w-full flex-col justify-start px-3.5 py-2 rounded-md border bg-surface-2 border-hairline">
-            <span className="text-xs font-medium text-ink-subtle select-none leading-none">
-              Notes
-            </span>
-            <textarea
-              rows={2}
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              disabled={isLoading || isSubmitting}
-              placeholder="Additional information"
-              className="mt-1.5 w-full border-0 bg-transparent p-0 text-sm font-medium text-ink placeholder:text-ink-tertiary focus:outline-none resize-none disabled:cursor-not-allowed"
-            />
-          </div>
-        </div>
+        <Textarea
+          label="Notes"
+          rows={2}
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+          disabled={isLoading || isSubmitting}
+        />
 
-        <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-hairline">
+        <ModalFooter>
           <Button type="button" variant="secondary" onClick={onClose} disabled={isSubmitting}>
             Cancel
           </Button>
           <Button type="submit" variant="primary" disabled={isLoading || isSubmitting}>
             {isSubmitting ? 'Creating...' : 'Create Work Order'}
           </Button>
-        </div>
+        </ModalFooter>
       </form>
     </Modal>
   )

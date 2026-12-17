@@ -1,6 +1,6 @@
 import { useState, useEffect, type FormEvent } from 'react'
-import { Plus, X } from 'lucide-react'
-import { Modal } from '../../components/ui/Modal'
+import { Plus } from 'lucide-react'
+import { Modal, ModalHeader, ModalFooter } from '../../components/ui/Modal'
 import { Button } from '../../components/ui/Button'
 import { Input } from '../../components/ui/Input'
 import { Badge } from '../../components/ui/Badge'
@@ -91,56 +91,42 @@ export function ManageExpenseCategoriesModal({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      className="!max-w-[460px] max-h-[88vh] overflow-y-auto p-5 sm:p-6"
+      className="!max-w-[460px] max-h-[88vh] overflow-y-auto"
     >
       <div className="space-y-4">
-        <div className="flex items-start justify-between border-b border-hairline pb-3">
-          <div>
-            <h2 className="text-lg font-semibold tracking-[-0.3px] text-ink">
-              Manage categories
-            </h2>
-            <p className="mt-0.5 text-xs text-ink-subtle">
-              Add or deactivate operating expense categories.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="flex h-8 w-8 items-center justify-center rounded-md border border-hairline bg-surface-2 text-ink-subtle hover:bg-surface-2 hover:text-ink transition-colors cursor-pointer"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
+        <ModalHeader
+          title="Manage categories"
+          subtitle="Add or deactivate operating expense categories."
+          onClose={onClose}
+        />
 
         {error && <Alert variant="destructive">{error}</Alert>}
 
-        <form onSubmit={handleCreate} className="flex items-center gap-2">
+        <form onSubmit={handleCreate} className="flex items-end gap-2">
           <div className="flex-1">
             <Input
               label="New category"
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
-              placeholder="e.g. Machinery lease"
               disabled={isSaving}
             />
           </div>
-          <Button type="submit" variant="primary" size="sm" disabled={isSaving}>
+          <Button type="submit" variant="primary" size="sm" className="h-10 px-4" disabled={isSaving}>
             <Plus className="h-3.5 w-3.5" />
             Add
           </Button>
         </form>
 
-        <div className="rounded-md border border-hairline divide-y divide-hairline max-h-[320px] overflow-y-auto">
+        <div className="border-y border-hairline/70 divide-y divide-hairline/60 max-h-[320px] overflow-y-auto">
           {isLoading && categories.length === 0 ? (
-            <p className="p-4 text-xs text-ink-subtle text-center">Loading...</p>
+            <p className="py-4 text-xs text-ink-subtle text-center">Loading...</p>
           ) : categories.length === 0 ? (
-            <p className="p-4 text-xs text-ink-subtle text-center">No categories yet.</p>
+            <p className="py-4 text-xs text-ink-subtle text-center">No categories yet.</p>
           ) : (
             categories.map((cat) => (
               <div
                 key={cat.id}
-                className="flex items-center justify-between gap-3 px-3.5 py-2.5"
+                className="flex items-center justify-between gap-3 py-2.5"
               >
                 <div className="flex items-center gap-2 min-w-0">
                   <span className="text-sm font-medium text-ink truncate">{cat.name}</span>
@@ -163,11 +149,11 @@ export function ManageExpenseCategoriesModal({
           )}
         </div>
 
-        <div className="flex justify-end border-t border-hairline pt-3">
+        <ModalFooter>
           <Button type="button" variant="secondary" size="sm" onClick={onClose}>
             Done
           </Button>
-        </div>
+        </ModalFooter>
       </div>
     </Modal>
   )

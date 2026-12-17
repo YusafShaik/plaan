@@ -89,25 +89,29 @@ export function DispatchDetailsModal({
 
   return (
     <Drawer isOpen={isOpen} onClose={onClose} width="lg">
-      <div className="space-y-5">
-        <div className="flex items-start justify-between gap-4 border-b border-hairline pb-4">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h2 className="tabular-nums text-xl font-semibold tracking-[-0.4px] text-ink">
-                {dispatch.dispatchNumber}
-              </h2>
-              {dispatch.status === 'POSTED' ? (
-                <Badge variant="success">Posted</Badge>
-              ) : (
-                <Badge variant="neutral">Draft</Badge>
-              )}
-            </div>
-            <p className="mt-1 text-sm font-medium text-ink">
-              {dispatch.customerName} · Sales order {dispatch.salesOrderNumber}
-            </p>
-          </div>
+      <div className="space-y-6 pb-2">
+        <div className="flex items-center justify-between">
+          <span className="text-[12px] text-ink-tertiary">Dispatch order</span>
+          <DrawerCloseButton onClick={onClose} />
+        </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h2 className="tabular-nums text-[22px] font-normal tracking-tight text-ink">
+              {dispatch.dispatchNumber}
+            </h2>
+            {dispatch.status === 'POSTED' ? (
+              <Badge variant="success" size="sm">Posted</Badge>
+            ) : (
+              <Badge variant="neutral" size="sm">Draft</Badge>
+            )}
+          </div>
+          <p className="text-sm text-ink-subtle">
+            <span className="font-medium text-ink">{dispatch.customerName}</span>
+            {' · '}Sales order {dispatch.salesOrderNumber}
+          </p>
+
+          <div className="flex flex-wrap items-center gap-2 pt-1">
             {dispatch.status === 'DRAFT' && (
               <>
                 <Button
@@ -115,7 +119,7 @@ export function DispatchDetailsModal({
                   variant="secondary"
                   size="sm"
                   disabled={isSubmitting}
-                  className="text-destructive hover:text-destructive"
+                  className="text-destructive hover:bg-destructive-soft"
                   onClick={() => void handleDelete()}
                 >
                   <Trash2 className="h-3.5 w-3.5" />
@@ -160,90 +164,63 @@ export function DispatchDetailsModal({
               <Download className="h-3.5 w-3.5 text-ink-subtle" />
               Challan PDF
             </Button>
-
-            <DrawerCloseButton onClick={onClose} />
           </div>
         </div>
 
         {error && <Alert variant="destructive">{error}</Alert>}
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 rounded-md border border-hairline bg-surface-2 p-3.5">
-          <div>
-            <p className="text-xs font-medium text-ink-subtle">Dispatch date</p>
-            <p className="mt-1 text-sm font-semibold tabular-nums text-ink">
-              {formatShortDate(dispatch.dispatchDate)}
-            </p>
+        <div className="divide-y divide-hairline/60 border-y border-hairline/60 text-[13px]">
+          <div className="flex items-center justify-between py-2.5 gap-4">
+            <span className="text-ink-subtle">Dispatch date</span>
+            <span className="tabular-nums text-ink">{formatShortDate(dispatch.dispatchDate)}</span>
           </div>
-          <div>
-            <p className="text-xs font-medium text-ink-subtle">Sales order</p>
-            <p className="mt-1 text-sm font-medium tabular-nums text-ink">
-              {dispatch.salesOrderNumber}
-            </p>
+          <div className="flex items-center justify-between py-2.5 gap-4">
+            <span className="text-ink-subtle">Dispatch warehouse</span>
+            <span className="font-medium text-ink">{dispatch.dispatchWarehouseName}</span>
           </div>
-          <div>
-            <p className="text-xs font-medium text-ink-subtle">Dispatch warehouse</p>
-            <p className="mt-1 text-sm font-semibold text-ink truncate">
-              {dispatch.dispatchWarehouseName}
-            </p>
-          </div>
-          <div>
-            <p className="text-xs font-medium text-ink-subtle">Total dispatched</p>
-            <p className="mt-1 text-sm font-semibold tabular-nums text-ink">
+          <div className="flex items-center justify-between py-2.5 gap-4">
+            <span className="text-ink-subtle">Total dispatched</span>
+            <span className="font-medium tabular-nums text-ink">
               {formatQuantity(dispatch.totalQuantityDispatched)} items
-            </p>
+            </span>
           </div>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-          <div className="rounded-md border border-hairline bg-surface-2 p-3.5 space-y-1">
-            <p className="font-medium text-ink-subtle">Shipping address</p>
-            <p className="text-ink whitespace-pre-wrap">
-              {dispatch.shippingAddress || 'No shipping address specified.'}
-            </p>
-          </div>
-
-          <div className="rounded-md border border-hairline bg-surface-2 p-3.5 space-y-1">
-            <p className="font-medium text-ink-subtle">Transport details</p>
-            {hasTransportDetails ? (
-              <div className="space-y-0.5 text-ink">
-                <p>
-                  <span className="text-ink-subtle">Carrier:</span>{' '}
-                  {dispatch.transporterName || '—'}
-                </p>
-                <p>
-                  <span className="text-ink-subtle">Vehicle:</span>{' '}
-                  <span className="tabular-nums">{dispatch.vehicleNumber || '—'}</span>
-                </p>
-                <p>
-                  <span className="text-ink-subtle">LR / Ref:</span>{' '}
-                  <span className="tabular-nums">{dispatch.transportReference || '—'}</span>
-                </p>
-                <p>
-                  <span className="text-ink-subtle">Freight:</span>{' '}
-                  <span className="tabular-nums">
-                    {dispatch.freightAmount != null
-                      ? formatMoney(dispatch.freightAmount, currency)
-                      : '—'}
-                  </span>
-                </p>
-              </div>
-            ) : (
-              <p className="text-ink-subtle">No carrier details recorded.</p>
-            )}
-          </div>
+          {dispatch.shippingAddress && (
+            <div className="flex items-start justify-between py-2.5 gap-4">
+              <span className="text-ink-subtle shrink-0">Shipping address</span>
+              <span className="text-ink text-right whitespace-pre-wrap">
+                {dispatch.shippingAddress}
+              </span>
+            </div>
+          )}
+          {hasTransportDetails && (
+            <div className="flex items-start justify-between py-2.5 gap-4">
+              <span className="text-ink-subtle shrink-0">Transport</span>
+              <span className="text-ink text-right">
+                {[
+                  dispatch.transporterName,
+                  dispatch.vehicleNumber,
+                  dispatch.transportReference && `LR ${dispatch.transportReference}`,
+                  dispatch.freightAmount != null &&
+                    `Freight ${formatMoney(dispatch.freightAmount, currency)}`,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </span>
+            </div>
+          )}
         </div>
 
         <section className="space-y-2.5">
-          <h3 className="text-sm font-semibold text-ink">Dispatched items</h3>
-          <Table tableClassName="table-fixed">
+          <h3 className="text-[12.5px] font-medium text-ink-subtle">Dispatched items</h3>
+          <Table variant="list" bare>
             <THead>
               <tr>
-                <TH className="w-[36%]">Item</TH>
-                <TH className="w-[12%] text-right">Ordered</TH>
-                <TH className="w-[15%] text-right">Prev. dispatched</TH>
-                <TH className="w-[14%] text-right">This dispatch</TH>
-                <TH className="w-[13%] text-right">Remaining</TH>
-                <TH className="w-[10%] pl-4">UOM</TH>
+                <TH>Item</TH>
+                <TH className="text-right">Ordered</TH>
+                <TH className="text-right">Prev. dispatched</TH>
+                <TH className="text-right">This dispatch</TH>
+                <TH className="text-right">Remaining</TH>
+                <TH className="pl-4">UOM</TH>
               </tr>
             </THead>
             <TBody>
@@ -251,21 +228,21 @@ export function DispatchDetailsModal({
                 <TR key={it.id}>
                   <TD>
                     <p className="font-medium text-ink truncate">{it.itemName}</p>
-                    <p className="text-ref text-ink-subtle">{it.itemCode}</p>
+                    <p className="text-xs text-ref text-ink-tertiary">{it.itemCode}</p>
                   </TD>
-                  <TD className="text-right tabular-nums text-ink-subtle">
+                  <TD className="text-right text-xs tabular-nums text-ink-subtle whitespace-nowrap">
                     {formatQuantity(it.orderedQuantity)}
                   </TD>
-                  <TD className="text-right tabular-nums text-ink-subtle">
+                  <TD className="text-right text-xs tabular-nums text-ink-subtle whitespace-nowrap">
                     {formatQuantity(it.previouslyDispatchedQuantity)}
                   </TD>
-                  <TD className="text-right tabular-nums font-medium text-success">
+                  <TD className="text-right text-xs tabular-nums font-medium text-success whitespace-nowrap">
                     {formatQuantity(it.dispatchQuantity)}
                   </TD>
-                  <TD className="text-right tabular-nums text-ink-subtle">
+                  <TD className="text-right text-xs tabular-nums text-ink-subtle whitespace-nowrap">
                     {formatQuantity(it.remainingQuantity)}
                   </TD>
-                  <TD className="pl-4 text-xs text-ink-subtle uppercase">
+                  <TD className="pl-4 text-xs text-ink-subtle uppercase whitespace-nowrap">
                     {it.unitOfMeasure}
                   </TD>
                 </TR>
@@ -275,9 +252,9 @@ export function DispatchDetailsModal({
         </section>
 
         {dispatch.notes && (
-          <div className="rounded-md border border-hairline bg-surface-2 p-3.5">
-            <p className="text-xs font-medium text-ink-subtle mb-1">Notes</p>
-            <p className="text-sm text-ink whitespace-pre-wrap">{dispatch.notes}</p>
+          <div className="space-y-1 pt-2 border-t border-hairline/60">
+            <p className="text-[12px] text-ink-tertiary">Notes</p>
+            <p className="text-[13px] text-ink whitespace-pre-wrap">{dispatch.notes}</p>
           </div>
         )}
       </div>

@@ -281,27 +281,23 @@ export function CreateLeadModal({
             label="Company name *"
             value={companyName}
             onChange={(e) => setCompanyName(e.target.value)}
-            placeholder="e.g. Deccan Precision Components"
             autoFocus
           />
           <Input
             label="Contact person"
             value={contactPerson}
             onChange={(e) => setContactPerson(e.target.value)}
-            placeholder="e.g. Vikram Mehta"
           />
           <Input
             label="Phone *"
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
-            placeholder="+91 98201 44510"
           />
           <Input
             label="Email *"
             type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="buyer@company.com"
           />
           <Select
             label="Source"
@@ -314,7 +310,7 @@ export function CreateLeadModal({
             value={ownerId}
             options={ownerOptions}
             onChange={setOwnerId}
-            placeholder="Assign owner..."
+            placeholder="Select owner"
           />
           <Input
             label={`Estimated value (${currency})`}
@@ -323,13 +319,11 @@ export function CreateLeadModal({
             min="0"
             value={estimatedValue}
             onChange={(e) => setEstimatedValue(e.target.value)}
-            placeholder="0.00"
           />
           <Input
             label="GSTIN / Tax ID"
             value={taxId}
             onChange={(e) => setTaxId(e.target.value)}
-            placeholder="Optional tax identifier"
           />
           <DateField
             label="Next follow-up date"
@@ -345,26 +339,22 @@ export function CreateLeadModal({
             label="Next action note"
             value={nextActionNote}
             onChange={(e) => setNextActionNote(e.target.value)}
-            placeholder="e.g. Send revised MOQ quote"
             className="sm:col-span-2"
           />
           <Input
             label="Billing address"
             value={billingAddress}
             onChange={(e) => setBillingAddress(e.target.value)}
-            placeholder="Street, city, industrial estate..."
           />
           <Input
             label="Shipping address"
             value={shippingAddress}
             onChange={(e) => setShippingAddress(e.target.value)}
-            placeholder="Delivery site address"
           />
           <Input
             label="Requirement notes"
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
-            placeholder="Specs, MOQ, payment terms, delivery window..."
             className="sm:col-span-2"
           />
         </div>
@@ -390,7 +380,7 @@ export function CreateLeadModal({
           </div>
 
           {leadItems.length > 0 && (
-            <Table variant="grid">
+            <Table variant="list" bare>
               <THead>
                 <tr>
                   <TH className="w-[34%]">Catalog SKU</TH>
@@ -474,7 +464,7 @@ export function CreateLeadModal({
         </div>
 
         <ModalFooter>
-          <Button type="button" variant="outline" onClick={onClose} disabled={isSubmitting}>
+          <Button type="button" variant="secondary" onClick={onClose} disabled={isSubmitting}>
             Cancel
           </Button>
           <Button type="submit" variant="primary" disabled={isSubmitting}>

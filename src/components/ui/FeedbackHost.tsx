@@ -90,37 +90,26 @@ export function FeedbackHost() {
       <Modal
         isOpen={Boolean(confirmReq)}
         onClose={() => closeConfirm(false)}
-        className="max-w-[440px]"
+        className="max-w-[420px]"
       >
         {confirmReq && (
           <div className="space-y-4">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h2 className="text-base font-semibold tracking-tight text-ink">
-                  {confirmReq.title}
-                </h2>
-                {confirmReq.description && (
-                  <p className="mt-1.5 text-sm text-ink-subtle">
-                    {confirmReq.description}
-                  </p>
-                )}
-              </div>
-              <button
-                type="button"
-                onClick={() => closeConfirm(false)}
-                className="rounded-md p-1.5 text-ink-subtle hover:bg-surface-3 hover:text-ink cursor-pointer"
-                aria-label="Close dialog"
-              >
-                <X className="h-4 w-4" />
-              </button>
+            <div>
+              <h2 className="text-[18px] leading-[1.35] font-medium tracking-[-0.015em] text-ink">
+                {confirmReq.title}
+              </h2>
+              {confirmReq.description && (
+                <p className="mt-1.5 text-[13px] leading-relaxed text-ink-subtle">
+                  {confirmReq.description}
+                </p>
+              )}
             </div>
-            <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-hairline">
-              <Button variant="secondary" size="sm" onClick={() => closeConfirm(false)}>
+            <div className="flex items-center justify-end gap-2.5 pt-2">
+              <Button variant="secondary" onClick={() => closeConfirm(false)}>
                 {confirmReq.cancelLabel || 'Cancel'}
               </Button>
               <Button
                 variant={confirmReq.variant === 'primary' ? 'primary' : 'destructive'}
-                size="sm"
                 onClick={() => closeConfirm(true)}
                 autoFocus
               >

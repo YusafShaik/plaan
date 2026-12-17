@@ -1,15 +1,8 @@
 import { useState, useEffect, useCallback, type ReactNode } from 'react'
 import {
-  Activity,
-  Building2,
-  Calendar,
   CheckCircle2,
-  CircleDollarSign,
-  CreditCard,
   Edit,
   Eye,
-  FileText,
-  Hash,
   MoreHorizontal,
   RefreshCw,
   RotateCcw,
@@ -18,13 +11,13 @@ import {
 } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { SearchInput } from '../../components/ui/Input'
+import { FilterToolbar } from '../../components/ui/FilterToolbar'
 import { SummaryStrip } from '../../components/ui/SummaryStrip'
 import { Badge } from '../../components/ui/Badge'
 import {
   Table,
   THead,
   TBody,
-  TFoot,
   TR,
   TH,
   TD,
@@ -35,7 +28,6 @@ import { Alert } from '../../components/ui/Alert'
 import { useAuth } from '../../hooks/useAuth'
 import { formatMoney, formatShortDate } from '../../lib/format'
 import { confirmAction, toast } from '../../lib/feedback'
-import { cn } from '../../lib/cn'
 import { PAYMENT_METHOD_LABELS, POST_STATUS_FILTERS } from './financeHelpers'
 import type { PaymentMethod } from '../../types/finance'
 import type { PageResponse } from '../../types/masterData'
@@ -242,26 +234,12 @@ export function SettlementListPage<T>({
           placeholder={searchPlaceholder}
         />
 
-        <div className="flex flex-wrap items-center gap-1.5">
-          {POST_STATUS_FILTERS.map((pill) => {
-            const active = statusFilter === pill.value
-            return (
-              <button
-                key={pill.label}
-                type="button"
-                onClick={() => setStatusFilter(pill.value)}
-                className={cn(
-                  'h-8 px-3 rounded-md text-xs font-medium border transition-colors cursor-pointer whitespace-nowrap',
-                  active
-                    ? 'bg-surface-3 text-ink border-hairline-strong'
-                    : 'bg-surface-1 text-ink-subtle border-hairline hover:text-ink hover:bg-surface-2'
-                )}
-              >
-                {pill.label}
-              </button>
-            )
-          })}
-        </div>
+        <FilterToolbar
+          label="Status"
+          options={POST_STATUS_FILTERS.map((p) => ({ id: p.value, label: p.label }))}
+          value={statusFilter}
+          onChange={(id) => setStatusFilter(id as '' | 'POSTED' | 'DRAFT')}
+        />
 
         {hasFilters && (
           <Button variant="ghost" size="sm" onClick={clearFilters}>
@@ -274,101 +252,93 @@ export function SettlementListPage<T>({
       {error && <Alert variant="destructive">{error}</Alert>}
 
       <SummaryStrip
-        variant="cards"
         items={[
           {
             label: 'Total records',
             value: pageData?.totalElements ?? rows.length,
             hint: `${rows.length} shown on page`,
+            info: 'Total settlement records matching your active search and filters.',
           },
           {
-            label: 'Posted',
+            label: 'Posted (page)',
             value: rows.filter((r) => toRow(r).status === 'POSTED').length,
             tone: 'success',
-            hint: 'Invoices updated',
+            hint: 'Applied to invoices',
+            info: 'Posted settlements on this page whose amounts have reduced invoice balances.',
           },
           {
-            label: 'Drafts',
+            label: 'Drafts (page)',
             value: rows.filter((r) => toRow(r).status === 'DRAFT').length,
             hint: 'Pending post',
+            info: 'Draft entries on this page not yet applied to invoice balances.',
           },
           {
-            label: 'Page total settled',
+            label: 'Total settled (page)',
             value: formatMoney(
               rows.reduce((sum, r) => sum + (toRow(r).amount ?? 0), 0),
               currency
             ),
             tone: 'info',
-            hint: 'Current view volume',
+            hint: 'Sum on this page',
+            info: 'Combined settlement value across the records visible on this page.',
           },
         ]}
       />
 
-      <div className="rounded-lg border border-hairline bg-surface-1 overflow-visible">
-        <Table
-          variant="grid"
-          className="border-0 rounded-none shadow-none bg-transparent overflow-visible"
-          tableClassName="table-fixed"
-        >
-          <THead>
-            <tr>
-              <TH className="w-10 text-center">#</TH>
-              <TH className="w-[12%]" icon={<Hash />}>{numberHeader}</TH>
-              <TH className="w-[12%]" icon={<FileText />}>Invoice</TH>
-              <TH className="w-[21%]" icon={<Building2 />}>{partyHeader}</TH>
-              <TH className="w-[10%]" icon={<Calendar />}>Date</TH>
-              {showPaymentColumn && (
-                <TH className="w-[11%]" icon={<CreditCard />}>Method</TH>
-              )}
-              <TH className="w-[12%] text-right" icon={<CircleDollarSign />}>Amount</TH>
-              <TH className="w-[10%]" icon={<Activity />}>Status</TH>
-              <TH className="w-[11%] text-right">Actions</TH>
-            </tr>
-          </THead>
-          <TBody>
-            {isLoading && rows.length === 0 ? (
-              <TR>
-                <TD colSpan={showPaymentColumn ? 9 : 8} className="py-16 text-center text-ink-subtle">
-                  <RefreshCw className="h-4 w-4 animate-spin mx-auto mb-2 text-ink" />
-                  Loading {itemLabel}...
-                </TD>
-              </TR>
-            ) : rows.length === 0 ? (
-              <TR>
-                <TD colSpan={showPaymentColumn ? 9 : 8} className="p-0">
-                  <TableEmptyState
-                    icon={<Wallet className="h-5 w-5" />}
-                    title={emptyTitle}
-                    description={
-                      hasFilters
-                        ? `No ${itemLabel} match your current search or status filter.`
-                        : emptyDescription
-                    }
-                    action={
-                      hasFilters ? (
-                        <Button variant="secondary" size="sm" onClick={clearFilters}>
-                          <RotateCcw className="h-3.5 w-3.5" />
-                          Reset filters
-                        </Button>
-                      ) : undefined
-                    }
-                  />
-                </TD>
-              </TR>
-            ) : (
-              rows.map((raw, idx) => {
-                const row = toRow(raw)
-                const isPosted = row.status === 'POSTED'
-                const isBusy = processingId === row.id
+      <Table variant="list" bare className="overflow-visible">
+        <THead>
+          <tr>
+            <TH className="w-[13%]">{numberHeader}</TH>
+            <TH className="w-[13%]">Invoice</TH>
+            <TH className="w-[22%]">{partyHeader}</TH>
+            <TH className="w-[11%]">Date</TH>
+            {showPaymentColumn && <TH className="w-[11%]">Method</TH>}
+            <TH className="w-[12%] text-right">Amount</TH>
+            <TH className="w-[10%]">Status</TH>
+            <TH className="w-[11%] text-right" aria-label="Actions" />
+          </tr>
+        </THead>
+        <TBody>
+          {isLoading && rows.length === 0 ? (
+            <TR>
+              <TD colSpan={showPaymentColumn ? 8 : 7} className="py-16 text-center text-ink-subtle">
+                <RefreshCw className="h-4 w-4 animate-spin mx-auto mb-2 text-ink" />
+                Loading {itemLabel}...
+              </TD>
+            </TR>
+          ) : rows.length === 0 ? (
+            <TR className="hover:bg-transparent">
+              <TD colSpan={showPaymentColumn ? 8 : 7} className="p-0">
+                <TableEmptyState
+                  icon={<Wallet className="h-5 w-5" />}
+                  title={emptyTitle}
+                  description={
+                    hasFilters
+                      ? `No ${itemLabel} match your current search or status filter.`
+                      : emptyDescription
+                  }
+                  action={
+                    hasFilters ? (
+                      <Button variant="secondary" size="sm" onClick={clearFilters}>
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        Reset filters
+                      </Button>
+                    ) : undefined
+                  }
+                />
+              </TD>
+            </TR>
+          ) : (
+            rows.map((raw) => {
+              const row = toRow(raw)
+              const isPosted = row.status === 'POSTED'
+              const isBusy = processingId === row.id
 
-                return (
-                  <TR key={row.id} clickable onClick={() => openDetails(raw)}>
-                    <TD className="text-center font-mono text-[11px] text-ink-tertiary">
-                      {currentPage * 10 + idx + 1}
-                    </TD>
-                    <TD>
-                      <span className="text-ref-link">{row.number}</span>
-                    </TD>
+              return (
+                <TR key={row.id} clickable onClick={() => openDetails(raw)}>
+                  <TD className="whitespace-nowrap">
+                    <span className="text-ref-link">{row.number}</span>
+                  </TD>
                     <TD>
                       <span className="text-ref text-ink">{row.invoiceNumber}</span>
                     </TD>
@@ -478,23 +448,6 @@ export function SettlementListPage<T>({
               })
             )}
           </TBody>
-          {rows.length > 0 && (
-            <TFoot>
-              <tr>
-                <TD colSpan={6} className="text-xs text-ink-subtle">
-                  Page summary · {rows.length} {itemLabel}
-                </TD>
-                <TD className="text-right tabular-nums font-semibold text-ink">
-                  {formatMoney(
-                    rows.reduce((s, r) => s + (toRow(r).amount ?? 0), 0),
-                    currency,
-                    2
-                  )}
-                </TD>
-                <TD colSpan={2} />
-              </tr>
-            </TFoot>
-          )}
         </Table>
 
         {pageData && (
@@ -512,7 +465,6 @@ export function SettlementListPage<T>({
             onPageChange={(nextPage) => loadRows(nextPage)}
           />
         )}
-      </div>
 
       {renderModals({
         isCreateOpen,

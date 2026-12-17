@@ -190,31 +190,31 @@ export function LeadDetailsDrawer({
 
   return (
     <Drawer isOpen={isOpen} onClose={onClose} width="lg">
-      <div className="space-y-6">
-        {/* Header */}
-        <div className="flex items-start justify-between gap-4 border-b border-hairline pb-4">
-          <div className="min-w-0 space-y-1.5">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <span className="text-ref text-ink-subtle">{currentLead.leadCode}</span>
-              <Badge variant={badge.variant}>{badge.label}</Badge>
-              {currentLead.source && (
-                <span className="text-xs text-ink-subtle">{currentLead.source.replace('_', ' ')}</span>
-              )}
-            </div>
-            <h2 className="text-xl font-semibold tracking-[-0.4px] text-ink truncate">
-              {currentLead.companyName}
-            </h2>
-            {currentLead.contactPerson && (
-              <p className="text-xs text-ink-subtle">Contact: {currentLead.contactPerson}</p>
-            )}
+      <div className="space-y-6 pb-2">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2 text-[12px] text-ink-tertiary">
+            <span className="tabular-nums">{currentLead.leadCode}</span>
+            {currentLead.source && <span>· {currentLead.source.replace('_', ' ')}</span>}
           </div>
           <DrawerCloseButton onClick={onClose} />
+        </div>
+
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h2 className="text-[22px] font-normal tracking-tight text-ink truncate">
+              {currentLead.companyName}
+            </h2>
+            <Badge variant={badge.variant} size="sm">{badge.label}</Badge>
+          </div>
+          {currentLead.contactPerson && (
+            <p className="text-xs text-ink-subtle">Contact: {currentLead.contactPerson}</p>
+          )}
         </div>
 
         {actionError && <Alert variant="destructive">{actionError}</Alert>}
 
         {/* Actions Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-hairline bg-surface-2 p-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 py-2 border-y border-hairline/60">
           {!isClosed ? (
             <>
               <div className="w-44">
@@ -322,7 +322,7 @@ export function LeadDetailsDrawer({
         {showLostForm && !isClosed && (
           <form
             onSubmit={handleMarkLost}
-            className="rounded-lg border border-destructive/30 bg-surface-2 p-4 space-y-3"
+            className="border-y border-hairline/70 py-4 space-y-3"
           >
             <p className="text-xs font-medium text-ink">Close lead as Lost</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -340,7 +340,7 @@ export function LeadDetailsDrawer({
               />
             </div>
             <div className="flex justify-end gap-2">
-              <Button type="button" variant="outline" size="sm" onClick={() => setShowLostForm(false)}>
+              <Button type="button" variant="secondary" size="sm" onClick={() => setShowLostForm(false)}>
                 Cancel
               </Button>
               <Button type="submit" variant="destructive" size="sm" disabled={isBusy}>
@@ -351,68 +351,68 @@ export function LeadDetailsDrawer({
         )}
 
         {/* Key Details */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 rounded-lg border border-hairline bg-surface-2/60 p-4 text-xs">
+        <dl className="grid grid-cols-2 sm:grid-cols-4 gap-x-5 gap-y-4 border-y border-hairline/70 py-4 text-xs">
           <div>
-            <p className="text-ink-subtle">Owner</p>
-            <p className="mt-1 font-medium text-ink flex items-center gap-1.5">
+            <dt className="text-ink-tertiary">Owner</dt>
+            <dd className="mt-1 font-medium text-ink flex items-center gap-1.5">
               <UserCheck className="h-3.5 w-3.5 text-ink-subtle" />
               <span className="truncate">{currentLead.ownerName}</span>
-            </p>
+            </dd>
           </div>
           <div>
-            <p className="text-ink-subtle">Est. value</p>
-            <p className="mt-1 font-medium text-ink tabular-nums">
+            <dt className="text-ink-tertiary">Est. value</dt>
+            <dd className="mt-1 font-medium text-ink tabular-nums">
               {currentLead.estimatedValue != null
                 ? formatMoney(currentLead.estimatedValue, currency)
                 : '—'}
-            </p>
+            </dd>
           </div>
           <div>
-            <p className="text-ink-subtle">Next follow-up</p>
-            <p className="mt-1 font-medium text-ink tabular-nums flex items-center gap-1.5">
+            <dt className="text-ink-tertiary">Next follow-up</dt>
+            <dd className="mt-1 font-medium text-ink tabular-nums flex items-center gap-1.5">
               <Calendar className="h-3.5 w-3.5 text-ink-subtle" />
               <span>
                 {currentLead.nextFollowUpDate ? formatShortDate(currentLead.nextFollowUpDate) : '—'}
               </span>
-            </p>
+            </dd>
           </div>
           <div>
-            <p className="text-ink-subtle">Expected close</p>
-            <p className="mt-1 font-medium text-ink tabular-nums">
+            <dt className="text-ink-tertiary">Expected close</dt>
+            <dd className="mt-1 font-medium text-ink tabular-nums">
               {currentLead.expectedCloseDate ? formatShortDate(currentLead.expectedCloseDate) : '—'}
-            </p>
+            </dd>
           </div>
           {currentLead.phone && (
             <div className="col-span-2">
-              <p className="text-ink-subtle">Phone</p>
-              <p className="mt-1 text-ink flex items-center gap-1.5">
+              <dt className="text-ink-tertiary">Phone</dt>
+              <dd className="mt-1 text-ink flex items-center gap-1.5">
                 <Phone className="h-3.5 w-3.5 text-ink-subtle" />
                 <span>{currentLead.phone}</span>
-              </p>
+              </dd>
             </div>
           )}
           {currentLead.email && (
             <div className="col-span-2">
-              <p className="text-ink-subtle">Email</p>
-              <p className="mt-1 text-ink flex items-center gap-1.5 truncate">
+              <dt className="text-ink-tertiary">Email</dt>
+              <dd className="mt-1 text-ink flex items-center gap-1.5 truncate">
                 <Mail className="h-3.5 w-3.5 text-ink-subtle shrink-0" />
                 <span className="truncate">{currentLead.email}</span>
-              </p>
+              </dd>
             </div>
           )}
           {currentLead.nextActionNote && (
-            <div className="col-span-2 sm:col-span-4 border-t border-hairline pt-2.5">
-              <p className="text-ink-subtle">Next action</p>
-              <p className="mt-0.5 text-ink">{currentLead.nextActionNote}</p>
+            <div className="col-span-2 sm:col-span-4 border-t border-hairline/60 pt-3">
+              <dt className="text-ink-tertiary">Next action</dt>
+              <dd className="mt-0.5 text-ink">{currentLead.nextActionNote}</dd>
             </div>
           )}
           {currentLead.notes && (
-            <div className="col-span-2 sm:col-span-4 border-t border-hairline pt-2.5">
-              <p className="text-ink-subtle">Requirement notes</p>
-              <p className="mt-0.5 text-ink whitespace-pre-wrap">{currentLead.notes}</p>
+            <div className="col-span-2 sm:col-span-4 border-t border-hairline/60 pt-3">
+              <dt className="text-ink-tertiary">Requirement notes</dt>
+              <dd className="mt-0.5 text-ink whitespace-pre-wrap">{currentLead.notes}</dd>
             </div>
           )}
-        </div>
+        </dl>
 
         <CustomFieldsReadOnly entityType="LEAD" values={currentLead.customFields} />
 
@@ -422,7 +422,7 @@ export function LeadDetailsDrawer({
             <h3 className="text-xs font-medium uppercase tracking-wide text-ink-subtle">
               Interested items ({currentLead.items.length})
             </h3>
-            <Table variant="grid">
+            <Table variant="list" bare>
               <THead>
                 <tr>
                   <TH>Item</TH>
@@ -462,7 +462,7 @@ export function LeadDetailsDrawer({
 
           <form
             onSubmit={handleLogActivity}
-            className="rounded-lg border border-hairline bg-surface-2 p-3 space-y-2.5"
+            className="border-t border-hairline/70 pt-3 space-y-2.5"
           >
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
               <div className="sm:col-span-3">
@@ -502,12 +502,12 @@ export function LeadDetailsDrawer({
             </div>
           </form>
 
-          <div className="divide-y divide-hairline rounded-lg border border-hairline bg-surface-1">
+          <div className="divide-y divide-hairline/60 border-t border-hairline/70">
             {(!currentLead.activities || currentLead.activities.length === 0) ? (
-              <p className="p-4 text-xs text-ink-subtle text-center">No activities recorded yet.</p>
+              <p className="py-5 text-xs text-ink-subtle text-center">No activities recorded yet.</p>
             ) : (
               currentLead.activities.map((act) => (
-                <div key={act.id} className="p-3.5 space-y-1">
+                <div key={act.id} className="py-3 space-y-1">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <Badge variant="neutral" size="sm" dot={false}>

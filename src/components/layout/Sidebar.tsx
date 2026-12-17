@@ -15,15 +15,11 @@ import {
   GitBranch,
   Settings,
   Users,
-  LogOut,
-  Search,
-  Moon,
-  Sun,
   X,
+  Terminal,
 } from 'lucide-react'
 import { NavItem } from './NavItem'
 import { useAuth } from '../../hooks/useAuth'
-import { useThemeMode } from '../../hooks/useThemeMode'
 import {
   canAccessFlowStudio,
   canUseApprovals,
@@ -41,17 +37,18 @@ export interface SidebarProps {
   onMobileClose?: () => void
 }
 
+/** Existing Plan M modules only — no invented product modes. */
 const NAV_GROUPS = [
   {
-    label: 'Overview',
+    label: null as string | null,
     items: [
-      { id: 'dashboard', label: 'Dashboard', icon: LayoutGrid, shortcut: 'G D' },
-      { id: 'approvals', label: 'Approvals', icon: ClipboardCheck, shortcut: 'G V' },
+      { id: 'dashboard', label: 'Home', icon: LayoutGrid, shortcut: 'G D' },
+      { id: 'approvals', label: 'Tasks', icon: ClipboardCheck, shortcut: 'G V' },
       { id: 'reports', label: 'Reports', icon: BarChart3, shortcut: 'G R' },
     ],
   },
   {
-    label: 'Supply & Production',
+    label: 'Operations',
     items: [
       { id: 'procurement', label: 'Procurement', icon: ShoppingCart, shortcut: 'G P' },
       { id: 'inventory', label: 'Inventory', icon: Package, shortcut: 'G I' },
@@ -60,9 +57,9 @@ const NAV_GROUPS = [
     ],
   },
   {
-    label: 'Revenue & Assets',
+    label: 'Revenue',
     items: [
-      { id: 'crm', label: 'Leads & CRM', icon: Target, shortcut: 'G C' },
+      { id: 'crm', label: 'Leads', icon: Target, shortcut: 'G C' },
       { id: 'sales', label: 'Sales', icon: CircleDollarSign, shortcut: 'G S' },
       { id: 'dispatch', label: 'Dispatch', icon: Truck, shortcut: 'G L' },
       { id: 'finance', label: 'Finance', icon: Wallet, shortcut: 'G F' },
@@ -71,10 +68,15 @@ const NAV_GROUPS = [
   },
   {
     label: 'Directory',
-    items: [{ id: 'master-data', label: 'Master Data', icon: Database, shortcut: 'G A' }],
+    items: [{ id: 'master-data', label: 'Master data', icon: Database, shortcut: 'G A' }],
   },
 ]
 
+/**
+ * Production sidebar — org header, soft active pills, quiet section labels.
+ * Design-system playground is intentionally not listed (dev-only route).
+ * @see https://mobbin.com/screens/d575358b-679b-4d52-aa98-5026970291b3
+ */
 export function Sidebar({
   activeTab,
   onTabChange,
@@ -82,14 +84,12 @@ export function Sidebar({
   mobileOpen = false,
   onMobileClose,
 }: SidebarProps) {
-  const { user, organization, orgConfig, logout } = useAuth()
-  const { isDark, toggle } = useThemeMode()
+  const { user, organization, orgConfig } = useAuth()
   const isAdmin = isOrgAdminUser(user)
   const canCustomize = canAccessFlowStudio(user, orgConfig)
 
-  const userInitial = user?.fullName
-    ? user.fullName.trim().charAt(0).toUpperCase()
-    : 'U'
+  const orgName = organization?.name?.trim() || 'plaan'
+  const orgInitial = orgName.charAt(0).toUpperCase() || 'P'
 
   const handleSelect = (tabId: string) => {
     onTabChange(tabId)
@@ -97,32 +97,24 @@ export function Sidebar({
   }
 
   const content = (
-    <aside className="flex h-full w-64 shrink-0 flex-col border-r border-hairline bg-canvas p-3.5 select-none">
-      {/* Compact Brand + Workspace Header */}
-      <div className="flex items-center justify-between gap-2 px-1.5 pb-3.5">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-sm bg-primary text-primary-foreground text-xs font-semibold">
-            <svg className="h-3.5 w-3.5 fill-current" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M8.59 16.59L13.17 12 8.59 7.41 10 6l6 6-6 6-1.41-1.41z" />
-            </svg>
-          </div>
-          <div className="min-w-0">
-            <span className="block text-[14px] font-semibold tracking-[-0.2px] text-ink leading-none">
-              plaan
-            </span>
-            {organization && (
-              <span className="mt-0.5 block truncate text-xs text-ink-subtle">
-                {organization.name}
-              </span>
-            )}
-          </div>
+    <aside className="flex h-full w-[224px] shrink-0 flex-col border-r border-hairline/70 bg-[#fbfcfd] px-3 py-4 select-none">
+      <div className="flex items-center justify-between gap-2 px-2 pb-4">
+        <div className="flex min-w-0 flex-1 items-center gap-2.5">
+          <span
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-primary-soft text-[11px] font-medium text-primary"
+            aria-hidden
+          >
+            {orgInitial}
+          </span>
+          <p className="truncate text-[13.5px] font-medium text-ink leading-tight">
+            {orgName}
+          </p>
         </div>
-
         {onMobileClose && (
           <button
             type="button"
             onClick={onMobileClose}
-            className="lg:hidden rounded-sm p-1 text-ink-subtle hover:bg-surface-2 hover:text-ink cursor-pointer"
+            className="lg:hidden rounded-full p-1.5 text-ink-subtle hover:bg-surface-2 hover:text-ink cursor-pointer"
             aria-label="Close navigation"
           >
             <X className="h-4 w-4" />
@@ -130,40 +122,24 @@ export function Sidebar({
         )}
       </div>
 
-      {/* Cmd+K Quick Jump */}
-      {onOpenCommandPalette && (
-        <button
-          type="button"
-          onClick={() => {
-            onMobileClose?.()
-            onOpenCommandPalette()
-          }}
-          className="mb-4 flex h-8 w-full items-center justify-between rounded-md border border-hairline bg-surface-1 px-2.5 text-xs text-ink-subtle hover:border-hairline-strong hover:bg-surface-2 hover:text-ink transition-colors cursor-pointer"
-        >
-          <span className="flex items-center gap-2">
-            <Search className="h-3.5 w-3.5 text-ink-tertiary" />
-            <span>Jump to...</span>
-          </span>
-          <kbd className="rounded-xs border border-hairline bg-surface-2 px-1.5 py-0.5 font-mono text-xs font-medium text-ink-subtle tabular-nums">
-            ⌘K
-          </kbd>
-        </button>
-      )}
-
-      {/* Grouped Navigation */}
       <div className="flex-1 overflow-y-auto space-y-4 pr-0.5">
-        {NAV_GROUPS.map((group) => {
+        {NAV_GROUPS.map((group, gi) => {
           const visibleItems = group.items.filter((item) => {
             if (item.id === 'approvals') {
               return canUseApprovals(user, orgConfig)
             }
             const modKey = TAB_TO_MODULE[item.id]
+            if (!modKey) return true
             return isModuleAccessible(user, orgConfig, modKey)
           })
           if (visibleItems.length === 0) return null
           return (
-            <div key={group.label} className="space-y-0.5">
-              <p className="px-2.5 pb-1 text-eyebrow">{group.label}</p>
+            <div key={group.label ?? `g-${gi}`} className="space-y-0.5">
+              {group.label && (
+                <p className="px-2.5 pb-1 text-[11px] font-normal text-ink-tertiary">
+                  {group.label}
+                </p>
+              )}
               {visibleItems.map((item) => (
                 <NavItem
                   key={item.id}
@@ -175,15 +151,28 @@ export function Sidebar({
                   onClick={() => handleSelect(item.id)}
                 />
               ))}
+              {gi === 0 && onOpenCommandPalette && (
+                <NavItem
+                  id="command"
+                  label="Command"
+                  icon={Terminal}
+                  shortcut="⌘K"
+                  isActive={false}
+                  onClick={() => {
+                    onMobileClose?.()
+                    onOpenCommandPalette()
+                  }}
+                />
+              )}
             </div>
           )
         })}
 
-        <div className="border-t border-hairline pt-2.5 space-y-0.5">
+        <div className="border-t border-hairline pt-3 space-y-0.5">
           {isAdmin && (
             <NavItem
               id="team"
-              label="Team & Access"
+              label="Team & access"
               icon={Users}
               isActive={activeTab === 'team'}
               onClick={() => handleSelect('team')}
@@ -207,45 +196,6 @@ export function Sidebar({
           />
         </div>
       </div>
-
-      {/* Compact User & Actions Footer */}
-      <div className="mt-3 border-t border-hairline pt-3 space-y-2.5">
-        <div className="flex items-center gap-2.5 px-1.5">
-          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-surface-2 border border-hairline-strong text-ink text-xs font-medium">
-            {userInitial}
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-xs font-medium text-ink">
-              {user?.fullName || 'User'}
-            </p>
-            <p className="truncate text-xs text-ink-subtle">
-              {user?.email || ''}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center justify-between gap-2 px-1">
-          <button
-            type="button"
-            onClick={toggle}
-            title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-            className="inline-flex items-center gap-1.5 rounded-sm border border-hairline bg-surface-1 px-2.5 py-1 text-xs font-medium text-ink-subtle hover:border-hairline-strong hover:text-ink transition-colors cursor-pointer"
-          >
-            {isDark ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
-            <span>{isDark ? 'Light' : 'Dark'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={logout}
-            title="Sign out"
-            className="inline-flex items-center gap-1.5 rounded-sm px-2 py-1 text-xs font-medium text-ink-subtle hover:bg-destructive-soft hover:text-destructive transition-colors cursor-pointer"
-          >
-            <LogOut className="h-3.5 w-3.5" />
-            <span>Sign out</span>
-          </button>
-        </div>
-      </div>
     </aside>
   )
 
@@ -255,11 +205,11 @@ export function Sidebar({
       {mobileOpen && (
         <div className="fixed inset-0 z-[150] flex lg:hidden">
           <div
-            className={cn('fixed inset-0 bg-black/75 backdrop-blur-xs')}
+            className={cn('fixed inset-0 bg-black/40 backdrop-blur-[2px]')}
             onClick={onMobileClose}
             aria-hidden="true"
           />
-          <div className="relative z-10 h-full">{content}</div>
+          <div className="relative z-10 h-full shadow-panel">{content}</div>
         </div>
       )}
     </>

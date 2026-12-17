@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Hash, MoreHorizontal, Package, Pencil, Truck } from 'lucide-react'
+import { MoreHorizontal, Pencil } from 'lucide-react'
 import { SearchInput, Input } from '../../components/ui/Input'
-import { FilterChips } from '../../components/ui/FilterChips'
+import { FilterToolbar } from '../../components/ui/FilterToolbar'
 import { Badge, type BadgeVariant } from '../../components/ui/Badge'
 import {
   Table,
@@ -84,7 +84,10 @@ export function SubcontractOrdersPage({
   )
 
   useEffect(() => {
-    void load(0)
+    const t = setTimeout(() => {
+      void load(0)
+    }, 0)
+    return () => clearTimeout(t)
   }, [load])
 
   const openCreate = () => {
@@ -178,25 +181,24 @@ export function SubcontractOrdersPage({
           placeholder="Search jobs or suppliers"
           className="w-full max-w-xs"
         />
-        <FilterChips options={STATUS_FILTERS} value={status} onChange={setStatus} />
+        <FilterToolbar
+          label="Status"
+          options={STATUS_FILTERS}
+          value={status}
+          onChange={setStatus}
+        />
       </div>
 
-      <Table tableClassName="table-fixed">
+      <Table variant="list" bare>
         <THead>
-          <TR>
-            <TH icon={<Hash />} className="w-[14%]">
-              Job
-            </TH>
-            <TH icon={<Truck />} className="w-[28%]">
-              Supplier
-            </TH>
-            <TH icon={<Package />} className="w-[22%]">
-              Warehouses
-            </TH>
+          <tr>
+            <TH className="w-[14%]">Job</TH>
+            <TH className="w-[28%]">Supplier</TH>
+            <TH className="w-[22%]">Warehouses</TH>
             <TH className="w-[12%]">Date</TH>
             <TH className="w-[12%]">Status</TH>
-            <TH className="w-[12%] text-right">Actions</TH>
-          </TR>
+            <TH className="w-[12%] text-right" aria-label="Actions" />
+          </tr>
         </THead>
         <TBody>
           {rows.length === 0 ? (
@@ -316,66 +318,68 @@ export function SubcontractOrdersPage({
 
       <Drawer isOpen={Boolean(selected)} onClose={() => setSelected(null)} width="md">
         {selected && (
-          <div className="space-y-4">
-            <div className="flex items-start justify-between gap-4 border-b border-hairline pb-4">
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <h2 className="tabular-nums text-xl font-semibold tracking-tight text-ink">
-                    {selected.jobNumber}
-                  </h2>
-                  <Badge variant={STATUS_BADGE[selected.status].variant} size="sm">
-                    {STATUS_BADGE[selected.status].label}
-                  </Badge>
-                </div>
-                <p className="mt-1 text-sm text-muted-foreground">{selected.supplierName}</p>
-              </div>
+          <div className="space-y-6 pb-2">
+            <div className="flex items-center justify-between">
+              <span className="text-[12px] text-ink-tertiary">Subcontract job</span>
               <DrawerCloseButton onClick={() => setSelected(null)} />
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <h2 className="tabular-nums text-[22px] font-normal tracking-tight text-ink">
+                  {selected.jobNumber}
+                </h2>
+                <Badge variant={STATUS_BADGE[selected.status].variant} size="sm">
+                  {STATUS_BADGE[selected.status].label}
+                </Badge>
+              </div>
+              <p className="text-sm text-ink-subtle">{selected.supplierName}</p>
             </div>
 
             {error && <Alert variant="destructive">{error}</Alert>}
 
-            <dl className="grid grid-cols-2 gap-3 text-sm">
-              <div>
-                <dt className="text-muted-foreground">Job date</dt>
-                <dd className="tabular-nums text-ink">{formatShortDate(selected.jobDate)}</dd>
+            <div className="divide-y divide-hairline/60 border-y border-hairline/60 text-[13px]">
+              <div className="flex items-center justify-between py-2.5 gap-4">
+                <span className="text-ink-subtle">Job date</span>
+                <span className="tabular-nums text-ink">{formatShortDate(selected.jobDate)}</span>
               </div>
-              <div>
-                <dt className="text-muted-foreground">Expected return</dt>
-                <dd className="tabular-nums text-ink">
+              <div className="flex items-center justify-between py-2.5 gap-4">
+                <span className="text-ink-subtle">Expected return</span>
+                <span className="tabular-nums text-ink">
                   {selected.expectedReturnDate
                     ? formatShortDate(selected.expectedReturnDate)
                     : '—'}
-                </dd>
+                </span>
               </div>
-              <div>
-                <dt className="text-muted-foreground">Issue from</dt>
-                <dd className="text-ink">{selected.issueWarehouseName}</dd>
+              <div className="flex items-center justify-between py-2.5 gap-4">
+                <span className="text-ink-subtle">Issue from</span>
+                <span className="text-ink">{selected.issueWarehouseName}</span>
               </div>
-              <div>
-                <dt className="text-muted-foreground">Receive into</dt>
-                <dd className="text-ink">{selected.receiveWarehouseName}</dd>
+              <div className="flex items-center justify-between py-2.5 gap-4">
+                <span className="text-ink-subtle">Receive into</span>
+                <span className="text-ink">{selected.receiveWarehouseName}</span>
               </div>
-            </dl>
+            </div>
 
-            <section className="space-y-2">
-              <h3 className="text-sm font-semibold text-ink">Materials</h3>
-              <Table>
+            <section className="space-y-2.5">
+              <h3 className="text-[12.5px] font-medium text-ink-subtle">Materials</h3>
+              <Table variant="list" bare>
                 <THead>
-                  <TR>
+                  <tr>
                     <TH>Item</TH>
                     <TH className="text-right">Qty</TH>
-                  </TR>
+                  </tr>
                 </THead>
                 <TBody>
                   {selected.materials.map((m) => (
                     <TR key={m.id}>
                       <TD>
-                        <span className="block text-ink">{m.itemName}</span>
-                        <span className="text-xs text-muted-foreground tabular-nums">
+                        <span className="block font-medium text-ink">{m.itemName}</span>
+                        <span className="text-xs text-ink-tertiary tabular-nums">
                           {m.itemCode}
                         </span>
                       </TD>
-                      <TD className="text-right tabular-nums">
+                      <TD className="text-right tabular-nums whitespace-nowrap">
                         {formatQuantity(m.quantity)} {m.unitOfMeasure}
                       </TD>
                     </TR>
@@ -384,32 +388,33 @@ export function SubcontractOrdersPage({
               </Table>
             </section>
 
-            <section className="space-y-2">
-              <h3 className="text-sm font-semibold text-ink">Outputs</h3>
-              <Table>
+            <section className="space-y-2.5">
+              <h3 className="text-[12.5px] font-medium text-ink-subtle">Outputs</h3>
+              <Table variant="list" bare>
                 <THead>
-                  <TR>
+                  <tr>
                     <TH>Item</TH>
                     <TH className="text-right">Expected</TH>
                     {selected.status === 'ISSUED' && <TH className="text-right">Receive</TH>}
                     {selected.status === 'RECEIVED' && <TH className="text-right">Received</TH>}
-                  </TR>
+                  </tr>
                 </THead>
                 <TBody>
                   {selected.outputs.map((o) => (
                     <TR key={o.id}>
                       <TD>
-                        <span className="block text-ink">{o.itemName}</span>
-                        <span className="text-xs text-muted-foreground tabular-nums">
+                        <span className="block font-medium text-ink">{o.itemName}</span>
+                        <span className="text-xs text-ink-tertiary tabular-nums">
                           {o.itemCode}
                         </span>
                       </TD>
-                      <TD className="text-right tabular-nums">
+                      <TD className="text-right tabular-nums whitespace-nowrap">
                         {formatQuantity(o.expectedQuantity)} {o.unitOfMeasure}
                       </TD>
                       {selected.status === 'ISSUED' && (
                         <TD>
                           <Input
+                            dense
                             type="number"
                             inputMode="decimal"
                             value={receiveQty[o.id] ?? ''}
@@ -422,7 +427,7 @@ export function SubcontractOrdersPage({
                         </TD>
                       )}
                       {selected.status === 'RECEIVED' && (
-                        <TD className="text-right tabular-nums">
+                        <TD className="text-right tabular-nums whitespace-nowrap">
                           {formatQuantity(o.receivedQuantity ?? 0)} {o.unitOfMeasure}
                         </TD>
                       )}
@@ -432,28 +437,30 @@ export function SubcontractOrdersPage({
               </Table>
             </section>
 
-            <div className="flex flex-wrap justify-end gap-2 border-t border-hairline pt-3">
-              {selected.status === 'DRAFT' && (
-                <>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => openEdit(selected)}
-                    disabled={busy}
-                  >
-                    Edit
+            {(selected.status === 'DRAFT' || selected.status === 'ISSUED') && (
+              <div className="flex flex-wrap justify-end gap-2 pt-2">
+                {selected.status === 'DRAFT' && (
+                  <>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => openEdit(selected)}
+                      disabled={busy}
+                    >
+                      Edit
+                    </Button>
+                    <Button variant="primary" size="sm" onClick={() => void handleIssue()} disabled={busy}>
+                      Issue materials
+                    </Button>
+                  </>
+                )}
+                {selected.status === 'ISSUED' && (
+                  <Button variant="primary" size="sm" onClick={() => void handleReceive()} disabled={busy}>
+                    Receive outputs
                   </Button>
-                  <Button variant="primary" size="sm" onClick={() => void handleIssue()} disabled={busy}>
-                    Issue materials
-                  </Button>
-                </>
-              )}
-              {selected.status === 'ISSUED' && (
-                <Button variant="primary" size="sm" onClick={() => void handleReceive()} disabled={busy}>
-                  Receive outputs
-                </Button>
-              )}
-            </div>
+                )}
+              </div>
+            )}
           </div>
         )}
       </Drawer>

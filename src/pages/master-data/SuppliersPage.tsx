@@ -1,21 +1,15 @@
 import { useEffect, useState, useCallback, useRef } from 'react'
 import {
-  Activity,
   Building2,
-  Check,
   Download,
-  Filter,
-  Hash,
-  Mail,
   MoreHorizontal,
   Plus,
   Power,
   RotateCcw,
-  ShieldCheck,
-  User,
-  X,
 } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
+import { PageHeader } from '../../components/ui/PageHeader'
+import { FilterToolbar } from '../../components/ui/FilterToolbar'
 import { SearchInput } from '../../components/ui/Input'
 import { SummaryStrip } from '../../components/ui/SummaryStrip'
 import { Badge } from '../../components/ui/Badge'
@@ -23,7 +17,6 @@ import {
   Table,
   THead,
   TBody,
-  TFoot,
   TR,
   TH,
   TD,
@@ -60,7 +53,6 @@ export function SuppliersPage({
   const [isExporting, setIsExporting] = useState(false)
   const [search, setSearch] = useState('')
   const [selectedStatusFilter, setSelectedStatusFilter] = useState<string>('all')
-  const [isFilterOpen, setIsFilterOpen] = useState(false)
   const [internalModalOpen, setInternalModalOpen] = useState(false)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -69,15 +61,11 @@ export function SuppliersPage({
   const isModalOpen = controlledModalOpen !== undefined ? controlledModalOpen : internalModalOpen
   const setIsModalOpen = setControlledModalOpen || setInternalModalOpen
 
-  const filterRef = useRef<HTMLDivElement>(null)
   const actionMenuRef = useRef<HTMLDivElement>(null)
 
   // Close menus on outside click
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
-      if (filterRef.current && !filterRef.current.contains(event.target as Node)) {
-        setIsFilterOpen(false)
-      }
       if (actionMenuRef.current && !actionMenuRef.current.contains(event.target as Node)) {
         setActiveMenuId(null)
       }
@@ -205,25 +193,17 @@ export function SuppliersPage({
 
   return (
     <div className="space-y-6">
-      {/* Optional Standalone Header (skipped when rendered inside MasterDataPage) */}
       {showHeader && (
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h1 className="text-headline text-ink">
-              Suppliers
-            </h1>
-            <p className="mt-1 text-sm text-ink-subtle">
-              Manage procurement vendors, trade partners, and raw material suppliers.
-            </p>
-          </div>
-
-          <Button
-            onClick={() => setIsModalOpen(true)}
-            className="gap-2 bg-primary text-primary-foreground hover:bg-primary-hover font-medium px-4 py-2 rounded-md cursor-pointer self-start sm:self-auto"
-          >
-            <span>Add supplier</span>
-          </Button>
-        </div>
+        <PageHeader
+          title="Suppliers"
+          description="Manage procurement vendors, trade partners, and raw material suppliers."
+          actions={
+            <Button variant="primary" size="sm" onClick={() => setIsModalOpen(true)}>
+              <Plus className="h-3.5 w-3.5" />
+              Add supplier
+            </Button>
+          }
+        />
       )}
 
       <SummaryStrip
@@ -244,115 +224,34 @@ export function SuppliersPage({
         ]}
       />
 
-      {/* 3. Toolbar: Active filter chip on Left, Right Search + Filter + Export */}
-      <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
-        <div className="flex flex-wrap items-center gap-2.5">
-          {selectedStatusFilter !== 'all' && (
-            <span className="inline-flex items-center gap-2 rounded-md border border-hairline bg-surface-2 px-3.5 py-1.5 text-sm text-ink animate-in fade-in-50 duration-150">
-              <span className="text-ink-subtle text-xs font-normal">Status:</span>
-              <span className="font-medium">
-                {selectedStatusFilter === 'active' ? 'Active' : 'Inactive'}
-              </span>
-              <button
-                type="button"
-                onClick={() => setSelectedStatusFilter('all')}
-                className="p-0.5 rounded-md hover:bg-muted text-ink-subtle hover:text-ink cursor-pointer transition-colors"
-                title="Clear status filter"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </span>
-          )}
-
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <FilterToolbar
+            label="Status"
+            options={[
+              { id: 'all', label: 'All statuses' },
+              { id: 'active', label: 'Active' },
+              { id: 'inactive', label: 'Inactive' },
+            ]}
+            value={selectedStatusFilter}
+            onChange={(v) => setSelectedStatusFilter(v)}
+          />
           {hasActiveFilters && (
-            <button
-              type="button"
-              onClick={clearAllFilters}
-              className="text-sm font-medium text-ink-subtle hover:text-ink underline decoration-muted-foreground/40 underline-offset-2 ml-1 cursor-pointer"
-            >
-              Reset all
-            </button>
+            <Button type="button" variant="ghost" size="sm" onClick={clearAllFilters}>
+              <RotateCcw className="h-3 w-3" />
+              Reset
+            </Button>
           )}
         </div>
 
-        {/* Right side controls: Search bar, Filter Dropdown button, Export */}
         <div className="flex items-center gap-2 ml-auto">
           <SearchInput
             value={search}
             onChange={setSearch}
             placeholder="Search name, code, contact..."
+            className="w-64 sm:w-72"
           />
 
-          {/* Filter Dropdown Button & Popover */}
-          <div className="relative" ref={filterRef}>
-            <button
-              type="button"
-              onClick={() => setIsFilterOpen(!isFilterOpen)}
-              className={`h-8 w-8 flex items-center justify-center rounded-md border transition-colors cursor-pointer relative ${
-                isFilterOpen || selectedStatusFilter !== 'all'
-                  ? 'border-primary bg-surface-2 text-ink'
-                  : 'border-hairline bg-surface-1 text-ink-subtle hover:text-ink'
-              }`}
-              title="Filter by Status"
-            >
-              <Filter className="h-3.5 w-3.5" />
-              {selectedStatusFilter !== 'all' && (
-                <span className="absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full bg-primary" />
-              )}
-            </button>
-
-            {isFilterOpen && (
-              <div className="absolute right-0 top-full mt-2 z-30 w-64 rounded-lg border border-hairline-strong bg-surface-4 p-3.5 shadow-panel animate-in fade-in-50 zoom-in-95 duration-150">
-                <div className="flex items-center justify-between pb-2.5 border-b border-hairline">
-                  <span className="text-xs font-semibold text-ink-subtle uppercase tracking-wider">
-                    Filter by Status
-                  </span>
-                  {selectedStatusFilter !== 'all' && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedStatusFilter('all')
-                        setIsFilterOpen(false)
-                      }}
-                      className="text-xs font-medium text-ink-subtle hover:text-ink flex items-center gap-1 cursor-pointer"
-                    >
-                      <RotateCcw className="h-3 w-3" />
-                      <span>Reset</span>
-                    </button>
-                  )}
-                </div>
-
-                <div className="pt-2.5 space-y-1">
-                  {[
-                    { value: 'all', label: 'All Statuses' },
-                    { value: 'active', label: 'Active Only' },
-                    { value: 'inactive', label: 'Inactive Only' },
-                  ].map((s) => (
-                    <button
-                      key={s.value}
-                      type="button"
-                      onClick={() => {
-                        setSelectedStatusFilter(s.value)
-                        setIsFilterOpen(false)
-                      }}
-                      className={`flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-sm transition-colors cursor-pointer ${
-                        selectedStatusFilter === s.value
-                          ? 'bg-surface-2 font-medium text-ink'
-                          : 'text-ink-subtle hover:bg-surface-2 hover:text-ink'
-                      }`}
-                    >
-                      <span>{s.label}</span>
-                      {selectedStatusFilter === s.value && (
-                        <Check className="h-4 w-4 text-primary-hover" />
-                      )}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Export button */}
           <Button
             type="button"
             variant="secondary"
@@ -366,75 +265,68 @@ export function SuppliersPage({
         </div>
       </div>
 
-      {/* 4. Enterprise Data Table */}
-      <div className="rounded-lg border border-hairline bg-surface-1 overflow-visible">
-        <Table className="border-0 rounded-t-lg rounded-b-none overflow-visible" tableClassName="table-fixed">
-          <THead>
-            <tr>
-              <TH className="w-[4%] text-center">#</TH>
-              <TH icon={<Hash />} className="w-[12%]">Code</TH>
-              <TH icon={<Building2 />} className="w-[21%]">Supplier name</TH>
-              <TH icon={<User />} className="w-[15%]">Contact person</TH>
-              <TH icon={<Mail />} className="w-[21%]">Contact info</TH>
-              <TH icon={<ShieldCheck />} className="w-[12%]">Tax ID</TH>
-              <TH icon={<Activity />} className="w-[9%]">Status</TH>
-              <TH className="w-[6%] text-right" />
-            </tr>
-          </THead>
-          <TBody>
-            {isLoading ? (
-              <TR>
-                <TD colSpan={8} className="py-16 text-center font-normal text-ink-subtle">
-                  Loading suppliers...
+      <Table variant="list" bare tableClassName="table-fixed">
+        <THead>
+          <tr>
+            <TH className="w-[14%]">Code</TH>
+            <TH className="w-[23%]">Supplier name</TH>
+            <TH className="w-[15%]">Contact person</TH>
+            <TH className="w-[21%]">Contact info</TH>
+            <TH className="w-[12%]">Tax ID</TH>
+            <TH className="w-[9%]">Status</TH>
+            <TH className="w-[6%] text-right" aria-label="Actions" />
+          </tr>
+        </THead>
+        <TBody>
+          {isLoading ? (
+            <TR>
+              <TD colSpan={7} className="py-16 text-center font-normal text-ink-subtle">
+                Loading suppliers...
+              </TD>
+            </TR>
+          ) : error ? (
+            <TR>
+              <TD colSpan={7} className="py-16 text-center font-normal text-destructive">
+                {error}
+              </TD>
+            </TR>
+          ) : suppliers.length === 0 ? (
+            <TR>
+              <TD colSpan={7} className="p-0">
+                <TableEmptyState
+                  icon={<Building2 className="h-5 w-5" />}
+                  title="No suppliers found"
+                  description={
+                    hasActiveFilters
+                      ? 'Try clearing your filters or changing your search terms.'
+                      : 'Register your first vendor or raw material supplier.'
+                  }
+                  action={
+                    hasActiveFilters ? (
+                      <Button variant="secondary" size="sm" onClick={clearAllFilters}>
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        Reset filters
+                      </Button>
+                    ) : (
+                      <Button variant="primary" size="sm" onClick={() => setIsModalOpen(true)}>
+                        <Plus className="h-3.5 w-3.5" />
+                        Add supplier
+                      </Button>
+                    )
+                  }
+                />
+              </TD>
+            </TR>
+          ) : (
+            suppliers.map((supplier) => (
+              <TR
+                key={supplier.id}
+                clickable
+                className="group"
+              >
+                <TD className="text-ref text-ink">
+                  {supplier.supplierCode}
                 </TD>
-              </TR>
-            ) : error ? (
-              <TR>
-                <TD colSpan={8} className="py-16 text-center font-normal text-destructive">
-                  {error}
-                </TD>
-              </TR>
-            ) : suppliers.length === 0 ? (
-              <TR>
-                <TD colSpan={8} className="p-0">
-                  <TableEmptyState
-                    icon={<Building2 className="h-5 w-5" />}
-                    title="No suppliers found"
-                    description={
-                      hasActiveFilters
-                        ? 'Try clearing your filters or changing your search terms.'
-                        : 'Register your first vendor or raw material supplier.'
-                    }
-                    action={
-                      hasActiveFilters ? (
-                        <Button variant="secondary" size="sm" onClick={clearAllFilters}>
-                          <RotateCcw className="h-3.5 w-3.5" />
-                          Reset filters
-                        </Button>
-                      ) : (
-                        <Button variant="primary" size="sm" onClick={() => setIsModalOpen(true)}>
-                          <Plus className="h-3.5 w-3.5" />
-                          Add supplier
-                        </Button>
-                      )
-                    }
-                  />
-                </TD>
-              </TR>
-            ) : (
-              suppliers.map((supplier, idx) => (
-                <TR
-                  key={supplier.id}
-                  clickable
-                  className="group"
-                >
-                  <TD className="text-center font-mono text-xs text-ink-tertiary">
-                    {currentPage * pageSize + idx + 1}
-                  </TD>
-
-                  <TD className="text-ref text-ink">
-                    {supplier.supplierCode}
-                  </TD>
 
                   <TD className="font-medium text-ink truncate">
                     {supplier.name}
@@ -492,36 +384,25 @@ export function SuppliersPage({
                   </TD>
                 </TR>
               ))
-            )}
-          </TBody>
-          {suppliers.length > 0 && (
-            <TFoot>
-              <tr>
-                <td colSpan={8} className="text-ink-subtle">
-                  Page summary · {suppliers.length} {suppliers.length === 1 ? 'supplier' : 'suppliers'}
-                </td>
-              </tr>
-            </TFoot>
           )}
-        </Table>
+        </TBody>
+      </Table>
 
-        {/* 5. Pagination Bar */}
-        {pageData && (
-          <TablePagination
-            page={currentPage}
-            totalPages={pageData.totalPages}
-            totalElements={pageData.totalElements}
-            count={suppliers.length}
-            itemLabel="suppliers"
-            pageSize={pageSize}
-            onPageSizeChange={(sz) => {
-              setPageSize(sz)
-              setCurrentPage(0)
-            }}
-            onPageChange={loadSuppliers}
-          />
-        )}
-      </div>
+      {pageData && (
+        <TablePagination
+          page={currentPage}
+          totalPages={pageData.totalPages}
+          totalElements={pageData.totalElements}
+          count={suppliers.length}
+          itemLabel="suppliers"
+          pageSize={pageSize}
+          onPageSizeChange={(sz) => {
+            setPageSize(sz)
+            setCurrentPage(0)
+          }}
+          onPageChange={loadSuppliers}
+        />
+      )}
 
       {/* 6. Modal for Adding New Supplier */}
       <CreateSupplierModal

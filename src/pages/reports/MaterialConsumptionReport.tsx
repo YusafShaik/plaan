@@ -182,7 +182,7 @@ export function MaterialConsumptionReport({ onBack }: MaterialConsumptionReportP
           isExporting || isLoading || !report || report.summary.productionOrders === 0
         }
         filters={
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             <DateField
               label="From Date"
               value={fromDate}
@@ -299,7 +299,6 @@ export function MaterialConsumptionReport({ onBack }: MaterialConsumptionReportP
         footer={
           report ? (
             <TablePagination
-              className="rounded-lg border border-hairline"
               page={page}
               totalPages={report.orders.totalPages}
               totalElements={report.orders.totalElements}
@@ -318,11 +317,11 @@ export function MaterialConsumptionReport({ onBack }: MaterialConsumptionReportP
         {error && <Alert variant="destructive">{error}</Alert>}
 
         {isLoading && !report ? (
-          <div className="rounded-lg border border-hairline bg-surface-1 px-6 py-14 text-center text-sm text-ink-subtle">
+          <div className="px-2 py-14 text-center text-sm text-ink-subtle">
             Loading material consumption...
           </div>
         ) : !report || report.orders.content.length === 0 ? (
-          <div className="rounded-lg border border-hairline bg-surface-1 px-6 py-14 text-center text-sm text-ink-subtle">
+          <div className="px-2 py-14 text-center text-sm text-ink-subtle">
             No material consumption records match the selected filters.
           </div>
         ) : (
@@ -330,9 +329,9 @@ export function MaterialConsumptionReport({ onBack }: MaterialConsumptionReportP
             {report.orders.content.map((group) => (
               <section
                 key={group.productionOrderId}
-                className="overflow-hidden rounded-lg border border-hairline bg-surface-1"
+                className="border-b border-hairline pb-4"
               >
-                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-hairline px-4 py-3">
+                <div className="flex flex-wrap items-start justify-between gap-4 pb-3">
                   <div className="min-w-0">
                     <button
                       type="button"
@@ -354,7 +353,7 @@ export function MaterialConsumptionReport({ onBack }: MaterialConsumptionReportP
                   {statusBadge(group.status)}
                 </div>
 
-                <Table className="border-0 rounded-none shadow-none bg-transparent">
+                <Table variant="list" bare>
                   <THead>
                     <tr>
                       <TH>Material</TH>

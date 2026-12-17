@@ -10,10 +10,10 @@ import { createPortal } from 'react-dom'
 import { ChevronDown, Check, Search } from 'lucide-react'
 import { cn } from '../../lib/cn'
 import {
-  fieldChrome,
   fieldChromeError,
   fieldChromeFocus,
   fieldChromeIdle,
+  fieldLabel,
 } from './fieldStyles'
 
 export interface SelectOption {
@@ -73,6 +73,7 @@ export function Select({
   const selectedOption = options.find(
     (opt) => String(opt.value) === String(value ?? '')
   )
+  const hasSelection = Boolean(selectedOption && String(selectedOption.value) !== '')
 
   const filteredOptions = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -233,7 +234,7 @@ export function Select({
                   <span className="truncate">{opt.label}</span>
                   <span className="flex items-center gap-2 shrink-0">
                     {opt.meta && (
-                      <span className="font-mono text-[11px] text-ink-subtle">
+                      <span className="text-[11px] text-ink-subtle tabular-nums">
                         {opt.meta}
                       </span>
                     )}
@@ -251,97 +252,47 @@ export function Select({
       document.body
     )
 
-  if (dense || !label) {
-    return (
-      <div className={cn('relative w-full', className)} ref={containerRef}>
-        {dense && label && (
-          <span className="mb-1 block text-xs font-medium text-ink-subtle select-none">
-            {label}
-          </span>
-        )}
-        <button
-          type="button"
-          disabled={disabled}
-          onClick={() => !disabled && setIsOpen(!isOpen)}
-          onKeyDown={handleKeyDown}
-          aria-expanded={isOpen}
-          className={cn(
-            dense
-              ? 'flex h-9 w-full items-center justify-between rounded-md border border-hairline bg-surface-1 px-3 text-sm transition-colors hover:border-hairline-strong focus-visible:outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/25 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed'
-              : cn(
-                  'flex h-10 w-full items-center justify-between rounded-md border bg-surface-1 px-3 py-2 text-sm transition-colors',
-                  'focus-visible:outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/25 cursor-pointer',
-                  'disabled:cursor-not-allowed disabled:opacity-50',
-                  error ? fieldChromeError : fieldChromeIdle,
-                  isOpen && fieldChromeFocus
-                ),
-            selectedOption ? 'text-ink' : 'text-ink-tertiary'
-          )}
-        >
-          <span className="truncate text-left">
-            {selectedOption ? selectedOption.label : placeholder}
-          </span>
-          <ChevronDown
-            className={cn(
-              'h-3.5 w-3.5 text-ink-subtle shrink-0 transition-transform duration-150',
-              isOpen && 'rotate-180'
-            )}
-          />
-        </button>
-        {menu}
-        {error && (
-          <p className="mt-1 text-xs text-destructive">{error}</p>
-        )}
-      </div>
-    )
-  }
-
+  /* Mercury: label always outside above the control (never inside the border) */
   return (
-    <div className={cn('w-full', className)} ref={containerRef}>
-      <div
-        className={cn(
-          'group relative flex min-h-14 w-full flex-col justify-center px-3.5 py-2',
-          fieldChrome,
-          error
-            ? fieldChromeError
-            : isOpen
-              ? fieldChromeFocus
-              : fieldChromeIdle,
-          disabled && 'opacity-50 cursor-not-allowed'
-        )}
-      >
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-medium text-ink-subtle select-none leading-none">
-            {label}
-          </span>
+    <div className={cn('relative w-full', className)} ref={containerRef}>
+      {label ? (
+        <div className="mb-1.5 flex items-center justify-between gap-2">
+          <span className={cn(fieldLabel, 'mb-0')}>{label}</span>
           {rightElement}
         </div>
-        <button
-          type="button"
-          disabled={disabled}
-          onClick={() => !disabled && setIsOpen(!isOpen)}
-          onKeyDown={handleKeyDown}
-          aria-expanded={isOpen}
-          className="mt-1.5 flex w-full items-center justify-between border-0 bg-transparent p-0 text-left text-sm text-ink focus:outline-none cursor-pointer disabled:cursor-not-allowed"
-        >
-          <span
-            className={cn(
-              'truncate',
-              !selectedOption && 'text-ink-tertiary font-normal'
-            )}
-          >
-            {selectedOption ? selectedOption.label : placeholder}
-          </span>
-          <ChevronDown
-            className={cn(
-              'h-4 w-4 text-ink-subtle shrink-0 transition-transform duration-150',
-              isOpen && 'rotate-180'
-            )}
-          />
-        </button>
-        {menu}
-      </div>
-      {error && <p className="mt-1.5 text-xs text-destructive">{error}</p>}
+      ) : null}
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={() => !disabled && setIsOpen(!isOpen)}
+        onKeyDown={handleKeyDown}
+        aria-expanded={isOpen}
+        className={cn(
+          dense
+            ? 'flex h-9 w-full items-center justify-between rounded-md border border-hairline px-3 text-[13px] transition-colors hover:border-hairline-strong hover:bg-surface-1 focus-visible:outline-none focus-visible:bg-surface-1 focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/15 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed'
+            : cn(
+                'flex h-10 w-full items-center justify-between rounded-md border px-3 py-2 text-[13.5px] transition-colors hover:bg-surface-1 focus-visible:bg-surface-1',
+                'focus-visible:outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/15 cursor-pointer',
+                'disabled:cursor-not-allowed disabled:opacity-50',
+                error ? fieldChromeError : fieldChromeIdle,
+                isOpen && fieldChromeFocus
+              ),
+          isOpen || hasSelection ? 'bg-surface-1' : 'bg-surface-2/60',
+          hasSelection ? 'text-ink' : 'text-ink-tertiary'
+        )}
+      >
+        <span className="truncate text-left">
+          {selectedOption ? selectedOption.label : placeholder}
+        </span>
+        <ChevronDown
+          className={cn(
+            'h-3.5 w-3.5 text-ink-subtle shrink-0 transition-transform duration-150',
+            isOpen && 'rotate-180'
+          )}
+        />
+      </button>
+      {menu}
+      {error ? <p className="mt-1.5 text-[12px] text-destructive">{error}</p> : null}
     </div>
   )
 }

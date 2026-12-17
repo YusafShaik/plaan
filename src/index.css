@@ -1,16 +1,13 @@
 @import "tailwindcss";
 
-@custom-variant dark (&:where(.dark, .dark *));
-
 /*
-  Linear Design System tokens
-  Source of truth: /linear.design.md
-  Dark-first near-black canvas (#010102), four-step surface ladder (#0f1011 -> #191a1b),
-  hairline borders (#23252a -> #3e3e44), single lavender-blue accent (#5e6ad2).
+  Mercury Design System tokens (light only)
+  Source of truth: /mercury.design.md
+  Mobbin collection: Plaan Mercury Migration
+  Paper canvas (#fbfcfd), white surfaces, ash hairlines, single indigo accent (#5266eb).
 */
 
 @theme {
-  /* Core Linear surface & ink tokens */
   --color-canvas: var(--canvas);
   --color-surface-1: var(--surface-1);
   --color-surface-2: var(--surface-2);
@@ -26,13 +23,12 @@
 
   --color-primary-hover: var(--primary-hover);
   --color-primary-focus: var(--primary-focus);
-  --color-inverse-canvas: #ffffff;
-  --color-inverse-surface-1: #f5f6f6;
-  --color-inverse-surface-2: #f6f7f7;
-  --color-inverse-ink: #000000;
+  --color-inverse-canvas: #171721;
+  --color-inverse-surface-1: #1e1e2a;
+  --color-inverse-surface-2: #272735;
+  --color-inverse-ink: #ededf3;
   --color-brand-secure: #7a7fad;
 
-  /* Semantic aliases mapped across all app components */
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -51,7 +47,6 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
 
-  /* Brand / ink / status */
   --color-ink: var(--ink);
   --color-ink-hover: var(--ink-hover);
   --color-ink-foreground: var(--ink-foreground);
@@ -74,11 +69,12 @@
   --color-surface-muted: var(--surface-muted);
   --color-border-subtle: var(--border-subtle);
   --color-border-muted: var(--border-muted);
+  --color-primary-soft: var(--primary-soft);
 
   --font-sans: var(--font-sans);
   --font-mono: var(--font-mono);
 
-  /* Linear rounded scale */
+  /* Mercury radius scale */
   --radius-xs: 4px;
   --radius-sm: 6px;
   --radius-md: 8px;
@@ -87,7 +83,6 @@
   --radius-2xl: 24px;
   --radius-full: 9999px;
 
-  /* Control heights */
   --spacing-control-xs: 28px;
   --spacing-control-sm: 32px;
   --spacing-control-md: 40px;
@@ -95,91 +90,89 @@
   --spacing-control-xl: 48px;
   --spacing-control-stacked: 56px;
 
-  /* Layout */
-  --spacing-sidebar: 256px;
+  --spacing-sidebar: 224px;
   --spacing-page-x: 32px;
   --spacing-page-y: 24px;
   --spacing-modal-sm: 480px;
   --spacing-modal-md: 540px;
   --spacing-modal-lg: 780px;
 
-  /* Linear trusts surface lift + hairline borders over heavy shadows */
-  --shadow-xs: 0 1px 0 rgba(255, 255, 255, 0.02);
-  --shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.35);
-  --shadow-panel: 0 16px 48px rgba(0, 0, 0, 0.65);
-  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4);
-  --shadow-subtle: 0 4px 16px rgba(0, 0, 0, 0.45);
+  --shadow-xs: 0 1px 2px rgba(28, 28, 35, 0.04);
+  --shadow-sm: 0 2px 6px rgba(28, 28, 35, 0.06);
+  --shadow-panel: 0 20px 44px rgba(28, 28, 35, 0.12);
+  --shadow-card: 0 10px 16px rgba(28, 28, 35, 0.02), 0 6px 10px rgba(28, 28, 35, 0.04),
+    0 0 3px rgba(28, 28, 35, 0.09);
+  --shadow-subtle: 0 4px 16px rgba(28, 28, 35, 0.08);
   --shadow-inset-border: inset 0 0 0 1px var(--hairline);
 
   --ease-standard: cubic-bezier(0.2, 0.8, 0.2, 1);
   --default-transition-duration: 150ms;
 }
 
-/* Linear canonical dark theme (default + .dark) */
-:root,
-.dark {
-  --canvas: #010102;
-  --surface-1: #0f1011;
-  --surface-2: #141516;
-  --surface-3: #18191a;
-  --surface-4: #191a1b;
+/* Mercury light theme — sole theme */
+:root {
+  --canvas: #ffffff;
+  --surface-1: #ffffff;
+  --surface-2: #f4f5f8;
+  --surface-3: #eaecf2;
+  --surface-4: #ffffff;
 
-  --hairline: #23252a;
-  --hairline-strong: #34343a;
-  --hairline-tertiary: #3e3e44;
+  --hairline: #e4e4ea;
+  --hairline-strong: #c3c3cc;
+  --hairline-tertiary: #b0b0ba;
 
-  --ink: #f7f8f8;
-  --ink-hover: #d0d6e0;
-  --ink-foreground: #000000;
-  --ink-muted: #d0d6e0;
-  --ink-subtle: #8a8f98;
-  --ink-tertiary: #62666d;
+  --ink: #272735;
+  --ink-hover: #171721;
+  --ink-foreground: #ffffff;
+  --ink-muted: #363644;
+  --ink-subtle: #535461;
+  --ink-tertiary: #70707d;
 
-  --primary: #5e6ad2;
+  --primary: #5266eb;
   --primary-foreground: #ffffff;
-  --primary-hover: #828fff;
-  --primary-focus: #5e69d1;
+  --primary-hover: #4556d6;
+  --primary-focus: #5266eb;
+  --primary-soft: #edecfb;
 
-  --background: #010102;
-  --foreground: #f7f8f8;
-  --card: #0f1011;
-  --card-foreground: #f7f8f8;
+  --background: #fbfcfd;
+  --foreground: #272735;
+  --card: #ffffff;
+  --card-foreground: #272735;
 
-  --brand: #5e6ad2;
-  --brand-hover: #828fff;
-  --brand-deep: #5e6ad2;
+  --brand: #5266eb;
+  --brand-hover: #4556d6;
+  --brand-deep: #5266eb;
   --brand-foreground: #ffffff;
-  --brand-soft: rgba(94, 106, 210, 0.14);
+  --brand-soft: #edecfb;
 
-  --secondary: #141516;
-  --secondary-foreground: #f7f8f8;
-  --muted: #18191a;
-  --muted-foreground: #8a8f98;
-  --surface-subtle: #141516;
-  --surface-muted: #141516;
+  --secondary: #f4f5f9;
+  --secondary-foreground: #272735;
+  --muted: #ededf3;
+  --muted-foreground: #535461;
+  --surface-subtle: #f4f5f9;
+  --surface-muted: #ededf3;
 
-  --accent: #5e6ad2;
-  --accent-foreground: #ffffff;
+  --accent: #edecfb;
+  --accent-foreground: #272735;
 
-  /* Linear semantic success (#27a644) + product UI status tags */
-  --success: #27a644;
+  --success: #1f8a4c;
   --success-foreground: #ffffff;
-  --success-soft: rgba(39, 166, 68, 0.14);
-  --warning: #e2a336;
-  --warning-foreground: #010102;
-  --warning-soft: rgba(226, 163, 54, 0.14);
-  --info: #828fff;
+  --success-soft: rgba(31, 138, 76, 0.12);
+  --warning: #c27803;
+  --warning-foreground: #ffffff;
+  --warning-soft: rgba(194, 120, 3, 0.12);
+  --info: #5266eb;
   --info-foreground: #ffffff;
-  --info-soft: rgba(94, 106, 210, 0.14);
-  --destructive: #e5484d;
+  --info-soft: #edecfb;
+  --destructive: #d14343;
   --destructive-foreground: #ffffff;
-  --destructive-soft: rgba(229, 72, 77, 0.14);
+  --destructive-soft: rgba(209, 67, 67, 0.12);
 
-  --border: #23252a;
-  --border-subtle: #23252a;
-  --border-muted: #34343a;
-  --input: #0f1011;
-  --ring: #5e6ad2;
+  --border: #e4e4ea;
+  --border-subtle: #e4e4ea;
+  --border-muted: #c3c3cc;
+  --input: #ffffff;
+  --ring: #5266eb;
 
   --radius: 8px;
   --border-width: 1px;
@@ -192,8 +185,8 @@
   --control-xl: 48px;
   --control-stacked: 56px;
 
-  --sidebar-w: 256px;
-  --content-max: 1600px;
+  --sidebar-w: 224px;
+  --content-max: 1060px;
   --page-pad-x: 32px;
   --page-pad-y: 24px;
   --modal-sm: 480px;
@@ -213,61 +206,16 @@
   --duration-slow: 250ms;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 
-  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', sans-serif;
-  --font-mono: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', sans-serif;
-}
-
-/* Optional inverse light theme using Linear's inverse tokens */
-html:not(.dark) {
-  --canvas: #f7f8fa;
-  --surface-1: #ffffff;
-  --surface-2: #f2f4f7;
-  --surface-3: #e8ecf2;
-  --surface-4: #ffffff;
-
-  --hairline: #e4e6eb;
-  --hairline-strong: #d0d4dc;
-  --hairline-tertiary: #b8bec9;
-
-  --ink: #000000;
-  --ink-hover: #1f2328;
-  --ink-foreground: #ffffff;
-  --ink-muted: #3e4450;
-  --ink-subtle: #62666d;
-  --ink-tertiary: #8a8f98;
-
-  --background: #f7f8fa;
-  --foreground: #000000;
-  --card: #ffffff;
-  --card-foreground: #000000;
-
-  --secondary: #f6f7f7;
-  --secondary-foreground: #000000;
-  --muted: #ebedf0;
-  --muted-foreground: #62666d;
-  --surface-subtle: #f5f6f6;
-  --surface-muted: #f6f7f7;
-
-  --border: #e4e6eb;
-  --border-subtle: #e4e6eb;
-  --border-muted: #d0d4dc;
-  --input: #f5f6f6;
-
-  --info: #5e6ad2;
-  --warning: #c27803;
-  --destructive: #dc2626;
-
-  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.04);
-  --shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.06);
-  --shadow-panel: 0 20px 44px rgba(0, 0, 0, 0.12);
-  --shadow-card: 0 2px 8px rgba(0, 0, 0, 0.05);
+  --font-sans: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica Neue, system-ui,
+    sans-serif;
+  --font-mono: var(--font-sans);
 }
 
 body {
   background-color: var(--canvas);
   color: var(--ink);
   font-family: var(--font-sans);
-  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
   font-size: 14px;
   line-height: 1.5;
   font-weight: 400;
@@ -276,77 +224,66 @@ body {
 }
 
 /*
-  Linear typography ramp — linear.design.md
-  Aggressive negative letter-spacing at display scale, +0.4px on eyebrows,
-  Inter Display/Text + JetBrains Mono for codes/refs.
+  Mercury typography ramp — mercury.design.md
 */
 @layer utilities {
   .text-display-xl {
-    font-size: 80px;
-    line-height: 1.05;
-    font-weight: 600;
-    letter-spacing: -3px;
+    font-size: 40px;
+    line-height: 1.15;
+    font-weight: 500;
+    letter-spacing: -0.02em;
   }
   .text-display-lg {
-    font-size: 56px;
-    line-height: 1.1;
-    font-weight: 600;
-    letter-spacing: -1.8px;
+    font-size: 32px;
+    line-height: 1.2;
+    font-weight: 500;
+    letter-spacing: -0.02em;
   }
-  .text-display-md {
-    font-size: 40px;
-    line-height: 1.15;
-    font-weight: 600;
-    letter-spacing: -1px;
-  }
+  .text-display-md,
   .text-display {
-    font-size: 40px;
-    line-height: 1.15;
-    font-weight: 600;
-    letter-spacing: -1px;
+    font-size: 28px;
+    line-height: 1.29;
+    font-weight: 500;
+    letter-spacing: -0.02em;
   }
   .text-headline,
   .text-title {
     font-size: 28px;
-    line-height: 1.2;
-    font-weight: 600;
-    letter-spacing: -0.6px;
+    line-height: 1.29;
+    font-weight: 500;
+    letter-spacing: -0.02em;
   }
   .text-card-title {
-    font-size: 22px;
-    line-height: 1.25;
+    font-size: 18px;
+    line-height: 1.3;
     font-weight: 500;
-    letter-spacing: -0.4px;
+    letter-spacing: -0.01em;
   }
   .text-subhead {
-    font-size: 20px;
-    line-height: 1.4;
-    font-weight: 400;
-    letter-spacing: -0.2px;
+    font-size: 18px;
+    line-height: 1.35;
+    font-weight: 500;
+    letter-spacing: -0.01em;
   }
   .text-subtitle {
     font-size: 16px;
-    line-height: 1.5;
+    line-height: 1.4;
     font-weight: 500;
-    letter-spacing: -0.05px;
   }
   .text-body-lg {
-    font-size: 18px;
-    line-height: 1.5;
-    font-weight: 400;
-    letter-spacing: -0.1px;
-  }
-  .text-body {
     font-size: 16px;
     line-height: 1.5;
     font-weight: 400;
-    letter-spacing: -0.05px;
   }
-  .text-body-sm {
+  .text-body {
     font-size: 14px;
     line-height: 1.5;
     font-weight: 400;
-    letter-spacing: 0;
+  }
+  .text-body-sm {
+    font-size: 13px;
+    line-height: 1.45;
+    font-weight: 400;
   }
   .text-label {
     font-size: 13px;
@@ -356,16 +293,13 @@ body {
   .text-caption {
     font-size: 12px;
     line-height: 1.4;
-    font-weight: 400;
-    letter-spacing: 0;
+    font-weight: 500;
   }
-  /* Reference / codes — Inter + tabular nums */
   .text-ref {
     font-family: var(--font-sans);
     font-size: 13px;
     line-height: 1.5;
     font-weight: 400;
-    letter-spacing: 0;
     font-variant-numeric: tabular-nums;
   }
   .text-ref-link {
@@ -373,9 +307,8 @@ body {
     font-size: 13px;
     line-height: 1.5;
     font-weight: 500;
-    letter-spacing: 0;
     font-variant-numeric: tabular-nums;
-    color: var(--primary-hover);
+    color: var(--primary);
   }
   .text-ref-link:hover {
     text-decoration: underline;
@@ -385,13 +318,12 @@ body {
     font-size: 12px;
     line-height: 1.3;
     font-weight: 500;
-    letter-spacing: 0.4px;
+    letter-spacing: 0.02em;
     text-transform: uppercase;
     color: var(--ink-subtle);
   }
 }
 
-/* Native form controls inherit design chrome when unstyled */
 @layer base {
   select:not([class*='appearance']) {
     font-family: inherit;
@@ -402,19 +334,55 @@ body {
   }
 }
 
-/* Split-pane document preview engineering dot grid (dark + light modes) */
 .bg-dot-grid {
-  background-color: #08090a;
-  background-image: radial-gradient(#242730 1px, transparent 1px);
-  background-size: 16px 16px;
-}
-html:not(.dark) .bg-dot-grid {
-  background-color: #f4f5f8;
+  background-color: #f4f5f9;
   background-image: radial-gradient(#d5d9e2 1px, transparent 1px);
   background-size: 16px 16px;
 }
 
-/* High-density spreadsheet table variant */
+@keyframes mercuryOverlayIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes mercuryModalIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes mercuryDrawerIn {
+  from {
+    opacity: 0;
+    transform: translateX(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.animate-mercury-overlay {
+  animation: mercuryOverlayIn 180ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.animate-mercury-modal {
+  animation: mercuryModalIn 210ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.animate-mercury-drawer {
+  animation: mercuryDrawerIn 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
 .table-grid th,
 .table-grid td {
   border-right: 1px solid var(--hairline);
@@ -430,8 +398,8 @@ html:not(.dark) .bg-dot-grid {
   font-weight: 500;
 }
 .table-grid tbody td {
-  height: 38px;
-  padding: 6px 12px;
+  height: 40px;
+  padding: 8px 12px;
   font-size: 13px;
   line-height: 1.35;
   white-space: nowrap;
@@ -444,25 +412,4 @@ html:not(.dark) .bg-dot-grid {
   border-top: 1px solid var(--hairline-strong);
   white-space: nowrap;
 }
-.table-wrapper:first-child {
-  border-top-left-radius: 12px;
-  border-top-right-radius: 12px;
-}
-.table-wrapper:first-child thead th:first-child {
-  border-top-left-radius: 12px;
-}
-.table-wrapper:first-child thead th:last-child {
-  border-top-right-radius: 12px;
-}
-.table-wrapper:last-child {
-  border-bottom-left-radius: 12px;
-  border-bottom-right-radius: 12px;
-}
-.table-wrapper:last-child table:not(:has(tfoot)) tbody tr:last-child td:first-child,
-.table-wrapper:last-child table tfoot tr:last-child td:first-child {
-  border-bottom-left-radius: 12px;
-}
-.table-wrapper:last-child table:not(:has(tfoot)) tbody tr:last-child td:last-child,
-.table-wrapper:last-child table tfoot tr:last-child td:last-child {
-  border-bottom-right-radius: 12px;
-}
+/* Mercury Transactions: lists float on canvas — no auto card radii on .table-wrapper */

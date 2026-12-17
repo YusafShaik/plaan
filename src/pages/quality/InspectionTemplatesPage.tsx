@@ -1,14 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
-  Activity,
   CheckCircle2,
   ClipboardList,
   Edit,
   Eye,
-  Hash,
-  Layers,
   MoreHorizontal,
-  Package,
   Power,
   RefreshCw,
   RotateCcw,
@@ -16,26 +12,25 @@ import {
 } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { SearchInput } from '../../components/ui/Input'
+import { ListPageShell } from '../../components/ui/ListPageShell'
+import { FilterToolbar } from '../../components/ui/FilterToolbar'
 import { Badge } from '../../components/ui/Badge'
 import { SummaryStrip } from '../../components/ui/SummaryStrip'
 import {
   Table,
   THead,
   TBody,
-  TFoot,
   TR,
   TH,
   TD,
   TableEmptyState,
   TablePagination,
 } from '../../components/ui/Table'
-import { NativeSelect } from '../../components/ui/NativeSelect'
 import { Alert } from '../../components/ui/Alert'
 import { CreateInspectionTemplateModal } from './CreateInspectionTemplateModal'
 import { InspectionTemplateDetailsModal } from './InspectionTemplateDetailsModal'
 import { qualityService } from '../../services/qualityService'
 import { confirmAction, toast } from '../../lib/feedback'
-import { cn } from '../../lib/cn'
 import type {
   InspectionTemplate,
   InspectionTemplateStatus,
@@ -192,156 +187,147 @@ export function InspectionTemplatesPage({
   }
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-        <div className="flex flex-wrap items-center gap-2.5 flex-1">
-          <SearchInput
-            value={search}
-            onChange={setSearch}
-            placeholder="Search templates..."
+    <>
+      <ListPageShell
+        toolbar={
+          <>
+            <SearchInput
+              value={search}
+              onChange={setSearch}
+              placeholder="Search templates..."
+              className="w-64 sm:w-72"
+            />
+            <FilterToolbar
+              label="Type"
+              options={[
+                { id: '', label: 'All types' },
+                { id: 'INCOMING', label: 'Incoming' },
+                { id: 'FINISHED_GOODS', label: 'Finished goods' },
+              ]}
+              value={typeFilter}
+              onChange={(id) => setTypeFilter(id as InspectionType | '')}
+            />
+            <FilterToolbar
+              label="Status"
+              options={STATUS_FILTERS.map((f) => ({ id: f.value, label: f.label }))}
+              value={statusFilter}
+              onChange={(id) => setStatusFilter(id as InspectionTemplateStatus | '')}
+            />
+            {hasFilters && (
+              <Button variant="ghost" size="sm" onClick={clearFilters}>
+                <RotateCcw className="h-3.5 w-3.5" />
+                Reset
+              </Button>
+            )}
+          </>
+        }
+        metrics={
+          <SummaryStrip
+            items={[
+              {
+                label: 'Total templates',
+                value: pageData?.totalElements ?? templates.length,
+                hint: `${templates.length} shown on page`,
+                info: 'Total inspection templates matching your active filters.',
+              },
+              {
+                label: 'Active (page)',
+                value: templates.filter((t) => t.status === 'ACTIVE').length,
+                hint: 'In production QC',
+                info: 'Active templates on this page used during QC checks.',
+                tone: 'success',
+              },
+              {
+                label: 'Drafts (page)',
+                value: templates.filter((t) => t.status === 'DRAFT').length,
+                hint: 'Awaiting activation',
+                info: 'Draft templates on this page not yet activated.',
+                tone: templates.some((t) => t.status === 'DRAFT') ? 'warning' : 'default',
+              },
+              {
+                label: 'Parameters (page)',
+                value: templates.reduce(
+                  (s, t) => s + Number(t.parametersCount ?? t.parameters?.length ?? 0),
+                  0
+                ),
+                hint: 'Check rows on page',
+                info: 'Total defined QC parameters across templates visible on this page.',
+                tone: 'info',
+              },
+            ]}
           />
-          <NativeSelect
-            dense
-            className="w-auto min-w-[9rem]"
-            value={typeFilter}
-            onChange={(e) => setTypeFilter(e.target.value as InspectionType | '')}
-          >
-            <option value="">All types</option>
-            <option value="INCOMING">Incoming</option>
-            <option value="FINISHED_GOODS">Finished goods</option>
-          </NativeSelect>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {STATUS_FILTERS.map((pill) => {
-              const active = statusFilter === pill.value
-              return (
-                <button
-                  key={pill.label}
-                  type="button"
-                  onClick={() => setStatusFilter(pill.value)}
-                  className={cn(
-                    'h-8 px-3 rounded-md text-xs font-medium border transition-colors cursor-pointer whitespace-nowrap',
-                    active
-                      ? 'bg-surface-3 text-ink border-hairline-strong'
-                      : 'bg-surface-1 text-ink-subtle border-hairline hover:text-ink hover:bg-surface-2'
-                  )}
-                >
-                  {pill.label}
-                </button>
-              )
-            })}
+        }
+      >
+        {error && (
+          <div className="mb-4">
+            <Alert variant="destructive">{error}</Alert>
           </div>
-          {hasFilters && (
-            <Button variant="ghost" size="sm" onClick={clearFilters}>
-              <RotateCcw className="h-3.5 w-3.5" />
-              Reset
-            </Button>
-          )}
-        </div>
-      </div>
+        )}
 
-      {error && <Alert variant="destructive">{error}</Alert>}
+        <Table variant="list" bare className="overflow-visible" tableClassName="table-fixed">
+        <THead>
+          <tr>
+            <TH className="w-[13%]">Code</TH>
+            <TH className="w-[34%]">Item &amp; template</TH>
+            <TH className="w-[15%]">Type</TH>
+            <TH className="w-[11%] text-right">Parameters</TH>
+            <TH className="w-[12%] pl-6">Status</TH>
+            <TH className="w-[15%] text-right" aria-label="Actions" />
+          </tr>
+        </THead>
+        <TBody>
+          {isLoading && templates.length === 0 ? (
+            <TR>
+              <TD colSpan={6} className="py-16 text-center text-ink-subtle">
+                <RefreshCw className="h-4 w-4 animate-spin mx-auto mb-2 text-ink" />
+                Loading templates...
+              </TD>
+            </TR>
+          ) : templates.length === 0 ? (
+            <TR className="hover:bg-transparent">
+              <TD colSpan={6} className="p-0">
+                <TableEmptyState
+                  icon={<ClipboardList className="h-5 w-5" />}
+                  title="No templates found"
+                  description={
+                    hasFilters
+                      ? 'No inspection templates match your current search or filters.'
+                      : 'Define quality checks for an item using "+ New template" above.'
+                  }
+                  action={
+                    hasFilters ? (
+                      <Button variant="secondary" size="sm" onClick={clearFilters}>
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        Reset filters
+                      </Button>
+                    ) : undefined
+                  }
+                />
+              </TD>
+            </TR>
+          ) : (
+            templates.map((template) => {
+              const isBusy = processingId === template.id
+              const paramCount = template.parametersCount ?? template.parameters?.length ?? 0
 
-      <SummaryStrip
-        variant="cards"
-        items={[
-          {
-            label: 'Total templates',
-            value: pageData?.totalElements ?? templates.length,
-            hint: `${templates.length} shown on page`,
-          },
-          {
-            label: 'Active',
-            value: templates.filter((t) => t.status === 'ACTIVE').length,
-            hint: 'In production QC',
-            tone: 'success',
-          },
-          {
-            label: 'Drafts',
-            value: templates.filter((t) => t.status === 'DRAFT').length,
-            hint: 'Awaiting activation',
-            tone: templates.some((t) => t.status === 'DRAFT') ? 'warning' : 'default',
-          },
-          {
-            label: 'Check parameters',
-            value: templates.reduce(
-              (s, t) => s + Number(t.parametersCount ?? t.parameters?.length ?? 0),
-              0
-            ),
-            hint: 'Checks across page',
-            tone: 'info',
-          },
-        ]}
-      />
-
-      <div className="rounded-lg border border-hairline bg-surface-1 overflow-visible">
-        <Table className="border-0 rounded-none overflow-visible" tableClassName="table-fixed">
-          <THead>
-            <tr>
-              <TH className="w-[4%] text-center">#</TH>
-              <TH icon={<Hash />} className="w-[12%]">Code</TH>
-              <TH icon={<Package />} className="w-[32%]">Item &amp; template</TH>
-              <TH icon={<ClipboardList />} className="w-[14%]">Type</TH>
-              <TH icon={<Layers />} className="w-[11%] text-right">Parameters</TH>
-              <TH icon={<Activity />} className="w-[12%] pl-6">Status</TH>
-              <TH className="w-[15%] px-3 text-right">Actions</TH>
-            </tr>
-          </THead>
-          <TBody>
-            {isLoading && templates.length === 0 ? (
-              <TR>
-                <TD colSpan={7} className="py-16 text-center text-ink-subtle">
-                  <RefreshCw className="h-4 w-4 animate-spin mx-auto mb-2 text-ink" />
-                  Loading templates...
-                </TD>
-              </TR>
-            ) : templates.length === 0 ? (
-              <TR>
-                <TD colSpan={7} className="p-0">
-                  <TableEmptyState
-                    icon={<ClipboardList className="h-5 w-5" />}
-                    title="No templates found"
-                    description={
-                      hasFilters
-                        ? 'No inspection templates match your current search or filters.'
-                        : 'Define quality checks for an item using "+ New template" above.'
-                    }
-                    action={
-                      hasFilters ? (
-                        <Button variant="secondary" size="sm" onClick={clearFilters}>
-                          <RotateCcw className="h-3.5 w-3.5" />
-                          Reset filters
-                        </Button>
-                      ) : undefined
-                    }
-                  />
-                </TD>
-              </TR>
-            ) : (
-              templates.map((template, idx) => {
-                const isBusy = processingId === template.id
-                const paramCount = template.parametersCount ?? template.parameters?.length ?? 0
-
-                return (
-                  <TR
-                    key={template.id}
-                    clickable
-                    onClick={() => openDetails(template)}
-                  >
-                    <TD className="text-center font-mono text-xs text-ink-tertiary">
-                      {currentPage * pageSize + idx + 1}
-                    </TD>
+              return (
+                <TR
+                  key={template.id}
+                  clickable
+                  onClick={() => openDetails(template)}
+                >
+                  <TD className="whitespace-nowrap">
+                    <span className="text-ref-link">{template.templateCode}</span>
+                  </TD>
                     <TD>
-                      <span className="text-ref-link">{template.templateCode}</span>
-                    </TD>
-                    <TD>
-                      <p className="truncate">
-                        <span className="font-medium text-ink">{template.itemName}</span>
+                      <div className="min-w-0">
+                        <p className="font-medium text-ink truncate">{template.itemName}</p>
                         {template.templateName && (
-                          <span className="ml-1.5 text-xs text-ink-subtle">
-                            · {template.templateName}
-                          </span>
+                          <p className="text-xs text-ink-tertiary truncate mt-0.5">
+                            {template.templateName}
+                          </p>
                         )}
-                      </p>
+                      </div>
                     </TD>
                     <TD className="text-ink">{TYPE_LABEL[template.inspectionType]}</TD>
                     <TD className="text-right tabular-nums font-medium">{paramCount}</TD>
@@ -442,22 +428,6 @@ export function InspectionTemplatesPage({
               })
             )}
           </TBody>
-          {templates.length > 0 && (
-            <TFoot>
-              <tr>
-                <td colSpan={4} className="text-ink-subtle">
-                  Page summary · {templates.length} {templates.length === 1 ? 'template' : 'templates'}
-                </td>
-                <td className="text-right tabular-nums font-medium text-ink">
-                  {templates.reduce(
-                    (s, t) => s + Number(t.parametersCount ?? t.parameters?.length ?? 0),
-                    0
-                  )}
-                </td>
-                <td colSpan={2} />
-              </tr>
-            </TFoot>
-          )}
         </Table>
 
         {pageData && (
@@ -475,7 +445,8 @@ export function InspectionTemplatesPage({
             onPageChange={(nextPage) => load(nextPage)}
           />
         )}
-      </div>
+
+      </ListPageShell>
 
       <CreateInspectionTemplateModal
         isOpen={isCreateOpen}
@@ -500,6 +471,6 @@ export function InspectionTemplatesPage({
         }}
         onChanged={() => load(currentPage)}
       />
-    </div>
+    </>
   )
 }

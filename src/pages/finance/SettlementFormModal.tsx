@@ -1,8 +1,7 @@
 import { useState, useEffect, useMemo, type FormEvent } from 'react'
-import { X } from 'lucide-react'
-import { Modal } from '../../components/ui/Modal'
+import { Modal, ModalHeader } from '../../components/ui/Modal'
 import { Button } from '../../components/ui/Button'
-import { Input } from '../../components/ui/Input'
+import { Input, ReadOnlyField } from '../../components/ui/Input'
 import { Select } from '../../components/ui/Select'
 import { DateField } from '../../components/ui/DateField'
 import { Alert } from '../../components/ui/Alert'
@@ -298,42 +297,25 @@ export function SettlementFormModal({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      className="!max-w-[640px] max-h-[90vh] overflow-y-auto p-5 sm:p-6"
+      className="!max-w-[640px] max-h-[90vh] overflow-y-auto"
     >
       <form onSubmit={(e) => handleSubmit('DRAFT', e)} className="space-y-4">
-        <div className="flex items-start justify-between border-b border-hairline pb-3">
-          <div>
-            <h2 className="text-lg font-semibold tracking-[-0.3px] text-ink">
-              {isEditing ? `${editTitlePrefix} · ${recordNumber}` : createTitle}
-            </h2>
-            <p className="mt-0.5 text-xs text-ink-subtle">{subtitle}</p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="flex h-8 w-8 items-center justify-center rounded-md border border-hairline bg-surface-2 text-ink-subtle hover:bg-surface-2 hover:text-ink transition-colors cursor-pointer"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
+        <ModalHeader
+          title={isEditing ? `${editTitlePrefix} · ${recordNumber}` : createTitle}
+          subtitle={subtitle}
+          onClose={onClose}
+          disabled={isSubmitting}
+        />
 
         {error && <Alert variant="destructive">{error}</Alert>}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div className="flex min-h-14 flex-col justify-center rounded-md border border-hairline bg-surface-2 px-3.5 py-2">
-            <span className="text-xs font-medium text-ink-subtle select-none leading-none mb-1.5">
-              {numberLabel}
-            </span>
-            <div className="flex items-center justify-between gap-2">
-              <span className="tabular-nums text-sm font-medium text-ink">
-                {recordNumber}
-              </span>
-              {!isEditing && (
-                <span className="text-xs text-ink-subtle select-none">Auto</span>
-              )}
-            </div>
-          </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <ReadOnlyField
+            label={numberLabel}
+            value={recordNumber}
+            suffix={!isEditing ? 'Auto' : undefined}
+            valueClassName="tabular-nums"
+          />
 
           <DateField
             label={dateLabel}
@@ -344,14 +326,11 @@ export function SettlementFormModal({
           />
 
           {isEditing ? (
-            <div className="flex min-h-14 flex-col justify-center rounded-md border border-hairline bg-surface-2 px-3.5 py-2">
-              <span className="text-xs font-medium text-ink-subtle select-none leading-none mb-1.5">
-                {invoiceLabel}
-              </span>
-              <span className="tabular-nums text-sm font-medium text-ink">
-                {selectedInvoice?.invoiceNumber || '—'}
-              </span>
-            </div>
+            <ReadOnlyField
+              label={invoiceLabel}
+              value={selectedInvoice?.invoiceNumber || '—'}
+              valueClassName="tabular-nums"
+            />
           ) : (
             <Select
               label={invoiceLabel}
@@ -366,32 +345,29 @@ export function SettlementFormModal({
             />
           )}
 
-          <div className="flex min-h-14 flex-col justify-center rounded-md border border-hairline bg-surface-2 px-3.5 py-2">
-            <span className="text-xs font-medium text-ink-subtle select-none leading-none mb-1.5">
-              {partyLabel}
-            </span>
-            <span className="text-sm font-medium text-ink truncate">
-              {selectedInvoice?.partyName || 'Auto-populated'}
-            </span>
-          </div>
+          <ReadOnlyField
+            label={partyLabel}
+            value={selectedInvoice?.partyName || 'Auto-populated'}
+            muted={!selectedInvoice?.partyName}
+          />
         </div>
 
         {selectedInvoice && (
-          <div className="rounded-md border border-hairline bg-surface-2 p-3.5 space-y-2 text-xs">
-            <div className="flex justify-between">
+          <div className="border-y border-hairline/70 py-2.5 divide-y divide-hairline/50 text-xs">
+            <div className="flex justify-between py-1.5">
               <span className="text-ink-subtle">Invoice total</span>
               <span className="font-medium tabular-nums text-ink">
                 {formatMoney(selectedInvoice.totalAmount, currency, 2)}
               </span>
             </div>
-            <div className="flex justify-between">
+            <div className="flex justify-between py-1.5">
               <span className="text-ink-subtle">{previouslySettledLabel}</span>
               <span className="font-medium tabular-nums text-ink">
                 {formatMoney(selectedInvoice.settledAmount, currency, 2)}
               </span>
             </div>
-            <div className="border-t border-hairline pt-2 flex justify-between">
-              <span className="font-semibold text-ink">{outstandingLabel}</span>
+            <div className="flex justify-between py-1.5">
+              <span className="font-medium text-ink">{outstandingLabel}</span>
               <span className="font-semibold tabular-nums text-ink">
                 {formatMoney(selectedInvoice.outstandingAmount, currency, 2)}
               </span>
@@ -442,7 +418,7 @@ export function SettlementFormModal({
           />
         </div>
 
-        <div className="flex items-center justify-between border-t border-hairline pt-4">
+        <div className="flex items-center justify-between pt-4">
           <div className="text-xs">
             <span className="text-ink-subtle">{remainingLabel}</span>
             <p className="text-sm font-semibold tabular-nums text-ink mt-0.5">
@@ -450,7 +426,7 @@ export function SettlementFormModal({
             </p>
           </div>
           <div className="flex items-center gap-2.5">
-            <Button type="button" variant="ghost" disabled={isSubmitting} onClick={onClose}>
+            <Button type="button" variant="secondary" disabled={isSubmitting} onClick={onClose}>
               Cancel
             </Button>
             <Button

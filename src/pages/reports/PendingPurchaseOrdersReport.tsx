@@ -158,7 +158,7 @@ export function PendingPurchaseOrdersReport({ onBack }: PendingPurchaseOrdersRep
         onExport={() => void handleExport()}
         exportDisabled={isExporting || isLoading || !report || report.summary.pendingPos === 0}
         filters={
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             <Select
               label="Supplier"
               value={supplierId === '' ? '' : supplierId}
@@ -248,8 +248,7 @@ export function PendingPurchaseOrdersReport({ onBack }: PendingPurchaseOrdersRep
       >
         {error && <Alert variant="destructive">{error}</Alert>}
 
-        <div className="overflow-hidden rounded-lg border border-hairline bg-surface-1">
-          <Table className="border-0 rounded-none shadow-none bg-transparent">
+        <Table variant="list" bare>
             <THead>
               <tr>
                 <TH>PO Number</TH>
@@ -339,7 +338,6 @@ export function PendingPurchaseOrdersReport({ onBack }: PendingPurchaseOrdersRep
               onPageChange={setPage}
             />
           )}
-        </div>
       </ReportPageLayout>
 
       <PurchaseOrderDetailsModal

@@ -1,8 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { X } from 'lucide-react'
-import { Modal } from '../../components/ui/Modal'
+import { Modal, ModalHeader, ModalFooter } from '../../components/ui/Modal'
 import { Button } from '../../components/ui/Button'
-import { Input } from '../../components/ui/Input'
+import { Input, Textarea } from '../../components/ui/Input'
 import { Select } from '../../components/ui/Select'
 import { DateField } from '../../components/ui/DateField'
 import { Alert } from '../../components/ui/Alert'
@@ -50,72 +49,71 @@ export function CreateMaintenancePlanModal({
     let mounted = true
     if (!isOpen) return
 
-    setError(null)
-    setIsLoading(true)
+    const timer = window.setTimeout(() => {
+      setError(null)
+      setIsLoading(true)
 
-    const loadEquipment = maintenanceService.getEquipment({
-      recordStatus: 'ACTIVE',
-      size: 200,
-    })
+      const loadEquipment = maintenanceService.getEquipment({
+        recordStatus: 'ACTIVE',
+        size: 200,
+      })
 
-    if (planToEdit) {
-      setPlanNumber(planToEdit.planNumber)
-      setPlanName(planToEdit.planName)
-      setEquipmentId(planToEdit.equipmentId)
-      setFrequencyDays(String(planToEdit.frequencyDays))
-      setFirstDueDate(planToEdit.firstDueDate)
-      setInstructions(planToEdit.instructions)
-      setNotes(planToEdit.notes || '')
-      setStatus(planToEdit.status)
+      if (planToEdit) {
+        setPlanNumber(planToEdit.planNumber)
+        setPlanName(planToEdit.planName)
+        setEquipmentId(planToEdit.equipmentId)
+        setFrequencyDays(String(planToEdit.frequencyDays))
+        setFirstDueDate(planToEdit.firstDueDate)
+        setInstructions(planToEdit.instructions)
+        setNotes(planToEdit.notes || '')
+        setStatus(planToEdit.status)
 
-      // Include current equipment even if inactive
-      Promise.all([
-        loadEquipment,
-        maintenanceService.getEquipmentById(planToEdit.equipmentId).catch(() => null),
-      ])
-        .then(([activePage, current]) => {
+        Promise.all([
+          loadEquipment,
+          maintenanceService.getEquipmentById(planToEdit.equipmentId).catch(() => null),
+        ])
+          .then(([activePage, current]) => {
+            if (!mounted) return
+            const map = new Map<number, Equipment>()
+            activePage.content.forEach((e) => map.set(e.id, e))
+            if (current) map.set(current.id, current)
+            setEquipmentOptions(Array.from(map.values()))
+          })
+          .catch((err: unknown) => {
+            if (mounted) setError(err instanceof Error ? err.message : 'Failed to load equipment')
+          })
+          .finally(() => {
+            if (mounted) setIsLoading(false)
+          })
+        return
+      }
+
+      setPlanName('')
+      setFrequencyDays('30')
+      setFirstDueDate('')
+      setInstructions('')
+      setNotes('')
+      setStatus('ACTIVE')
+      setEquipmentId(defaultEquipmentId ?? '')
+
+      Promise.all([loadEquipment, maintenanceService.getNextPlanNumber()])
+        .then(([equipPage, next]) => {
           if (!mounted) return
-          const map = new Map<number, Equipment>()
-          activePage.content.forEach((e) => map.set(e.id, e))
-          if (current) map.set(current.id, current)
-          setEquipmentOptions(Array.from(map.values()))
+          setEquipmentOptions(equipPage.content)
+          setPlanNumber(next.nextCode)
+          if (defaultEquipmentId) setEquipmentId(defaultEquipmentId)
         })
         .catch((err: unknown) => {
-          if (mounted) setError(err instanceof Error ? err.message : 'Failed to load equipment')
+          if (mounted) setError(err instanceof Error ? err.message : 'Failed to load form data')
         })
         .finally(() => {
           if (mounted) setIsLoading(false)
         })
-
-      return () => {
-        mounted = false
-      }
-    }
-
-    setPlanName('')
-    setFrequencyDays('30')
-    setFirstDueDate('')
-    setInstructions('')
-    setNotes('')
-    setStatus('ACTIVE')
-    setEquipmentId(defaultEquipmentId ?? '')
-
-    Promise.all([loadEquipment, maintenanceService.getNextPlanNumber()])
-      .then(([equipPage, next]) => {
-        if (!mounted) return
-        setEquipmentOptions(equipPage.content)
-        setPlanNumber(next.nextCode)
-        if (defaultEquipmentId) setEquipmentId(defaultEquipmentId)
-      })
-      .catch((err: unknown) => {
-        if (mounted) setError(err instanceof Error ? err.message : 'Failed to load form data')
-      })
-      .finally(() => {
-        if (mounted) setIsLoading(false)
-      })
+    }, 0)
 
     return () => {
       mounted = false
+      window.clearTimeout(timer)
     }
   }, [isOpen, planToEdit, defaultEquipmentId])
 
@@ -186,23 +184,12 @@ export function CreateMaintenancePlanModal({
       className="!max-w-[640px] max-h-[92vh] overflow-y-auto p-5 sm:p-7"
     >
       <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="flex items-start justify-between border-b border-hairline pb-3.5">
-          <div>
-            <p className="text-xs font-semibold text-ink-subtle uppercase tracking-wider mb-0.5">
-              Maintenance / Maintenance Plans / {isEditing ? planNumber : 'New'}
-            </p>
-            <h2 className="text-xl font-semibold tracking-[-0.4px] text-ink">
-              {isEditing ? 'Edit Maintenance Plan' : 'Create Maintenance Plan'}
-            </h2>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-md p-1.5 text-ink-subtle hover:bg-surface-2 hover:text-ink transition-colors cursor-pointer"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
+        <ModalHeader
+          title={isEditing ? 'Edit maintenance plan' : 'Create maintenance plan'}
+          subtitle={`Maintenance · Maintenance plans · ${isEditing ? planNumber : 'New'}`}
+          onClose={onClose}
+          disabled={isSubmitting}
+        />
 
         {error && <Alert variant="destructive">{error}</Alert>}
 
@@ -213,7 +200,6 @@ export function CreateMaintenancePlanModal({
             value={planName}
             onChange={(e) => setPlanName(e.target.value)}
             disabled={isLoading || isSubmitting}
-            placeholder="Routine Lubrication"
           />
         </div>
 
@@ -247,37 +233,21 @@ export function CreateMaintenancePlanModal({
           />
         </div>
 
-        <div className="w-full">
-          <div className="group relative flex min-h-[7rem] w-full flex-col justify-start px-3.5 py-2 rounded-md border bg-surface-2 border-hairline">
-            <span className="text-xs font-medium text-ink-subtle select-none leading-none">
-              Maintenance Instructions *
-            </span>
-            <textarea
-              rows={4}
-              value={instructions}
-              onChange={(e) => setInstructions(e.target.value)}
-              disabled={isLoading || isSubmitting}
-              placeholder={'1. Clean the machine.\n2. Lubricate moving components.\n3. Inspect bearings.\n4. Verify machine operation.'}
-              className="mt-1.5 w-full border-0 bg-transparent p-0 text-sm font-medium text-ink placeholder:text-ink-tertiary focus:outline-none resize-none disabled:cursor-not-allowed"
-            />
-          </div>
-        </div>
+        <Textarea
+          label="Maintenance instructions *"
+          rows={4}
+          value={instructions}
+          onChange={(e) => setInstructions(e.target.value)}
+          disabled={isLoading || isSubmitting}
+        />
 
-        <div className="w-full">
-          <div className="group relative flex min-h-[4.5rem] w-full flex-col justify-start px-3.5 py-2 rounded-md border bg-surface-2 border-hairline">
-            <span className="text-xs font-medium text-ink-subtle select-none leading-none">
-              Notes
-            </span>
-            <textarea
-              rows={2}
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              disabled={isLoading || isSubmitting}
-              placeholder="Additional instructions..."
-              className="mt-1.5 w-full border-0 bg-transparent p-0 text-sm font-medium text-ink placeholder:text-ink-tertiary focus:outline-none resize-none disabled:cursor-not-allowed"
-            />
-          </div>
-        </div>
+        <Textarea
+          label="Notes"
+          rows={2}
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+          disabled={isLoading || isSubmitting}
+        />
 
         <div>
           <p className="text-xs font-medium text-ink-subtle mb-2">Status</p>
@@ -307,14 +277,14 @@ export function CreateMaintenancePlanModal({
           </div>
         </div>
 
-        <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-hairline">
+        <ModalFooter>
           <Button type="button" variant="secondary" onClick={onClose} disabled={isSubmitting}>
             Cancel
           </Button>
           <Button type="submit" variant="primary" disabled={isLoading || isSubmitting}>
             {isSubmitting ? 'Saving...' : isEditing ? 'Save Changes' : 'Save Plan'}
           </Button>
-        </div>
+        </ModalFooter>
       </form>
     </Modal>
   )

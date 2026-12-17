@@ -4,6 +4,7 @@ import { Modal, ModalHeader, ModalFooter } from '../../components/ui/Modal'
 import { Button } from '../../components/ui/Button'
 import { Input } from '../../components/ui/Input'
 import { Select } from '../../components/ui/Select'
+import { Checkbox } from '../../components/ui/Checkbox'
 import { DateField } from '../../components/ui/DateField'
 import { Alert } from '../../components/ui/Alert'
 import { Table, THead, TBody, TR, TH, TD } from '../../components/ui/Table'
@@ -341,23 +342,19 @@ export function ConvertLeadModal({
         )}
 
         <div className="border-t border-hairline pt-4 space-y-3.5">
-          <label className="flex items-center gap-2.5 text-sm font-medium text-ink cursor-pointer">
-            <input
-              type="checkbox"
-              checked={createSalesOrder}
-              onChange={(e) => {
-                const checked = e.target.checked
-                setCreateSalesOrder(checked)
-                if (checked && soRows.length === 0) {
-                  setSoRows([
-                    { rowId: `so-${Date.now()}`, itemId: '', orderedQuantity: '1', unitPrice: '0' },
-                  ])
-                }
-              }}
-              className="h-4 w-4 accent-primary cursor-pointer"
-            />
-            <span>Also create Draft Sales Order</span>
-          </label>
+          <Checkbox
+            label="Also create Draft Sales Order"
+            checked={createSalesOrder}
+            onChange={(e) => {
+              const checked = e.target.checked
+              setCreateSalesOrder(checked)
+              if (checked && soRows.length === 0) {
+                setSoRows([
+                  { rowId: `so-${Date.now()}`, itemId: '', orderedQuantity: '1', unitPrice: '0' },
+                ])
+              }
+            }}
+          />
 
           {createSalesOrder && (
             <div className="space-y-3.5">
@@ -405,7 +402,7 @@ export function ConvertLeadModal({
                   </Button>
                 </div>
 
-                <Table variant="grid">
+                <Table variant="list" bare>
                   <THead>
                     <tr>
                       <TH className="w-[52%]">Item *</TH>
@@ -491,7 +488,7 @@ export function ConvertLeadModal({
         </div>
 
         <ModalFooter>
-          <Button type="button" variant="outline" onClick={onClose} disabled={isSubmitting}>
+          <Button type="button" variant="secondary" onClick={onClose} disabled={isSubmitting}>
             Cancel
           </Button>
           <Button type="submit" variant="primary" disabled={isSubmitting}>

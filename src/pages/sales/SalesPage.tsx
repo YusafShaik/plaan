@@ -1,7 +1,4 @@
 import { useEffect, useState } from 'react'
-import { Plus, Zap } from 'lucide-react'
-import { Button } from '../../components/ui/Button'
-import { PageHeader } from '../../components/ui/PageHeader'
 import { ContentCanvas } from '../../components/layout/ContentCanvas'
 import { consumeNavIntent, onNavIntent } from '../../lib/navigate'
 import { useCreateHotkey } from '../../hooks/useWorkspaceHotkeys'
@@ -40,41 +37,9 @@ export function SalesPage() {
     setIsOrderModalOpen(true)
   })
 
-  const openOrder = () => {
-    setQuickSale(false)
-    setIsOrderModalOpen(true)
-  }
-
-  const openQuickSale = () => {
-    setQuickSale(true)
-    setIsOrderModalOpen(true)
-  }
-
   return (
-    <ContentCanvas className="space-y-5 pt-1">
-      <PageHeader
-        title="Sales"
-        description={
-          showQuickSale
-            ? 'Customer orders, counter sales, and fulfillment.'
-            : 'Customer orders and fulfillment.'
-        }
-        actions={
-          <div className="flex items-center gap-2">
-            {showQuickSale && (
-              <Button variant="secondary" size="sm" onClick={openQuickSale}>
-                <Zap className="h-3.5 w-3.5" />
-                Quick sale
-              </Button>
-            )}
-            <Button variant="primary" size="sm" onClick={openOrder}>
-              <Plus className="h-3.5 w-3.5" />
-              New sales order
-            </Button>
-          </div>
-        }
-      />
-
+    <ContentCanvas className="pt-1">
+      {/* Single Mercury-style page title lives in SalesOrdersPage ListPageShell */}
       <SalesOrdersPage
         isModalOpen={isOrderModalOpen}
         setIsModalOpen={(open) => {
@@ -84,6 +49,11 @@ export function SalesPage() {
         initialFilter={navFilter}
         initialOpenId={navOpenId}
         quickSale={quickSale}
+        showQuickSale={showQuickSale}
+        onQuickSale={() => {
+          setQuickSale(true)
+          setIsOrderModalOpen(true)
+        }}
       />
     </ContentCanvas>
   )

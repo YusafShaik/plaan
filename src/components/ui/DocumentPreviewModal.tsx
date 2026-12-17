@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import {
   CheckCircle2,
   Download,
@@ -154,10 +155,10 @@ export function DocumentPreviewModal({
     }
   }
 
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-[220] flex items-center justify-center p-2 sm:p-5">
       <div
-        className="fixed inset-0 bg-black/75 backdrop-blur-[2px]"
+        className="fixed inset-0 bg-ink/25 backdrop-blur-[3px] animate-mercury-overlay"
         onClick={onClose}
         aria-hidden="true"
       />
@@ -166,7 +167,7 @@ export function DocumentPreviewModal({
         role="dialog"
         aria-modal="true"
         aria-label={`${doc.docType} ${doc.docNumber}`}
-        className="relative z-10 flex h-[90vh] w-full max-w-[1180px] flex-col overflow-hidden rounded-lg border border-hairline-strong bg-surface-1 text-ink shadow-panel"
+        className="relative z-10 flex h-[90vh] w-full max-w-[1180px] flex-col overflow-hidden rounded-2xl border border-hairline bg-surface-1 text-ink shadow-panel animate-mercury-modal"
       >
         {/* Top chrome bar */}
         <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-hairline bg-surface-1 px-4">
@@ -208,10 +209,10 @@ export function DocumentPreviewModal({
           </div>
         </header>
 
-        {/* Split body: Dot-grid paper preview + Right Inspector Rail */}
+        {/* Split body: Mercury Slate Viewport + Right Inspector Rail */}
         <div className="flex min-h-0 flex-1 flex-col lg:flex-row overflow-hidden">
-          {/* Dot-grid Viewport */}
-          <div className="relative min-h-0 flex-1 overflow-hidden bg-dot-grid">
+          {/* Paper Viewport */}
+          <div className="relative min-h-0 flex-1 overflow-hidden bg-surface-2">
             {/* Floating Zoom Controls */}
             <div className="absolute top-3 left-3 z-20 flex flex-col overflow-hidden rounded-lg border border-hairline-strong bg-surface-2/95 backdrop-blur shadow-card">
               <button
@@ -253,26 +254,24 @@ export function DocumentPreviewModal({
                   marginBottom: zoom > 1 ? `${(zoom - 1) * 760}px` : undefined,
                 }}
               >
-                <article className="overflow-hidden rounded-md border border-[#e4e6eb] bg-white text-[#111318] shadow-[0_14px_40px_rgba(0,0,0,0.22)]">
-                  <div className="h-[3px] w-full bg-[#5e6ad2]" />
-
-                  <div className="space-y-5 p-8 sm:p-9">
+                <article className="overflow-hidden rounded-xl border border-hairline bg-surface-1 text-ink shadow-xs">
+                  <div className="space-y-6 p-9 sm:p-11">
                     {/* Sheet Header */}
-                    <div className="flex items-start justify-between gap-6">
+                    <div className="flex items-start justify-between gap-6 border-b border-hairline/70 pb-5">
                       <div>
-                        <h1 className="text-[22px] font-semibold leading-tight tracking-[-0.5px] text-black">
+                        <h1 className="text-[26px] font-normal leading-tight tracking-[-0.025em] text-ink">
                           {doc.docType}
                         </h1>
-                        <p className="mt-1 text-[12px] text-[#62666d]">{doc.subtitle}</p>
+                        <p className="mt-1 text-[12px] text-ink-subtle">{doc.subtitle}</p>
 
                         <dl className="mt-5 grid grid-cols-[115px_1fr] gap-y-1 text-[12px]">
                           {doc.metaRows.map((m) => (
                             <div key={m.label} className="contents">
-                              <dt className="text-[#62666d]">{m.label}</dt>
+                              <dt className="text-ink-tertiary">{m.label}</dt>
                               <dd
                                 className={cn(
-                                  'font-medium text-[#111318]',
-                                  m.mono && 'font-mono text-[11.5px] tabular-nums'
+                                  'font-medium text-ink',
+                                 m.mono && 'text-[11.5px] tabular-nums'
                                 )}
                               >
                                 {m.value}
@@ -283,10 +282,10 @@ export function DocumentPreviewModal({
                       </div>
 
                       <div className="flex flex-col items-end gap-1.5 shrink-0">
-                        <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-[#5e6ad2]/25 bg-[#5e6ad2]/10 text-xs font-semibold tracking-tight text-[#5e6ad2]">
+                        <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary-soft text-xs font-medium tracking-tight text-primary">
                           {initials || 'PL'}
                         </div>
-                        <span className="text-[11px] font-medium text-[#62666d]">
+                        <span className="text-[11.5px] font-medium text-ink-subtle">
                           {doc.orgName}
                         </span>
                       </div>
@@ -295,18 +294,18 @@ export function DocumentPreviewModal({
                     {/* Open Two-Column Parties */}
                     <div className="grid grid-cols-2 gap-8 pt-1 text-[12px]">
                       <div>
-                        <p className="text-[11px] text-[#62666d]">{doc.leftParty.eyebrow}</p>
-                        <p className="mt-1 font-semibold text-black">{doc.leftParty.title}</p>
-                        <div className="mt-0.5 space-y-0.5 text-[#3e4450]">
+                        <p className="text-[11px] text-ink-subtle">{doc.leftParty.eyebrow}</p>
+                        <p className="mt-1 font-semibold text-ink">{doc.leftParty.title}</p>
+                        <div className="mt-0.5 space-y-0.5 text-ink-muted">
                           {doc.leftParty.lines.map((line, i) => (
                             <p key={i}>{line}</p>
                           ))}
                         </div>
                       </div>
                       <div>
-                        <p className="text-[11px] text-[#62666d]">{doc.rightParty.eyebrow}</p>
-                        <p className="mt-1 font-semibold text-black">{doc.rightParty.title}</p>
-                        <div className="mt-0.5 space-y-0.5 text-[#3e4450]">
+                        <p className="text-[11px] text-ink-subtle">{doc.rightParty.eyebrow}</p>
+                        <p className="mt-1 font-semibold text-ink">{doc.rightParty.title}</p>
+                        <div className="mt-0.5 space-y-0.5 text-ink-muted">
                           {doc.rightParty.lines.map((line, i) => (
                             <p key={i}>{line}</p>
                           ))}
@@ -316,15 +315,15 @@ export function DocumentPreviewModal({
 
                     {/* Hero Callout */}
                     {doc.heroHeadline && (
-                      <p className="pt-1 text-[16px] font-semibold tracking-[-0.35px] text-black tabular-nums">
+                      <p className="pt-1 text-[15px] font-medium tracking-[-0.015em] text-ink tabular-nums">
                         {doc.heroHeadline}
                       </p>
                     )}
 
-                    {/* Clean Borderless Table with Crisp Top Rule */}
+                    {/* Clean Borderless Table */}
                     <table className="w-full border-collapse text-[12px]">
                       <thead>
-                        <tr className="border-t-[1.5px] border-[#111318] border-b border-[#e4e6eb] text-[11px] font-medium text-[#62666d]">
+                        <tr className="border-t border-hairline-strong border-b border-hairline text-[11px] font-normal text-ink-tertiary">
                           {doc.columns.map((col) => (
                             <th
                               key={col.label}
@@ -343,12 +342,12 @@ export function DocumentPreviewModal({
                           ))}
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-[#eceef2]">
+                      <tbody className="divide-y divide-hairline">
                         {doc.rows.length === 0 ? (
                           <tr>
                             <td
                               colSpan={doc.columns.length}
-                              className="py-5 text-center text-[#62666d]"
+                              className="py-5 text-center text-ink-subtle"
                             >
                               No line items recorded
                             </td>
@@ -368,18 +367,18 @@ export function DocumentPreviewModal({
                                         : align === 'center'
                                           ? 'text-center'
                                           : 'text-left',
-                                      cell.mono && 'font-mono text-[11.5px] tabular-nums',
-                                      cell.bold ? 'font-semibold text-black' : 'text-[#3e4450]'
+                                      cell.mono && 'text-[11.5px] tabular-nums',
+                                      cell.bold ? 'font-semibold text-ink' : 'text-ink-muted'
                                     )}
                                   >
                                     {cell.tone ? (
                                       <span
                                         className={cn(
                                           'inline-block rounded-full px-2 py-0.5 text-[10.5px] font-semibold',
-                                          cell.tone === 'success' && 'bg-[#eaf6ed] text-[#1b7a32]',
-                                          cell.tone === 'destructive' && 'bg-[#fdecec] text-[#b91c1c]',
-                                          cell.tone === 'warning' && 'bg-[#fef6e6] text-[#a16207]',
-                                          cell.tone === 'neutral' && 'bg-[#f2f4f7] text-[#3e4450]'
+                                          cell.tone === 'success' && 'bg-success-soft text-success',
+                                          cell.tone === 'destructive' && 'bg-destructive-soft text-destructive',
+                                          cell.tone === 'warning' && 'bg-warning-soft text-warning',
+                                          cell.tone === 'neutral' && 'bg-surface-2 text-ink-muted'
                                         )}
                                       >
                                         {cell.primary}
@@ -388,7 +387,7 @@ export function DocumentPreviewModal({
                                       <>
                                         <div>{cell.primary}</div>
                                         {cell.secondary && (
-                                          <div className="mt-0.5 font-mono text-[10.5px] text-[#62666d]">
+                                          <div className="mt-0.5 text-[10.5px] text-ink-subtle tabular-nums">
                                             {cell.secondary}
                                           </div>
                                         )}
@@ -405,10 +404,10 @@ export function DocumentPreviewModal({
 
                     {/* Notes & Borderless Totals */}
                     <div className="flex flex-col sm:flex-row justify-between gap-6 pt-1 text-[12px]">
-                      <div className="flex-1 text-[#3e4450]">
+                      <div className="flex-1 text-ink-muted">
                         {doc.notes && (
                           <>
-                            <p className="text-[11px] font-medium text-[#62666d]">
+                            <p className="text-[11px] font-medium text-ink-subtle">
                               {doc.notesTitle ?? 'Notes'}
                             </p>
                             <p className="mt-1 whitespace-pre-line leading-relaxed">{doc.notes}</p>
@@ -423,14 +422,14 @@ export function DocumentPreviewModal({
                               key={t.label}
                               className={cn(
                                 'flex items-center justify-between gap-4',
-                                t.dividerAbove && 'border-t border-[#d0d4dc] pt-2 mt-1.5',
-                                t.emphasis ? 'font-semibold text-black' : 'text-[#62666d]'
+                                t.dividerAbove && 'border-t border-hairline-strong pt-2 mt-1.5',
+                                t.emphasis ? 'font-semibold text-ink' : 'text-ink-subtle'
                               )}
                             >
                               <span>{t.label}</span>
                               <span
                                 className={cn(
-                                  'tabular-nums font-mono',
+                                  'tabular-nums',
                                   t.dividerAbove ? 'text-[14px]' : 'text-[12px]'
                                 )}
                               >
@@ -445,13 +444,13 @@ export function DocumentPreviewModal({
                     {/* Optional Signatory Line */}
                     {doc.signatures && doc.signatures.length > 0 && (
                       <div
-                        className="grid gap-6 pt-8 text-[11px] text-[#62666d]"
+                        className="grid gap-6 pt-8 text-[11px] text-ink-subtle"
                         style={{
                           gridTemplateColumns: `repeat(${doc.signatures.length}, minmax(0, 1fr))`,
                         }}
                       >
                         {doc.signatures.map((role) => (
-                          <div key={role} className="border-t border-[#d0d4dc] pt-1.5">
+                          <div key={role} className="border-t border-hairline-strong pt-1.5">
                             {role}
                           </div>
                         ))}
@@ -488,7 +487,7 @@ export function DocumentPreviewModal({
                     <dd
                       className={cn(
                         'text-right font-medium text-ink break-words min-w-0',
-                        item.mono && 'font-mono text-[11.5px] tabular-nums'
+                        item.mono && 'text-[11.5px] tabular-nums'
                       )}
                     >
                       {item.value}
@@ -529,6 +528,7 @@ export function DocumentPreviewModal({
           </aside>
         </div>
       </div>
-    </div>
+    </div>,
+    window.document.body
   )
 }

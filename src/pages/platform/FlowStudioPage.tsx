@@ -16,6 +16,7 @@ import { Badge } from '../../components/ui/Badge'
 import { Alert } from '../../components/ui/Alert'
 import { Input } from '../../components/ui/Input'
 import { Select } from '../../components/ui/Select'
+import { Checkbox } from '../../components/ui/Checkbox'
 import { Modal, ModalHeader, ModalFooter } from '../../components/ui/Modal'
 import { Table, THead, TBody, TR, TH, TD, TableEmptyState } from '../../components/ui/Table'
 import { FlowPlayground } from './FlowPlayground'
@@ -433,42 +434,36 @@ export function FlowStudioPage({
               <h3 className="text-xs font-semibold uppercase tracking-wider text-ink-subtle">
                 Operational Rules
               </h3>
-              <label className="flex items-center gap-2.5 text-xs text-ink cursor-pointer">
-                <input
-                  type="checkbox"
+              <div>
+                <Checkbox
+                  label="Hold received goods (GRN) for Incoming QC inspection"
                   disabled={!canEdit || !enabledModules.has('QUALITY')}
                   checked={policies.incomingQcRequired}
                   onChange={(e) =>
                     setPolicies((p) => ({ ...p, incomingQcRequired: e.target.checked }))
                   }
-                  className="h-4 w-4 accent-primary"
                 />
-                <span>Hold received goods (GRN) for Incoming QC inspection</span>
-              </label>
-              <label className="flex items-center gap-2.5 text-xs text-ink cursor-pointer">
-                <input
-                  type="checkbox"
+              </div>
+              <div>
+                <Checkbox
+                  label="Hold finished production stock for QC release"
                   disabled={!canEdit || !enabledModules.has('QUALITY') || !enabledModules.has('MANUFACTURING')}
                   checked={policies.finishedGoodsQcRequired}
                   onChange={(e) =>
                     setPolicies((p) => ({ ...p, finishedGoodsQcRequired: e.target.checked }))
                   }
-                  className="h-4 w-4 accent-primary"
                 />
-                <span>Hold finished production stock for QC release</span>
-              </label>
-              <label className="flex items-center gap-2.5 text-xs text-ink cursor-pointer">
-                <input
-                  type="checkbox"
+              </div>
+              <div>
+                <Checkbox
+                  label="Require Dispatch before invoicing Sales Orders"
                   disabled={!canEdit || !enabledModules.has('DISPATCH')}
                   checked={policies.dispatchRequired}
                   onChange={(e) =>
                     setPolicies((p) => ({ ...p, dispatchRequired: e.target.checked }))
                   }
-                  className="h-4 w-4 accent-primary"
                 />
-                <span>Require Dispatch before invoicing Sales Orders</span>
-              </label>
+              </div>
             </div>
 
             <div className="space-y-3">
@@ -509,15 +504,13 @@ export function FlowStudioPage({
               />
 
               {isPlatformAdmin && (
-                <label className="flex items-center gap-2.5 pt-2 text-xs text-ink cursor-pointer">
-                  <input
-                    type="checkbox"
+                <div className="pt-2">
+                  <Checkbox
+                    label="Allow this organization's Org Admin to open & edit Flow Studio"
                     checked={allowOrgAdmin}
                     onChange={(e) => setAllowOrgAdmin(e.target.checked)}
-                    className="h-4 w-4 accent-primary"
                   />
-                  <span>Allow this organization&apos;s Org Admin to open &amp; edit Flow Studio</span>
-                </label>
+                </div>
               )}
             </div>
           </div>
@@ -535,65 +528,63 @@ export function FlowStudioPage({
               </Button>
             )}
           </div>
-          <div className="rounded-lg border border-hairline bg-surface-1">
-            <Table variant="grid" className="border-0 rounded-none">
-              <THead>
-                <tr>
-                  <TH>Entity</TH>
-                  <TH>Field key</TH>
-                  <TH>Label</TH>
-                  <TH>Type</TH>
-                  <TH>Required</TH>
-                  <TH className="text-right">Action</TH>
-                </tr>
-              </THead>
-              <TBody>
-                {fields.length === 0 ? (
-                  <TR>
-                    <TD colSpan={6} className="p-0">
-                      <TableEmptyState
-                        icon={<Database className="h-5 w-5" />}
-                        title="No custom fields defined"
-                        description="Add custom fields tailored to this organization's records."
-                      />
+          <Table variant="list" bare>
+            <THead>
+              <tr>
+                <TH>Entity</TH>
+                <TH>Field key</TH>
+                <TH>Label</TH>
+                <TH>Type</TH>
+                <TH>Required</TH>
+                <TH className="w-[72px] text-right" aria-label="Actions" />
+              </tr>
+            </THead>
+            <TBody>
+              {fields.length === 0 ? (
+                <TR>
+                  <TD colSpan={6} className="p-0">
+                    <TableEmptyState
+                      icon={<Database className="h-5 w-5" />}
+                      title="No custom fields defined"
+                      description="Add custom fields tailored to this organization's records."
+                    />
+                  </TD>
+                </TR>
+              ) : (
+                fields.map((f) => (
+                  <TR key={f.id}>
+                    <TD className="text-xs font-medium">{f.entityType}</TD>
+                    <TD className="text-ref text-ink-subtle">{f.fieldKey}</TD>
+                    <TD className="font-medium text-ink">{f.label}</TD>
+                    <TD className="text-xs">
+                      {f.fieldType}
+                      {f.options.length > 0 ? ` (${f.options.join(', ')})` : ''}
+                    </TD>
+                    <TD>
+                      <Badge size="sm" variant={f.required ? 'warning' : 'neutral'}>
+                        {f.required ? 'Required' : 'Optional'}
+                      </Badge>
+                    </TD>
+                    <TD className="text-right">
+                      {canEdit && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() =>
+                            void orgConfigService
+                              .deleteCustomField(f.id, scopedOrgId)
+                              .then(loadAll)
+                          }
+                        >
+                          <Trash2 className="h-3.5 w-3.5 text-destructive" />
+                        </Button>
+                      )}
                     </TD>
                   </TR>
-                ) : (
-                  fields.map((f) => (
-                    <TR key={f.id}>
-                      <TD className="text-xs font-medium">{f.entityType}</TD>
-                      <TD className="text-ref text-ink-subtle">{f.fieldKey}</TD>
-                      <TD className="font-medium text-ink">{f.label}</TD>
-                      <TD className="text-xs">
-                        {f.fieldType}
-                        {f.options.length > 0 ? ` (${f.options.join(', ')})` : ''}
-                      </TD>
-                      <TD>
-                        <Badge size="sm" variant={f.required ? 'warning' : 'neutral'}>
-                          {f.required ? 'Required' : 'Optional'}
-                        </Badge>
-                      </TD>
-                      <TD className="text-right">
-                        {canEdit && (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() =>
-                              void orgConfigService
-                                .deleteCustomField(f.id, scopedOrgId)
-                                .then(loadAll)
-                            }
-                          >
-                            <Trash2 className="h-3.5 w-3.5 text-destructive" />
-                          </Button>
-                        )}
-                      </TD>
-                    </TR>
-                  ))
-                )}
-              </TBody>
-            </Table>
-          </div>
+                ))
+              )}
+            </TBody>
+          </Table>
         </div>
       ) : (
         <div className="space-y-4">
@@ -608,65 +599,63 @@ export function FlowStudioPage({
               </Button>
             )}
           </div>
-          <div className="rounded-lg border border-hairline bg-surface-1">
-            <Table variant="grid" className="border-0 rounded-none">
-              <THead>
-                <tr>
-                  <TH>Metric name</TH>
-                  <TH>Entity</TH>
-                  <TH>Aggregation</TH>
-                  <TH>Filter</TH>
-                  <TH>Format</TH>
-                  <TH className="text-right">Action</TH>
-                </tr>
-              </THead>
-              <TBody>
-                {metrics.length === 0 ? (
-                  <TR>
-                    <TD colSpan={6} className="p-0">
-                      <TableEmptyState
-                        icon={<BarChart3 className="h-5 w-5" />}
-                        title="No custom metrics configured"
-                        description="Add custom Dashboard KPIs tailored to this workspace."
-                      />
+          <Table variant="list" bare>
+            <THead>
+              <tr>
+                <TH>Metric name</TH>
+                <TH>Entity</TH>
+                <TH>Aggregation</TH>
+                <TH>Filter</TH>
+                <TH>Format</TH>
+                <TH className="w-[72px] text-right" aria-label="Actions" />
+              </tr>
+            </THead>
+            <TBody>
+              {metrics.length === 0 ? (
+                <TR>
+                  <TD colSpan={6} className="p-0">
+                    <TableEmptyState
+                      icon={<BarChart3 className="h-5 w-5" />}
+                      title="No custom metrics configured"
+                      description="Add custom Dashboard KPIs tailored to this workspace."
+                    />
+                  </TD>
+                </TR>
+              ) : (
+                metrics.map((m) => (
+                  <TR key={m.id}>
+                    <TD className="font-medium text-ink">{m.name}</TD>
+                    <TD className="text-xs">{m.entityType}</TD>
+                    <TD className="text-xs">
+                      {m.aggregation}
+                      {m.targetField ? `(${m.targetField})` : ''}
+                    </TD>
+                    <TD className="text-xs text-ink-subtle">
+                      {m.filterField ? `${m.filterField} ${m.filterOperator} ${m.filterValue}` : 'All rows'}
+                    </TD>
+                    <TD>
+                      <Badge size="sm" variant="neutral">{m.format}</Badge>
+                    </TD>
+                    <TD className="text-right">
+                      {canEdit && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() =>
+                            void orgConfigService
+                              .deleteCustomMetric(m.id, scopedOrgId)
+                              .then(loadAll)
+                          }
+                        >
+                          <Trash2 className="h-3.5 w-3.5 text-destructive" />
+                        </Button>
+                      )}
                     </TD>
                   </TR>
-                ) : (
-                  metrics.map((m) => (
-                    <TR key={m.id}>
-                      <TD className="font-medium text-ink">{m.name}</TD>
-                      <TD className="text-xs">{m.entityType}</TD>
-                      <TD className="text-xs">
-                        {m.aggregation}
-                        {m.targetField ? `(${m.targetField})` : ''}
-                      </TD>
-                      <TD className="text-xs text-ink-subtle">
-                        {m.filterField ? `${m.filterField} ${m.filterOperator} ${m.filterValue}` : 'All rows'}
-                      </TD>
-                      <TD>
-                        <Badge size="sm" variant="neutral">{m.format}</Badge>
-                      </TD>
-                      <TD className="text-right">
-                        {canEdit && (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() =>
-                              void orgConfigService
-                                .deleteCustomMetric(m.id, scopedOrgId)
-                                .then(loadAll)
-                            }
-                          >
-                            <Trash2 className="h-3.5 w-3.5 text-destructive" />
-                          </Button>
-                        )}
-                      </TD>
-                    </TR>
-                  ))
-                )}
-              </TBody>
-            </Table>
-          </div>
+                ))
+              )}
+            </TBody>
+          </Table>
         </div>
       )}
 
@@ -726,28 +715,20 @@ export function FlowStudioPage({
               />
             )}
           </div>
-          <div className="flex items-center gap-6 text-xs text-ink">
-            <label className="flex items-center gap-2 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={cfRequired}
-                onChange={(e) => setCfRequired(e.target.checked)}
-                className="h-4 w-4 accent-primary"
-              />
-              <span>Required field</span>
-            </label>
-            <label className="flex items-center gap-2 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={cfShowInTable}
-                onChange={(e) => setCfShowInTable(e.target.checked)}
-                className="h-4 w-4 accent-primary"
-              />
-              <span>Show in table / summary</span>
-            </label>
+          <div className="flex items-center gap-6">
+            <Checkbox
+              label="Required field"
+              checked={cfRequired}
+              onChange={(e) => setCfRequired(e.target.checked)}
+            />
+            <Checkbox
+              label="Show in table / summary"
+              checked={cfShowInTable}
+              onChange={(e) => setCfShowInTable(e.target.checked)}
+            />
           </div>
           <ModalFooter>
-            <Button type="button" variant="outline" onClick={() => setIsFieldModalOpen(false)}>
+            <Button type="button" variant="secondary" onClick={() => setIsFieldModalOpen(false)}>
               Cancel
             </Button>
             <Button type="submit" variant="primary">Save field</Button>
@@ -842,7 +823,7 @@ export function FlowStudioPage({
             )}
           </div>
           <ModalFooter>
-            <Button type="button" variant="outline" onClick={() => setIsMetricModalOpen(false)}>
+            <Button type="button" variant="secondary" onClick={() => setIsMetricModalOpen(false)}>
               Cancel
             </Button>
             <Button type="submit" variant="primary">Save metric</Button>
@@ -855,7 +836,7 @@ export function FlowStudioPage({
         onClose={() => setIsPackModalOpen(false)}
         className="!max-w-[520px]"
       >
-        <div className="p-5 sm:p-6 space-y-4">
+        <div className="space-y-4">
         <ModalHeader
           title="Apply industry pack"
           subtitle="Sets modules & policies from the pack preset, then seeds custom fields and metrics. Existing keys/names are skipped."

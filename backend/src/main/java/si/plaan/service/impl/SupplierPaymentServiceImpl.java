@@ -342,7 +342,7 @@ public class SupplierPaymentServiceImpl implements SupplierPaymentService {
         Organization org = p.getOrganization();
         Supplier s = p.getSupplier();
         PurchaseInvoice inv = p.getPurchaseInvoice();
-        String currencyStr = org.getBaseCurrency() != null ? org.getBaseCurrency() : "INR";
+        String currencyStr = LinearPdfBuilder.normalizeCurrencyCode(org.getBaseCurrency());
 
         return LinearPdfBuilder.create("Remittance Advice", p.getPaymentNumber(), org.getName())
                 .subtitle("Accounts Payable Settlement")

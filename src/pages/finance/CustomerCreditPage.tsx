@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { Calculator, CreditCard, RefreshCw, ShieldAlert } from 'lucide-react'
+import { Calculator, CreditCard, RefreshCw } from 'lucide-react'
 import { SummaryStrip } from '../../components/ui/SummaryStrip'
 import { Button } from '../../components/ui/Button'
 import { Badge } from '../../components/ui/Badge'
-import { SearchInput, Input } from '../../components/ui/Input'
+import { SearchInput, Input, ReadOnlyField } from '../../components/ui/Input'
 import { Select } from '../../components/ui/Select'
 import { Modal, ModalHeader, ModalFooter } from '../../components/ui/Modal'
 import { Table, THead, TBody, TR, TH, TD, TableEmptyState } from '../../components/ui/Table'
@@ -125,24 +125,26 @@ export function CustomerCreditPage() {
       </div>
 
       <SummaryStrip
-        variant="cards"
         items={[
           {
             label: 'Total credit limits',
             value: formatMoney(totalLimit, baseCurrency),
             hint: `${summaries.filter((s) => (s.creditLimit ?? 0) > 0).length} capped customers`,
+            info: 'Sum of configured credit ceilings across all customers with a limit.',
           },
           {
             label: 'Total credit used',
             value: formatMoney(totalUsed, baseCurrency),
             tone: 'info',
-            hint: 'Open orders + unpaid invoices',
+            hint: 'Orders + unpaid invoices',
+            info: 'Combined open sales order commitments and unpaid posted sales invoices across customers.',
           },
           {
             label: 'Overdue invoices',
             value: overdueCount,
             tone: overdueCount > 0 ? 'warning' : 'default',
             hint: 'Past credit due date',
+            info: 'Customers or invoices with unpaid balances past their credit days.',
           },
           {
             label: 'Accrued interest',
@@ -153,20 +155,19 @@ export function CustomerCreditPage() {
         ]}
       />
 
-      <div className="rounded-lg border border-hairline bg-surface-1">
-        <Table variant="grid" className="border-0 rounded-none">
-          <THead>
-            <tr>
-              <TH>Customer</TH>
-              <TH className="text-right">Credit limit</TH>
-              <TH className="text-right">Used</TH>
-              <TH className="text-right">Available</TH>
-              <TH>Terms / Interest</TH>
-              <TH>Enforcement</TH>
-              <TH className="text-right">Accrued int.</TH>
-              <TH className="text-right">Actions</TH>
-            </tr>
-          </THead>
+      <Table variant="list" bare>
+        <THead>
+          <tr>
+            <TH>Customer</TH>
+            <TH className="text-right">Credit limit</TH>
+            <TH className="text-right">Used</TH>
+            <TH className="text-right">Available</TH>
+            <TH>Terms / Interest</TH>
+            <TH>Enforcement</TH>
+            <TH className="text-right">Accrued int.</TH>
+            <TH className="text-right" aria-label="Actions" />
+          </tr>
+        </THead>
           <TBody>
             {isLoading && summaries.length === 0 ? (
               <TR>
@@ -280,28 +281,26 @@ export function CustomerCreditPage() {
             )}
           </TBody>
         </Table>
-      </div>
 
       {charges.length > 0 && (
         <div className="space-y-2.5">
-          <h3 className="text-xs font-medium uppercase tracking-wide text-ink-subtle">
+          <h3 className="text-[12.5px] font-medium text-ink-subtle">
             Overdue interest charges
           </h3>
-          <div className="rounded-lg border border-hairline bg-surface-1">
-            <Table variant="grid" className="border-0 rounded-none">
-              <THead>
-                <tr>
-                  <TH>Customer</TH>
-                  <TH>Invoice</TH>
-                  <TH>As of</TH>
-                  <TH className="text-right">Overdue days</TH>
-                  <TH className="text-right">Principal</TH>
-                  <TH className="text-right">Rate</TH>
-                  <TH className="text-right">Interest</TH>
-                  <TH>Status</TH>
-                  <TH className="text-right">Action</TH>
-                </tr>
-              </THead>
+          <Table variant="list" bare>
+            <THead>
+              <tr>
+                <TH>Customer</TH>
+                <TH>Invoice</TH>
+                <TH>As of</TH>
+                <TH className="text-right">Overdue days</TH>
+                <TH className="text-right">Principal</TH>
+                <TH className="text-right">Rate</TH>
+                <TH className="text-right">Interest</TH>
+                <TH>Status</TH>
+                <TH className="text-right" aria-label="Action" />
+              </tr>
+            </THead>
               <TBody>
                 {charges.map((ch) => (
                   <TR key={ch.id}>
@@ -339,7 +338,6 @@ export function CustomerCreditPage() {
                 ))}
               </TBody>
             </Table>
-          </div>
         </div>
       )}
 
@@ -399,15 +397,16 @@ export function CustomerCreditPage() {
                 value={graceDays}
                 onChange={(e) => setGraceDays(e.target.value)}
               />
-              <div className="flex items-center gap-2 rounded-md border border-hairline bg-surface-1 px-3 py-2 text-xs text-ink-subtle">
-                <ShieldAlert className="h-4 w-4 text-ink-subtle shrink-0" />
-                <span>Used: {formatMoney(editTarget.creditUsed, baseCurrency)}</span>
-              </div>
+              <ReadOnlyField
+                label="Current credit used"
+                value={formatMoney(editTarget.creditUsed, baseCurrency)}
+                valueClassName="tabular-nums"
+              />
             </div>
             <ModalFooter>
               <Button
                 type="button"
-                variant="outline"
+                variant="secondary"
                 onClick={() => setEditTarget(null)}
                 disabled={isSaving}
               >
