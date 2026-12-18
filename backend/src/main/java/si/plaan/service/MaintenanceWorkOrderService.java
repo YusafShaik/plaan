@@ -11,6 +11,7 @@ import si.plaan.dto.response.PageResponse;
 import si.plaan.entity.MaintenanceWorkOrderStatus;
 import si.plaan.entity.MaintenanceWorkOrderType;
 
+import java.time.Instant;
 import java.util.List;
 
 public interface MaintenanceWorkOrderService {
@@ -32,6 +33,8 @@ public interface MaintenanceWorkOrderService {
     String getNextWorkOrderNumber(Long orgId);
 
     MaintenanceWorkOrderResponse create(Long orgId, CreateMaintenanceWorkOrderRequest request);
+
+    void schedulePreventiveWorkOrder(Long planId, Instant now, int leadDays);
 
     MaintenanceWorkOrderResponse start(Long orgId, Long id, StartMaintenanceWorkOrderRequest request);
 

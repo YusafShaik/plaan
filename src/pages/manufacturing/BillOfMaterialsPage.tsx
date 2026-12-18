@@ -176,6 +176,17 @@ export function BillOfMaterialsPage({
     setIsCreateModalOpen(true)
   }
 
+  const handleCloneRevision = async (bom: Bom) => {
+    try {
+      const cloned = await manufacturingService.cloneBomRevision(bom.id)
+      toast.success(`Cloned ${cloned.bomCode} (${cloned.revision || 'New revision'}) as Draft`)
+      loadBoms(currentPage)
+      setSelectedBom(cloned)
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Failed to clone BOM revision')
+    }
+  }
+
   const hasActiveFilters = Boolean(search.trim() || statusFilter)
   const clearAllFilters = () => {
     setSearch('')
@@ -303,7 +314,12 @@ export function BillOfMaterialsPage({
                         }}
                       >
                         <TD className="whitespace-nowrap">
-                          <span className="text-ref-link">{bom.bomCode}</span>
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-ref-link">{bom.bomCode}</span>
+                            <Badge variant="neutral" size="sm">
+                              {bom.revision || 'Rev A'}
+                            </Badge>
+                          </div>
                         </TD>
 
                         <TD>
@@ -479,6 +495,8 @@ export function BillOfMaterialsPage({
         onActivate={handleActivateBom}
         onDeactivate={handleDeactivateBom}
         onDelete={handleDeleteDraftBom}
+        onCloneRevision={handleCloneRevision}
+        onSelectRevision={setSelectedBom}
       />
     </div>
   )

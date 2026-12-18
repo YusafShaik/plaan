@@ -79,6 +79,18 @@ public class SalesOrder extends BaseEntity {
     @Builder.Default
     private SalesOrderStatus status = SalesOrderStatus.DRAFT;
 
+    @Column(name = "subtotal", nullable = false, precision = 15, scale = 2, columnDefinition = "numeric(15,2) default 0.00")
+    @Builder.Default
+    private BigDecimal subtotal = BigDecimal.ZERO;
+
+    @Column(name = "tax_amount", nullable = false, precision = 15, scale = 2, columnDefinition = "numeric(15,2) default 0.00")
+    @Builder.Default
+    private BigDecimal taxAmount = BigDecimal.ZERO;
+
+    @jakarta.persistence.Embedded
+    @Builder.Default
+    private GstHeaderTotals gstTotals = GstHeaderTotals.zero();
+
     @Column(name = "total_amount", nullable = false, precision = 15, scale = 2)
     @Builder.Default
     private BigDecimal totalAmount = BigDecimal.ZERO;
@@ -109,6 +121,12 @@ public class SalesOrder extends BaseEntity {
     @Column(name = "custom_fields", columnDefinition = "jsonb")
     @Builder.Default
     private Map<String, Object> customFields = new LinkedHashMap<>();
+
+    @Column(name = "project_id")
+    private Long projectId;
+
+    @Column(name = "wbs_task_id")
+    private Long wbsTaskId;
 
     @Version
     @Column(name = "version")

@@ -15,6 +15,8 @@ public interface WorkCenterRepository extends JpaRepository<WorkCenter, Long>, J
 
     Optional<WorkCenter> findByIdAndOrganizationId(Long id, Long organizationId);
 
+    Optional<WorkCenter> findByOrganizationIdAndCodeIgnoreCase(Long organizationId, String code);
+
     boolean existsByOrganizationIdAndCodeIgnoreCase(Long organizationId, String code);
 
     List<WorkCenter> findByOrganizationIdAndActiveTrueOrderByCodeAsc(Long organizationId);

@@ -134,8 +134,35 @@ export interface MaintenanceWorkOrder {
   machineOperational?: boolean | null
   durationMinutes?: number | null
   downtimeMinutes?: number | null
+  scheduledDueDate?: string | null
+  sparesCost: number
+  totalMaintenanceCost: number
   createdAt: string
   updatedAt: string
+}
+
+export interface MaintenanceWorkOrderSpare {
+  id: number
+  itemCode: string
+  itemName: string
+  warehouseName: string
+  binCode: string | null
+  lotCode: string | null
+  serialNumbers: string[]
+  unitOfMeasure: string
+  quantity: number
+  unitCost: number
+  totalCost: number
+}
+
+export interface IssueMaintenanceSparePayload {
+  requestId: string
+  itemId: number
+  warehouseId: number
+  binId: number | null
+  quantity: number
+  lotCode?: string
+  serialNumbers?: string[]
 }
 
 export interface CreateMaintenanceWorkOrderPayload {

@@ -11,24 +11,33 @@ import {
   FileText,
   ChevronRight,
   Package,
+  Play,
+  Pause,
 } from 'lucide-react'
 import { Drawer, DrawerCloseButton } from '../../components/ui/Drawer'
+import { DocumentAttachmentsPanel } from '../../components/ui/DocumentAttachmentsPanel'
 import { DocumentPreviewModal } from '../../components/ui/DocumentPreviewModal'
 import { SummaryStrip } from '../../components/ui/SummaryStrip'
 import { Button } from '../../components/ui/Button'
+import { Input } from '../../components/ui/Input'
+import { Select } from '../../components/ui/Select'
 import { Badge, type BadgeVariant } from '../../components/ui/Badge'
 import { Table, THead, TBody, TR, TH, TD } from '../../components/ui/Table'
 import { useAuth } from '../../hooks/useAuth'
 import { toProductionOrderPreview } from '../../lib/documentPreviews'
-import { formatQuantity, formatShortDate } from '../../lib/format'
+import { formatMoney, formatQuantity, formatShortDate } from '../../lib/format'
 import { cn } from '../../lib/cn'
 import { toast } from '../../lib/feedback'
 import { manufacturingService } from '../../services/manufacturingService'
+import { documentService } from '../../services/documentService'
+import { qualityService } from '../../services/qualityService'
+import type { IpqcDisposition } from '../../types/quality'
 import { CreateMaterialIssueModal } from './CreateMaterialIssueModal'
 import { RecordMaterialConsumptionModal } from './RecordMaterialConsumptionModal'
 import { ReturnMaterialsModal } from './ReturnMaterialsModal'
 import { ReceiveFinishedGoodsModal } from './ReceiveFinishedGoodsModal'
 import { CloseProductionOrderModal } from './CloseProductionOrderModal'
+import { ShortCloseModal } from './ShortCloseModal'
 import type {
   ProductionOrder,
   ProductionOrderStatus,
@@ -96,7 +105,23 @@ export function ProductionOrderDetailsModal({
     useState<ProductionReceipt | null>(null)
 
   const [isCloseModalOpen, setIsCloseModalOpen] = useState(false)
+  const [isShortCloseModalOpen, setIsShortCloseModalOpen] = useState(false)
   const [isSubmittingAction, setIsSubmittingAction] = useState(false)
+  const [completingOpId, setCompletingOpId] = useState<number | null>(null)
+  const [opSetupMins, setOpSetupMins] = useState('0')
+  const [opActualMins, setOpActualMins] = useState('')
+  const [opScrapQty, setOpScrapQty] = useState('0')
+  const [opOperatorName, setOpOperatorName] = useState('')
+  const [ipqcOpId, setIpqcOpId] = useState<number | null>(null)
+  const [ipqcSample, setIpqcSample] = useState('0')
+  const [ipqcPassed, setIpqcPassed] = useState('0')
+  const [ipqcFailed, setIpqcFailed] = useState('0')
+  const [ipqcDisposition, setIpqcDisposition] = useState<IpqcDisposition>('PASSED')
+  const [ipqcMeasured, setIpqcMeasured] = useState('')
+  const [ipqcNotes, setIpqcNotes] = useState('')
+  const [isSavingIpqc, setIsSavingIpqc] = useState(false)
+
+  const currency = organization?.baseCurrency || 'INR'
 
   const effectiveOrder = currentOrder || order
 
@@ -241,6 +266,10 @@ export function ProductionOrderDetailsModal({
       consumedQuantity: consumed,
       returnedQuantity: returned,
       remainingQuantity: remaining,
+      onHandQuantity: availItem?.onHandQuantity ?? it.onHandQuantity ?? 0,
+      physicalOnHandQuantity: availItem?.physicalOnHandQuantity ?? it.physicalOnHandQuantity,
+      reservedQuantity: availItem?.reservedQuantity ?? it.reservedQuantity ?? 0,
+      availableQuantity: availItem?.availableQuantity ?? it.availableQuantity,
       unitOfMeasure: it.unitOfMeasure,
     }
   })
@@ -294,6 +323,7 @@ export function ProductionOrderDetailsModal({
                 {effectiveOrder.productName}
               </span>
               {' · '}BOM {effectiveOrder.bomCode}
+              {effectiveOrder.bomRevision ? ` (${effectiveOrder.bomRevision})` : ''}
             </p>
 
             <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -446,6 +476,26 @@ export function ProductionOrderDetailsModal({
             </div>
           )}
 
+          {effectiveOrder.status === 'IN_PROGRESS' && pendingQty > 0 && receivedQty > 0 && (
+            <div className="flex items-center justify-between gap-3 p-3.5 rounded-md border border-warning/40 bg-warning-soft/50">
+              <div className="text-xs">
+                <p className="font-semibold text-ink">Partial yield / short-close</p>
+                <p className="text-ink-subtle tabular-nums">
+                  {formatQuantity(receivedQty)} received of {formatQuantity(orderedQty)} planned ({formatQuantity(pendingQty)} remaining)
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={isSubmittingAction}
+                onClick={() => setIsShortCloseModalOpen(true)}
+              >
+                Short-close MO
+              </Button>
+            </div>
+          )}
+
           {effectiveOrder.status === 'COMPLETED' && (
             <div className="flex items-center justify-between gap-3 p-3.5 rounded-md border border-brand/30 bg-brand-soft">
               <div className="flex items-center gap-2.5 text-ink">
@@ -491,6 +541,67 @@ export function ProductionOrderDetailsModal({
             </div>
           )}
 
+          {((effectiveOrder.actualMaterialCost ?? 0) > 0 ||
+            (effectiveOrder.plannedMaterialCost ?? 0) > 0 ||
+            (effectiveOrder.actualLaborCost ?? 0) > 0 ||
+            (effectiveOrder.plannedLaborCost ?? 0) > 0 ||
+            (effectiveOrder.overheadCost ?? 0) > 0 ||
+            (effectiveOrder.totalActualCost ?? 0) > 0 ||
+            effectiveOrder.shortClosed) && (
+            <div className="rounded-lg border border-hairline bg-surface-2/40 p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-[12.5px] font-medium text-ink">Job costing &amp; variance</h3>
+                {effectiveOrder.shortClosed && (
+                  <Badge variant="warning" size="sm">
+                    Short-closed · Scrap {formatQuantity(effectiveOrder.scrapQuantity ?? 0)}{' '}
+                    {effectiveOrder.unitOfMeasure}
+                  </Badge>
+                )}
+              </div>
+              {effectiveOrder.scrapReason && (
+                <p className="text-xs text-ink-subtle">Scrap reason: {effectiveOrder.scrapReason}</p>
+              )}
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs pt-0.5">
+                <div>
+                  <p className="text-ink-tertiary">Material (Pln / Act)</p>
+                  <p className="mt-0.5 tabular-nums text-ink">
+                    {formatMoney(effectiveOrder.plannedMaterialCost ?? 0, currency)} /{' '}
+                    <span className="font-medium">
+                      {formatMoney(effectiveOrder.actualMaterialCost ?? 0, currency)}
+                    </span>
+                  </p>
+                </div>
+                <div>
+                  <p className="text-ink-tertiary">Labor (Pln / Act)</p>
+                  <p className="mt-0.5 tabular-nums text-ink">
+                    {formatMoney(effectiveOrder.plannedLaborCost ?? 0, currency)} /{' '}
+                    <span className="font-medium">
+                      {formatMoney(effectiveOrder.actualLaborCost ?? 0, currency)}
+                    </span>
+                  </p>
+                </div>
+                <div>
+                  <p className="text-ink-tertiary">Overhead</p>
+                  <p className="mt-0.5 font-medium tabular-nums text-ink">
+                    {formatMoney(effectiveOrder.overheadCost ?? 0, currency)}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-ink-tertiary">Actual total</p>
+                  <p className="mt-0.5 font-medium tabular-nums text-ink">
+                    {formatMoney(effectiveOrder.totalActualCost ?? 0, currency)}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-ink-tertiary">Unit mfg cost</p>
+                  <p className="mt-0.5 font-medium tabular-nums text-primary">
+                    {formatMoney(effectiveOrder.unitManufacturedCost ?? 0, currency)}
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* Warehouses Info */}
           <div className="divide-y divide-hairline/60 border-y border-hairline/60 text-[13px]">
             <div className="flex items-center justify-between py-2.5 gap-4">
@@ -511,6 +622,14 @@ export function ProductionOrderDetailsModal({
                 </span>
               </span>
             </div>
+            {effectiveOrder.salesOrderNumber && (
+              <div className="flex items-center justify-between py-2.5 gap-4">
+                <span className="text-ink-subtle">Linked sales order</span>
+                <span className="font-medium text-primary tabular-nums">
+                  {effectiveOrder.salesOrderNumber}
+                </span>
+              </div>
+            )}
           </div>
 
           {/* Section: Production Receipts */}
@@ -673,15 +792,16 @@ export function ProductionOrderDetailsModal({
                   <TH>Material</TH>
                   <TH className="text-right">Required</TH>
                   <TH className="text-right">Issued</TH>
-                  <TH className="text-right">Consumed</TH>
-                  <TH className="text-right">Returned</TH>
+                  <TH className="text-right">On hand</TH>
+                  <TH className="text-right">Reserved</TH>
+                  <TH className="text-right">Available</TH>
                   <TH className="text-right">Remaining</TH>
                 </tr>
               </THead>
               <TBody>
                 {displayItems.length === 0 ? (
                   <TR>
-                    <TD colSpan={6} className="py-6 text-center text-xs text-ink-subtle">
+                    <TD colSpan={7} className="py-6 text-center text-xs text-ink-subtle">
                       No materials required for this production order
                     </TD>
                   </TR>
@@ -702,11 +822,14 @@ export function ProductionOrderDetailsModal({
                       <TD className="text-right text-xs tabular-nums font-medium text-ink whitespace-nowrap">
                         {formatQuantity(it.issuedQuantity)}
                       </TD>
-                      <TD className="text-right text-xs tabular-nums font-medium text-ink whitespace-nowrap">
-                        {formatQuantity(it.consumedQuantity)}
+                      <TD className="text-right text-xs tabular-nums text-ink-subtle whitespace-nowrap">
+                        {formatQuantity(it.physicalOnHandQuantity ?? it.onHandQuantity ?? 0)}
                       </TD>
                       <TD className="text-right text-xs tabular-nums text-ink-subtle whitespace-nowrap">
-                        {formatQuantity(it.returnedQuantity)}
+                        {formatQuantity(it.reservedQuantity ?? 0)}
+                      </TD>
+                      <TD className="text-right text-xs tabular-nums font-medium text-ink whitespace-nowrap">
+                        {formatQuantity(it.availableQuantity ?? it.onHandQuantity ?? 0)}
                       </TD>
                       <TD className="text-right text-xs tabular-nums font-medium whitespace-nowrap">
                         <span
@@ -732,74 +855,436 @@ export function ProductionOrderDetailsModal({
                   <tr>
                     <TH>Operation</TH>
                     <TH>Work center</TH>
-                    <TH className="text-right">Std min</TH>
+                    <TH className="text-right">Std / Actual</TH>
                     <TH>Status</TH>
                     <TH aria-label="Actions" />
                   </tr>
                 </THead>
                 <TBody>
-                  {effectiveOrder.operations!.map((op) => (
-                    <TR key={op.id}>
-                      <TD className="text-ink">
-                        <span className="text-xs tabular-nums text-ink-tertiary mr-2">
-                          {op.sequenceNo}.
-                        </span>
-                        {op.operationName}
-                      </TD>
-                      <TD>
-                        <span className="text-ink">{op.workCenterName}</span>
-                        {op.workCenterCode && (
-                          <span className="block text-xs text-ref text-ink-tertiary tabular-nums">
-                            {op.workCenterCode}
+                  {effectiveOrder.operations!.map((op) => {
+                    const canRunOps =
+                      effectiveOrder.status === 'RELEASED' ||
+                      effectiveOrder.status === 'IN_PROGRESS'
+                    const opBadge: BadgeVariant =
+                      op.status === 'COMPLETED'
+                        ? 'success'
+                        : op.status === 'IN_PROGRESS'
+                        ? 'info'
+                        : op.status === 'PAUSED'
+                        ? 'warning'
+                        : 'neutral'
+                    const opLabel =
+                      op.status === 'COMPLETED'
+                        ? 'Completed'
+                        : op.status === 'IN_PROGRESS'
+                        ? 'Running'
+                        : op.status === 'PAUSED'
+                        ? 'Paused'
+                        : 'Pending'
+                    const loggedTotal =
+                      op.status === 'COMPLETED'
+                        ? Number(op.actualMinutes ?? op.standardMinutes ?? 0) + Number(op.setupMinutes ?? 0)
+                        : Number(op.accumulatedMinutes ?? 0)
+
+                    return (
+                      <TR key={op.id}>
+                        <TD className="text-ink">
+                          <span className="text-xs tabular-nums text-ink-tertiary mr-2">
+                            {op.sequenceNo}.
                           </span>
-                        )}
-                      </TD>
-                      <TD className="text-right tabular-nums text-ink">
-                        {op.standardMinutes}
-                      </TD>
-                      <TD>
-                        <Badge
-                          variant={op.status === 'COMPLETED' ? 'success' : 'neutral'}
-                          size="sm"
-                        >
-                          {op.status === 'COMPLETED' ? 'Completed' : 'Pending'}
-                        </Badge>
-                      </TD>
-                      <TD className="text-right">
-                        {op.status === 'PENDING' &&
-                          (effectiveOrder.status === 'RELEASED' ||
-                            effectiveOrder.status === 'IN_PROGRESS') && (
-                            <Button
-                              type="button"
-                              variant="secondary"
+                          <span>{op.operationName}</span>
+                          {op.ipqcRequired && (
+                            <Badge
+                              variant={
+                                op.latestIpqcDisposition === 'PASSED'
+                                  ? 'success'
+                                  : op.latestIpqcDisposition === 'FAILED'
+                                  ? 'destructive'
+                                  : op.latestIpqcDisposition === 'REWORK' || op.latestIpqcDisposition === 'NCR_RAISED'
+                                  ? 'warning'
+                                  : 'neutral'
+                              }
                               size="sm"
-                              onClick={async () => {
-                                try {
-                                  const updated =
-                                    await manufacturingService.completeProductionOrderOperation(
-                                      effectiveOrder.id,
-                                      op.id
-                                    )
-                                  setCurrentOrder(updated)
-                                  onOrderUpdated?.()
-                                  toast.success('Operation completed')
-                                } catch (err: unknown) {
-                                  toast.error(
-                                    err instanceof Error ? err.message : 'Failed to complete'
-                                  )
-                                }
-                              }}
+                              className="ml-2"
                             >
-                              Complete
-                            </Button>
+                              {op.latestIpqcDisposition ? `IPQC ${op.latestIpqcDisposition}` : 'IPQC req'}
+                            </Badge>
                           )}
-                      </TD>
-                    </TR>
-                  ))}
+                          {(op.operatorName || Number(op.scrapQty ?? 0) > 0) && (
+                            <span className="block text-[11.5px] text-ink-tertiary">
+                              {op.operatorName ? `Op: ${op.operatorName}` : ''}
+                              {Number(op.scrapQty ?? 0) > 0
+                                ? `${op.operatorName ? ' · ' : ''}Scrap: ${formatQuantity(op.scrapQty!)}`
+                                : ''}
+                            </span>
+                          )}
+                        </TD>
+                        <TD>
+                          <span className="text-ink">{op.workCenterName}</span>
+                          {op.workCenterCode && (
+                            <span className="block text-xs text-ref text-ink-tertiary tabular-nums">
+                              {op.workCenterCode}
+                            </span>
+                          )}
+                        </TD>
+                        <TD className="text-right tabular-nums text-xs text-ink">
+                          <span>{formatQuantity(op.standardMinutes)}m</span>
+                          {loggedTotal > 0 && (
+                            <span className="block text-ink-tertiary">
+                              Act: {formatQuantity(loggedTotal)}m
+                            </span>
+                          )}
+                        </TD>
+                        <TD>
+                          <Badge variant={opBadge} size="sm">
+                            {opLabel}
+                          </Badge>
+                        </TD>
+                        <TD className="text-right whitespace-nowrap">
+                          {op.status !== 'COMPLETED' && canRunOps && (
+                            <div className="inline-flex items-center gap-1">
+                              {(op.status === 'PENDING' || op.status === 'PAUSED') && (
+                                <Button
+                                  type="button"
+                                  variant="secondary"
+                                  size="sm"
+                                  onClick={async () => {
+                                    try {
+                                      const updated =
+                                        await manufacturingService.startProductionOrderOperation(
+                                          effectiveOrder.id,
+                                          op.id
+                                        )
+                                      setCurrentOrder(updated)
+                                      onOrderUpdated?.()
+                                      toast.success(op.status === 'PAUSED' ? 'Operation resumed' : 'Operation started')
+                                    } catch (err: unknown) {
+                                      toast.error(err instanceof Error ? err.message : 'Failed to start operation')
+                                    }
+                                  }}
+                                >
+                                  <Play className="h-3 w-3" />
+                                  {op.status === 'PAUSED' ? 'Resume' : 'Start'}
+                                </Button>
+                              )}
+                              {op.status === 'IN_PROGRESS' && (
+                                <Button
+                                  type="button"
+                                  variant="secondary"
+                                  size="sm"
+                                  onClick={async () => {
+                                    try {
+                                      const updated =
+                                        await manufacturingService.pauseProductionOrderOperation(
+                                          effectiveOrder.id,
+                                          op.id
+                                        )
+                                      setCurrentOrder(updated)
+                                      onOrderUpdated?.()
+                                      toast.success('Operation paused')
+                                    } catch (err: unknown) {
+                                      toast.error(err instanceof Error ? err.message : 'Failed to pause operation')
+                                    }
+                                  }}
+                                >
+                                  <Pause className="h-3 w-3" />
+                                  Pause
+                                </Button>
+                              )}
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                onClick={() => {
+                                  setIpqcOpId(ipqcOpId === op.id ? null : op.id)
+                                  setCompletingOpId(null)
+                                  const qtyStr = String(effectiveOrder.productionQuantity ?? 1)
+                                  setIpqcSample(qtyStr)
+                                  setIpqcPassed(qtyStr)
+                                  setIpqcFailed('0')
+                                  setIpqcDisposition('PASSED')
+                                  setIpqcMeasured('')
+                                  setIpqcNotes('')
+                                }}
+                              >
+                                IPQC
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                onClick={() => {
+                                  setCompletingOpId(completingOpId === op.id ? null : op.id)
+                                  setIpqcOpId(null)
+                                  setOpSetupMins(String(op.setupMinutes ?? 0))
+                                  setOpActualMins(
+                                    String(
+                                      op.accumulatedMinutes && op.accumulatedMinutes > 0
+                                        ? op.accumulatedMinutes
+                                        : op.standardMinutes
+                                    )
+                                  )
+                                  setOpScrapQty('0')
+                                  setOpOperatorName(op.operatorName || '')
+                                }}
+                              >
+                                Complete
+                              </Button>
+                            </div>
+                          )}
+                        </TD>
+                      </TR>
+                    )
+                  })}
                 </TBody>
               </Table>
+
+              {ipqcOpId !== null && (
+                <div className="rounded-lg border border-hairline bg-surface-2/60 p-3 space-y-2.5">
+                  <div className="flex items-center justify-between text-xs font-medium text-ink">
+                    <span>
+                      Record In-Process QC (
+                      {effectiveOrder.operations?.find((o) => o.id === ipqcOpId)?.operationName})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setIpqcOpId(null)}
+                      className="text-ink-tertiary hover:text-ink cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    <Select
+                      dense
+                      label="Disposition"
+                      value={ipqcDisposition}
+                      onChange={(v) => setIpqcDisposition(v as IpqcDisposition)}
+                      options={[
+                        { value: 'PASSED', label: 'PASSED' },
+                        { value: 'REWORK', label: 'REWORK' },
+                        { value: 'FAILED', label: 'FAILED' },
+                      ]}
+                    />
+                    <Input
+                      dense
+                      label="Inspected qty"
+                      type="number"
+                      min="0"
+                      step="0.001"
+                      value={ipqcSample}
+                      onChange={(e) => setIpqcSample(e.target.value)}
+                    />
+                    <Input
+                      dense
+                      label="Passed qty"
+                      type="number"
+                      min="0"
+                      step="0.001"
+                      value={ipqcPassed}
+                      onChange={(e) => setIpqcPassed(e.target.value)}
+                    />
+                    <Input
+                      dense
+                      label="Failed qty"
+                      type="number"
+                      min="0"
+                      step="0.001"
+                      value={ipqcFailed}
+                      onChange={(e) => setIpqcFailed(e.target.value)}
+                    />
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <Input
+                      dense
+                      label="Measured values"
+                      value={ipqcMeasured}
+                      onChange={(e) => setIpqcMeasured(e.target.value)}
+                      placeholder="e.g. Bore 24.98mm, hardness 58 HRC"
+                    />
+                    <Input
+                      dense
+                      label="Notes"
+                      value={ipqcNotes}
+                      onChange={(e) => setIpqcNotes(e.target.value)}
+                      placeholder="Operator / inspector remarks"
+                    />
+                  </div>
+                  <div className="flex justify-end gap-2">
+                    {(ipqcDisposition === 'FAILED' || ipqcDisposition === 'REWORK') && (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        isLoading={isSavingIpqc}
+                        onClick={async () => {
+                          setIsSavingIpqc(true)
+                          try {
+                            const rec = await qualityService.recordIpqc({
+                              productionOrderId: effectiveOrder.id,
+                              operationId: ipqcOpId,
+                              sampleSize: Number(ipqcSample || 0),
+                              inspectedQty: Number(ipqcSample || 0),
+                              passedQty: Number(ipqcPassed || 0),
+                              failedQty: Number(ipqcFailed || 0),
+                              disposition: ipqcDisposition,
+                              measuredValues: ipqcMeasured.trim() || undefined,
+                              notes: ipqcNotes.trim() || undefined,
+                            })
+                            await qualityService.createNcr({
+                              sourceType: 'IPQC',
+                              sourceId: rec.id,
+                              sourceRefNumber: rec.inspectionNumber,
+                              itemId: effectiveOrder.productId,
+                              defectQty: Number(ipqcFailed || 1),
+                              severity: ipqcDisposition === 'FAILED' ? 'MAJOR' : 'MINOR',
+                              defectDescription: ipqcNotes.trim() || ipqcMeasured.trim() || `IPQC ${ipqcDisposition} on ${rec.operationName}`,
+                            })
+                            const refreshed = await manufacturingService.getProductionOrderById(effectiveOrder.id)
+                            setCurrentOrder(refreshed)
+                            onOrderUpdated?.()
+                            setIpqcOpId(null)
+                            toast.success('IPQC saved & NCR raised')
+                          } catch (err: unknown) {
+                            toast.error(err instanceof Error ? err.message : 'Failed to save IPQC & NCR')
+                          } finally {
+                            setIsSavingIpqc(false)
+                          }
+                        }}
+                      >
+                        Save & raise NCR
+                      </Button>
+                    )}
+                    <Button
+                      type="button"
+                      variant="primary"
+                      size="sm"
+                      isLoading={isSavingIpqc}
+                      onClick={async () => {
+                        setIsSavingIpqc(true)
+                        try {
+                          await qualityService.recordIpqc({
+                            productionOrderId: effectiveOrder.id,
+                            operationId: ipqcOpId,
+                            sampleSize: Number(ipqcSample || 0),
+                            inspectedQty: Number(ipqcSample || 0),
+                            passedQty: Number(ipqcPassed || 0),
+                            failedQty: Number(ipqcFailed || 0),
+                            disposition: ipqcDisposition,
+                            measuredValues: ipqcMeasured.trim() || undefined,
+                            notes: ipqcNotes.trim() || undefined,
+                          })
+                          const refreshed = await manufacturingService.getProductionOrderById(effectiveOrder.id)
+                          setCurrentOrder(refreshed)
+                          onOrderUpdated?.()
+                          setIpqcOpId(null)
+                          toast.success('IPQC check recorded')
+                        } catch (err: unknown) {
+                          toast.error(err instanceof Error ? err.message : 'Failed to record IPQC')
+                        } finally {
+                          setIsSavingIpqc(false)
+                        }
+                      }}
+                    >
+                      Save IPQC
+                    </Button>
+                  </div>
+                </div>
+              )}
+
+              {completingOpId !== null && (
+                <div className="rounded-lg border border-hairline bg-surface-2/60 p-3 space-y-2.5">
+                  <div className="flex items-center justify-between text-xs font-medium text-ink">
+                    <span>
+                      Log completion metrics (
+                      {effectiveOrder.operations?.find((o) => o.id === completingOpId)?.operationName})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setCompletingOpId(null)}
+                      className="text-ink-tertiary hover:text-ink cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    <Input
+                      dense
+                      label="Setup min"
+                      type="number"
+                      min="0"
+                      step="0.5"
+                      value={opSetupMins}
+                      onChange={(e) => setOpSetupMins(e.target.value)}
+                    />
+                    <Input
+                      dense
+                      label="Actual min"
+                      type="number"
+                      min="0"
+                      step="0.5"
+                      value={opActualMins}
+                      onChange={(e) => setOpActualMins(e.target.value)}
+                    />
+                    <Input
+                      dense
+                      label="Scrap qty"
+                      type="number"
+                      min="0"
+                      step="0.001"
+                      value={opScrapQty}
+                      onChange={(e) => setOpScrapQty(e.target.value)}
+                    />
+                    <Input
+                      dense
+                      label="Operator"
+                      value={opOperatorName}
+                      onChange={(e) => setOpOperatorName(e.target.value)}
+                      placeholder="Operator name"
+                    />
+                  </div>
+                  <div className="flex justify-end gap-2">
+                    <Button
+                      type="button"
+                      variant="primary"
+                      size="sm"
+                      onClick={async () => {
+                        try {
+                          const updated = await manufacturingService.completeProductionOrderOperation(
+                            effectiveOrder.id,
+                            completingOpId,
+                            {
+                              setupMinutes: opSetupMins !== '' ? Number(opSetupMins) : 0,
+                              actualMinutes: opActualMins !== '' ? Number(opActualMins) : undefined,
+                              scrapQty: opScrapQty !== '' ? Number(opScrapQty) : 0,
+                              operatorName: opOperatorName.trim() || undefined,
+                            }
+                          )
+                          setCurrentOrder(updated)
+                          setCompletingOpId(null)
+                          onOrderUpdated?.()
+                          toast.success('Operation completed & job cost updated')
+                        } catch (err: unknown) {
+                          toast.error(err instanceof Error ? err.message : 'Failed to complete')
+                        }
+                      }}
+                    >
+                      Save &amp; Complete
+                    </Button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
+
+          {/* Section: Engineering Drawings & Traveler Specs (MO + Item + BOM + Routing) */}
+          <DocumentAttachmentsPanel
+            entityType="PRODUCTION_ORDER"
+            entityId={effectiveOrder.id}
+            drawingMode
+            title="Engineering drawings & traveler specs"
+            customFetch={() => documentService.listProductionOrderDrawings(effectiveOrder.id)}
+          />
 
           {/* Section: Material Transaction History */}
           <div className="space-y-2.5 pt-2">
@@ -938,6 +1423,17 @@ export function ProductionOrderDetailsModal({
         order={effectiveOrder}
         onClose={() => setIsCloseModalOpen(false)}
         onSuccess={() => {
+          reloadAll(effectiveOrder.id)
+          onOrderUpdated?.()
+        }}
+      />
+
+      <ShortCloseModal
+        isOpen={isShortCloseModalOpen}
+        order={effectiveOrder}
+        onClose={() => setIsShortCloseModalOpen(false)}
+        onSuccess={(updated) => {
+          setCurrentOrder(updated)
           reloadAll(effectiveOrder.id)
           onOrderUpdated?.()
         }}

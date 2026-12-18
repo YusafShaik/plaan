@@ -45,6 +45,11 @@ public class OrgRole extends BaseEntity {
     @Builder.Default
     private List<String> allowedModules = new ArrayList<>();
 
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "permissions", nullable = false, columnDefinition = "jsonb")
+    @Builder.Default
+    private List<String> permissions = new ArrayList<>();
+
     @Builder.Default
     @Column(nullable = false)
     private boolean active = true;

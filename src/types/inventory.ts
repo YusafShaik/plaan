@@ -10,6 +10,7 @@ export interface StockOverviewItem {
   onHandQuantity: number
   pendingInspectionQuantity: number
   rejectedQuantity: number
+  reservedQuantity: number
   availableQuantity: number
   unitOfMeasure: string
   lotCode?: string | null
@@ -48,6 +49,8 @@ export interface StockLedgerEntry {
   quantityOut: number | null
   runningBalance: number
   unitOfMeasure: string
+  unitCost?: number | null
+  totalValue?: number | null
   createdAt: string
 }
 
@@ -76,6 +79,8 @@ export interface OpeningStockItem {
   quantity: number
   lotCode?: string | null
   expiryDate?: string | null
+  unitCost?: number | null
+  totalValue?: number | null
 }
 
 export interface OpeningStock {
@@ -98,6 +103,7 @@ export interface OpeningStockItemPayload {
   quantity: number
   lotCode?: string | null
   expiryDate?: string | null
+  unitCost?: number | null
 }
 
 export interface CreateOpeningStockPayload {
@@ -159,6 +165,8 @@ export interface ItemOnHandStock {
 export interface StockTransferItemPayload {
   itemId: number
   transferQuantity: number
+  fromBinId?: number | null
+  toBinId?: number | null
 }
 
 export interface CreateStockTransferPayload {
@@ -232,4 +240,71 @@ export interface UpdateStockAdjustmentPayload {
   reason: string
   notes?: string
   items: StockAdjustmentItemPayload[]
+}
+
+// Inventory Valuation & COGS Types (YUS-15)
+export type ValuationMethod = 'FIFO' | 'WEIGHTED_AVG'
+
+export interface InventoryValuationRow {
+  itemId: number
+  itemCode: string
+  itemName: string
+  itemTypeName?: string | null
+  warehouseId: number
+  warehouseCode: string
+  warehouseName: string
+  unitOfMeasure: string
+  valuationMethod: ValuationMethod
+  quantityOnHand: number
+  weightedUnitCost: number
+  totalValue: number
+}
+
+export interface InventoryValuationReport {
+  organizationValuationMethod: ValuationMethod
+  totalQuantity: number
+  totalValuation: number
+  itemWarehouseCount: number
+  items: InventoryValuationRow[]
+}
+
+// Stock Reservations & Low-Stock Reorder Alerts (YUS-16)
+export type StockReservationRefType = 'SALES_ORDER' | 'PRODUCTION_ORDER'
+export type StockReservationStatus = 'ACTIVE' | 'FULFILLED' | 'RELEASED'
+
+export interface StockReservation {
+  id: number
+  itemId: number
+  itemCode: string
+  itemName: string
+  warehouseId: number
+  warehouseCode: string
+  warehouseName: string
+  referenceType: StockReservationRefType
+  referenceId: number
+  referenceNumber: string | null
+  reservedQty: number
+  fulfilledQty: number
+  remainingQty: number
+  status: StockReservationStatus
+  createdAt: string
+}
+
+export interface LowStockAlert {
+  itemId: number
+  itemCode: string
+  itemName: string
+  itemTypeName?: string | null
+  unitOfMeasure: string
+  reorderLevel: number | null
+  safetyStock: number | null
+  maxStockLevel: number | null
+  leadTimeDays: number | null
+  onHandQuantity: number
+  reservedQuantity: number
+  availableQuantity: number
+  onOrderQuantity: number
+  netProjectedQuantity: number
+  suggestedOrderQuantity: number
+  severity: 'CRITICAL' | 'LOW'
 }

@@ -21,7 +21,7 @@ import java.math.BigDecimal;
 @AllArgsConstructor
 @Entity
 @Table(name = "purchase_order_items")
-public class PurchaseOrderItem extends BaseEntity {
+public class PurchaseOrderItem extends TaxableLineEntity {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "purchase_order_id", nullable = false)

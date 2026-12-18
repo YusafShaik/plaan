@@ -26,6 +26,9 @@ public class MaterialAvailabilityItemResponse {
     private BigDecimal remainingQuantity;
     private BigDecimal pendingQuantity;
     private BigDecimal onHandQuantity;
+    private BigDecimal physicalOnHandQuantity;
+    private BigDecimal reservedQuantity;
+    private BigDecimal availableQuantity;
     private BigDecimal shortageQuantity;
     private String availabilityStatus; // "AVAILABLE", "PARTIALLY_AVAILABLE", "NOT_AVAILABLE"
     private String unitOfMeasure;

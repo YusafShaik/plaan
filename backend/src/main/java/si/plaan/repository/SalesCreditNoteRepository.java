@@ -22,4 +22,7 @@ public interface SalesCreditNoteRepository
               AND scn.credit_note_number ~ '^SCN-[0-9]+$'
             """, nativeQuery = true)
     int findMaxCreditNoteNumberByOrganizationId(@Param("orgId") Long orgId);
+
+    java.util.List<SalesCreditNote> findByOrganizationIdAndStatusAndCreditNoteDateBetween(
+            Long organizationId, si.plaan.entity.SalesCreditNoteStatus status, java.time.LocalDate start, java.time.LocalDate end);
 }

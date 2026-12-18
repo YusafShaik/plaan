@@ -4,6 +4,7 @@ import {
   Layers,
   MoreHorizontal,
   Package,
+  Pencil,
   Plus,
   Power,
   RotateCcw,
@@ -35,6 +36,7 @@ import type {
   Item,
   ItemType,
   CreateItemPayload,
+  UpdateItemPayload,
   PageResponse,
   ItemSummary,
 } from '../../types/masterData'
@@ -65,6 +67,7 @@ export function ItemsPage({
   const [error, setError] = useState<string | null>(null)
   const [activeMenuId, setActiveMenuId] = useState<number | null>(null)
   const [variantsParent, setVariantsParent] = useState<Item | null>(null)
+  const [itemToEdit, setItemToEdit] = useState<Item | null>(null)
 
   const isModalOpen = controlledModalOpen !== undefined ? controlledModalOpen : internalModalOpen
   const setIsModalOpen = setControlledModalOpen || setInternalModalOpen
@@ -148,6 +151,13 @@ export function ItemsPage({
     loadItemTypes()
     loadSummary()
     loadItems(0)
+  }
+
+  const handleUpdateItem = async (id: number, payload: UpdateItemPayload) => {
+    const updated = await masterDataService.updateItem(id, payload)
+    setItems((prev) => prev.map((i) => (i.id === id ? updated : i)))
+    loadItemTypes()
+    loadSummary()
   }
 
   const handleToggleStatus = async (item: Item) => {
@@ -394,9 +404,13 @@ export function ItemsPage({
                         {item.unitOfMeasure}
                       </span>
                     )}
-                    {(item.hsnCode || item.barcode) && (
+                    {(item.hsnCode || item.barcode || item.reorderLevel != null) && (
                       <span className="block text-xs text-ref text-ink-subtle tabular-nums">
-                        {[item.hsnCode ? `HSN ${item.hsnCode}` : null, item.barcode ? `BC ${item.barcode}` : null]
+                        {[
+                          item.reorderLevel != null ? `Reorder <= ${item.reorderLevel}` : null,
+                          item.hsnCode ? `HSN ${item.hsnCode}` : null,
+                          item.barcode ? `BC ${item.barcode}` : null,
+                        ]
                           .filter(Boolean)
                           .join(' · ')}
                       </span>
@@ -428,6 +442,17 @@ export function ItemsPage({
                         className="absolute right-4 top-10 z-20 w-44 rounded-lg border border-hairline-strong bg-surface-4 p-1 shadow-panel animate-in fade-in-50 zoom-in-95 duration-100"
                         onClick={(e) => e.stopPropagation()}
                       >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActiveMenuId(null)
+                            setItemToEdit(item)
+                          }}
+                          className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer transition-colors"
+                        >
+                          <Pencil className="h-3.5 w-3.5 text-ink-subtle" />
+                          <span>Edit details</span>
+                        </button>
                         {!item.parentItemId && (
                           <button
                             type="button"
@@ -476,10 +501,15 @@ export function ItemsPage({
 
       {/* 6. Modal for Adding New Item */}
       <CreateItemModal
-        isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
+        isOpen={isModalOpen || itemToEdit != null}
+        onClose={() => {
+          setIsModalOpen(false)
+          setItemToEdit(null)
+        }}
         itemTypes={itemTypes}
+        itemToEdit={itemToEdit}
         onSubmit={handleCreateItem}
+        onUpdate={handleUpdateItem}
       />
 
       <CreateVariantsModal

@@ -8,6 +8,7 @@ import {
   Wallet,
 } from 'lucide-react'
 import { Drawer, DrawerCloseButton } from '../../components/ui/Drawer'
+import { DocumentAttachmentsPanel } from '../../components/ui/DocumentAttachmentsPanel'
 import { DocumentPreviewModal } from '../../components/ui/DocumentPreviewModal'
 import { SummaryStrip } from '../../components/ui/SummaryStrip'
 import { Button } from '../../components/ui/Button'
@@ -284,7 +285,12 @@ export function PurchaseInvoiceDetailsModal({
                 <TR key={it.id}>
                   <TD>
                     <p className="font-medium text-ink truncate">{it.itemName}</p>
-                    <p className="text-xs text-ref text-ink-tertiary">{it.itemCode}</p>
+                    <p className="text-xs text-ref text-ink-tertiary">
+                      {it.itemCode}
+                      {it.hsnCode ? ` · HSN ${it.hsnCode}` : ''}
+                      {it.gstPercent ? ` · ${it.gstPercent}% GST` : ''}
+                      {it.discountAmount ? ` · Disc ${formatMoney(it.discountAmount, currency, 2)}` : ''}
+                    </p>
                   </TD>
                   <TD className="text-right tabular-nums font-medium whitespace-nowrap">
                     {formatQuantity(it.quantity)}
@@ -296,7 +302,7 @@ export function PurchaseInvoiceDetailsModal({
                     {formatMoney(it.unitPrice, currency, 2)}
                   </TD>
                   <TD className="text-right tabular-nums font-medium whitespace-nowrap">
-                    {formatMoney(it.lineAmount, currency, 2)}
+                    {formatMoney(it.lineTotal ?? it.lineAmount, currency, 2)}
                   </TD>
                 </TR>
               ))}
@@ -331,6 +337,12 @@ export function PurchaseInvoiceDetailsModal({
             )}
           </div>
         )}
+
+        <DocumentAttachmentsPanel
+          entityType="PURCHASE_INVOICE"
+          entityId={invoice.id}
+          title="Stored documents"
+        />
       </div>
 
       <DocumentPreviewModal

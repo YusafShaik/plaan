@@ -27,4 +27,12 @@ public class StockTransferItem extends BaseEntity {
 
     @Column(name = "unit_of_measure", nullable = false, length = 30)
     private String unitOfMeasure;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "from_bin_id")
+    private WarehouseBin fromBin;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "to_bin_id")
+    private WarehouseBin toBin;
 }

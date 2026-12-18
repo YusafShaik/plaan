@@ -4,6 +4,7 @@ import si.plaan.entity.MaintenanceWorkOrderPriority;
 import si.plaan.entity.MaintenanceWorkOrderStatus;
 import si.plaan.entity.MaintenanceWorkOrderType;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -36,6 +37,9 @@ public record MaintenanceWorkOrderResponse(
     Boolean machineOperational,
     Integer durationMinutes,
     Integer downtimeMinutes,
+    LocalDate scheduledDueDate,
+    BigDecimal sparesCost,
+    BigDecimal totalMaintenanceCost,
     LocalDateTime createdAt,
     LocalDateTime updatedAt
 ) {}

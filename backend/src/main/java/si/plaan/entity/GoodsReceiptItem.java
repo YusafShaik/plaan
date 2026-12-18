@@ -2,9 +2,13 @@ package si.plaan.entity;
 
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
 
 @Getter
 @Setter
@@ -48,4 +52,13 @@ public class GoodsReceiptItem extends BaseEntity {
 
     @Column(name = "expiry_date")
     private LocalDate expiryDate;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "bin_id")
+    private WarehouseBin bin;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "serial_numbers", nullable = false, columnDefinition = "jsonb")
+    @Builder.Default
+    private List<String> serialNumbers = new ArrayList<>();
 }

@@ -38,13 +38,29 @@ import type {
   CreateSubcontractOrderPayload,
   UpdateSubcontractOrderPayload,
   ReceiveSubcontractOrderPayload,
+  VendorStockAgingRow,
   WorkCenter,
+  WorkCenterLoadRow,
   CreateWorkCenterPayload,
+  StartOperationPayload,
+  CompleteOperationPayload,
   Routing,
   RoutingStatus,
   CreateRoutingPayload,
   UpdateRoutingPayload,
+  CompleteProductionOrderPayload,
+  JobCostingReportRow,
+  MrpRun,
+  MrpSuggestion,
+  ConvertMrpPoLinePayload,
+  ConvertMrpMoLinePayload,
+  CloneBomRevisionPayload,
+  BomDiffResponse,
+  EcoStatus,
+  EngineeringChangeOrder,
+  CreateEcoPayload,
 } from '../types/manufacturing'
+import type { PurchaseOrder } from '../types/procurement'
 
 export const manufacturingService = {
   // BOM APIs
@@ -384,10 +400,27 @@ export const manufacturingService = {
   },
 
   // Completion & Closure APIs
-  completeProductionOrder: async (id: number): Promise<ProductionOrder> => {
+  completeProductionOrder: async (
+    id: number,
+    payload?: CompleteProductionOrderPayload
+  ): Promise<ProductionOrder> => {
     return apiClient<ProductionOrder>(`/manufacturing/production-orders/${id}/complete`, {
       method: 'POST',
+      body: JSON.stringify(payload || {}),
     })
+  },
+
+  getJobCostingReport: async (params: {
+    fromDate?: string
+    toDate?: string
+    status?: ProductionOrderStatus | ''
+  } = {}): Promise<JobCostingReportRow[]> => {
+    const query = new URLSearchParams()
+    if (params.fromDate) query.set('fromDate', params.fromDate)
+    if (params.toDate) query.set('toDate', params.toDate)
+    if (params.status) query.set('status', params.status)
+    const qs = query.toString() ? `?${query.toString()}` : ''
+    return apiClient<JobCostingReportRow[]>(`/manufacturing/production-orders/job-costing-report${qs}`)
   },
 
   closeProductionOrder: async (id: number, payload?: CloseProductionOrderPayload): Promise<ProductionOrder> => {
@@ -459,6 +492,30 @@ export const manufacturingService = {
     await apiClient(`/manufacturing/subcontract-orders/${id}/cancel`, { method: 'POST' })
   },
 
+  generateSubcontractServicePo: async (
+    id: number,
+    serviceChargePerUnit?: number
+  ): Promise<SubcontractOrder> => {
+    return apiClient(`/manufacturing/subcontract-orders/${id}/service-po`, {
+      method: 'POST',
+      body: JSON.stringify(
+        serviceChargePerUnit !== undefined ? { serviceChargePerUnit } : {}
+      ),
+    })
+  },
+
+  getVendorStockAgingReport: async (): Promise<VendorStockAgingRow[]> => {
+    return apiClient<VendorStockAgingRow[]>('/manufacturing/subcontract-orders/vendor-aging')
+  },
+
+  downloadSec143ChallanPdf: async (id: number, challanNumber?: string | null): Promise<void> => {
+    return downloadPdf(
+      `/manufacturing/subcontract-orders/${id}/challan-pdf`,
+      challanNumber || `sec143-challan-${id}`,
+      'Failed to download Sec. 143 challan PDF.'
+    )
+  },
+
   // Work centers
   getWorkCenters: async (params: {
     search?: string
@@ -484,6 +541,10 @@ export const manufacturingService = {
       method: 'POST',
       body: JSON.stringify(payload),
     })
+  },
+
+  getWorkCenterLoadReport: async (days = 7): Promise<WorkCenterLoadRow[]> => {
+    return apiClient(`/manufacturing/work-centers/load-report?days=${days}`)
   },
 
   // Routings
@@ -536,12 +597,140 @@ export const manufacturingService = {
     await apiClient(`/manufacturing/routings/${id}`, { method: 'DELETE' })
   },
 
-  completeProductionOrderOperation: async (
+  startProductionOrderOperation: async (
+    orderId: number,
+    operationId: number,
+    payload?: StartOperationPayload
+  ): Promise<ProductionOrder> => {
+    return apiClient(`/manufacturing/production-orders/${orderId}/operations/${operationId}/start`, {
+      method: 'POST',
+      body: payload ? JSON.stringify(payload) : undefined,
+    })
+  },
+
+  pauseProductionOrderOperation: async (
     orderId: number,
     operationId: number
   ): Promise<ProductionOrder> => {
+    return apiClient(`/manufacturing/production-orders/${orderId}/operations/${operationId}/pause`, {
+      method: 'POST',
+    })
+  },
+
+  completeProductionOrderOperation: async (
+    orderId: number,
+    operationId: number,
+    payload?: CompleteOperationPayload
+  ): Promise<ProductionOrder> => {
     return apiClient(`/manufacturing/production-orders/${orderId}/operations/${operationId}/complete`, {
       method: 'POST',
+      body: payload ? JSON.stringify(payload) : undefined,
+    })
+  },
+
+  // MRP Planning Engine (YUS-20)
+  executeMrpRun: async (horizonDays = 30): Promise<MrpRun> => {
+    return apiClient<MrpRun>('/mrp/runs', {
+      method: 'POST',
+      body: JSON.stringify({ horizonDays }),
+    })
+  },
+
+  listMrpRuns: async (): Promise<MrpRun[]> => {
+    return apiClient<MrpRun[]>('/mrp/runs')
+  },
+
+  getMrpRunById: async (id: number): Promise<MrpRun> => {
+    return apiClient<MrpRun>(`/mrp/runs/${id}`)
+  },
+
+  convertMrpToPurchaseOrders: async (
+    lines: ConvertMrpPoLinePayload[]
+  ): Promise<PurchaseOrder[]> => {
+    return apiClient<PurchaseOrder[]>('/mrp/suggestions/convert-purchase-orders', {
+      method: 'POST',
+      body: JSON.stringify(lines),
+    })
+  },
+
+  convertMrpToProductionOrders: async (
+    lines: ConvertMrpMoLinePayload[]
+  ): Promise<ProductionOrder[]> => {
+    return apiClient<ProductionOrder[]>('/mrp/suggestions/convert-production-orders', {
+      method: 'POST',
+      body: JSON.stringify(lines),
+    })
+  },
+
+  dismissMrpSuggestion: async (suggestionId: number): Promise<MrpSuggestion> => {
+    return apiClient<MrpSuggestion>(`/mrp/suggestions/${suggestionId}/dismiss`, {
+      method: 'POST',
+    })
+  },
+
+  // BOM Versioning & Engineering Change Orders (YUS-21)
+  getBomRevisionsForProduct: async (productId: number): Promise<Bom[]> => {
+    return apiClient<Bom[]>(`/manufacturing/boms/product/${productId}/revisions`)
+  },
+
+  diffBoms: async (fromBomId: number, toBomId: number): Promise<BomDiffResponse> => {
+    return apiClient<BomDiffResponse>(
+      `/manufacturing/boms/diff?fromBomId=${fromBomId}&toBomId=${toBomId}`
+    )
+  },
+
+  cloneBomRevision: async (
+    bomId: number,
+    payload?: CloneBomRevisionPayload
+  ): Promise<Bom> => {
+    return apiClient<Bom>(`/manufacturing/boms/${bomId}/clone-revision`, {
+      method: 'POST',
+      body: payload ? JSON.stringify(payload) : undefined,
+    })
+  },
+
+  listEcos: async (status?: EcoStatus | ''): Promise<EngineeringChangeOrder[]> => {
+    const q = status ? `?status=${status}` : ''
+    return apiClient<EngineeringChangeOrder[]>(`/manufacturing/ecos${q}`)
+  },
+
+  getEcoById: async (id: number): Promise<EngineeringChangeOrder> => {
+    return apiClient<EngineeringChangeOrder>(`/manufacturing/ecos/${id}`)
+  },
+
+  createEco: async (payload: CreateEcoPayload): Promise<EngineeringChangeOrder> => {
+    return apiClient<EngineeringChangeOrder>('/manufacturing/ecos', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
+
+  submitEco: async (id: number): Promise<EngineeringChangeOrder> => {
+    return apiClient<EngineeringChangeOrder>(`/manufacturing/ecos/${id}/submit`, {
+      method: 'POST',
+    })
+  },
+
+  approveEco: async (id: number): Promise<EngineeringChangeOrder> => {
+    return apiClient<EngineeringChangeOrder>(`/manufacturing/ecos/${id}/approve`, {
+      method: 'POST',
+    })
+  },
+
+  rejectEco: async (id: number, reason?: string): Promise<EngineeringChangeOrder> => {
+    return apiClient<EngineeringChangeOrder>(`/manufacturing/ecos/${id}/reject`, {
+      method: 'POST',
+      body: JSON.stringify({ reason: reason ?? '' }),
+    })
+  },
+
+  implementEco: async (
+    id: number,
+    effectiveDate?: string
+  ): Promise<EngineeringChangeOrder> => {
+    return apiClient<EngineeringChangeOrder>(`/manufacturing/ecos/${id}/implement`, {
+      method: 'POST',
+      body: JSON.stringify(effectiveDate ? { effectiveDate } : {}),
     })
   },
 }

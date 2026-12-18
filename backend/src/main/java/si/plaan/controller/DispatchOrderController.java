@@ -38,6 +38,7 @@ import java.util.List;
 public class DispatchOrderController {
 
     private final DispatchOrderService dispatchOrderService;
+    private final si.plaan.service.GstComplianceService gstComplianceService;
 
     @GetMapping
     public ResponseEntity<ApiResponse<PageResponse<DispatchOrderResponse>>> getDispatchOrders(
@@ -122,6 +123,16 @@ public class DispatchOrderController {
             @PathVariable Long id) {
         DispatchOrderResponse response = dispatchOrderService.postDispatchOrder(userDetails.getOrganizationId(), id);
         return ResponseEntity.ok(ApiResponse.success("Dispatch order posted successfully", response));
+    }
+
+    @PostMapping("/{id}/generate-eway-bill")
+    public ResponseEntity<ApiResponse<DispatchOrderResponse>> generateEwayBill(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @PathVariable Long id,
+            @RequestBody(required = false) si.plaan.service.GstComplianceService.GenerateEwayBillRequest request) {
+        DispatchOrderResponse response = gstComplianceService.generateEwayBill(
+                userDetails.getOrganizationId(), id, request);
+        return ResponseEntity.ok(ApiResponse.success("e-Way Bill generated successfully", response));
     }
 
     @DeleteMapping("/{id}")

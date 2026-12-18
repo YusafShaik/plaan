@@ -18,6 +18,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -55,11 +56,34 @@ public class Bom extends BaseEntity {
      * Process recipes use e.g. 92 for 8% process loss.
      */
     @Builder.Default
-    @Column(name = "expected_yield_percent", nullable = false, precision = 8, scale = 2)
+    @Column(name = "expected_yield_percent", nullable = false, precision = 8, scale = 2, columnDefinition = "numeric(8,2) default 100.00")
     private BigDecimal expectedYieldPercent = new BigDecimal("100.00");
+
+    /** Phantom sub-assemblies always explode into components instead of netting against stock. */
+    @Builder.Default
+    @Column(name = "is_phantom", nullable = false, columnDefinition = "boolean default false")
+    private boolean phantom = false;
 
     @Column(name = "unit_of_measure", nullable = false, length = 30)
     private String unitOfMeasure;
+
+    @Builder.Default
+    @Column(name = "revision", nullable = false, length = 20, columnDefinition = "varchar(20) default 'Rev A'")
+    private String revision = "Rev A";
+
+    @Column(name = "effective_from")
+    private LocalDate effectiveFrom;
+
+    @Column(name = "effective_to")
+    private LocalDate effectiveTo;
+
+    @Builder.Default
+    @Column(name = "is_default", nullable = false, columnDefinition = "boolean default true")
+    private boolean defaultBom = true;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "parent_bom_id")
+    private Bom parentBom;
 
     @Enumerated(EnumType.STRING)
     @Builder.Default

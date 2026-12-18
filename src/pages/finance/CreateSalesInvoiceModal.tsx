@@ -9,7 +9,7 @@ import { financeService } from '../../services/financeService'
 import { useAuth } from '../../hooks/useAuth'
 import { toast } from '../../lib/feedback'
 import { formatMoney, formatQuantity, formatShortDate } from '../../lib/format'
-import { formatGstBreakdownLine, resolveGstBreakdown } from '../../lib/tax'
+import { computeLineTaxPreview, formatGstBreakdownLine, resolveGstBreakdown, resolveGstMode } from '../../lib/tax'
 import type {
   SalesInvoice,
   SalesInvoiceStatus,
@@ -31,8 +31,11 @@ interface ItemFormRow {
   itemCode: string
   itemName: string
   unitOfMeasure: string
+  hsnCode?: string | null
   quantity: number
   unitPrice: number
+  discountPercent: number
+  gstPercent: number
   lineAmount: number
 }
 
@@ -97,15 +100,21 @@ export function CreateSalesInvoiceModal({
       setChangingDispatch(false)
 
       if (invoiceToEdit) {
+        const { dispatchOrderId, dispatchNumber, salesOrderId, salesOrderNumber } = invoiceToEdit
+        if (dispatchOrderId == null || dispatchNumber == null || salesOrderId == null || salesOrderNumber == null) {
+          setError('This invoice is managed by the project billing schedule.')
+          setIsLoading(false)
+          return
+        }
         setInvoiceNumber(invoiceToEdit.invoiceNumber)
         setInvoiceDate(invoiceToEdit.invoiceDate)
         setPaymentDueDate(invoiceToEdit.paymentDueDate || '')
-        setSelectedDispatchId(invoiceToEdit.dispatchOrderId)
+        setSelectedDispatchId(dispatchOrderId)
         setSelectedDispatch({
-          id: invoiceToEdit.dispatchOrderId,
-          dispatchNumber: invoiceToEdit.dispatchNumber,
-          salesOrderId: invoiceToEdit.salesOrderId,
-          salesOrderNumber: invoiceToEdit.salesOrderNumber,
+          id: dispatchOrderId,
+          dispatchNumber,
+          salesOrderId,
+          salesOrderNumber,
           customerId: invoiceToEdit.customerId,
           customerCode: invoiceToEdit.customerCode,
           customerName: invoiceToEdit.customerName,
@@ -119,16 +128,19 @@ export function CreateSalesInvoiceModal({
           items: [],
         })
         setFormItems(
-          invoiceToEdit.items.map((it) => ({
+          invoiceToEdit.items.flatMap((it) => it.dispatchOrderItemId == null || it.itemId == null ? [] : [{
             dispatchOrderItemId: it.dispatchOrderItemId,
             itemId: it.itemId,
             itemCode: it.itemCode,
             itemName: it.itemName,
             unitOfMeasure: it.unitOfMeasure,
+            hsnCode: it.hsnCode,
             quantity: it.quantity,
             unitPrice: it.unitPrice,
+            discountPercent: it.discountPercent ?? 0,
+            gstPercent: it.gstPercent ?? 0,
             lineAmount: it.lineAmount,
-          }))
+          }])
         )
         setTaxAmountInput(invoiceToEdit.taxAmount ? String(invoiceToEdit.taxAmount) : '')
         setTaxManual(true)
@@ -184,8 +196,11 @@ export function CreateSalesInvoiceModal({
           itemCode: item.itemCode,
           itemName: item.itemName,
           unitOfMeasure: item.unitOfMeasure,
+          hsnCode: item.hsnCode,
           quantity: item.quantity,
           unitPrice: item.unitPrice,
+          discountPercent: item.discountPercent ?? 0,
+          gstPercent: item.gstPercent ?? (defaultGstPercent != null ? Number(defaultGstPercent) : 0),
           lineAmount: item.lineAmount,
         }))
       )
@@ -195,18 +210,50 @@ export function CreateSalesInvoiceModal({
     }
   }
 
-  const subtotal = useMemo(() => {
-    return formItems.reduce((sum, item) => sum + (item.lineAmount || 0), 0)
-  }, [formItems])
+  const gstModePreview = useMemo(
+    () => resolveGstMode(orgGstin, selectedDispatch?.customerTaxId),
+    [orgGstin, selectedDispatch?.customerTaxId]
+  )
+
+  const lineTaxPreviews = useMemo(
+    () =>
+      formItems.map((item) =>
+        computeLineTaxPreview({
+          hsnCode: item.hsnCode,
+          quantity: item.quantity,
+          unitPrice: item.unitPrice,
+          discountPercent: item.discountPercent,
+          gstPercent: item.gstPercent,
+          mode: gstModePreview,
+        })
+      ),
+    [formItems, gstModePreview]
+  )
+
+  const subtotal = useMemo(
+    () => Number(lineTaxPreviews.reduce((sum, p) => sum + p.taxableAmount, 0).toFixed(2)),
+    [lineTaxPreviews]
+  )
+
+  const computedLineTaxTotal = useMemo(
+    () => Number(lineTaxPreviews.reduce((sum, p) => sum + p.taxAmount, 0).toFixed(2)),
+    [lineTaxPreviews]
+  )
 
   useEffect(() => {
-    if (!taxEnabled || taxManual || defaultGstPercent == null) return
-    const computed = Number(((subtotal * Number(defaultGstPercent)) / 100).toFixed(2))
+    if (taxManual) return
     const timer = window.setTimeout(() => {
-      setTaxAmountInput(computed > 0 ? String(computed) : '')
+      if (computedLineTaxTotal > 0) {
+        setTaxAmountInput(String(computedLineTaxTotal))
+      } else if (taxEnabled && defaultGstPercent != null) {
+        const fallback = Number(((subtotal * Number(defaultGstPercent)) / 100).toFixed(2))
+        setTaxAmountInput(fallback > 0 ? String(fallback) : '')
+      } else {
+        setTaxAmountInput('')
+      }
     }, 0)
     return () => window.clearTimeout(timer)
-  }, [subtotal, taxEnabled, taxManual, defaultGstPercent])
+  }, [computedLineTaxTotal, subtotal, taxEnabled, taxManual, defaultGstPercent])
 
   const parsedTax = useMemo(() => {
     if (!taxEnabled) return 0
@@ -417,28 +464,34 @@ export function CreateSalesInvoiceModal({
                   </p>
                 ) : (
                   <div className="divide-y divide-hairline/60 border-b border-hairline/70">
-                    {formItems.map((item) => (
-                      <div
-                        key={item.dispatchOrderItemId}
-                        className="grid grid-cols-[1fr_56px_88px_92px] items-center gap-2 py-2.5 text-[13px]"
-                      >
-                        <div className="min-w-0">
-                          <p className="truncate font-medium text-ink">{item.itemName}</p>
-                          <p className="text-[11.5px] text-ink-tertiary">
-                            {item.itemCode} · {item.unitOfMeasure}
-                          </p>
+                    {formItems.map((item, idx) => {
+                      const lp = lineTaxPreviews[idx]
+                      return (
+                        <div
+                          key={item.dispatchOrderItemId}
+                          className="grid grid-cols-[1fr_56px_88px_92px] items-center gap-2 py-2.5 text-[13px]"
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate font-medium text-ink">{item.itemName}</p>
+                            <p className="text-[11.5px] text-ink-tertiary">
+                              {item.itemCode} · {item.unitOfMeasure}
+                              {item.hsnCode ? ` · HSN ${item.hsnCode}` : ''}
+                              {item.discountPercent > 0 ? ` · ${item.discountPercent}% disc` : ''}
+                              {item.gstPercent > 0 ? ` · ${item.gstPercent}% GST` : ''}
+                            </p>
+                          </div>
+                          <span className="text-right tabular-nums text-ink-subtle">
+                            {formatQuantity(item.quantity)}
+                          </span>
+                          <span className="text-right tabular-nums text-ink-subtle">
+                            {formatMoney(item.unitPrice, currency, 2)}
+                          </span>
+                          <span className="text-right tabular-nums font-medium text-ink">
+                            {formatMoney(lp ? lp.lineTotal : item.lineAmount, currency, 2)}
+                          </span>
                         </div>
-                        <span className="text-right tabular-nums text-ink-subtle">
-                          {formatQuantity(item.quantity)}
-                        </span>
-                        <span className="text-right tabular-nums text-ink-subtle">
-                          {formatMoney(item.unitPrice, currency, 2)}
-                        </span>
-                        <span className="text-right tabular-nums font-medium text-ink">
-                          {formatMoney(item.lineAmount, currency, 2)}
-                        </span>
-                      </div>
-                    ))}
+                      )
+                    })}
                   </div>
                 )}
 

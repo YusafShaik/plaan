@@ -62,6 +62,10 @@ public class Item extends BaseEntity {
     @Column(name = "hsn_code", length = 16)
     private String hsnCode;
 
+    /** Default India GST slab % (e.g. 0, 5, 12, 18, 28) for this SKU. */
+    @Column(name = "default_gst_percent", precision = 5, scale = 2)
+    private BigDecimal defaultGstPercent;
+
     /** Optional barcode / EAN / UPC for scan lookup. */
     @Column(length = 64)
     private String barcode;
@@ -79,6 +83,27 @@ public class Item extends BaseEntity {
 
     @Column(length = 500)
     private String description;
+
+    @jakarta.persistence.Enumerated(jakarta.persistence.EnumType.STRING)
+    @Column(name = "valuation_method", length = 24)
+    private ValuationMethod valuationMethod;
+
+    @jakarta.persistence.Enumerated(jakarta.persistence.EnumType.STRING)
+    @Column(name = "tracking_mode", nullable = false, length = 20, columnDefinition = "varchar(20) default 'NONE'")
+    @Builder.Default
+    private ItemTrackingMode trackingMode = ItemTrackingMode.NONE;
+
+    @Column(name = "reorder_level", precision = 15, scale = 3)
+    private BigDecimal reorderLevel;
+
+    @Column(name = "safety_stock", precision = 15, scale = 3)
+    private BigDecimal safetyStock;
+
+    @Column(name = "max_stock_level", precision = 15, scale = 3)
+    private BigDecimal maxStockLevel;
+
+    @Column(name = "lead_time_days")
+    private Integer leadTimeDays;
 
     @Builder.Default
     @Column(nullable = false)

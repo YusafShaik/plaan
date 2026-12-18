@@ -15,6 +15,8 @@ public interface SupplierRepository extends JpaRepository<Supplier, Long>, JpaSp
 
     Optional<Supplier> findByIdAndOrganizationId(Long id, Long organizationId);
 
+    Optional<Supplier> findFirstByOrganizationIdAndActiveTrueOrderByIdAsc(Long organizationId);
+
     boolean existsByOrganizationIdAndSupplierCodeIgnoreCase(Long organizationId, String supplierCode);
 
     long countByOrganizationId(Long organizationId);

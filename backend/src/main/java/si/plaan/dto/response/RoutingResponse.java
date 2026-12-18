@@ -12,6 +12,7 @@ public record RoutingResponse(
     String productCode,
     String productName,
     RoutingStatus status,
+    boolean enforceSequence,
     String notes,
     int totalOperations,
     LocalDateTime createdAt,

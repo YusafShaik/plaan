@@ -24,6 +24,8 @@ public class UpdateProductionOrderRequest {
     @NotNull(message = "Product is required")
     private Long productId;
 
+    private Long bomId;
+
     @NotNull(message = "Production quantity is required")
     @DecimalMin(value = "0.0001", message = "Production quantity must be greater than zero")
     private BigDecimal productionQuantity;

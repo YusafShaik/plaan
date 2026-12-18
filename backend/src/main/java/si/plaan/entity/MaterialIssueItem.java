@@ -11,8 +11,12 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
 
 @Getter
 @Setter
@@ -40,4 +44,16 @@ public class MaterialIssueItem extends BaseEntity {
 
     @Column(name = "unit_of_measure", nullable = false, length = 30)
     private String unitOfMeasure;
+
+    @Column(name = "lot_code", length = 60)
+    private String lotCode;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "bin_id")
+    private WarehouseBin bin;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "serial_numbers", nullable = false, columnDefinition = "jsonb")
+    @Builder.Default
+    private List<String> serialNumbers = new ArrayList<>();
 }

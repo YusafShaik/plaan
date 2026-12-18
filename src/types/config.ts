@@ -10,6 +10,8 @@ export type IndustryPackId =
   | 'DISCRETE_MANUFACTURING'
   | 'PROCESS_FOOD'
   | 'BUILDING_MATERIALS'
+  | 'ENGINEERING_ETO'
+  | 'PRECISION_JOB_SHOP'
 
 export interface IndustryPackSummary {
   id: IndustryPackId | string
@@ -88,6 +90,7 @@ export type ApprovalEntityType =
   | 'EXPENSE'
   | 'GOODS_RECEIPT'
   | 'LEAD'
+  | 'PURCHASE_REQUISITION'
 
 export interface ApprovalStepDefinition {
   stepOrder: number
@@ -152,6 +155,7 @@ export interface OrgRole {
   description?: string | null
   color: 'brand' | 'emerald' | 'amber' | 'sky' | 'rose' | string
   allowedModules: string[]
+  permissions?: string[]
   active: boolean
   memberCount: number
 }
@@ -161,6 +165,7 @@ export interface SaveOrgRolePayload {
   description?: string
   color?: string
   allowedModules: string[]
+  permissions?: string[]
   active?: boolean
 }
 
@@ -173,8 +178,24 @@ export interface OrgUser {
   orgRoleName?: string | null
   orgRoleColor?: string | null
   allowedModules?: string[] | null
+  permissions?: string[]
   active: boolean
   createdAt?: string
+}
+
+export interface AuditEventRecord {
+  id: number
+  actorUserId?: number | null
+  actorEmail?: string | null
+  module: string
+  entityType: string
+  entityId?: number | null
+  entityCode?: string | null
+  action: string
+  summary?: string | null
+  beforeJson?: Record<string, unknown> | null
+  afterJson?: Record<string, unknown> | null
+  createdAt: string
 }
 
 export interface SaveOrgUserPayload {
@@ -240,7 +261,15 @@ export interface CustomMetricDefinition {
   id: number
   name: string
   module?: string
-  entityType: 'LEAD' | 'SALES_ORDER' | 'PURCHASE_ORDER' | 'SALES_INVOICE' | 'CUSTOMER' | 'ITEM'
+  entityType:
+    | 'LEAD'
+    | 'SALES_ORDER'
+    | 'PURCHASE_ORDER'
+    | 'SALES_INVOICE'
+    | 'PURCHASE_INVOICE'
+    | 'CUSTOMER'
+    | 'ITEM'
+    | 'PRODUCTION_ORDER'
   aggregation: 'COUNT' | 'SUM' | 'AVG'
   targetField?: string
   filterField?: string

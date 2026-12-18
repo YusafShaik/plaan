@@ -15,6 +15,8 @@ public interface WarehouseRepository extends JpaRepository<Warehouse, Long>, Jpa
 
     Optional<Warehouse> findByIdAndOrganizationId(Long id, Long organizationId);
 
+    Optional<Warehouse> findFirstByOrganizationIdAndActiveTrueOrderByIdAsc(Long organizationId);
+
     boolean existsByOrganizationIdAndWarehouseCodeIgnoreCase(Long organizationId, String warehouseCode);
 
     long countByOrganizationId(Long organizationId);

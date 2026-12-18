@@ -9,6 +9,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import si.plaan.util.DownloadHeaders;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import si.plaan.dto.request.CreateSupplierPaymentRequest;
@@ -96,6 +97,7 @@ public class SupplierPaymentController {
     }
 
     @PostMapping("/{id}/post")
+    @PreAuthorize("hasAuthority('PAYMENT_POST')")
     public ResponseEntity<ApiResponse<SupplierPaymentResponse>> postPayment(
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @PathVariable Long id) {
@@ -105,6 +107,7 @@ public class SupplierPaymentController {
     }
 
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasAuthority('RECORD_DELETE')")
     public ResponseEntity<ApiResponse<Void>> deletePayment(
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @PathVariable Long id) {

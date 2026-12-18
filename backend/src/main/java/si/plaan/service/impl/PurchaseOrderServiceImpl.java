@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 import si.plaan.dto.request.CreatePurchaseOrderRequest;
 import si.plaan.dto.request.PurchaseOrderItemRequest;
 import si.plaan.dto.request.UpdatePurchaseOrderRequest;
+import si.plaan.dto.response.HsnTaxSummaryResponse;
 import si.plaan.dto.response.PageResponse;
 import si.plaan.dto.response.PurchaseOrderItemResponse;
 import si.plaan.dto.response.PurchaseOrderResponse;
@@ -20,6 +21,7 @@ import si.plaan.entity.*;
 import si.plaan.exception.ResourceNotFoundException;
 import si.plaan.repository.*;
 import si.plaan.service.PurchaseOrderService;
+import si.plaan.service.TaxCalculationService;
 
 import si.plaan.util.LinearPdfBuilder;
 
@@ -40,6 +42,8 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
     private final ItemRepository itemRepository;
     private final si.plaan.service.ApprovalSubmissionService approvalSubmissionService;
     private final si.plaan.service.CustomFieldService customFieldService;
+    private final TaxCalculationService taxCalculationService;
+    private final si.plaan.service.AuditLogService auditLogService;
 
     private static final String PO_PREFIX = "PO-";
 
@@ -158,36 +162,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
                 .customFields(customFieldService.validateAndNormalize(orgId, "PURCHASE_ORDER", request.customFields()))
                 .build();
 
-        java.util.Set<Long> seenItemIds = new java.util.HashSet<>();
-        BigDecimal total = BigDecimal.ZERO;
-        for (PurchaseOrderItemRequest itemReq : request.items()) {
-            if (!seenItemIds.add(itemReq.itemId())) {
-                Item dup = itemRepository.findByIdAndOrganizationId(itemReq.itemId(), orgId).orElse(null);
-                String dupName = dup != null ? dup.getName() : "ID " + itemReq.itemId();
-                throw new IllegalArgumentException("Item '" + dupName + "' is added more than once. Please adjust the quantity instead of adding the same item repeatedly.");
-            }
-
-            Item item = itemRepository.findByIdAndOrganizationId(itemReq.itemId(), orgId)
-                    .orElseThrow(() -> new ResourceNotFoundException("Item not found with id: " + itemReq.itemId()));
-
-            BigDecimal lineAmount = itemReq.quantity()
-                    .multiply(itemReq.unitPrice())
-                    .setScale(2, RoundingMode.HALF_UP);
-
-            PurchaseOrderItem orderItem = PurchaseOrderItem.builder()
-                    .purchaseOrder(po)
-                    .item(item)
-                    .unitOfMeasure(item.getUnitOfMeasure())
-                    .quantity(itemReq.quantity())
-                    .unitPrice(itemReq.unitPrice().setScale(2, RoundingMode.HALF_UP))
-                    .lineAmount(lineAmount)
-                    .build();
-
-            po.addItem(orderItem);
-            total = total.add(lineAmount);
-        }
-
-        po.setTotalAmount(total);
+        populatePurchaseOrderItems(po, orgId, request.items());
         PurchaseOrder saved = purchaseOrderRepository.save(po);
         if (initialStatus == PurchaseOrderStatus.ISSUED
                 && approvalSubmissionService.submitIfRequired(
@@ -242,37 +217,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
 
         // Update items
         po.clearItems();
-        java.util.Set<Long> seenItemIds = new java.util.HashSet<>();
-        BigDecimal total = BigDecimal.ZERO;
-
-        for (PurchaseOrderItemRequest itemReq : request.items()) {
-            if (!seenItemIds.add(itemReq.itemId())) {
-                Item dup = itemRepository.findByIdAndOrganizationId(itemReq.itemId(), orgId).orElse(null);
-                String dupName = dup != null ? dup.getName() : "ID " + itemReq.itemId();
-                throw new IllegalArgumentException("Item '" + dupName + "' is added more than once. Please adjust the quantity instead of adding the same item repeatedly.");
-            }
-
-            Item item = itemRepository.findByIdAndOrganizationId(itemReq.itemId(), orgId)
-                    .orElseThrow(() -> new ResourceNotFoundException("Item not found with id: " + itemReq.itemId()));
-
-            BigDecimal lineAmount = itemReq.quantity()
-                    .multiply(itemReq.unitPrice())
-                    .setScale(2, RoundingMode.HALF_UP);
-
-            PurchaseOrderItem orderItem = PurchaseOrderItem.builder()
-                    .purchaseOrder(po)
-                    .item(item)
-                    .unitOfMeasure(item.getUnitOfMeasure())
-                    .quantity(itemReq.quantity())
-                    .unitPrice(itemReq.unitPrice().setScale(2, RoundingMode.HALF_UP))
-                    .lineAmount(lineAmount)
-                    .build();
-
-            po.addItem(orderItem);
-            total = total.add(lineAmount);
-        }
-
-        po.setTotalAmount(total);
+        populatePurchaseOrderItems(po, orgId, request.items());
         PurchaseOrder updated = purchaseOrderRepository.save(po);
         log.info("Updated purchase order {} (id: {}) for org {}", updated.getPoNumber(), updated.getId(), orgId);
 
@@ -315,9 +260,58 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
 
         po.setStatus(newStatus);
         PurchaseOrder saved = purchaseOrderRepository.save(po);
+        auditLogService.record(orgId, "PROCUREMENT", "PURCHASE_ORDER", saved.getId(), saved.getPoNumber(),
+                "STATUS_CHANGE", "PO " + saved.getPoNumber() + " " + currentStatus + " -> " + newStatus,
+                java.util.Map.of("status", currentStatus.name()), java.util.Map.of("status", newStatus.name()));
         log.info("Updated purchase order {} status from {} to {}", saved.getPoNumber(), currentStatus, newStatus);
 
         return mapToResponse(saved);
+    }
+
+    private void populatePurchaseOrderItems(PurchaseOrder po, Long orgId, List<PurchaseOrderItemRequest> itemRequests) {
+        TaxCalculationService.OrgTaxContext taxCtx = taxCalculationService.resolveContext(
+                orgId, po.getSupplier() != null ? po.getSupplier().getTaxId() : null);
+        java.util.Set<Long> seenItemIds = new java.util.HashSet<>();
+        BigDecimal subtotal = BigDecimal.ZERO;
+        BigDecimal taxTotal = BigDecimal.ZERO;
+        BigDecimal total = BigDecimal.ZERO;
+
+        for (PurchaseOrderItemRequest itemReq : itemRequests) {
+            if (!seenItemIds.add(itemReq.itemId())) {
+                Item dup = itemRepository.findByIdAndOrganizationId(itemReq.itemId(), orgId).orElse(null);
+                String dupName = dup != null ? dup.getName() : "ID " + itemReq.itemId();
+                throw new IllegalArgumentException("Item '" + dupName + "' is added more than once. Please adjust the quantity instead of adding the same item repeatedly.");
+            }
+
+            Item item = itemRepository.findByIdAndOrganizationId(itemReq.itemId(), orgId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Item not found with id: " + itemReq.itemId()));
+
+            String hsn = taxCalculationService.resolveHsnCode(itemReq.hsnCode(), item);
+            BigDecimal gstPct = taxCalculationService.resolveEffectiveGstPercent(itemReq.gstPercent(), item, taxCtx);
+            TaxCalculationService.LineCalculation calc = taxCalculationService.computeLine(
+                    hsn, itemReq.quantity(), itemReq.unitPrice(),
+                    itemReq.discountPercent(), itemReq.discountAmount(), gstPct, taxCtx.gstMode());
+
+            PurchaseOrderItem orderItem = PurchaseOrderItem.builder()
+                    .purchaseOrder(po)
+                    .item(item)
+                    .unitOfMeasure(item.getUnitOfMeasure())
+                    .quantity(itemReq.quantity())
+                    .unitPrice(itemReq.unitPrice().setScale(2, RoundingMode.HALF_UP))
+                    .lineAmount(calc.taxableAmount())
+                    .build();
+            TaxCalculationService.applyToLine(orderItem, calc);
+
+            po.addItem(orderItem);
+            subtotal = subtotal.add(calc.taxableAmount());
+            taxTotal = taxTotal.add(calc.taxAmount());
+            total = total.add(calc.lineTotal());
+        }
+
+        po.setSubtotal(subtotal.setScale(2, RoundingMode.HALF_UP));
+        po.setTaxAmount(taxTotal.setScale(2, RoundingMode.HALF_UP));
+        po.setGstTotals(taxCalculationService.aggregateHeaderTotals(po.getItems(), taxCtx.gstMode()));
+        po.setTotalAmount(total.setScale(2, RoundingMode.HALF_UP));
     }
 
     private PurchaseOrderResponse mapToResponse(PurchaseOrder po) {
@@ -328,11 +322,23 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
                         item.getItem().getItemCode(),
                         item.getItem().getName(),
                         item.getUnitOfMeasure(),
+                        item.getHsnCode() != null ? item.getHsnCode() : item.getItem().getHsnCode(),
                         item.getQuantity(),
                         item.getUnitPrice(),
+                        item.getDiscountPercent(),
+                        item.getDiscountAmount(),
+                        item.getTaxableAmount(),
+                        item.getGstPercent(),
+                        item.getCgstAmount(),
+                        item.getSgstAmount(),
+                        item.getIgstAmount(),
+                        item.getLineTotal(),
                         item.getLineAmount()
                 ))
                 .toList();
+
+        GstHeaderTotals gst = po.getGstTotals() != null ? po.getGstTotals() : GstHeaderTotals.zero();
+        List<HsnTaxSummaryResponse> hsnSummary = taxCalculationService.summarizeByHsn(po.getItems());
 
         return new PurchaseOrderResponse(
                 po.getId(),
@@ -348,11 +354,21 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
                 po.getNotes(),
                 po.getStatus(),
                 po.getApprovalState() != null ? po.getApprovalState() : si.plaan.entity.ApprovalState.NOT_REQUIRED,
+                po.getSubtotal(),
+                gst.getDiscountAmount(),
+                po.getTaxAmount(),
+                gst.getCgstAmount(),
+                gst.getSgstAmount(),
+                gst.getIgstAmount(),
+                gst.getGstMode(),
+                hsnSummary,
                 po.getTotalAmount(),
                 po.getCurrency(),
                 po.getItems().size(),
                 itemResponses,
                 po.getCustomFields() != null ? po.getCustomFields() : java.util.Map.of(),
+                po.getPurchaseRequisitionId(),
+                po.getRfqId(),
                 po.getCreatedAt(),
                 po.getUpdatedAt()
         );

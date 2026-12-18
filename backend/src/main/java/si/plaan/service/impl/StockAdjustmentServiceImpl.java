@@ -21,6 +21,8 @@ import si.plaan.dto.response.StockAdjustmentResponse;
 import si.plaan.entity.*;
 import si.plaan.exception.ResourceNotFoundException;
 import si.plaan.repository.*;
+import si.plaan.service.AuditLogService;
+import si.plaan.service.InventoryValuationService;
 import si.plaan.service.StockAdjustmentService;
 import si.plaan.service.StockAvailabilityService;
 import si.plaan.service.StockLockService;
@@ -43,6 +45,9 @@ public class StockAdjustmentServiceImpl implements StockAdjustmentService {
     private final WarehouseRepository warehouseRepository;
     private final ItemRepository itemRepository;
     private final StockLockService stockLockService;
+    private final AuditLogService auditLogService;
+    private final InventoryValuationService inventoryValuationService;
+    private final si.plaan.service.WarehouseBinService warehouseBinService;
 
     private static final String SA_PREFIX = "SA-";
 
@@ -217,6 +222,7 @@ public class StockAdjustmentServiceImpl implements StockAdjustmentService {
                     .physicalQuantity(itemReq.getPhysicalQuantity())
                     .adjustmentQuantity(diff)
                     .unitOfMeasure(item.getUnitOfMeasure())
+                    .bin(warehouseBinService.resolveBin(orgId, warehouse.getId(), itemReq.getBinId()))
                     .build();
 
             sa.addItem(sai);
@@ -310,6 +316,7 @@ public class StockAdjustmentServiceImpl implements StockAdjustmentService {
                     .physicalQuantity(itemReq.getPhysicalQuantity())
                     .adjustmentQuantity(diff)
                     .unitOfMeasure(item.getUnitOfMeasure())
+                    .bin(warehouseBinService.resolveBin(orgId, warehouse.getId(), itemReq.getBinId()))
                     .build();
 
             sa.addItem(sai);
@@ -391,10 +398,13 @@ public class StockAdjustmentServiceImpl implements StockAdjustmentService {
 
             if (diff.compareTo(BigDecimal.ZERO) > 0) {
                 // Positive adjustment: ADJUSTMENT_IN
+                BigDecimal avgCost = inventoryValuationService.getCurrentWeightedUnitCost(
+                        orgId, item.getItem().getId(), sa.getWarehouse().getId());
                 StockMovement smIn = StockMovement.builder()
                         .organization(sa.getOrganization())
                         .stockAdjustment(sa)
                         .warehouse(sa.getWarehouse())
+                        .bin(item.getBin())
                         .item(item.getItem())
                         .movementType("ADJUSTMENT_IN")
                         .quantity(diff)
@@ -402,13 +412,14 @@ public class StockAdjustmentServiceImpl implements StockAdjustmentService {
                         .movementDate(sa.getAdjustmentDate())
                         .referenceNumber(sa.getAdjustmentNumber())
                         .build();
-                stockMovementRepository.save(smIn);
+                inventoryValuationService.recordInbound(smIn, avgCost);
             } else if (diff.compareTo(BigDecimal.ZERO) < 0) {
                 // Negative adjustment: ADJUSTMENT_OUT
                 StockMovement smOut = StockMovement.builder()
                         .organization(sa.getOrganization())
                         .stockAdjustment(sa)
                         .warehouse(sa.getWarehouse())
+                        .bin(item.getBin())
                         .item(item.getItem())
                         .movementType("ADJUSTMENT_OUT")
                         .quantity(diff.abs())
@@ -416,13 +427,18 @@ public class StockAdjustmentServiceImpl implements StockAdjustmentService {
                         .movementDate(sa.getAdjustmentDate())
                         .referenceNumber(sa.getAdjustmentNumber())
                         .build();
-                stockMovementRepository.save(smOut);
+                inventoryValuationService.recordOutbound(smOut);
             }
             // diff == 0: zero difference -> no movement generated
         }
 
         sa.setStatus(StockAdjustmentStatus.POSTED);
         sa = stockAdjustmentRepository.save(sa);
+
+        auditLogService.record(orgId, "INVENTORY", "STOCK_ADJUSTMENT", sa.getId(), sa.getAdjustmentNumber(),
+                "POST", "Posted stock adjustment " + sa.getAdjustmentNumber() + " (" + sa.getReason() + ")",
+                Map.of("status", "DRAFT"),
+                Map.of("status", "POSTED", "warehouse", sa.getWarehouse().getWarehouseCode(), "itemsCount", sa.getItems().size()));
 
         log.info("Stock adjustment {} posted successfully for orgId: {}", sa.getAdjustmentNumber(), orgId);
         return mapToResponse(sa);

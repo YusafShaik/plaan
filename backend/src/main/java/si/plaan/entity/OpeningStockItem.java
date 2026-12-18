@@ -34,4 +34,10 @@ public class OpeningStockItem extends BaseEntity {
 
     @Column(name = "expiry_date")
     private LocalDate expiryDate;
+
+    @Column(name = "unit_cost", precision = 15, scale = 4)
+    private BigDecimal unitCost;
+
+    @Column(name = "total_value", precision = 15, scale = 2)
+    private BigDecimal totalValue;
 }

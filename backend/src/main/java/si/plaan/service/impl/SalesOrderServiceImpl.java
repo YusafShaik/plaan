@@ -12,28 +12,38 @@ import org.springframework.transaction.annotation.Transactional;
 import si.plaan.dto.request.CreateSalesOrderRequest;
 import si.plaan.dto.request.SalesOrderItemRequest;
 import si.plaan.dto.request.UpdateSalesOrderRequest;
+import si.plaan.dto.response.HsnTaxSummaryResponse;
+import si.plaan.dto.response.LinkedProductionOrderSummary;
 import si.plaan.dto.response.PageResponse;
 import si.plaan.dto.response.SalesOrderItemResponse;
 import si.plaan.dto.response.SalesOrderResponse;
 import si.plaan.dto.response.SalesOrderStockAvailabilityItemResponse;
 import si.plaan.dto.response.SalesOrderStockAvailabilityResponse;
 import si.plaan.dto.response.SalesOrderSummaryResponse;
+import si.plaan.entity.BomStatus;
 import si.plaan.entity.Customer;
+import si.plaan.entity.GstHeaderTotals;
 import si.plaan.entity.Item;
 import si.plaan.entity.Organization;
+import si.plaan.entity.ProductionOrder;
 import si.plaan.entity.SalesOrder;
 import si.plaan.entity.SalesOrderItem;
 import si.plaan.entity.SalesOrderStatus;
 import si.plaan.entity.Warehouse;
 import si.plaan.exception.ResourceNotFoundException;
+import si.plaan.repository.BomRepository;
 import si.plaan.repository.CustomerRepository;
 import si.plaan.repository.ItemRepository;
 import si.plaan.repository.OrganizationRepository;
+import si.plaan.repository.ProductionOrderRepository;
 import si.plaan.repository.SalesOrderRepository;
 import si.plaan.repository.StockMovementRepository;
 import si.plaan.repository.WarehouseRepository;
+import si.plaan.entity.StockReservationRefType;
 import si.plaan.service.SalesOrderService;
 import si.plaan.service.StockAvailabilityService;
+import si.plaan.service.StockReservationService;
+import si.plaan.service.TaxCalculationService;
 import si.plaan.util.LinearPdfBuilder;
 
 import java.math.BigDecimal;
@@ -53,11 +63,15 @@ public class SalesOrderServiceImpl implements SalesOrderService {
     private final CustomerRepository customerRepository;
     private final WarehouseRepository warehouseRepository;
     private final ItemRepository itemRepository;
+    private final BomRepository bomRepository;
+    private final ProductionOrderRepository productionOrderRepository;
     private final si.plaan.service.ApprovalSubmissionService approvalSubmissionService;
     private final si.plaan.service.CustomerCreditService customerCreditService;
     private final si.plaan.service.CustomFieldService customFieldService;
     private final StockMovementRepository stockMovementRepository;
     private final StockAvailabilityService stockAvailabilityService;
+    private final StockReservationService stockReservationService;
+    private final TaxCalculationService taxCalculationService;
 
     private static final String SO_PREFIX = "SO-";
 
@@ -216,6 +230,7 @@ public class SalesOrderServiceImpl implements SalesOrderService {
                 customerCreditService.validateCreditForOrder(orgId, customer.getId(), saved.getTotalAmount());
                 saved.setStatus(SalesOrderStatus.CONFIRMED);
                 saved = salesOrderRepository.save(saved);
+                stockReservationService.reserveForSalesOrder(saved);
             }
         }
         log.info("Sales Order created: id={}, orderNumber={}, orgId={}, status={}", saved.getId(), saved.getOrderNumber(), orgId, saved.getStatus());
@@ -323,6 +338,7 @@ public class SalesOrderServiceImpl implements SalesOrderService {
 
         order.setStatus(SalesOrderStatus.CONFIRMED);
         SalesOrder saved = salesOrderRepository.save(order);
+        stockReservationService.reserveForSalesOrder(saved);
         log.info("Sales Order confirmed: id={}, orderNumber={}, orgId={}", saved.getId(), saved.getOrderNumber(), orgId);
         return mapToResponse(saved);
     }
@@ -349,6 +365,7 @@ public class SalesOrderServiceImpl implements SalesOrderService {
 
         order.setStatus(SalesOrderStatus.CANCELLED);
         SalesOrder saved = salesOrderRepository.save(order);
+        stockReservationService.releaseReservations(orgId, StockReservationRefType.SALES_ORDER, saved.getId());
         log.info("Sales Order cancelled: id={}, orderNumber={}, orgId={}", saved.getId(), saved.getOrderNumber(), orgId);
         return mapToResponse(saved);
     }
@@ -387,8 +404,11 @@ public class SalesOrderServiceImpl implements SalesOrderService {
         List<SalesOrderStockAvailabilityItemResponse> items = new ArrayList<>();
 
         for (SalesOrderItem item : order.getItems()) {
-            BigDecimal onHand = stockAvailabilityService.getAvailable(
-                    orgId, item.getItem().getId(), dispatchWarehouseId
+            BigDecimal physicalOnHand = stockAvailabilityService.getOnHand(orgId, item.getItem().getId(), dispatchWarehouseId);
+            BigDecimal reserved = stockAvailabilityService.getReserved(orgId, item.getItem().getId(), dispatchWarehouseId);
+            BigDecimal netAvailable = stockAvailabilityService.getAvailable(orgId, item.getItem().getId(), dispatchWarehouseId);
+            BigDecimal onHand = stockAvailabilityService.getAvailableExcludingReference(
+                    orgId, item.getItem().getId(), dispatchWarehouseId, StockReservationRefType.SALES_ORDER, order.getId()
             );
             if (onHand == null) {
                 onHand = BigDecimal.ZERO;
@@ -430,6 +450,9 @@ public class SalesOrderServiceImpl implements SalesOrderService {
                     .dispatchedQuantity(dispatched)
                     .pendingQuantity(pending)
                     .onHandQuantity(onHand)
+                    .physicalOnHandQuantity(physicalOnHand)
+                    .reservedQuantity(reserved)
+                    .availableQuantity(netAvailable)
                     .shortageQuantity(shortage)
                     .status(status)
                     .build());
@@ -453,11 +476,19 @@ public class SalesOrderServiceImpl implements SalesOrderService {
 
     private void validateAndAttachItems(SalesOrder order, List<SalesOrderItemRequest> itemRequests, Long orgId) {
         if (itemRequests == null || itemRequests.isEmpty()) {
+            order.setSubtotal(BigDecimal.ZERO);
+            order.setTaxAmount(BigDecimal.ZERO);
+            order.setGstTotals(GstHeaderTotals.zero());
             order.setTotalAmount(BigDecimal.ZERO);
             return;
         }
 
+        TaxCalculationService.OrgTaxContext taxCtx = taxCalculationService.resolveContext(
+                orgId, order.getCustomer() != null ? order.getCustomer().getTaxId() : null);
+
         Set<Long> seenItemIds = new HashSet<>();
+        BigDecimal subtotal = BigDecimal.ZERO;
+        BigDecimal taxTotal = BigDecimal.ZERO;
         BigDecimal total = BigDecimal.ZERO;
 
         for (SalesOrderItemRequest req : itemRequests) {
@@ -480,24 +511,32 @@ public class SalesOrderServiceImpl implements SalesOrderService {
                 throw new IllegalArgumentException("Unit price cannot be negative for item: " + item.getName());
             }
 
-            BigDecimal lineAmount = req.orderedQuantity()
-                    .multiply(req.unitPrice())
-                    .setScale(2, RoundingMode.HALF_UP);
+            String hsn = taxCalculationService.resolveHsnCode(req.hsnCode(), item);
+            BigDecimal gstPct = taxCalculationService.resolveEffectiveGstPercent(req.gstPercent(), item, taxCtx);
+            TaxCalculationService.LineCalculation calc = taxCalculationService.computeLine(
+                    hsn, req.orderedQuantity(), req.unitPrice(),
+                    req.discountPercent(), req.discountAmount(), gstPct, taxCtx.gstMode());
 
             SalesOrderItem orderItem = SalesOrderItem.builder()
                     .salesOrder(order)
                     .item(item)
                     .unitOfMeasure(item.getUnitOfMeasure())
                     .orderedQuantity(req.orderedQuantity())
-                    .unitPrice(req.unitPrice())
-                    .lineAmount(lineAmount)
+                    .unitPrice(req.unitPrice().setScale(2, RoundingMode.HALF_UP))
+                    .lineAmount(calc.taxableAmount())
                     .build();
+            TaxCalculationService.applyToLine(orderItem, calc);
 
             order.addItem(orderItem);
-            total = total.add(lineAmount);
+            subtotal = subtotal.add(calc.taxableAmount());
+            taxTotal = taxTotal.add(calc.taxAmount());
+            total = total.add(calc.lineTotal());
         }
 
-        order.setTotalAmount(total);
+        order.setSubtotal(subtotal.setScale(2, RoundingMode.HALF_UP));
+        order.setTaxAmount(taxTotal.setScale(2, RoundingMode.HALF_UP));
+        order.setGstTotals(taxCalculationService.aggregateHeaderTotals(order.getItems(), taxCtx.gstMode()));
+        order.setTotalAmount(total.setScale(2, RoundingMode.HALF_UP));
     }
 
     private String cleanString(String s) {
@@ -508,6 +547,23 @@ public class SalesOrderServiceImpl implements SalesOrderService {
     }
 
     private SalesOrderResponse mapToResponse(SalesOrder o) {
+        Long orgId = o.getOrganization().getId();
+        List<ProductionOrder> allLinked = productionOrderRepository.findByOrganizationIdAndSalesOrderIdOrderByIdDesc(orgId, o.getId());
+        java.util.Map<Long, List<LinkedProductionOrderSummary>> linkedByLineId = new java.util.HashMap<>();
+        for (ProductionOrder po : allLinked) {
+            Long lineId = po.getSalesOrderItem() != null ? po.getSalesOrderItem().getId() : null;
+            if (lineId != null) {
+                linkedByLineId.computeIfAbsent(lineId, k -> new ArrayList<>())
+                        .add(new LinkedProductionOrderSummary(
+                                po.getId(),
+                                po.getOrderNumber(),
+                                po.getProductionQuantity(),
+                                po.getReceivedQuantity(),
+                                po.getStatus()
+                        ));
+            }
+        }
+
         List<SalesOrderItemResponse> itemResponses = o.getItems().stream()
                 .map(it -> {
                     BigDecimal dispatched = it.getDispatchedQuantity() != null ? it.getDispatchedQuantity() : BigDecimal.ZERO;
@@ -515,20 +571,36 @@ public class SalesOrderServiceImpl implements SalesOrderService {
                     if (pending.compareTo(BigDecimal.ZERO) < 0) {
                         pending = BigDecimal.ZERO;
                     }
+                    boolean hasActiveBom = bomRepository.existsByOrganizationIdAndProductIdAndStatus(
+                            orgId, it.getItem().getId(), BomStatus.ACTIVE);
                     return new SalesOrderItemResponse(
                             it.getId(),
                             it.getItem().getId(),
                             it.getItem().getItemCode(),
                             it.getItem().getName(),
                             it.getUnitOfMeasure(),
+                            it.getHsnCode() != null ? it.getHsnCode() : it.getItem().getHsnCode(),
                             it.getOrderedQuantity(),
                             it.getUnitPrice(),
+                            it.getDiscountPercent(),
+                            it.getDiscountAmount(),
+                            it.getTaxableAmount(),
+                            it.getGstPercent(),
+                            it.getCgstAmount(),
+                            it.getSgstAmount(),
+                            it.getIgstAmount(),
+                            it.getLineTotal(),
                             it.getLineAmount(),
                             dispatched,
-                            pending
+                            pending,
+                            hasActiveBom,
+                            linkedByLineId.getOrDefault(it.getId(), List.of())
                     );
                 })
                 .toList();
+
+        GstHeaderTotals gst = o.getGstTotals() != null ? o.getGstTotals() : GstHeaderTotals.zero();
+        List<HsnTaxSummaryResponse> hsnSummary = taxCalculationService.summarizeByHsn(o.getItems());
 
         return new SalesOrderResponse(
                 o.getId(),
@@ -547,6 +619,14 @@ public class SalesOrderServiceImpl implements SalesOrderService {
                 o.getNotes(),
                 o.getStatus(),
                 o.getApprovalState() != null ? o.getApprovalState() : si.plaan.entity.ApprovalState.NOT_REQUIRED,
+                o.getSubtotal(),
+                gst.getDiscountAmount(),
+                o.getTaxAmount(),
+                gst.getCgstAmount(),
+                gst.getSgstAmount(),
+                gst.getIgstAmount(),
+                gst.getGstMode(),
+                hsnSummary,
                 o.getTotalAmount(),
                 o.getCurrency(),
                 o.getItems().size(),

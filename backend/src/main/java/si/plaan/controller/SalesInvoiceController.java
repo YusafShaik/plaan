@@ -8,6 +8,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import si.plaan.dto.request.CreateSalesInvoiceRequest;
@@ -25,6 +26,7 @@ import java.util.List;
 public class SalesInvoiceController {
 
     private final SalesInvoiceService salesInvoiceService;
+    private final si.plaan.service.GstComplianceService gstComplianceService;
 
     @GetMapping
     public ResponseEntity<ApiResponse<PageResponse<SalesInvoiceResponse>>> getSalesInvoices(
@@ -90,6 +92,7 @@ public class SalesInvoiceController {
     }
 
     @PostMapping
+    @PreAuthorize("hasAuthority('INVOICE_CREATE')")
     public ResponseEntity<ApiResponse<SalesInvoiceResponse>> createSalesInvoice(
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @Valid @RequestBody CreateSalesInvoiceRequest request) {
@@ -99,6 +102,7 @@ public class SalesInvoiceController {
     }
 
     @PutMapping("/{id}")
+    @PreAuthorize("hasAuthority('INVOICE_CREATE')")
     public ResponseEntity<ApiResponse<SalesInvoiceResponse>> updateSalesInvoice(
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @PathVariable Long id,
@@ -109,6 +113,7 @@ public class SalesInvoiceController {
     }
 
     @PostMapping("/{id}/post")
+    @PreAuthorize("hasAuthority('INVOICE_POST')")
     public ResponseEntity<ApiResponse<SalesInvoiceResponse>> postSalesInvoice(
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @PathVariable Long id) {
@@ -117,7 +122,29 @@ public class SalesInvoiceController {
         return ResponseEntity.ok(ApiResponse.success("Sales invoice posted successfully", response));
     }
 
+    @PostMapping("/{id}/generate-einvoice")
+    @PreAuthorize("hasAuthority('INVOICE_POST')")
+    public ResponseEntity<ApiResponse<SalesInvoiceResponse>> generateEinvoice(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @PathVariable Long id) {
+        SalesInvoiceResponse response = gstComplianceService.generateEinvoice(
+                userDetails.getOrganizationId(), id);
+        return ResponseEntity.ok(ApiResponse.success("e-Invoice IRN generated successfully", response));
+    }
+
+    @PostMapping("/{id}/cancel-einvoice")
+    @PreAuthorize("hasAuthority('INVOICE_POST')")
+    public ResponseEntity<ApiResponse<SalesInvoiceResponse>> cancelEinvoice(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @PathVariable Long id,
+            @RequestParam(required = false) String reason) {
+        SalesInvoiceResponse response = gstComplianceService.cancelEinvoice(
+                userDetails.getOrganizationId(), id, reason);
+        return ResponseEntity.ok(ApiResponse.success("e-Invoice cancelled successfully", response));
+    }
+
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasAuthority('RECORD_DELETE')")
     public ResponseEntity<ApiResponse<Void>> deleteSalesInvoice(
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @PathVariable Long id) {

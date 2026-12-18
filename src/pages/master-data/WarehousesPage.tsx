@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback, useRef } from 'react'
 import {
   Download,
+  Layers,
   MoreHorizontal,
   Plus,
   Power,
@@ -24,6 +25,7 @@ import {
   TablePagination,
 } from '../../components/ui/Table'
 import { CreateWarehouseModal } from './CreateWarehouseModal'
+import { WarehouseBinsModal } from './WarehouseBinsModal'
 import { masterDataService } from '../../services/masterDataService'
 import { downloadCsv, fetchAllForExport } from '../../lib/export'
 import { toast } from '../../lib/feedback'
@@ -57,6 +59,7 @@ export function WarehousesPage({
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [activeMenuId, setActiveMenuId] = useState<number | null>(null)
+  const [binsWarehouse, setBinsWarehouse] = useState<Warehouse | null>(null)
 
   const isModalOpen = controlledModalOpen !== undefined ? controlledModalOpen : internalModalOpen
   const setIsModalOpen = setControlledModalOpen || setInternalModalOpen
@@ -362,8 +365,19 @@ export function WarehousesPage({
                       {activeMenuId === w.id && (
                         <div
                           ref={actionMenuRef}
-                          className="absolute right-4 top-10 z-50 w-40 rounded-lg border border-hairline-strong bg-surface-4 p-1 shadow-panel animate-in fade-in-50 zoom-in-95 duration-100 text-left"
+                          className="absolute right-4 top-10 z-50 w-44 rounded-lg border border-hairline-strong bg-surface-4 p-1 shadow-panel animate-in fade-in-50 zoom-in-95 duration-100 text-left"
                         >
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActiveMenuId(null)
+                              setBinsWarehouse(w)
+                            }}
+                            className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-xs text-ink hover:bg-surface-2 cursor-pointer transition-colors"
+                          >
+                            <Layers className="h-3.5 w-3.5 text-ink-subtle" />
+                            <span>Manage bins</span>
+                          </button>
                           <button
                             type="button"
                             onClick={() => handleToggleStatus(w)}
@@ -404,6 +418,11 @@ export function WarehousesPage({
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
         onSubmit={handleCreateWarehouse}
+      />
+      <WarehouseBinsModal
+        isOpen={Boolean(binsWarehouse)}
+        warehouse={binsWarehouse}
+        onClose={() => setBinsWarehouse(null)}
       />
     </div>
   )

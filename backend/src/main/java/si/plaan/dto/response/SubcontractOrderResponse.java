@@ -23,10 +23,18 @@ public record SubcontractOrderResponse(
     LocalDate expectedReturnDate,
     String notes,
     SubcontractOrderStatus status,
+    BigDecimal serviceChargePerUnit,
+    Long linkedPurchaseOrderId,
+    Long linkedPurchaseInvoiceId,
+    String challanNumber,
+    LocalDate challanDate,
+    String issuedLotNumber,
+    LocalDate issuedExpiryDate,
     LocalDateTime issuedAt,
     LocalDateTime receivedAt,
     List<MaterialLine> materials,
     List<OutputLine> outputs,
+    List<ReceiptSummary> receipts,
     LocalDateTime createdAt,
     LocalDateTime updatedAt
 ) {
@@ -36,7 +44,9 @@ public record SubcontractOrderResponse(
         String itemCode,
         String itemName,
         BigDecimal quantity,
-        String unitOfMeasure
+        String unitOfMeasure,
+        String lotNumber,
+        LocalDate expiryDate
     ) {}
 
     public record OutputLine(
@@ -46,6 +56,32 @@ public record SubcontractOrderResponse(
         String itemName,
         BigDecimal expectedQuantity,
         BigDecimal receivedQuantity,
+        BigDecimal rejectedQuantity,
+        BigDecimal scrapQuantity,
+        BigDecimal remainingQuantity,
         String unitOfMeasure
+    ) {}
+
+    public record ReceiptSummary(
+        Long id,
+        String receiptNumber,
+        LocalDate receivedDate,
+        String lotNumber,
+        LocalDate expiryDate,
+        String notes,
+        List<ReceiptLine> items
+    ) {}
+
+    public record ReceiptLine(
+        Long id,
+        Long outputLineId,
+        Long itemId,
+        String itemCode,
+        String itemName,
+        BigDecimal receivedQuantity,
+        BigDecimal rejectedQuantity,
+        BigDecimal scrapQuantity,
+        String lotNumber,
+        LocalDate expiryDate
     ) {}
 }

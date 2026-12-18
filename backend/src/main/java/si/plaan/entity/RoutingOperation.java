@@ -42,6 +42,10 @@ public class RoutingOperation extends BaseEntity {
     @Column(name = "standard_minutes", nullable = false, precision = 12, scale = 2)
     private BigDecimal standardMinutes = BigDecimal.ZERO;
 
+    @Builder.Default
+    @Column(name = "ipqc_required", nullable = false)
+    private boolean ipqcRequired = false;
+
     @Column(length = 500)
     private String notes;
 }

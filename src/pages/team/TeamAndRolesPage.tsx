@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
-import { Edit2, MoreHorizontal, Plus, Power, Shield, Trash2, UserPlus, Users } from 'lucide-react'
+import { Edit2, History, MoreHorizontal, Plus, Power, Shield, Trash2, UserPlus, Users } from 'lucide-react'
 import { ContentCanvas } from '../../components/layout/ContentCanvas'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { UnderlineTabs } from '../../components/ui/Tabs'
@@ -15,15 +15,83 @@ import { Checkbox } from '../../components/ui/Checkbox'
 import { Modal, ModalHeader, ModalFooter } from '../../components/ui/Modal'
 import { Table, THead, TBody, TR, TH, TD, TableEmptyState } from '../../components/ui/Table'
 import { orgConfigService } from '../../services/orgConfigService'
+import { authService } from '../../services/authService'
+import { useAuth } from '../../hooks/useAuth'
 import { ROLE_COLOR_STYLES, WORKSPACE_MODULES } from '../../lib/moduleAccess'
 import { toast } from '../../lib/feedback'
 import { cn } from '../../lib/cn'
-import type { OrgRole, OrgUser } from '../../types/config'
+import type { MfaEnrollmentResponse, OrgSubscription } from '../../types/auth'
+import type { AuditEventRecord, OrgRole, OrgUser } from '../../types/config'
 
 const TEAM_TABS = [
   { id: 'users', label: 'Team members' },
   { id: 'roles', label: 'Roles & access' },
+  { id: 'audit', label: 'Audit log' },
 ]
+
+const PERMISSION_MATRIX: Array<{
+  group: string
+  actions: Array<{ code: string; label: string }>
+}> = [
+  {
+    group: 'Manufacturing',
+    actions: [
+      { code: 'MO_VIEW', label: 'View MO' },
+      { code: 'MO_CREATE', label: 'Create MO' },
+      { code: 'MO_RELEASE', label: 'Release' },
+      { code: 'MO_CLOSE', label: 'Close' },
+      { code: 'MO_CANCEL', label: 'Cancel' },
+      { code: 'BOM_EDIT', label: 'Edit BOM' },
+    ],
+  },
+  {
+    group: 'Procurement & Inventory',
+    actions: [
+      { code: 'PO_VIEW', label: 'View PO' },
+      { code: 'PO_CREATE', label: 'Create PO' },
+      { code: 'PO_APPROVE', label: 'Approve PO' },
+      { code: 'GRN_POST', label: 'Post GRN' },
+      { code: 'INVENTORY_VIEW', label: 'View stock' },
+      { code: 'STOCK_ADJUST', label: 'Adjust stock' },
+      { code: 'STOCK_TRANSFER', label: 'Transfer' },
+      { code: 'OPENING_STOCK_POST', label: 'Opening stock' },
+    ],
+  },
+  {
+    group: 'Sales & Dispatch',
+    actions: [
+      { code: 'SO_VIEW', label: 'View SO' },
+      { code: 'SO_CREATE', label: 'Create SO' },
+      { code: 'SO_CONFIRM', label: 'Confirm' },
+      { code: 'SO_CANCEL', label: 'Cancel' },
+      { code: 'DISPATCH_POST', label: 'Post dispatch' },
+    ],
+  },
+  {
+    group: 'Finance & Compliance',
+    actions: [
+      { code: 'FINANCE_VIEW', label: 'View finance' },
+      { code: 'INVOICE_CREATE', label: 'Draft invoice' },
+      { code: 'INVOICE_POST', label: 'Post invoice' },
+      { code: 'PAYMENT_POST', label: 'Post payment' },
+      { code: 'CREDIT_NOTE_POST', label: 'Credit note' },
+      { code: 'EXPENSE_POST', label: 'Post expense' },
+    ],
+  },
+  {
+    group: 'Quality, Maintenance & Governance',
+    actions: [
+      { code: 'MASTER_VIEW', label: 'View masters' },
+      { code: 'MASTER_EDIT', label: 'Edit masters' },
+      { code: 'QUALITY_INSPECT', label: 'Inspect QC' },
+      { code: 'MAINTENANCE_MANAGE', label: 'Maintenance' },
+      { code: 'RECORD_DELETE', label: 'Delete drafts' },
+      { code: 'AUDIT_VIEW', label: 'View audit' },
+    ],
+  },
+]
+
+const ALL_PERMISSION_CODES = PERMISSION_MATRIX.flatMap((g) => g.actions.map((a) => a.code))
 
 const COLOR_OPTIONS: Array<{ value: string; label: string }> = [
   { value: 'brand', label: 'Indigo (Default)' },
@@ -99,9 +167,16 @@ export function TeamAndRolesPage({
   embedded = false,
   onRolesChanged,
 }: TeamAndRolesPageProps) {
-  const [tab, setTab] = useState<'users' | 'roles'>('users')
+  const [tab, setTab] = useState<'users' | 'roles' | 'audit'>('users')
   const [users, setUsers] = useState<OrgUser[]>([])
   const [roles, setRoles] = useState<OrgRole[]>([])
+  const [auditLogs, setAuditLogs] = useState<AuditEventRecord[]>([])
+  const [auditTotal, setAuditTotal] = useState(0)
+  const [auditModuleFilter, setAuditModuleFilter] = useState('ALL')
+  const [auditEntityFilter, setAuditEntityFilter] = useState('')
+  const [auditFromDate, setAuditFromDate] = useState('')
+  const [auditToDate, setAuditToDate] = useState('')
+  const [auditLoading, setAuditLoading] = useState(false)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -122,6 +197,15 @@ export function TeamAndRolesPage({
   const [userActive, setUserActive] = useState(true)
   const [savingUser, setSavingUser] = useState(false)
 
+  const { user, refreshCurrentUser } = useAuth()
+  const [subscription, setSubscription] = useState<OrgSubscription | null>(null)
+  const [planModalOpen, setPlanModalOpen] = useState(false)
+  const [changingPlan, setChangingPlan] = useState(false)
+  const [mfaModalOpen, setMfaModalOpen] = useState(false)
+  const [mfaEnrollment, setMfaEnrollment] = useState<MfaEnrollmentResponse | null>(null)
+  const [mfaCode, setMfaCode] = useState('')
+  const [savingMfa, setSavingMfa] = useState(false)
+
   // Role modal state
   const [roleModalOpen, setRoleModalOpen] = useState(false)
   const [editingRole, setEditingRole] = useState<OrgRole | null>(null)
@@ -133,18 +217,25 @@ export function TeamAndRolesPage({
     'PROCUREMENT',
     'INVENTORY',
   ])
+  const [rolePermissions, setRolePermissions] = useState<string[]>([
+    'MASTER_VIEW',
+    'PO_VIEW',
+    'INVENTORY_VIEW',
+  ])
   const [savingRole, setSavingRole] = useState(false)
 
   const loadData = useCallback(async () => {
     setIsLoading(true)
     setError(null)
     try {
-      const [uRes, rRes] = await Promise.all([
+      const [uRes, rRes, subRes] = await Promise.all([
         orgConfigService.getOrgUsers(organizationId),
         orgConfigService.getOrgRoles(organizationId),
+        authService.getSubscription().catch(() => null),
       ])
       setUsers(uRes)
       setRoles(rRes)
+      if (subRes) setSubscription(subRes)
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to load team and roles.')
     } finally {
@@ -158,6 +249,31 @@ export function TeamAndRolesPage({
     }, 0)
     return () => window.clearTimeout(t)
   }, [loadData])
+
+  const loadAuditLogs = useCallback(async () => {
+    if (tab !== 'audit') return
+    setAuditLoading(true)
+    try {
+      const res = await orgConfigService.getAuditLogs({
+        module: auditModuleFilter !== 'ALL' ? auditModuleFilter : undefined,
+        entityType: auditEntityFilter.trim() || undefined,
+        fromDate: auditFromDate || undefined,
+        toDate: auditToDate || undefined,
+        page: 0,
+        size: 50,
+      })
+      setAuditLogs(res.content || [])
+      setAuditTotal(res.totalElements || 0)
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Failed to load audit log.')
+    } finally {
+      setAuditLoading(false)
+    }
+  }, [tab, auditModuleFilter, auditEntityFilter, auditFromDate, auditToDate])
+
+  useEffect(() => {
+    void loadAuditLogs()
+  }, [loadAuditLogs])
 
   useEffect(() => {
     if (!openMenuKey) return
@@ -262,6 +378,7 @@ export function TeamAndRolesPage({
     setRoleDesc('')
     setRoleColor('brand')
     setRoleModules(['DASHBOARD', 'PROCUREMENT', 'INVENTORY'])
+    setRolePermissions(['MASTER_VIEW', 'PO_VIEW', 'INVENTORY_VIEW'])
     setRoleModalOpen(true)
   }
 
@@ -271,12 +388,19 @@ export function TeamAndRolesPage({
     setRoleDesc(r.description || '')
     setRoleColor(r.color || 'brand')
     setRoleModules(r.allowedModules || [])
+    setRolePermissions(r.permissions || [])
     setRoleModalOpen(true)
   }
 
   const toggleRoleModule = (key: string) => {
     setRoleModules((prev) =>
       prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]
+    )
+  }
+
+  const toggleRolePermission = (code: string) => {
+    setRolePermissions((prev) =>
+      prev.includes(code) ? prev.filter((c) => c !== code) : [...prev, code]
     )
   }
 
@@ -293,6 +417,7 @@ export function TeamAndRolesPage({
         description: roleDesc.trim() || undefined,
         color: roleColor,
         allowedModules: roleModules,
+        permissions: rolePermissions,
         active: true,
       }
       if (editingRole) {
@@ -370,12 +495,12 @@ export function TeamAndRolesPage({
         <UserPlus className="h-3.5 w-3.5" />
         Add member
       </Button>
-    ) : (
+    ) : tab === 'roles' ? (
       <Button variant="primary" size="sm" onClick={openCreateRole}>
         <Plus className="h-3.5 w-3.5" />
         New role
       </Button>
-    )
+    ) : undefined
 
   const body = (
     <div className="space-y-5">
@@ -413,65 +538,203 @@ export function TeamAndRolesPage({
             label: 'Workspace admins',
             value: users.filter((u) => u.role === 'ROLE_ORG_ADMIN' || u.role === 'ROLE_ADMIN').length,
           },
+          ...(subscription
+            ? [
+                {
+                  label: `Plan · ${subscription.planName}`,
+                  value: `${subscription.usedUsers}/${subscription.maxUsers} seats · ${subscription.usedWarehouses}/${subscription.maxWarehouses} WH`,
+                },
+              ]
+            : []),
         ]}
       />
+
+      {!embedded && (
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {subscription && (
+            <Button variant="secondary" size="sm" onClick={() => setPlanModalOpen(true)}>
+              Plan &amp; limits ({subscription.planCode})
+            </Button>
+          )}
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={async () => {
+              setMfaModalOpen(true)
+              setMfaCode('')
+              if (!user?.mfaEnabled) {
+                try {
+                  const res = await authService.enrollMfa()
+                  setMfaEnrollment(res)
+                } catch (err: unknown) {
+                  toast.error(err instanceof Error ? err.message : 'Failed to initialize 2FA')
+                }
+              }
+            }}
+          >
+            <Shield className="h-3.5 w-3.5" />
+            {user?.mfaEnabled ? '2FA Enabled' : 'Enable 2FA'}
+          </Button>
+        </div>
+      )}
 
       <UnderlineTabs
         items={TEAM_TABS}
         value={tab}
         onChange={(id) => {
-          setTab(id as 'users' | 'roles')
+          setTab(id as 'users' | 'roles' | 'audit')
           setOpenMenuKey(null)
         }}
       />
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <SearchInput
-            value={searchQuery}
-            onChange={setSearchQuery}
-            placeholder={tab === 'users' ? 'Search members or emails...' : 'Search roles or modules...'}
-          />
-          {tab === 'users' && (
-            <>
+      {tab === 'audit' ? (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
               <FilterToolbar
-                label="Role"
-                options={roleFilterOptions}
-                value={roleFilter}
-                onChange={setRoleFilter}
-              />
-              <FilterToolbar
-                label="Status"
+                label="Module"
                 options={[
-                  { id: 'ALL', label: 'All statuses' },
-                  { id: 'ACTIVE', label: 'Active' },
-                  { id: 'DISABLED', label: 'Disabled' },
+                  { id: 'ALL', label: 'All modules' },
+                  { id: 'MANUFACTURING', label: 'Manufacturing' },
+                  { id: 'PROCUREMENT', label: 'Procurement' },
+                  { id: 'INVENTORY', label: 'Inventory' },
+                  { id: 'FINANCE', label: 'Finance' },
+                  { id: 'SALES', label: 'Sales' },
+                  { id: 'ADMIN', label: 'Admin' },
                 ]}
-                value={statusFilter}
-                onChange={setStatusFilter}
+                value={auditModuleFilter}
+                onChange={setAuditModuleFilter}
               />
-              {hasUserFilters && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSearchQuery('')
-                    setRoleFilter('ALL')
-                    setStatusFilter('ALL')
-                  }}
-                  className="text-xs font-medium text-ink-subtle hover:text-ink cursor-pointer px-1.5"
-                >
-                  Clear filters
-                </button>
+              <Input
+                dense
+                placeholder="Entity (e.g. SALES_INVOICE)"
+                value={auditEntityFilter}
+                onChange={(e) => setAuditEntityFilter(e.target.value)}
+                className="w-44"
+              />
+              <Input
+                dense
+                type="date"
+                aria-label="From date"
+                value={auditFromDate}
+                onChange={(e) => setAuditFromDate(e.target.value)}
+                className="w-36"
+              />
+              <Input
+                dense
+                type="date"
+                aria-label="To date"
+                value={auditToDate}
+                onChange={(e) => setAuditToDate(e.target.value)}
+                className="w-36"
+              />
+            </div>
+            <span className="text-xs text-ink-tertiary tabular-nums">
+              {auditTotal} event{auditTotal === 1 ? '' : 's'}
+            </span>
+          </div>
+
+          <Table variant="list" bare>
+            <THead>
+              <tr>
+                <TH>Timestamp</TH>
+                <TH>Actor</TH>
+                <TH>Module / Entity</TH>
+                <TH>Action</TH>
+                <TH>Summary</TH>
+              </tr>
+            </THead>
+            <TBody>
+              {auditLoading ? (
+                <TR>
+                  <TD colSpan={5} className="py-10 text-center text-xs text-ink-subtle">
+                    Loading audit events...
+                  </TD>
+                </TR>
+              ) : auditLogs.length === 0 ? (
+                <TR>
+                  <TD colSpan={5} className="p-0">
+                    <TableEmptyState
+                      icon={<History className="h-5 w-5" />}
+                      title="No audit events found"
+                      description="Immutable compliance events appear here on state transitions, postings, adjustments, and role changes."
+                    />
+                  </TD>
+                </TR>
+              ) : (
+                auditLogs.map((ev) => (
+                  <TR key={ev.id}>
+                    <TD className="text-xs text-ink-subtle tabular-nums whitespace-nowrap">
+                      {new Date(ev.createdAt).toLocaleString()}
+                    </TD>
+                    <TD className="text-xs font-medium text-ink">
+                      {ev.actorEmail || 'system'}
+                    </TD>
+                    <TD className="text-xs text-ink-subtle">
+                      <span className="font-medium text-ink">{ev.module}</span>
+                      {' · '}
+                      <span>{ev.entityType}</span>
+                      {ev.entityCode ? ` (${ev.entityCode})` : ''}
+                    </TD>
+                    <TD>
+                      <Badge variant="neutral">{ev.action}</Badge>
+                    </TD>
+                    <TD className="text-xs text-ink">{ev.summary || '—'}</TD>
+                  </TR>
+                ))
               )}
-            </>
-          )}
+            </TBody>
+          </Table>
         </div>
-        <span className="text-xs text-ink-tertiary tabular-nums">
-          {tab === 'users'
-            ? `${filteredUsers.length} member${filteredUsers.length === 1 ? '' : 's'}`
-            : `${filteredRoles.length} role${filteredRoles.length === 1 ? '' : 's'}`}
-        </span>
-      </div>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <SearchInput
+                value={searchQuery}
+                onChange={setSearchQuery}
+                placeholder={tab === 'users' ? 'Search members or emails...' : 'Search roles or modules...'}
+              />
+              {tab === 'users' && (
+                <>
+                  <FilterToolbar
+                    label="Role"
+                    options={roleFilterOptions}
+                    value={roleFilter}
+                    onChange={setRoleFilter}
+                  />
+                  <FilterToolbar
+                    label="Status"
+                    options={[
+                      { id: 'ALL', label: 'All statuses' },
+                      { id: 'ACTIVE', label: 'Active' },
+                      { id: 'DISABLED', label: 'Disabled' },
+                    ]}
+                    value={statusFilter}
+                    onChange={setStatusFilter}
+                  />
+                  {hasUserFilters && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearchQuery('')
+                        setRoleFilter('ALL')
+                        setStatusFilter('ALL')
+                      }}
+                      className="text-xs font-medium text-ink-subtle hover:text-ink cursor-pointer px-1.5"
+                    >
+                      Clear filters
+                    </button>
+                  )}
+                </>
+              )}
+            </div>
+            <span className="text-xs text-ink-tertiary tabular-nums">
+              {tab === 'users'
+                ? `${filteredUsers.length} member${filteredUsers.length === 1 ? '' : 's'}`
+                : `${filteredRoles.length} role${filteredRoles.length === 1 ? '' : 's'}`}
+            </span>
+          </div>
 
       {isLoading && users.length === 0 && roles.length === 0 ? (
         <div className="py-14 text-center text-xs text-ink-subtle">Loading team directory...</div>
@@ -700,7 +963,7 @@ export function TeamAndRolesPage({
                     <TD>
                       <div className="min-w-0 max-w-md" title={full}>
                         <div className="text-[13px] text-ink tabular-nums">
-                          {r.allowedModules.length} module{r.allowedModules.length === 1 ? '' : 's'}
+                          {r.allowedModules.length} module{r.allowedModules.length === 1 ? '' : 's'} · {(r.permissions?.length ?? 0)} action{(r.permissions?.length ?? 0) === 1 ? '' : 's'}
                         </div>
                         <div className="truncate text-xs text-ink-subtle">{summary}</div>
                       </div>
@@ -756,6 +1019,8 @@ export function TeamAndRolesPage({
             )}
           </TBody>
         </Table>
+      )}
+        </>
       )}
 
       {/* Add / Edit User Modal */}
@@ -899,6 +1164,48 @@ export function TeamAndRolesPage({
             </p>
           </div>
 
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-medium text-ink-subtle">
+                Action permissions ({rolePermissions.length})
+              </label>
+              <button
+                type="button"
+                onClick={() =>
+                  setRolePermissions(
+                    rolePermissions.length === ALL_PERMISSION_CODES.length
+                      ? ['MASTER_VIEW', 'MO_VIEW', 'PO_VIEW', 'INVENTORY_VIEW', 'SO_VIEW', 'FINANCE_VIEW']
+                      : ALL_PERMISSION_CODES
+                  )
+                }
+                className="text-xs font-medium text-primary hover:underline cursor-pointer"
+              >
+                {rolePermissions.length === ALL_PERMISSION_CODES.length ? 'View-only' : 'Select all'}
+              </button>
+            </div>
+            <div className="space-y-3 rounded-lg border border-hairline bg-surface-1 p-3 max-h-56 overflow-y-auto">
+              {PERMISSION_MATRIX.map((grp) => (
+                <div key={grp.group} className="space-y-1.5">
+                  <p className="text-[11px] font-medium uppercase tracking-wider text-ink-tertiary">
+                    {grp.group}
+                  </p>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                    {grp.actions.map((act) => (
+                      <Checkbox
+                        key={act.code}
+                        size="sm"
+                        label={act.label}
+                        checked={rolePermissions.includes(act.code)}
+                        onChange={() => toggleRolePermission(act.code)}
+                        className="py-0.5 [&_span]:text-xs [&_span]:truncate"
+                      />
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
           <ModalFooter>
             <Button type="button" variant="secondary" onClick={() => setRoleModalOpen(false)}>
               Cancel
@@ -908,6 +1215,153 @@ export function TeamAndRolesPage({
             </Button>
           </ModalFooter>
         </form>
+      </Modal>
+
+      <Modal
+        isOpen={planModalOpen}
+        onClose={() => !changingPlan && setPlanModalOpen(false)}
+        className="!max-w-[540px]"
+      >
+        <div className="space-y-4">
+          <ModalHeader
+            title="Subscription Plan & Quotas"
+            subtitle={
+              subscription
+                ? `${subscription.usedUsers}/${subscription.maxUsers} seats used · ${subscription.usedWarehouses}/${subscription.maxWarehouses} warehouses`
+                : undefined
+            }
+            onClose={() => setPlanModalOpen(false)}
+            disabled={changingPlan}
+          />
+          <div className="space-y-2">
+            {subscription?.availablePlans.map((p) => {
+              const current = p.code === subscription.planCode
+              return (
+                <div
+                  key={p.code}
+                  className="flex items-center justify-between gap-3 rounded-lg border border-hairline bg-surface-1 p-3"
+                >
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-medium text-sm text-ink">{p.name}</span>
+                      {current && (
+                        <Badge variant="success" size="sm">
+                          Current
+                        </Badge>
+                      )}
+                    </div>
+                    <p className="text-xs text-ink-tertiary mt-0.5">{p.featuresSummary}</p>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant={current ? 'secondary' : 'primary'}
+                    disabled={current || changingPlan}
+                    onClick={async () => {
+                      setChangingPlan(true)
+                      try {
+                        const updated = await authService.changePlan(p.code)
+                        setSubscription(updated)
+                        toast.success(`Switched to ${p.name}`)
+                      } catch (err: unknown) {
+                        toast.error(err instanceof Error ? err.message : 'Failed to change plan')
+                      } finally {
+                        setChangingPlan(false)
+                      }
+                    }}
+                  >
+                    {current ? 'Active' : 'Select'}
+                  </Button>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        isOpen={mfaModalOpen}
+        onClose={() => !savingMfa && setMfaModalOpen(false)}
+        className="!max-w-[440px]"
+      >
+        <div className="space-y-4">
+          <ModalHeader
+            title="Two-Factor Authentication (TOTP)"
+            subtitle="Protect your login with Google Authenticator or Authy."
+            onClose={() => setMfaModalOpen(false)}
+            disabled={savingMfa}
+          />
+          {user?.mfaEnabled ? (
+            <div className="space-y-4">
+              <Alert variant="success">2FA is active on {user.email}.</Alert>
+              <div className="flex justify-end gap-2">
+                <Button variant="secondary" onClick={() => setMfaModalOpen(false)}>
+                  Close
+                </Button>
+                <Button
+                  variant="destructive"
+                  isLoading={savingMfa}
+                  onClick={async () => {
+                    setSavingMfa(true)
+                    try {
+                      await authService.disableMfa()
+                      await refreshCurrentUser()
+                      toast.success('2FA disabled')
+                      setMfaModalOpen(false)
+                    } catch (err: unknown) {
+                      toast.error(err instanceof Error ? err.message : 'Failed to disable 2FA')
+                    } finally {
+                      setSavingMfa(false)
+                    }
+                  }}
+                >
+                  Disable 2FA
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {mfaEnrollment && (
+                <div className="rounded-lg border border-hairline bg-surface-2/60 p-3 space-y-1 text-xs">
+                  <p className="font-medium text-ink">Authenticator setup key</p>
+                  <p className="select-all break-all text-ink-subtle font-medium">
+                    {mfaEnrollment.secret}
+                  </p>
+                </div>
+              )}
+              <Input
+                label="Verification code (6 digits)"
+                value={mfaCode}
+                onChange={(e) => setMfaCode(e.target.value)}
+                placeholder="123456"
+              />
+              <div className="flex justify-end gap-2 pt-1">
+                <Button variant="secondary" onClick={() => setMfaModalOpen(false)}>
+                  Cancel
+                </Button>
+                <Button
+                  variant="primary"
+                  isLoading={savingMfa}
+                  onClick={async () => {
+                    if (!mfaEnrollment) return
+                    setSavingMfa(true)
+                    try {
+                      await authService.confirmMfa(mfaEnrollment.secret, mfaCode)
+                      await refreshCurrentUser()
+                      toast.success('2FA enabled on your account')
+                      setMfaModalOpen(false)
+                    } catch (err: unknown) {
+                      toast.error(err instanceof Error ? err.message : 'Invalid authenticator code')
+                    } finally {
+                      setSavingMfa(false)
+                    }
+                  }}
+                >
+                  Confirm &amp; enable
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
       </Modal>
     </div>
   )

@@ -356,13 +356,15 @@ public class PlatformConfigAndWorkflowTests {
         Assertions.assertThrows(IllegalArgumentException.class, () ->
                 customerService.createCustomer(org.getId(), new CreateCustomerRequest(
                         null, "Missing License Co", "A", "+91 90000 00000", null,
-                        null, null, null, true, null, null, null, null, null, Map.of()
+                        null, null, null, true, null, null, null, null, null,
+                        null, null, null, Map.of()
                 )));
 
         CustomerResponse c1 = customerService.createCustomer(org.getId(), new CreateCustomerRequest(
                 null, "Licensed Agro Co", "B", "+91 90000 00001", null,
                 null, null, null, true,
                 new BigDecimal("25000"), null, null, null, null,
+                null, null, null,
                 Map.of("agri_license", "LIC-MH-908", "zone_tier", "SOUTH")
         ));
         Assertions.assertEquals("LIC-MH-908", c1.customFields().get("agri_license"));

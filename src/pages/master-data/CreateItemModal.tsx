@@ -3,17 +3,26 @@ import { ChevronDown, ChevronUp } from 'lucide-react'
 import { Alert } from '../../components/ui/Alert'
 import { Button } from '../../components/ui/Button'
 import { CustomFieldsSection } from '../../components/ui/CustomFieldsSection'
+import { DocumentAttachmentsPanel } from '../../components/ui/DocumentAttachmentsPanel'
 import { Input } from '../../components/ui/Input'
 import { Modal, ModalHeader } from '../../components/ui/Modal'
 import { Select } from '../../components/ui/Select'
 import { masterDataService } from '../../services/masterDataService'
-import type { ItemType, CreateItemPayload, ItemPrefix } from '../../types/masterData'
+import type {
+  Item,
+  ItemType,
+  CreateItemPayload,
+  UpdateItemPayload,
+  ItemPrefix,
+} from '../../types/masterData'
 
 export interface CreateItemModalProps {
   isOpen: boolean
   onClose: () => void
   itemTypes: ItemType[]
   onSubmit: (payload: CreateItemPayload) => Promise<void>
+  itemToEdit?: Item | null
+  onUpdate?: (id: number, payload: UpdateItemPayload) => Promise<void>
 }
 
 const COMMON_UOM_OPTIONS = [
@@ -31,7 +40,10 @@ export function CreateItemModal({
   onClose,
   itemTypes,
   onSubmit,
+  itemToEdit = null,
+  onUpdate,
 }: CreateItemModalProps) {
+  const isEditMode = Boolean(itemToEdit)
   const [prefixes, setPrefixes] = useState<ItemPrefix[]>([])
   const [selectedPrefixId, setSelectedPrefixId] = useState<string>('')
   const [isNewPrefixMode, setIsNewPrefixMode] = useState(false)
@@ -50,29 +62,79 @@ export function CreateItemModal({
   const [alternateUnitOfMeasure, setAlternateUnitOfMeasure] = useState('')
   const [unitsPerAlternate, setUnitsPerAlternate] = useState('')
   const [hsnCode, setHsnCode] = useState('')
+  const [defaultGstPercent, setDefaultGstPercent] = useState('')
   const [barcode, setBarcode] = useState('')
   const [description, setDescription] = useState('')
+  const [reorderLevel, setReorderLevel] = useState('')
+  const [safetyStock, setSafetyStock] = useState('')
+  const [maxStockLevel, setMaxStockLevel] = useState('')
+  const [leadTimeDays, setLeadTimeDays] = useState('')
+  const [trackingMode, setTrackingMode] = useState<'NONE' | 'LOT' | 'SERIAL'>('NONE')
   const [active, setActive] = useState(true)
   const [customFields, setCustomFields] = useState<Record<string, unknown>>({})
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    if (isOpen) {
-      masterDataService
-        .getItemPrefixes()
-        .then((data) => {
-          setPrefixes(data)
-          if (data.length > 0) {
-            setSelectedPrefixId(String(data[0].id))
-            setIsNewPrefixMode(false)
-          } else {
-            setIsNewPrefixMode(true)
-          }
-        })
-        .catch((err) => console.error('Failed to load item prefixes', err))
+    if (!isOpen) return
+    if (itemToEdit) {
+      setName(itemToEdit.name)
+      setSelectedTypeId(String(itemToEdit.itemType.id))
+      setIsCreatingNewType(false)
+      setNewItemTypeName('')
+      setIsManualCodeEdit(true)
+      setManualItemCode(itemToEdit.itemCode)
+      const isStdUom = COMMON_UOM_OPTIONS.some((o) => o.value === itemToEdit.unitOfMeasure)
+      setIsCustomUom(!isStdUom)
+      setUnitOfMeasure(isStdUom ? itemToEdit.unitOfMeasure : 'kg')
+      setCustomUom(!isStdUom ? itemToEdit.unitOfMeasure : '')
+      setAlternateUnitOfMeasure(itemToEdit.alternateUnitOfMeasure || '')
+      setUnitsPerAlternate(
+        itemToEdit.unitsPerAlternate != null ? String(itemToEdit.unitsPerAlternate) : ''
+      )
+      setHsnCode(itemToEdit.hsnCode || '')
+      setDefaultGstPercent(
+        itemToEdit.defaultGstPercent != null ? String(itemToEdit.defaultGstPercent) : ''
+      )
+      setBarcode(itemToEdit.barcode || '')
+      setDescription(itemToEdit.description || '')
+      setReorderLevel(itemToEdit.reorderLevel != null ? String(itemToEdit.reorderLevel) : '')
+      setSafetyStock(itemToEdit.safetyStock != null ? String(itemToEdit.safetyStock) : '')
+      setMaxStockLevel(itemToEdit.maxStockLevel != null ? String(itemToEdit.maxStockLevel) : '')
+      setLeadTimeDays(itemToEdit.leadTimeDays != null ? String(itemToEdit.leadTimeDays) : '')
+      setTrackingMode(itemToEdit.trackingMode || 'NONE')
+      setActive(itemToEdit.active)
+      setCustomFields(itemToEdit.customFields || {})
+      setShowMoreDetails(
+        Boolean(
+          itemToEdit.reorderLevel != null ||
+            itemToEdit.safetyStock != null ||
+            itemToEdit.maxStockLevel != null ||
+            itemToEdit.leadTimeDays != null ||
+            itemToEdit.hsnCode ||
+            itemToEdit.barcode ||
+            itemToEdit.alternateUnitOfMeasure ||
+            (itemToEdit.trackingMode && itemToEdit.trackingMode !== 'NONE')
+        )
+      )
+      setError(null)
+      return
+    } else {
+      setTrackingMode('NONE')
     }
-  }, [isOpen])
+    masterDataService
+      .getItemPrefixes()
+      .then((data) => {
+        setPrefixes(data)
+        if (data.length > 0) {
+          setSelectedPrefixId(String(data[0].id))
+          setIsNewPrefixMode(false)
+        } else {
+          setIsNewPrefixMode(true)
+        }
+      })
+      .catch((err) => console.error('Failed to load item prefixes', err))
+  }, [isOpen, itemToEdit])
 
   const activePrefix = prefixes.find((p) => String(p.id) === selectedPrefixId)
 
@@ -147,32 +209,69 @@ export function CreateItemModal({
 
     setIsLoading(true)
     try {
-      const payload: CreateItemPayload = {
-        itemCode: finalCode,
-        name: name.trim(),
-        unitOfMeasure: finalUom,
-        alternateUnitOfMeasure: altUom || null,
-        unitsPerAlternate: altUom ? Number(factorRaw) : null,
-        hsnCode: hsnCode.trim() || null,
-        barcode: barcode.trim() || null,
-        description: description.trim() || undefined,
-        active,
-        customFields,
-      }
+      const parsedReorder = reorderLevel.trim() !== '' ? Number(reorderLevel) : null
+      const parsedSafety = safetyStock.trim() !== '' ? Number(safetyStock) : null
+      const parsedMax = maxStockLevel.trim() !== '' ? Number(maxStockLevel) : null
+      const parsedLead = leadTimeDays.trim() !== '' ? parseInt(leadTimeDays, 10) : null
 
-      if (isNewPrefixMode) {
-        payload.newPrefix = newPrefixString.trim().toUpperCase()
-      } else if (selectedPrefixId) {
-        payload.prefixId = Number(selectedPrefixId)
-      }
-
-      if (isCreatingNewType) {
-        payload.newItemTypeName = newItemTypeName.trim()
+      if (isEditMode && itemToEdit && onUpdate) {
+        const updatePayload: UpdateItemPayload = {
+          name: name.trim(),
+          unitOfMeasure: finalUom,
+          alternateUnitOfMeasure: altUom || null,
+          unitsPerAlternate: altUom ? Number(factorRaw) : null,
+          hsnCode: hsnCode.trim() || null,
+          defaultGstPercent: defaultGstPercent.trim() ? Number(defaultGstPercent) : null,
+          barcode: barcode.trim() || null,
+          description: description.trim() || undefined,
+          reorderLevel: parsedReorder,
+          safetyStock: parsedSafety,
+          maxStockLevel: parsedMax,
+          leadTimeDays: parsedLead,
+          trackingMode,
+          active,
+          customFields,
+        }
+        if (isCreatingNewType) {
+          updatePayload.newItemTypeName = newItemTypeName.trim()
+        } else {
+          updatePayload.itemTypeId = Number(selectedTypeId)
+        }
+        await onUpdate(itemToEdit.id, updatePayload)
       } else {
-        payload.itemTypeId = Number(selectedTypeId)
-      }
+        const payload: CreateItemPayload = {
+          itemCode: finalCode,
+          name: name.trim(),
+          unitOfMeasure: finalUom,
+          alternateUnitOfMeasure: altUom || null,
+          unitsPerAlternate: altUom ? Number(factorRaw) : null,
+          hsnCode: hsnCode.trim() || null,
+          defaultGstPercent: defaultGstPercent.trim() ? Number(defaultGstPercent) : null,
+          barcode: barcode.trim() || null,
+          description: description.trim() || undefined,
+          reorderLevel: parsedReorder,
+          safetyStock: parsedSafety,
+          maxStockLevel: parsedMax,
+          leadTimeDays: parsedLead,
+          trackingMode,
+          active,
+          customFields,
+        }
 
-      await onSubmit(payload)
+        if (isNewPrefixMode) {
+          payload.newPrefix = newPrefixString.trim().toUpperCase()
+        } else if (selectedPrefixId) {
+          payload.prefixId = Number(selectedPrefixId)
+        }
+
+        if (isCreatingNewType) {
+          payload.newItemTypeName = newItemTypeName.trim()
+        } else {
+          payload.itemTypeId = Number(selectedTypeId)
+        }
+
+        await onSubmit(payload)
+      }
 
       setName('')
       setSelectedTypeId('')
@@ -181,8 +280,13 @@ export function CreateItemModal({
       setAlternateUnitOfMeasure('')
       setUnitsPerAlternate('')
       setHsnCode('')
+      setDefaultGstPercent('')
       setBarcode('')
       setDescription('')
+      setReorderLevel('')
+      setSafetyStock('')
+      setMaxStockLevel('')
+      setLeadTimeDays('')
       setActive(true)
       setCustomFields({})
       setIsManualCodeEdit(false)
@@ -190,7 +294,7 @@ export function CreateItemModal({
       setShowMoreDetails(false)
       onClose()
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to create item.')
+      setError(err instanceof Error ? err.message : 'Failed to save item.')
     } finally {
       setIsLoading(false)
     }
@@ -200,8 +304,12 @@ export function CreateItemModal({
     <Modal isOpen={isOpen} onClose={onClose} className="!max-w-[600px] p-6 sm:p-7">
       <div className="space-y-4">
         <ModalHeader
-          title="Add item"
-          subtitle="Define a new item in your organization's item master."
+          title={isEditMode ? 'Edit item' : 'Add item'}
+          subtitle={
+            isEditMode
+              ? 'Update item master details and min-max reorder thresholds.'
+              : "Define a new item in your organization's item master."
+          }
           onClose={onClose}
           disabled={isLoading}
         />
@@ -418,11 +526,53 @@ export function CreateItemModal({
               ) : (
                 <ChevronDown className="h-3.5 w-3.5" />
               )}
-              <span>Tax code, barcode &amp; alternate UOM (optional)</span>
+              <span>Reorder levels, tax code, barcode &amp; alternate UOM (optional)</span>
             </button>
 
             {showMoreDetails && (
               <div className="mt-3 pt-3 border-t border-hairline/70 space-y-3">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <Input
+                    label="Reorder level"
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={reorderLevel}
+                    onChange={(e) => setReorderLevel(e.target.value)}
+                    disabled={isLoading}
+                    className="[&_input]:tabular-nums"
+                  />
+                  <Input
+                    label="Safety stock"
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={safetyStock}
+                    onChange={(e) => setSafetyStock(e.target.value)}
+                    disabled={isLoading}
+                    className="[&_input]:tabular-nums"
+                  />
+                  <Input
+                    label="Max stock"
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={maxStockLevel}
+                    onChange={(e) => setMaxStockLevel(e.target.value)}
+                    disabled={isLoading}
+                    className="[&_input]:tabular-nums"
+                  />
+                  <Input
+                    label="Lead time (days)"
+                    type="number"
+                    min="0"
+                    step="1"
+                    value={leadTimeDays}
+                    onChange={(e) => setLeadTimeDays(e.target.value)}
+                    disabled={isLoading}
+                    className="[&_input]:tabular-nums"
+                  />
+                </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <Input
                     label="Alternate UOM"
@@ -451,7 +601,7 @@ export function CreateItemModal({
                       : ''}
                   </p>
                 )}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                   <Input
                     label="HSN / SAC code"
                     value={hsnCode}
@@ -459,12 +609,37 @@ export function CreateItemModal({
                     disabled={isLoading}
                     className="[&_input]:tabular-nums"
                   />
+                  <Select
+                    label="Default GST %"
+                    value={defaultGstPercent}
+                    onChange={setDefaultGstPercent}
+                    disabled={isLoading}
+                    options={[
+                      { value: '', label: 'Org default' },
+                      { value: '0', label: '0% GST' },
+                      { value: '5', label: '5% GST' },
+                      { value: '12', label: '12% GST' },
+                      { value: '18', label: '18% GST' },
+                      { value: '28', label: '28% GST' },
+                    ]}
+                  />
                   <Input
                     label="Barcode / EAN"
                     value={barcode}
                     onChange={(e) => setBarcode(e.target.value)}
                     disabled={isLoading}
                     className="[&_input]:tabular-nums"
+                  />
+                  <Select
+                    label="Traceability / Tracking"
+                    value={trackingMode}
+                    onChange={(v) => setTrackingMode(v as 'NONE' | 'LOT' | 'SERIAL')}
+                    disabled={isLoading}
+                    options={[
+                      { value: 'NONE', label: 'Standard (No Lot / Serial)' },
+                      { value: 'LOT', label: 'Lot / Batch Tracked' },
+                      { value: 'SERIAL', label: 'Serialized (Individual Units)' },
+                    ]}
                   />
                 </div>
               </div>
@@ -476,6 +651,15 @@ export function CreateItemModal({
             values={customFields}
             onChange={setCustomFields}
           />
+
+          {isEditMode && itemToEdit && (
+            <DocumentAttachmentsPanel
+              entityType="ITEM"
+              entityId={itemToEdit.id}
+              drawingMode
+              title="Engineering drawings & specs"
+            />
+          )}
 
           <div className="flex items-center justify-end gap-2 pt-2">
             <Button type="button" variant="secondary" onClick={onClose} disabled={isLoading}>

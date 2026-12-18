@@ -59,6 +59,9 @@ public class ProductionOrder extends BaseEntity {
     @Column(name = "bom_code_snapshot", length = 50)
     private String bomCodeSnapshot;
 
+    @Column(name = "bom_revision_snapshot", length = 20)
+    private String bomRevisionSnapshot;
+
     @Column(name = "bom_output_quantity_snapshot", precision = 15, scale = 4)
     private BigDecimal bomOutputQuantitySnapshot;
 
@@ -90,6 +93,14 @@ public class ProductionOrder extends BaseEntity {
     @JoinColumn(name = "finished_goods_warehouse_id", nullable = false)
     private Warehouse finishedGoodsWarehouse;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "sales_order_id")
+    private SalesOrder salesOrder;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "sales_order_item_id")
+    private SalesOrderItem salesOrderItem;
+
     @Enumerated(EnumType.STRING)
     @Builder.Default
     @Column(nullable = false, length = 20)
@@ -112,6 +123,45 @@ public class ProductionOrder extends BaseEntity {
 
     @Column(name = "closure_notes", length = 1000)
     private String closureNotes;
+
+    @Builder.Default
+    @Column(name = "planned_material_cost", nullable = false, precision = 15, scale = 2)
+    private BigDecimal plannedMaterialCost = BigDecimal.ZERO;
+
+    @Builder.Default
+    @Column(name = "actual_material_cost", nullable = false, precision = 15, scale = 2)
+    private BigDecimal actualMaterialCost = BigDecimal.ZERO;
+
+    @Builder.Default
+    @Column(name = "planned_labor_cost", nullable = false, precision = 15, scale = 2)
+    private BigDecimal plannedLaborCost = BigDecimal.ZERO;
+
+    @Builder.Default
+    @Column(name = "actual_labor_cost", nullable = false, precision = 15, scale = 2)
+    private BigDecimal actualLaborCost = BigDecimal.ZERO;
+
+    @Builder.Default
+    @Column(name = "overhead_cost", nullable = false, precision = 15, scale = 2)
+    private BigDecimal overheadCost = BigDecimal.ZERO;
+
+    @Builder.Default
+    @Column(name = "total_actual_cost", nullable = false, precision = 15, scale = 2)
+    private BigDecimal totalActualCost = BigDecimal.ZERO;
+
+    @Builder.Default
+    @Column(name = "unit_manufactured_cost", nullable = false, precision = 15, scale = 4)
+    private BigDecimal unitManufacturedCost = BigDecimal.ZERO;
+
+    @Builder.Default
+    @Column(name = "scrap_quantity", nullable = false, precision = 15, scale = 4)
+    private BigDecimal scrapQuantity = BigDecimal.ZERO;
+
+    @Column(name = "scrap_reason", length = 500)
+    private String scrapReason;
+
+    @Builder.Default
+    @Column(name = "short_closed", nullable = false)
+    private boolean shortClosed = false;
 
     @Builder.Default
     @OneToMany(mappedBy = "productionOrder", cascade = CascadeType.ALL, orphanRemoval = true)
@@ -143,6 +193,12 @@ public class ProductionOrder extends BaseEntity {
         }
         return progress;
     }
+
+    @Column(name = "project_id")
+    private Long projectId;
+
+    @Column(name = "wbs_task_id")
+    private Long wbsTaskId;
 
     @Version
     @Column(name = "version")

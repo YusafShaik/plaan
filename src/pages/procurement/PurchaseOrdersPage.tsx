@@ -69,6 +69,7 @@ export interface PurchaseOrdersPageProps {
   onReceiveGoods?: (orderId: number) => void
   initialFilter?: Record<string, string>
   initialOpenId?: number
+  preselectItem?: { itemId: number; quantity?: number } | null
 }
 
 export function PurchaseOrdersPage({
@@ -78,6 +79,7 @@ export function PurchaseOrdersPage({
   onReceiveGoods,
   initialFilter,
   initialOpenId,
+  preselectItem = null,
 }: PurchaseOrdersPageProps = {}) {
   const { organization } = useAuth()
   const currency = organization?.baseCurrency || 'INR'
@@ -659,6 +661,7 @@ export function PurchaseOrdersPage({
         isOpen={isCreateOpen}
         orderToEdit={orderToEdit}
         duplicateFrom={duplicateFrom}
+        preselectItem={preselectItem}
         onClose={() => {
           setCreateOpen(false)
           setOrderToEdit(null)

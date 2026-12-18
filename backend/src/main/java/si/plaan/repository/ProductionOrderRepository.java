@@ -32,9 +32,16 @@ public interface ProductionOrderRepository extends JpaRepository<ProductionOrder
     List<ProductionOrder> findByOrganizationIdAndStatusIn(
             Long organizationId, Collection<ProductionOrderStatus> statuses);
 
+    List<ProductionOrder> findByOrganizationIdAndSalesOrderIdOrderByIdDesc(
+            Long organizationId, Long salesOrderId);
+
     @Query(value = "SELECT COALESCE(MAX(CAST(SUBSTRING(order_number FROM 4) AS INTEGER)), 0) " +
                    "FROM production_orders " +
                    "WHERE organization_id = :orgId AND order_number ~ '^MO-[0-9]+$'",
            nativeQuery = true)
     int findMaxOrderNumberByOrganizationId(@Param("orgId") Long orgId);
+
+    List<ProductionOrder> findByOrganizationIdAndProjectIdOrderByIdAsc(Long organizationId, Long projectId);
+
+    List<ProductionOrder> findByOrganizationId(Long organizationId);
 }

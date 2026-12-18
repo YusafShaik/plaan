@@ -75,6 +75,10 @@ public class StockMovement extends BaseEntity {
     @JoinColumn(name = "warehouse_id", nullable = false)
     private Warehouse warehouse;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "bin_id")
+    private WarehouseBin bin;
+
     @Column(name = "movement_type", nullable = false, length = 30)
     @Builder.Default
     private String movementType = "INBOUND_RECEIPT";
@@ -96,4 +100,12 @@ public class StockMovement extends BaseEntity {
 
     @Column(name = "expiry_date")
     private LocalDate expiryDate;
+
+    @Column(name = "unit_cost", nullable = false, precision = 15, scale = 4, columnDefinition = "numeric(15,4) default 0.0000")
+    @Builder.Default
+    private BigDecimal unitCost = BigDecimal.ZERO;
+
+    @Column(name = "total_value", nullable = false, precision = 15, scale = 2, columnDefinition = "numeric(15,2) default 0.00")
+    @Builder.Default
+    private BigDecimal totalValue = BigDecimal.ZERO;
 }

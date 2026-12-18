@@ -40,6 +40,18 @@ public class SalesCreditNote extends BaseEntity {
     @JoinColumn(name = "customer_id", nullable = false)
     private Customer customer;
 
+    @Column(name = "subtotal", nullable = false, precision = 15, scale = 2, columnDefinition = "numeric(15,2) default 0.00")
+    @Builder.Default
+    private BigDecimal subtotal = BigDecimal.ZERO;
+
+    @Column(name = "tax_amount", nullable = false, precision = 15, scale = 2, columnDefinition = "numeric(15,2) default 0.00")
+    @Builder.Default
+    private BigDecimal taxAmount = BigDecimal.ZERO;
+
+    @Embedded
+    @Builder.Default
+    private GstHeaderTotals gstTotals = GstHeaderTotals.zero();
+
     @Column(nullable = false, precision = 15, scale = 2)
     private BigDecimal amount;
 

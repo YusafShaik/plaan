@@ -21,4 +21,11 @@ public class StockTransferItemRequest {
     @NotNull(message = "Transfer quantity is required")
     @DecimalMin(value = "0.001", message = "Transfer quantity must be greater than zero")
     private BigDecimal transferQuantity;
+
+    private Long fromBinId;
+    private Long toBinId;
+
+    public StockTransferItemRequest(Long itemId, BigDecimal transferQuantity) {
+        this(itemId, transferQuantity, null, null);
+    }
 }

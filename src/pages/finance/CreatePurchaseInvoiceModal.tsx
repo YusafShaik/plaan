@@ -7,10 +7,11 @@ import { DateField } from '../../components/ui/DateField'
 import { Alert } from '../../components/ui/Alert'
 import { fieldLabel } from '../../components/ui/fieldStyles'
 import { financeService } from '../../services/financeService'
+import { documentService } from '../../services/documentService'
 import { useAuth } from '../../hooks/useAuth'
 import { toast } from '../../lib/feedback'
 import { formatMoney, formatQuantity, formatShortDate } from '../../lib/format'
-import { formatGstBreakdownLine, resolveGstBreakdown } from '../../lib/tax'
+import { computeLineTaxPreview, formatGstBreakdownLine, resolveGstBreakdown, resolveGstMode } from '../../lib/tax'
 import type {
   PurchaseInvoice,
   PurchaseInvoiceStatus,
@@ -32,8 +33,11 @@ interface ItemFormRow {
   itemCode: string
   itemName: string
   unitOfMeasure: string
+  hsnCode?: string | null
   quantity: number
   unitPrice: string
+  discountPercent: number
+  gstPercent: number
   lineAmount: number
 }
 
@@ -71,7 +75,7 @@ export function CreatePurchaseInvoiceModal({
   const [notes, setNotes] = useState('')
   const [attachmentFileName, setAttachmentFileName] = useState<string | undefined>()
   const [attachmentContentType, setAttachmentContentType] = useState<string | undefined>()
-  const [attachmentData, setAttachmentData] = useState<string | undefined>()
+  const [attachmentFile, setAttachmentFile] = useState<File | null>(null)
   const [attachmentSize, setAttachmentSize] = useState<number | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
@@ -131,8 +135,11 @@ export function CreatePurchaseInvoiceModal({
             itemCode: it.itemCode,
             itemName: it.itemName,
             unitOfMeasure: it.unitOfMeasure,
+            hsnCode: it.hsnCode,
             quantity: it.quantity,
             unitPrice: String(it.unitPrice),
+            discountPercent: it.discountPercent ?? 0,
+            gstPercent: it.gstPercent ?? 0,
             lineAmount: it.lineAmount,
           }))
         )
@@ -141,7 +148,7 @@ export function CreatePurchaseInvoiceModal({
         setNotes(invoiceToEdit.notes || '')
         setAttachmentFileName(invoiceToEdit.attachmentFileName)
         setAttachmentContentType(invoiceToEdit.attachmentContentType)
-        setAttachmentData(undefined)
+        setAttachmentFile(null)
         setAttachmentSize(null)
         setIsLoading(false)
       } else {
@@ -156,7 +163,7 @@ export function CreatePurchaseInvoiceModal({
         setNotes('')
         setAttachmentFileName(undefined)
         setAttachmentContentType(undefined)
-        setAttachmentData(undefined)
+        setAttachmentFile(null)
         setAttachmentSize(null)
         if (fileInputRef.current) fileInputRef.current.value = ''
 
@@ -200,9 +207,12 @@ export function CreatePurchaseInvoiceModal({
           itemCode: item.itemCode,
           itemName: item.itemName,
           unitOfMeasure: item.unitOfMeasure,
+          hsnCode: item.hsnCode,
           quantity: item.quantity,
           unitPrice: String(item.defaultUnitPrice),
-          lineAmount: Number((item.quantity * item.defaultUnitPrice).toFixed(2)),
+          discountPercent: item.discountPercent ?? 0,
+          gstPercent: item.gstPercent ?? (defaultGstPercent != null ? Number(defaultGstPercent) : 0),
+          lineAmount: item.lineAmount,
         }))
       )
     } else {
@@ -225,18 +235,51 @@ export function CreatePurchaseInvoiceModal({
     )
   }
 
-  const subtotal = useMemo(() => {
-    return formItems.reduce((sum, item) => sum + (item.lineAmount || 0), 0)
-  }, [formItems])
+  const gstModePreview = useMemo(
+    () => resolveGstMode(orgGstin, selectedGrn?.supplierTaxId),
+    [orgGstin, selectedGrn?.supplierTaxId]
+  )
+
+  const lineTaxPreviews = useMemo(
+    () =>
+      formItems.map((item) => {
+        const priceNum = Number(item.unitPrice)
+        return computeLineTaxPreview({
+          hsnCode: item.hsnCode,
+          quantity: item.quantity,
+          unitPrice: Number.isFinite(priceNum) && priceNum >= 0 ? priceNum : 0,
+          discountPercent: item.discountPercent,
+          gstPercent: item.gstPercent,
+          mode: gstModePreview,
+        })
+      }),
+    [formItems, gstModePreview]
+  )
+
+  const subtotal = useMemo(
+    () => Number(lineTaxPreviews.reduce((sum, p) => sum + p.taxableAmount, 0).toFixed(2)),
+    [lineTaxPreviews]
+  )
+
+  const computedLineTaxTotal = useMemo(
+    () => Number(lineTaxPreviews.reduce((sum, p) => sum + p.taxAmount, 0).toFixed(2)),
+    [lineTaxPreviews]
+  )
 
   useEffect(() => {
-    if (!taxEnabled || taxManual || defaultGstPercent == null) return
-    const computed = Number(((subtotal * Number(defaultGstPercent)) / 100).toFixed(2))
+    if (taxManual) return
     const timer = window.setTimeout(() => {
-      setTaxAmountInput(computed > 0 ? String(computed) : '')
+      if (computedLineTaxTotal > 0) {
+        setTaxAmountInput(String(computedLineTaxTotal))
+      } else if (taxEnabled && defaultGstPercent != null) {
+        const fallback = Number(((subtotal * Number(defaultGstPercent)) / 100).toFixed(2))
+        setTaxAmountInput(fallback > 0 ? String(fallback) : '')
+      } else {
+        setTaxAmountInput('')
+      }
     }, 0)
     return () => window.clearTimeout(timer)
-  }, [subtotal, taxEnabled, taxManual, defaultGstPercent])
+  }, [computedLineTaxTotal, subtotal, taxEnabled, taxManual, defaultGstPercent])
 
   const parsedTax = useMemo(() => {
     if (!taxEnabled) return 0
@@ -259,15 +302,13 @@ export function CreatePurchaseInvoiceModal({
     setAttachmentFileName(file.name)
     setAttachmentContentType(file.type)
     setAttachmentSize(file.size)
-    const reader = new FileReader()
-    reader.onload = () => setAttachmentData(reader.result as string)
-    reader.readAsDataURL(file)
+    setAttachmentFile(file)
   }
 
   const handleRemoveAttachment = () => {
     setAttachmentFileName(undefined)
     setAttachmentContentType(undefined)
-    setAttachmentData(undefined)
+    setAttachmentFile(null)
     setAttachmentSize(null)
     if (fileInputRef.current) fileInputRef.current.value = ''
   }
@@ -301,6 +342,9 @@ export function CreatePurchaseInvoiceModal({
       goodsReceiptItemId: item.goodsReceiptItemId,
       itemId: item.itemId,
       unitPrice: Number(item.unitPrice),
+      discountPercent: item.discountPercent,
+      gstPercent: item.gstPercent,
+      hsnCode: item.hsnCode || undefined,
     }))
 
     setIsSubmitting(true)
@@ -313,12 +357,16 @@ export function CreatePurchaseInvoiceModal({
           taxAmount: parsedTax,
           attachmentFileName,
           attachmentContentType,
-          attachmentData,
           notes: notes.trim() || undefined,
           status: targetStatus,
           items: payloadItems,
         }
         await financeService.updatePurchaseInvoice(invoiceToEdit.id, payload)
+        if (attachmentFile) {
+          await documentService.upload('PURCHASE_INVOICE', invoiceToEdit.id, attachmentFile, {
+            drawingNumber: 'INVOICE-ATT',
+          })
+        }
         toast.success(
           targetStatus === 'POSTED'
             ? `Invoice ${invoiceToEdit.invoiceNumber} posted`
@@ -334,12 +382,16 @@ export function CreatePurchaseInvoiceModal({
           taxAmount: parsedTax,
           attachmentFileName,
           attachmentContentType,
-          attachmentData,
           notes: notes.trim() || undefined,
           status: targetStatus,
           items: payloadItems,
         }
         const created = await financeService.createPurchaseInvoice(payload)
+        if (attachmentFile) {
+          await documentService.upload('PURCHASE_INVOICE', created.id, attachmentFile, {
+            drawingNumber: 'INVOICE-ATT',
+          })
+        }
         toast.success(
           targetStatus === 'POSTED'
             ? `Invoice ${created.invoiceNumber} posted`
@@ -489,34 +541,40 @@ export function CreatePurchaseInvoiceModal({
                   </p>
                 ) : (
                   <div className="divide-y divide-hairline/60 border-b border-hairline/70">
-                    {formItems.map((item, idx) => (
-                      <div
-                        key={item.goodsReceiptItemId}
-                        className="grid grid-cols-[1fr_56px_96px_88px] items-center gap-2 py-2 text-[13px]"
-                      >
-                        <div className="min-w-0">
-                          <p className="truncate font-medium text-ink">{item.itemName}</p>
-                          <p className="text-[11.5px] text-ink-tertiary">
-                            {item.itemCode} · {item.unitOfMeasure}
-                          </p>
+                    {formItems.map((item, idx) => {
+                      const lp = lineTaxPreviews[idx]
+                      return (
+                        <div
+                          key={item.goodsReceiptItemId}
+                          className="grid grid-cols-[1fr_56px_96px_88px] items-center gap-2 py-2 text-[13px]"
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate font-medium text-ink">{item.itemName}</p>
+                            <p className="text-[11.5px] text-ink-tertiary">
+                              {item.itemCode} · {item.unitOfMeasure}
+                              {item.hsnCode ? ` · HSN ${item.hsnCode}` : ''}
+                              {item.discountPercent > 0 ? ` · ${item.discountPercent}% disc` : ''}
+                              {item.gstPercent > 0 ? ` · ${item.gstPercent}% GST` : ''}
+                            </p>
+                          </div>
+                          <span className="text-right tabular-nums text-ink-subtle">
+                            {formatQuantity(item.quantity)}
+                          </span>
+                          <Input
+                            dense
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            value={item.unitPrice}
+                            onChange={(e) => handleUnitPriceChange(idx, e.target.value)}
+                            className="[&_input]:text-right [&_input]:tabular-nums"
+                          />
+                          <span className="text-right tabular-nums font-medium text-ink">
+                            {formatMoney(lp ? lp.lineTotal : item.lineAmount, currency, 2)}
+                          </span>
                         </div>
-                        <span className="text-right tabular-nums text-ink-subtle">
-                          {formatQuantity(item.quantity)}
-                        </span>
-                        <Input
-                          dense
-                          type="number"
-                          min="0"
-                          step="0.01"
-                          value={item.unitPrice}
-                          onChange={(e) => handleUnitPriceChange(idx, e.target.value)}
-                          className="[&_input]:text-right [&_input]:tabular-nums"
-                        />
-                        <span className="text-right tabular-nums font-medium text-ink">
-                          {formatMoney(item.lineAmount, currency, 2)}
-                        </span>
-                      </div>
-                    ))}
+                      )
+                    })}
                   </div>
                 )}
 

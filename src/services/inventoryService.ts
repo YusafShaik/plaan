@@ -1,4 +1,5 @@
 import { apiClient } from '../lib/api'
+import { downloadPdf } from '../lib/export'
 import type { PageResponse } from '../types/masterData'
 import type {
   StockOverviewItem,
@@ -18,6 +19,11 @@ import type {
   StockAdjustmentStatus,
   CreateStockAdjustmentPayload,
   UpdateStockAdjustmentPayload,
+  InventoryValuationReport,
+  ValuationMethod,
+  StockReservation,
+  StockReservationRefType,
+  LowStockAlert,
 } from '../types/inventory'
 
 export const inventoryService = {
@@ -219,5 +225,53 @@ export const inventoryService = {
     return apiClient<StockAdjustment>(`/inventory/stock-adjustments/${id}/cancel`, {
       method: 'POST',
     })
+  },
+
+  getValuationReport: async (params: {
+    warehouseId?: number
+    itemTypeId?: number
+    search?: string
+  } = {}): Promise<InventoryValuationReport> => {
+    const query = new URLSearchParams()
+    if (params.warehouseId !== undefined) query.set('warehouseId', String(params.warehouseId))
+    if (params.itemTypeId !== undefined) query.set('itemTypeId', String(params.itemTypeId))
+    if (params.search) query.set('search', params.search)
+    const qs = query.toString() ? `?${query.toString()}` : ''
+    return apiClient<InventoryValuationReport>(`/inventory/valuation-report${qs}`)
+  },
+
+  downloadValuationReportPdf: async (params: {
+    warehouseId?: number
+    itemTypeId?: number
+    search?: string
+  } = {}): Promise<void> => {
+    const query = new URLSearchParams()
+    if (params.warehouseId !== undefined) query.set('warehouseId', String(params.warehouseId))
+    if (params.itemTypeId !== undefined) query.set('itemTypeId', String(params.itemTypeId))
+    if (params.search) query.set('search', params.search)
+    const qs = query.toString() ? `?${query.toString()}` : ''
+    return downloadPdf(`/inventory/valuation-report/pdf${qs}`, 'inventory-valuation.pdf')
+  },
+
+  updateValuationMethod: async (valuationMethod: ValuationMethod): Promise<ValuationMethod> => {
+    return apiClient<ValuationMethod>('/inventory/valuation-method', {
+      method: 'PATCH',
+      body: JSON.stringify({ valuationMethod }),
+    })
+  },
+
+  getReservations: async (params: {
+    referenceType?: StockReservationRefType
+    referenceId?: number
+  } = {}): Promise<StockReservation[]> => {
+    const query = new URLSearchParams()
+    if (params.referenceType) query.set('referenceType', params.referenceType)
+    if (params.referenceId !== undefined) query.set('referenceId', String(params.referenceId))
+    const qs = query.toString() ? `?${query.toString()}` : ''
+    return apiClient<StockReservation[]>(`/inventory/reservations${qs}`)
+  },
+
+  getReorderAlerts: async (): Promise<LowStockAlert[]> => {
+    return apiClient<LowStockAlert[]>('/inventory/reorder-alerts')
   },
 }

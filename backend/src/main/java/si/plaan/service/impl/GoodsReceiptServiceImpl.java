@@ -17,6 +17,8 @@ import si.plaan.exception.ResourceNotFoundException;
 import si.plaan.repository.*;
 import si.plaan.service.GoodsReceiptService;
 import si.plaan.service.IncomingInspectionService;
+import si.plaan.service.InventoryValuationService;
+import si.plaan.service.SerialGenealogyService;
 
 import si.plaan.util.LinearPdfBuilder;
 
@@ -41,6 +43,9 @@ public class GoodsReceiptServiceImpl implements GoodsReceiptService {
     private final IncomingInspectionService incomingInspectionService;
     private final si.plaan.service.OrganizationConfigService organizationConfigService;
     private final si.plaan.service.ApprovalSubmissionService approvalSubmissionService;
+    private final InventoryValuationService inventoryValuationService;
+    private final SerialGenealogyService serialGenealogyService;
+    private final si.plaan.service.WarehouseBinService warehouseBinService;
 
     private static final String GRN_PREFIX = "GRN-";
 
@@ -318,6 +323,8 @@ public class GoodsReceiptServiceImpl implements GoodsReceiptService {
                     .remainingQuantity(newRemaining)
                     .lotCode(lotCode)
                     .expiryDate(expiryDate)
+                    .bin(warehouseBinService.resolveBin(orgId, po.getReceivingWarehouse().getId(), itemReq.binId()))
+                    .serialNumbers(itemReq.serialNumbers() != null ? new ArrayList<>(itemReq.serialNumbers()) : new ArrayList<>())
                     .build();
 
             grn.addItem(grnItem);
@@ -435,6 +442,7 @@ public class GoodsReceiptServiceImpl implements GoodsReceiptService {
                         .purchaseOrder(po)
                         .item(item.getItem())
                         .warehouse(po.getReceivingWarehouse())
+                        .bin(item.getBin())
                         .movementType("INBOUND_RECEIPT")
                         .quantity(item.getReceivedQuantity())
                         .unitOfMeasure(item.getUnitOfMeasure())
@@ -444,7 +452,18 @@ public class GoodsReceiptServiceImpl implements GoodsReceiptService {
                         .expiryDate(item.getExpiryDate())
                         .build();
 
-                stockMovementRepository.save(movement);
+                PurchaseOrderItem poLine = item.getPurchaseOrderItem();
+                BigDecimal unitCost = BigDecimal.ZERO;
+                if (poLine != null) {
+                    if (poLine.getTaxableAmount() != null && poLine.getTaxableAmount().compareTo(BigDecimal.ZERO) > 0
+                            && poLine.getQuantity() != null && poLine.getQuantity().compareTo(BigDecimal.ZERO) > 0) {
+                        unitCost = poLine.getTaxableAmount().divide(poLine.getQuantity(), 4, RoundingMode.HALF_UP);
+                    } else if (poLine.getUnitPrice() != null) {
+                        unitCost = poLine.getUnitPrice();
+                    }
+                }
+                inventoryValuationService.recordInbound(movement, unitCost);
+                serialGenealogyService.onGoodsReceiptPosted(grn, item, po.getReceivingWarehouse());
             }
         }
 

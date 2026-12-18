@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { Fragment, useState, useEffect, useCallback } from 'react'
 import { Modal, ModalHeader, ModalFooter } from '../../components/ui/Modal'
 import { Button } from '../../components/ui/Button'
 import { Input, ReadOnlyField } from '../../components/ui/Input'
@@ -6,6 +6,8 @@ import { Select } from '../../components/ui/Select'
 import { DateField } from '../../components/ui/DateField'
 import { Alert } from '../../components/ui/Alert'
 import { Table, THead, TBody, TR, TH, TD } from '../../components/ui/Table'
+import { SerialNumbersInput, useItemTrackingModes } from '../../components/ui/SerialNumbersInput'
+import { BinSelect, useWarehouseBins } from '../../components/ui/BinSelect'
 import { dispatchService } from '../../services/dispatchService'
 import { salesService } from '../../services/salesService'
 import { toast } from '../../lib/feedback'
@@ -36,6 +38,8 @@ interface DispatchLineForm {
   pendingQuantity: number
   onHandQuantity: number
   dispatchQuantity: string
+  serialNumbers: string[]
+  binId: number | null
 }
 
 export function CreateDispatchModal({
@@ -45,12 +49,14 @@ export function CreateDispatchModal({
   preselectedSalesOrder,
   editingDispatch,
 }: CreateDispatchModalProps) {
+  const itemTrackingModes = useItemTrackingModes(isOpen)
   const [dispatchNumber, setDispatchNumber] = useState('DSP-...')
   const [dispatchDate, setDispatchDate] = useState(() => new Date().toISOString().split('T')[0])
   const [salesOrders, setSalesOrders] = useState<SalesOrder[]>([])
   const [selectedSalesOrderId, setSelectedSalesOrderId] = useState<number | ''>('')
   const [selectedOrder, setSelectedOrder] = useState<SalesOrder | null>(null)
   const [preparedData, setPreparedData] = useState<DispatchPrepareResponse | null>(null)
+  const warehouseBins = useWarehouseBins(preparedData?.dispatchWarehouseId, isOpen)
 
   const [shippingAddress, setShippingAddress] = useState('')
   const [transporterName, setTransporterName] = useState('')
@@ -96,11 +102,15 @@ export function CreateDispatchModal({
 
         const lineForms: DispatchLineForm[] = prep.items.map((it) => {
           let initialQty = ''
+          let initialSerials: string[] = []
           if (currentEditingDispatch) {
             const found = currentEditingDispatch.items.find(
               (i) => i.salesOrderItemId === it.salesOrderItemId
             )
-            if (found) initialQty = String(found.dispatchQuantity)
+            if (found) {
+              initialQty = String(found.dispatchQuantity)
+              initialSerials = found.serialNumbers || []
+            }
           }
 
           return {
@@ -114,6 +124,8 @@ export function CreateDispatchModal({
             pendingQuantity: it.pendingQuantity,
             onHandQuantity: it.onHandQuantity,
             dispatchQuantity: initialQty,
+            serialNumbers: initialSerials,
+            binId: null,
           }
         })
 
@@ -281,6 +293,8 @@ export function CreateDispatchModal({
           salesOrderItemId: it.salesOrderItemId,
           itemId: it.itemId,
           dispatchQuantity: parsedQty(it.dispatchQuantity),
+          serialNumbers: it.serialNumbers.length > 0 ? it.serialNumbers : undefined,
+          binId: it.binId ?? undefined,
         })),
       }
 
@@ -455,41 +469,85 @@ export function CreateDispatchModal({
                     (numQty > line.pendingQuantity || numQty > line.onHandQuantity)
 
                   return (
-                    <TR key={line.salesOrderItemId}>
-                      <TD>
-                        <p className="font-medium text-ink truncate">{line.itemName}</p>
-                        <p className="text-ref text-ink-subtle">{line.itemCode}</p>
-                      </TD>
-                      <TD className="text-right tabular-nums font-medium">
-                        {formatQuantity(line.pendingQuantity)}
-                      </TD>
-                      <TD className="text-right tabular-nums text-ink-subtle">
-                        {formatQuantity(line.onHandQuantity)}
-                      </TD>
-                      <TD className="text-right">
-                        <Input
-                          dense
-                          type="number"
-                          min="0"
-                          max={line.pendingQuantity}
-                          step="any"
-                          value={line.dispatchQuantity}
-                          onChange={(e) =>
-                            handleLineQtyChange(line.salesOrderItemId, e.target.value)
-                          }
-                          disabled={isSubmitting}
-                          placeholder="0"
-                          className={`[&_input]:text-right [&_input]:tabular-nums ${
-                            isExceeded
-                              ? '[&_input]:border-destructive [&_input]:bg-destructive-soft [&_input]:text-destructive'
-                              : ''
-                          }`}
-                        />
-                      </TD>
-                      <TD className="pl-4 text-xs text-ink-subtle uppercase">
-                        {line.unitOfMeasure}
-                      </TD>
-                    </TR>
+                    <Fragment key={line.salesOrderItemId}>
+                      <TR>
+                        <TD>
+                          <p className="font-medium text-ink truncate">{line.itemName}</p>
+                          <p className="text-ref text-ink-subtle">{line.itemCode}</p>
+                        </TD>
+                        <TD className="text-right tabular-nums font-medium">
+                          {formatQuantity(line.pendingQuantity)}
+                        </TD>
+                        <TD className="text-right tabular-nums text-ink-subtle">
+                          {formatQuantity(line.onHandQuantity)}
+                        </TD>
+                        <TD className="text-right">
+                          <Input
+                            dense
+                            type="number"
+                            min="0"
+                            max={line.pendingQuantity}
+                            step="any"
+                            value={line.dispatchQuantity}
+                            onChange={(e) =>
+                              handleLineQtyChange(line.salesOrderItemId, e.target.value)
+                            }
+                            disabled={isSubmitting}
+                            placeholder="0"
+                            className={`[&_input]:text-right [&_input]:tabular-nums ${
+                              isExceeded
+                                ? '[&_input]:border-destructive [&_input]:bg-destructive-soft [&_input]:text-destructive'
+                                : ''
+                            }`}
+                          />
+                        </TD>
+                        <TD className="pl-4 text-xs text-ink-subtle uppercase">
+                          {line.unitOfMeasure}
+                        </TD>
+                      </TR>
+                      {(itemTrackingModes[line.itemId] === 'SERIAL' || warehouseBins.length > 0) &&
+                        Number.isFinite(numQty) &&
+                        numQty > 0 && (
+                          <TR>
+                            <TD colSpan={5} className="bg-surface-1/50 px-3 py-2 space-y-2">
+                              {warehouseBins.length > 0 && (
+                                <BinSelect
+                                  bins={warehouseBins}
+                                  label="Pick from bin (optional)"
+                                  value={line.binId}
+                                  onChange={(binId) =>
+                                    setItems((prev) =>
+                                      prev.map((row) =>
+                                        row.salesOrderItemId === line.salesOrderItemId
+                                          ? { ...row, binId }
+                                          : row
+                                      )
+                                    )
+                                  }
+                                />
+                              )}
+                              {itemTrackingModes[line.itemId] === 'SERIAL' && (
+                                <SerialNumbersInput
+                                  itemId={line.itemId}
+                                  warehouseId={preparedData?.dispatchWarehouseId}
+                                  expectedCount={Math.round(numQty)}
+                                  value={line.serialNumbers}
+                                  onChange={(serialNumbers) =>
+                                    setItems((prev) =>
+                                      prev.map((row) =>
+                                        row.salesOrderItemId === line.salesOrderItemId
+                                          ? { ...row, serialNumbers }
+                                          : row
+                                      )
+                                    )
+                                  }
+                                  mode="PICK_AVAILABLE"
+                                />
+                              )}
+                            </TD>
+                          </TR>
+                        )}
+                    </Fragment>
                   )
                 })
               ) : (

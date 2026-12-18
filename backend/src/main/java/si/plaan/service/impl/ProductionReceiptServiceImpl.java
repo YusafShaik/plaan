@@ -12,9 +12,13 @@ import si.plaan.entity.*;
 import si.plaan.exception.ResourceNotFoundException;
 import si.plaan.repository.*;
 import si.plaan.service.FinishedGoodsInspectionService;
+import si.plaan.service.InventoryValuationService;
+import si.plaan.service.ProductionJobCostingService;
 import si.plaan.service.ProductionReceiptService;
+import si.plaan.service.SerialGenealogyService;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -32,6 +36,9 @@ public class ProductionReceiptServiceImpl implements ProductionReceiptService {
     private final StockMovementRepository stockMovementRepository;
     private final FinishedGoodsInspectionService finishedGoodsInspectionService;
     private final si.plaan.service.OrganizationConfigService organizationConfigService;
+    private final InventoryValuationService inventoryValuationService;
+    private final ProductionJobCostingService productionJobCostingService;
+    private final SerialGenealogyService serialGenealogyService;
 
     @Override
     @Transactional(readOnly = true)
@@ -132,6 +139,7 @@ public class ProductionReceiptServiceImpl implements ProductionReceiptService {
                 .notes(request.getNotes())
                 .lotCode(lotCode)
                 .expiryDate(request.getExpiryDate())
+                .serialNumbers(request.getSerialNumbers() != null ? new ArrayList<>(request.getSerialNumbers()) : new ArrayList<>())
                 .build();
 
         ProductionReceipt saved = productionReceiptRepository.save(receipt);
@@ -185,6 +193,7 @@ public class ProductionReceiptServiceImpl implements ProductionReceiptService {
         receipt.setNotes(request.getNotes());
         receipt.setLotCode(lotCode);
         receipt.setExpiryDate(request.getExpiryDate());
+        receipt.setSerialNumbers(request.getSerialNumbers() != null ? new ArrayList<>(request.getSerialNumbers()) : new ArrayList<>());
 
         ProductionReceipt saved = productionReceiptRepository.save(receipt);
 
@@ -249,16 +258,20 @@ public class ProductionReceiptServiceImpl implements ProductionReceiptService {
                 .lotCode(receipt.getLotCode())
                 .expiryDate(receipt.getExpiryDate())
                 .build();
-        stockMovementRepository.save(movement);
+        // Derive finished-goods unit cost from net issued material + completed labor + overhead
+        BigDecimal fgUnitCost = productionJobCostingService.computeCurrentUnitManufacturedCost(
+                order, receipt.getReceiptQuantity());
+        inventoryValuationService.recordInbound(movement, fgUnitCost);
 
-        // 2. Increment order's receivedQuantity
+        // 2. Increment order's receivedQuantity and refresh costing
         BigDecimal newReceived = order.getReceivedQuantity().add(receipt.getReceiptQuantity());
         order.setReceivedQuantity(newReceived);
-        productionOrderRepository.save(order);
+        productionJobCostingService.recalculateAndRevalueOrder(order);
 
         // 3. Mark receipt as POSTED
         receipt.setStatus(ProductionReceiptStatus.POSTED);
         ProductionReceipt saved = productionReceiptRepository.save(receipt);
+        serialGenealogyService.onProductionReceiptPosted(saved, order);
 
         // 4. Hold stock for Finished Goods Inspection when enabled in org flow and an active FG template exists
         Long orgId = receipt.getOrganization().getId();

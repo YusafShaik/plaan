@@ -114,6 +114,14 @@ public class OrganizationConfig extends BaseEntity {
         @Builder.Default
         private String lotTracking = "NONE";
 
+        /** When true, SO confirm / MO release blocks if Available stock cannot cover full order quantity. */
+        @Builder.Default
+        private boolean strictStockReservation = false;
+
+        /** When true, shop-floor MO operations must be started/completed sequentially (step N-1 before N). */
+        @Builder.Default
+        private boolean enforceOperationSequence = false;
+
         public static FlowPolicies defaults() {
             return FlowPolicies.builder().build();
         }

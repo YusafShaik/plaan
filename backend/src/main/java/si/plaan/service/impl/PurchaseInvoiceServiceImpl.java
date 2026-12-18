@@ -17,7 +17,11 @@ import si.plaan.dto.response.*;
 import si.plaan.entity.*;
 import si.plaan.exception.ResourceNotFoundException;
 import si.plaan.repository.*;
+import si.plaan.service.AccountingPostingService;
+import si.plaan.service.DocumentAttachmentService;
 import si.plaan.service.PurchaseInvoiceService;
+import si.plaan.service.TaxCalculationService;
+import si.plaan.util.AttachmentLimits;
 import si.plaan.util.LinearPdfBuilder;
 
 import java.math.BigDecimal;
@@ -34,6 +38,10 @@ public class PurchaseInvoiceServiceImpl implements PurchaseInvoiceService {
     private final GoodsReceiptRepository goodsReceiptRepository;
     private final OrganizationRepository organizationRepository;
     private final SupplierPaymentRepository supplierPaymentRepository;
+    private final TaxCalculationService taxCalculationService;
+    private final DocumentAttachmentService documentAttachmentService;
+    private final AccountingPostingService accountingPostingService;
+    private final si.plaan.service.AuditLogService auditLogService;
 
     private static final String PI_PREFIX = "PI-";
 
@@ -223,7 +231,7 @@ public class PurchaseInvoiceServiceImpl implements PurchaseInvoiceService {
                 .notes(request.notes() != null ? request.notes().trim() : null)
                 .attachmentFileName(request.attachmentFileName())
                 .attachmentContentType(request.attachmentContentType())
-                .attachmentData(request.attachmentData())
+                .attachmentData(null)
                 .status(targetStatus)
                 .paidAmount(BigDecimal.ZERO)
                 .build();
@@ -232,6 +240,18 @@ public class PurchaseInvoiceServiceImpl implements PurchaseInvoiceService {
         buildAndValidateItems(invoice, grn, request.items());
 
         PurchaseInvoice saved = purchaseInvoiceRepository.save(invoice);
+        if (saved.getStatus() == PurchaseInvoiceStatus.POSTED) {
+            accountingPostingService.postPurchaseInvoice(saved);
+        }
+        if (request.attachmentData() != null && !request.attachmentData().isBlank()) {
+            byte[] bytes = AttachmentLimits.decodeAndValidateBase64(
+                    request.attachmentFileName(), request.attachmentContentType(), request.attachmentData());
+            documentAttachmentService.storeBytes(
+                    orgId, DocumentEntityType.PURCHASE_INVOICE, saved.getId(),
+                    request.attachmentFileName() != null ? request.attachmentFileName() : saved.getInvoiceNumber() + ".pdf",
+                    request.attachmentContentType(),
+                    bytes, "INVOICE-ATT", "Rev A", null, "system");
+        }
         log.info("Created purchase invoice {} with status {} for org {}", saved.getInvoiceNumber(), saved.getStatus(), orgId);
 
         return mapToResponse(saved);
@@ -286,7 +306,7 @@ public class PurchaseInvoiceServiceImpl implements PurchaseInvoiceService {
                     request.attachmentFileName(), request.attachmentContentType(), request.attachmentData());
             invoice.setAttachmentFileName(request.attachmentFileName());
             invoice.setAttachmentContentType(request.attachmentContentType());
-            invoice.setAttachmentData(request.attachmentData());
+            invoice.setAttachmentData(null);
         }
         invoice.setStatus(targetStatus);
 
@@ -295,6 +315,18 @@ public class PurchaseInvoiceServiceImpl implements PurchaseInvoiceService {
         buildAndValidateItems(invoice, invoice.getGoodsReceipt(), request.items());
 
         PurchaseInvoice saved = purchaseInvoiceRepository.save(invoice);
+        if (saved.getStatus() == PurchaseInvoiceStatus.POSTED) {
+            accountingPostingService.postPurchaseInvoice(saved);
+        }
+        if (request.attachmentData() != null && !request.attachmentData().isBlank()) {
+            byte[] bytes = AttachmentLimits.decodeAndValidateBase64(
+                    request.attachmentFileName(), request.attachmentContentType(), request.attachmentData());
+            documentAttachmentService.storeBytes(
+                    orgId, DocumentEntityType.PURCHASE_INVOICE, saved.getId(),
+                    request.attachmentFileName() != null ? request.attachmentFileName() : saved.getInvoiceNumber() + ".pdf",
+                    request.attachmentContentType(),
+                    bytes, "INVOICE-ATT", null, null, "system");
+        }
         log.info("Updated purchase invoice {} for org {}", saved.getInvoiceNumber(), orgId);
 
         return mapToResponse(saved);
@@ -330,6 +362,11 @@ public class PurchaseInvoiceServiceImpl implements PurchaseInvoiceService {
         invoice.setOutstandingAmount(invoice.getTotalAmount().subtract(invoice.getPaidAmount()));
 
         PurchaseInvoice saved = purchaseInvoiceRepository.save(invoice);
+        accountingPostingService.postPurchaseInvoice(saved);
+        auditLogService.record(orgId, "FINANCE", "PURCHASE_INVOICE", saved.getId(), saved.getInvoiceNumber(),
+                "POST", "Posted purchase invoice " + saved.getInvoiceNumber() + " total " + saved.getTotalAmount(),
+                Map.of("status", "DRAFT"),
+                Map.of("status", "POSTED", "totalAmount", saved.getTotalAmount(), "taxAmount", saved.getTaxAmount()));
         log.info("Posted purchase invoice {} establishing payable of {} for supplier {}",
                 saved.getInvoiceNumber(), saved.getOutstandingAmount(), saved.getSupplier().getName());
 
@@ -351,6 +388,9 @@ public class PurchaseInvoiceServiceImpl implements PurchaseInvoiceService {
             throw new IllegalStateException("Cannot delete a posted purchase invoice");
         }
 
+        auditLogService.record(orgId, "FINANCE", "PURCHASE_INVOICE", invoice.getId(), invoice.getInvoiceNumber(),
+                "DELETE", "Deleted draft purchase invoice " + invoice.getInvoiceNumber(),
+                Map.of("status", invoice.getStatus().name()), null);
         purchaseInvoiceRepository.delete(invoice);
         log.info("Deleted draft purchase invoice {} for org {}", invoice.getInvoiceNumber(), orgId);
     }
@@ -360,10 +400,15 @@ public class PurchaseInvoiceServiceImpl implements PurchaseInvoiceService {
             throw new IllegalArgumentException("At least one invoice line item is required");
         }
 
+        TaxCalculationService.OrgTaxContext taxCtx = taxCalculationService.resolveContext(
+                invoice.getOrganization().getId(),
+                invoice.getSupplier() != null ? invoice.getSupplier().getTaxId() : null);
+
         Map<Long, GoodsReceiptItem> grnItemMap = grn.getItems().stream()
                 .collect(Collectors.toMap(GoodsReceiptItem::getId, item -> item));
 
         BigDecimal subtotal = BigDecimal.ZERO;
+        BigDecimal computedTaxTotal = BigDecimal.ZERO;
 
         for (PurchaseInvoiceItemRequest itemReq : itemRequests) {
             GoodsReceiptItem grnItem = grnItemMap.get(itemReq.goodsReceiptItemId());
@@ -375,10 +420,40 @@ public class PurchaseInvoiceServiceImpl implements PurchaseInvoiceService {
                 throw new IllegalArgumentException("Unit price cannot be negative for item: " + grnItem.getItem().getName());
             }
 
-            // Quantities cannot be changed; must equal actual received quantity
+            PurchaseOrderItem poItem = grnItem.getPurchaseOrderItem();
             BigDecimal receivedQty = grnItem.getReceivedQuantity();
             BigDecimal unitPrice = itemReq.unitPrice().setScale(2, RoundingMode.HALF_UP);
-            BigDecimal lineAmount = receivedQty.multiply(unitPrice).setScale(2, RoundingMode.HALF_UP);
+
+            String requestedHsn = itemReq.hsnCode() != null
+                    ? itemReq.hsnCode()
+                    : (poItem != null ? poItem.getHsnCode() : null);
+            String hsn = taxCalculationService.resolveHsnCode(requestedHsn, grnItem.getItem());
+
+            BigDecimal requestedGst = itemReq.gstPercent() != null
+                    ? itemReq.gstPercent()
+                    : (poItem != null && poItem.getGstPercent() != null && poItem.getGstPercent().compareTo(BigDecimal.ZERO) > 0
+                            ? poItem.getGstPercent()
+                            : null);
+            BigDecimal gstPct = taxCalculationService.resolveEffectiveGstPercent(requestedGst, grnItem.getItem(), taxCtx);
+
+            BigDecimal discPct = null;
+            BigDecimal discAmt = null;
+            if (itemReq.discountPercent() != null || itemReq.discountAmount() != null) {
+                discPct = itemReq.discountPercent();
+                discAmt = itemReq.discountAmount();
+            } else if (poItem != null) {
+                if (poItem.getDiscountPercent() != null && poItem.getDiscountPercent().compareTo(BigDecimal.ZERO) > 0) {
+                    discPct = poItem.getDiscountPercent();
+                } else if (poItem.getDiscountAmount() != null && poItem.getDiscountAmount().compareTo(BigDecimal.ZERO) > 0
+                        && poItem.getQuantity() != null && poItem.getQuantity().compareTo(BigDecimal.ZERO) > 0) {
+                    discAmt = poItem.getDiscountAmount()
+                            .multiply(receivedQty)
+                            .divide(poItem.getQuantity(), 2, RoundingMode.HALF_UP);
+                }
+            }
+
+            TaxCalculationService.LineCalculation calc = taxCalculationService.computeLine(
+                    hsn, receivedQty, unitPrice, discPct, discAmt, gstPct, taxCtx.gstMode());
 
             PurchaseInvoiceItem invItem = PurchaseInvoiceItem.builder()
                     .goodsReceiptItem(grnItem)
@@ -386,40 +461,71 @@ public class PurchaseInvoiceServiceImpl implements PurchaseInvoiceService {
                     .unitOfMeasure(grnItem.getUnitOfMeasure())
                     .quantity(receivedQty)
                     .unitPrice(unitPrice)
-                    .lineAmount(lineAmount)
+                    .lineAmount(calc.taxableAmount())
                     .build();
+            TaxCalculationService.applyToLine(invItem, calc);
 
             invoice.addItem(invItem);
-            subtotal = subtotal.add(lineAmount);
+            subtotal = subtotal.add(calc.taxableAmount());
+            computedTaxTotal = computedTaxTotal.add(calc.taxAmount());
         }
 
-        invoice.setSubtotal(subtotal);
-        BigDecimal totalAmount = subtotal.add(invoice.getTaxAmount()).setScale(2, RoundingMode.HALF_UP);
+        invoice.setSubtotal(subtotal.setScale(2, RoundingMode.HALF_UP));
+        if (TaxCalculationService.shouldApplyServerLineTax(taxCtx, invoice.getItems())) {
+            invoice.setTaxAmount(computedTaxTotal.setScale(2, RoundingMode.HALF_UP));
+            invoice.setGstTotals(taxCalculationService.aggregateHeaderTotals(invoice.getItems(), taxCtx.gstMode()));
+        } else {
+            BigDecimal legacyTax = invoice.getTaxAmount() != null ? invoice.getTaxAmount().setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO;
+            invoice.setTaxAmount(legacyTax);
+            GstHeaderTotals headerTotals = TaxCalculationService.splitLegacyFlatTax(
+                    legacyTax, taxCtx.gstMode(),
+                    invoice.getItems().stream()
+                            .map(PurchaseInvoiceItem::getDiscountAmount)
+                            .reduce(BigDecimal.ZERO, BigDecimal::add));
+            invoice.setGstTotals(headerTotals);
+        }
+
+        BigDecimal totalAmount = invoice.getSubtotal().add(invoice.getTaxAmount()).setScale(2, RoundingMode.HALF_UP);
         invoice.setTotalAmount(totalAmount);
         invoice.setOutstandingAmount(totalAmount.subtract(invoice.getPaidAmount()));
     }
 
     private EligibleGrnResponse mapToEligibleGrnResponse(GoodsReceipt grn) {
+        PurchaseOrder po = grn.getPurchaseOrder();
+        TaxCalculationService.OrgTaxContext taxCtx = taxCalculationService.resolveContext(
+                grn.getOrganization().getId(),
+                po.getSupplier() != null ? po.getSupplier().getTaxId() : null);
+
         List<EligibleGrnItemResponse> items = grn.getItems().stream().map(item -> {
-            BigDecimal defaultPrice = item.getPurchaseOrderItem() != null
-                    ? item.getPurchaseOrderItem().getUnitPrice()
-                    : BigDecimal.ZERO;
-            BigDecimal lineAmount = item.getReceivedQuantity().multiply(defaultPrice).setScale(2, RoundingMode.HALF_UP);
+            PurchaseOrderItem poItem = item.getPurchaseOrderItem();
+            BigDecimal defaultPrice = poItem != null ? poItem.getUnitPrice() : BigDecimal.ZERO;
+            String hsn = taxCalculationService.resolveHsnCode(
+                    poItem != null ? poItem.getHsnCode() : null, item.getItem());
+            BigDecimal gstPct = taxCalculationService.resolveEffectiveGstPercent(
+                    poItem != null && poItem.getGstPercent() != null && poItem.getGstPercent().compareTo(BigDecimal.ZERO) > 0
+                            ? poItem.getGstPercent() : null,
+                    item.getItem(), taxCtx);
+            BigDecimal discPct = poItem != null && poItem.getDiscountPercent() != null
+                    ? poItem.getDiscountPercent()
+                    : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+            TaxCalculationService.LineCalculation calc = taxCalculationService.computeLine(
+                    hsn, item.getReceivedQuantity(), defaultPrice, discPct, null, gstPct, taxCtx.gstMode());
 
             return new EligibleGrnItemResponse(
                     item.getId(),
-                    item.getPurchaseOrderItem() != null ? item.getPurchaseOrderItem().getId() : null,
+                    poItem != null ? poItem.getId() : null,
                     item.getItem().getId(),
                     item.getItem().getItemCode(),
                     item.getItem().getName(),
                     item.getUnitOfMeasure(),
+                    hsn,
                     item.getReceivedQuantity(),
                     defaultPrice,
-                    lineAmount
+                    calc.discountPercent(),
+                    calc.gstPercent(),
+                    calc.taxableAmount()
             );
         }).toList();
-
-        PurchaseOrder po = grn.getPurchaseOrder();
 
         return new EligibleGrnResponse(
                 grn.getId(),
@@ -447,8 +553,17 @@ public class PurchaseInvoiceServiceImpl implements PurchaseInvoiceService {
                         item.getItem().getItemCode(),
                         item.getItem().getName(),
                         item.getUnitOfMeasure(),
+                        item.getHsnCode() != null ? item.getHsnCode() : item.getItem().getHsnCode(),
                         item.getQuantity(),
                         item.getUnitPrice(),
+                        item.getDiscountPercent(),
+                        item.getDiscountAmount(),
+                        item.getTaxableAmount(),
+                        item.getGstPercent(),
+                        item.getCgstAmount(),
+                        item.getSgstAmount(),
+                        item.getIgstAmount(),
+                        item.getLineTotal(),
                         item.getLineAmount()
                 ))
                 .toList();
@@ -468,6 +583,9 @@ public class PurchaseInvoiceServiceImpl implements PurchaseInvoiceService {
                         p.getAmount()))
                 .toList();
 
+        GstHeaderTotals gst = invoice.getGstTotals() != null ? invoice.getGstTotals() : GstHeaderTotals.zero();
+        List<HsnTaxSummaryResponse> hsnSummary = taxCalculationService.summarizeByHsn(invoice.getItems());
+
         return new PurchaseInvoiceResponse(
                 invoice.getId(),
                 invoice.getInvoiceNumber(),
@@ -483,15 +601,29 @@ public class PurchaseInvoiceServiceImpl implements PurchaseInvoiceService {
                 invoice.getSupplier().getName(),
                 invoice.getSupplier().getTaxId(),
                 invoice.getSubtotal(),
+                gst.getDiscountAmount(),
                 invoice.getTaxAmount(),
+                gst.getCgstAmount(),
+                gst.getSgstAmount(),
+                gst.getIgstAmount(),
+                gst.getGstMode(),
+                hsnSummary,
                 invoice.getTotalAmount(),
                 invoice.getPaidAmount(),
                 invoice.getOutstandingAmount(),
                 derivePaymentStatus(invoice),
                 paymentHistory,
-                invoice.getAttachmentFileName(),
-                invoice.getAttachmentContentType(),
-                invoice.getAttachmentData() != null && !invoice.getAttachmentData().isBlank(),
+                documentAttachmentService.findLatestMetadata(
+                                invoice.getOrganization().getId(), DocumentEntityType.PURCHASE_INVOICE, invoice.getId())
+                        .map(DocumentAttachment::getFileName)
+                        .orElse(invoice.getAttachmentFileName()),
+                documentAttachmentService.findLatestMetadata(
+                                invoice.getOrganization().getId(), DocumentEntityType.PURCHASE_INVOICE, invoice.getId())
+                        .map(DocumentAttachment::getContentType)
+                        .orElse(invoice.getAttachmentContentType()),
+                documentAttachmentService.countForEntity(
+                                invoice.getOrganization().getId(), DocumentEntityType.PURCHASE_INVOICE, invoice.getId()) > 0
+                        || (invoice.getAttachmentData() != null && !invoice.getAttachmentData().isBlank()),
                 invoice.getNotes(),
                 invoice.getStatus(),
                 items.size(),
@@ -523,6 +655,12 @@ public class PurchaseInvoiceServiceImpl implements PurchaseInvoiceService {
         }
         PurchaseInvoice invoice = purchaseInvoiceRepository.findByIdAndOrganizationId(id, orgId)
                 .orElseThrow(() -> new ResourceNotFoundException("Purchase invoice not found with id: " + id));
+
+        DocumentAttachmentService.LoadedBlob stored =
+                documentAttachmentService.loadLatestForEntity(orgId, DocumentEntityType.PURCHASE_INVOICE, id);
+        if (stored != null) {
+            return new AttachmentData(stored.fileName(), stored.contentType(), stored.bytes());
+        }
 
         if (invoice.getAttachmentData() == null || invoice.getAttachmentData().isBlank()) {
             throw new ResourceNotFoundException("No attachment found for invoice " + invoice.getInvoiceNumber());
@@ -562,7 +700,10 @@ public class PurchaseInvoiceServiceImpl implements PurchaseInvoiceService {
                 ? paymentStatus.name()
                 : invoice.getStatus().name();
 
-        return LinearPdfBuilder.create("Purchase Invoice", invoice.getInvoiceNumber(), org.getName())
+        GstHeaderTotals gst = invoice.getGstTotals() != null ? invoice.getGstTotals() : GstHeaderTotals.zero();
+        List<HsnTaxSummaryResponse> hsnSummary = taxCalculationService.summarizeByHsn(invoice.getItems());
+
+        LinearPdfBuilder builder = LinearPdfBuilder.create("Purchase Invoice", invoice.getInvoiceNumber(), org.getName())
                 .subtitle("Accounts Payable & Supplier Billing")
                 .orgMeta(org.getCountry())
                 .status(badgeStatus)
@@ -596,36 +737,86 @@ public class PurchaseInvoiceServiceImpl implements PurchaseInvoiceService {
                 )
                 .table(
                         List.of(
-                                new LinearPdfBuilder.ColumnSpec("#", 5f, LinearPdfBuilder.Align.CENTER),
-                                new LinearPdfBuilder.ColumnSpec("ITEM", 39f, LinearPdfBuilder.Align.LEFT),
-                                new LinearPdfBuilder.ColumnSpec("UOM", 9f, LinearPdfBuilder.Align.CENTER),
-                                new LinearPdfBuilder.ColumnSpec("QTY", 11f, LinearPdfBuilder.Align.RIGHT),
-                                new LinearPdfBuilder.ColumnSpec("UNIT PRICE", 18f, LinearPdfBuilder.Align.RIGHT),
-                                new LinearPdfBuilder.ColumnSpec("AMOUNT", 18f, LinearPdfBuilder.Align.RIGHT)
+                                new LinearPdfBuilder.ColumnSpec("#", 4f, LinearPdfBuilder.Align.CENTER),
+                                new LinearPdfBuilder.ColumnSpec("ITEM", 28f, LinearPdfBuilder.Align.LEFT),
+                                new LinearPdfBuilder.ColumnSpec("HSN", 10f, LinearPdfBuilder.Align.CENTER),
+                                new LinearPdfBuilder.ColumnSpec("QTY", 10f, LinearPdfBuilder.Align.RIGHT),
+                                new LinearPdfBuilder.ColumnSpec("RATE", 13f, LinearPdfBuilder.Align.RIGHT),
+                                new LinearPdfBuilder.ColumnSpec("DISC", 9f, LinearPdfBuilder.Align.RIGHT),
+                                new LinearPdfBuilder.ColumnSpec("GST", 9f, LinearPdfBuilder.Align.RIGHT),
+                                new LinearPdfBuilder.ColumnSpec("TOTAL", 17f, LinearPdfBuilder.Align.RIGHT)
                         ),
                         writer -> {
                             int idx = 1;
                             for (PurchaseInvoiceItem item : invoice.getItems()) {
+                                String hsn = item.getHsnCode() != null && !item.getHsnCode().isBlank()
+                                        ? item.getHsnCode()
+                                        : (item.getItem().getHsnCode() != null ? item.getItem().getHsnCode() : "—");
+                                BigDecimal disc = item.getDiscountAmount() != null ? item.getDiscountAmount() : BigDecimal.ZERO;
+                                BigDecimal gstPct = item.getGstPercent() != null ? item.getGstPercent() : BigDecimal.ZERO;
+                                BigDecimal lineTotal = item.getLineTotal() != null && item.getLineTotal().signum() > 0
+                                        ? item.getLineTotal()
+                                        : item.getLineAmount();
                                 writer.addRow(
                                         LinearPdfBuilder.muted(String.valueOf(idx++)),
-                                        LinearPdfBuilder.item(item.getItem().getName(), item.getItem().getItemCode()),
-                                        LinearPdfBuilder.mono(item.getUnitOfMeasure()),
+                                        LinearPdfBuilder.item(item.getItem().getName(), item.getItem().getItemCode() + " · " + item.getUnitOfMeasure()),
+                                        LinearPdfBuilder.mono(hsn),
                                         LinearPdfBuilder.num(LinearPdfBuilder.formatQty(item.getQuantity())),
                                         LinearPdfBuilder.num(LinearPdfBuilder.formatMoney(item.getUnitPrice(), currencyStr)),
-                                        LinearPdfBuilder.numBold(LinearPdfBuilder.formatMoney(item.getLineAmount(), currencyStr))
+                                        LinearPdfBuilder.num(disc.signum() > 0 ? LinearPdfBuilder.formatMoney(disc, currencyStr) : "—"),
+                                        LinearPdfBuilder.num(gstPct.stripTrailingZeros().toPlainString() + "%"),
+                                        LinearPdfBuilder.numBold(LinearPdfBuilder.formatMoney(lineTotal, currencyStr))
                                 );
                             }
                         }
-                )
-                .notesAndTotals(
-                        "Billing Notes",
-                        invoice.getNotes(),
-                        LinearPdfBuilder.TotalLine.row("Subtotal", LinearPdfBuilder.formatMoney(invoice.getSubtotal(), currencyStr)),
-                        LinearPdfBuilder.TotalLine.row("Tax Amount", LinearPdfBuilder.formatMoney(invoice.getTaxAmount(), currencyStr)),
-                        LinearPdfBuilder.TotalLine.bold("Invoice Total", LinearPdfBuilder.formatMoney(invoice.getTotalAmount(), currencyStr)),
-                        LinearPdfBuilder.TotalLine.row("Amount Paid", LinearPdfBuilder.formatMoney(invoice.getPaidAmount(), currencyStr)),
-                        LinearPdfBuilder.TotalLine.grandTotal("Outstanding (" + currencyStr + ")", LinearPdfBuilder.formatMoney(invoice.getOutstandingAmount(), currencyStr))
-                )
+                );
+
+        if (!hsnSummary.isEmpty()) {
+            builder.sectionLabel("HSN / SAC Tax Summary")
+                    .table(
+                            List.of(
+                                    new LinearPdfBuilder.ColumnSpec("HSN / SAC", 22f, LinearPdfBuilder.Align.LEFT),
+                                    new LinearPdfBuilder.ColumnSpec("TAXABLE", 20f, LinearPdfBuilder.Align.RIGHT),
+                                    new LinearPdfBuilder.ColumnSpec("GST %", 10f, LinearPdfBuilder.Align.RIGHT),
+                                    new LinearPdfBuilder.ColumnSpec("CGST", 16f, LinearPdfBuilder.Align.RIGHT),
+                                    new LinearPdfBuilder.ColumnSpec("SGST", 16f, LinearPdfBuilder.Align.RIGHT),
+                                    new LinearPdfBuilder.ColumnSpec("IGST", 16f, LinearPdfBuilder.Align.RIGHT)
+                            ),
+                            writer -> {
+                                for (HsnTaxSummaryResponse row : hsnSummary) {
+                                    writer.addRow(
+                                            LinearPdfBuilder.mono(row.hsnCode()),
+                                            LinearPdfBuilder.num(LinearPdfBuilder.formatMoney(row.taxableAmount(), currencyStr)),
+                                            LinearPdfBuilder.num(row.gstPercent().stripTrailingZeros().toPlainString() + "%"),
+                                            LinearPdfBuilder.num(LinearPdfBuilder.formatMoney(row.cgstAmount(), currencyStr)),
+                                            LinearPdfBuilder.num(LinearPdfBuilder.formatMoney(row.sgstAmount(), currencyStr)),
+                                            LinearPdfBuilder.num(LinearPdfBuilder.formatMoney(row.igstAmount(), currencyStr))
+                                    );
+                                }
+                            }
+                    );
+        }
+
+        List<LinearPdfBuilder.TotalLine> totalLines = new ArrayList<>();
+        if (gst.getDiscountAmount() != null && gst.getDiscountAmount().signum() > 0) {
+            totalLines.add(LinearPdfBuilder.TotalLine.row("Discount", "-" + LinearPdfBuilder.formatMoney(gst.getDiscountAmount(), currencyStr)));
+        }
+        totalLines.add(LinearPdfBuilder.TotalLine.row("Taxable Subtotal", LinearPdfBuilder.formatMoney(invoice.getSubtotal(), currencyStr)));
+        if (TaxCalculationService.MODE_INTERSTATE.equals(gst.getGstMode())) {
+            totalLines.add(LinearPdfBuilder.TotalLine.row("IGST", LinearPdfBuilder.formatMoney(gst.getIgstAmount(), currencyStr)));
+        } else if ((gst.getCgstAmount() != null && gst.getCgstAmount().signum() > 0)
+                || (gst.getSgstAmount() != null && gst.getSgstAmount().signum() > 0)) {
+            totalLines.add(LinearPdfBuilder.TotalLine.row("CGST", LinearPdfBuilder.formatMoney(gst.getCgstAmount(), currencyStr)));
+            totalLines.add(LinearPdfBuilder.TotalLine.row("SGST", LinearPdfBuilder.formatMoney(gst.getSgstAmount(), currencyStr)));
+        } else {
+            totalLines.add(LinearPdfBuilder.TotalLine.row("Tax Amount", LinearPdfBuilder.formatMoney(invoice.getTaxAmount(), currencyStr)));
+        }
+        totalLines.add(LinearPdfBuilder.TotalLine.bold("Invoice Total", LinearPdfBuilder.formatMoney(invoice.getTotalAmount(), currencyStr)));
+        totalLines.add(LinearPdfBuilder.TotalLine.row("Amount Paid", LinearPdfBuilder.formatMoney(invoice.getPaidAmount(), currencyStr)));
+        totalLines.add(LinearPdfBuilder.TotalLine.grandTotal("Outstanding (" + currencyStr + ")", LinearPdfBuilder.formatMoney(invoice.getOutstandingAmount(), currencyStr)));
+
+        return builder
+                .notesAndTotals("Billing Notes", invoice.getNotes(), totalLines.toArray(new LinearPdfBuilder.TotalLine[0]))
                 .build();
     }
 }

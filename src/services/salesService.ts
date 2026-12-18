@@ -8,7 +8,14 @@ import type {
   SalesOrderFilterParams,
   SalesOrderSummary,
   SalesOrderStockAvailability,
+  Quotation,
+  QuotationStatus,
+  QuotationSummary,
+  CreateQuotationPayload,
+  UpdateQuotationPayload,
+  CreateMtoProductionOrderPayload,
 } from '../types/sales'
+import type { ProductionOrder } from '../types/manufacturing'
 
 export const salesService = {
   getSalesOrders: async (params: SalesOrderFilterParams = {}): Promise<PageResponse<SalesOrder>> => {
@@ -78,6 +85,105 @@ export const salesService = {
       `/sales/orders/${id}/pdf`,
       orderNumber || `sales-order-${id}`,
       'Failed to download sales order PDF.'
+    )
+  },
+
+  createLinkedProductionOrder: async (
+    salesOrderId: number,
+    salesOrderItemId: number,
+    payload: CreateMtoProductionOrderPayload = {}
+  ): Promise<ProductionOrder> => {
+    return apiClient<ProductionOrder>(
+      `/sales/orders/${salesOrderId}/items/${salesOrderItemId}/create-production-order`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    )
+  },
+
+  // =================== QUOTATIONS ===================
+  getQuotations: async (params: {
+    search?: string
+    status?: QuotationStatus | ''
+    customerId?: number | null
+    page?: number
+    size?: number
+  } = {}): Promise<PageResponse<Quotation>> => {
+    const query = new URLSearchParams()
+    if (params.search) query.set('search', params.search)
+    if (params.status) query.set('status', params.status)
+    if (params.customerId) query.set('customerId', String(params.customerId))
+    if (params.page !== undefined) query.set('page', String(params.page))
+    if (params.size !== undefined) query.set('size', String(params.size))
+    const qs = query.toString() ? `?${query.toString()}` : ''
+    return apiClient<PageResponse<Quotation>>(`/sales/quotations${qs}`)
+  },
+
+  getNextQuoteNumber: async (): Promise<{ nextCode: string }> => {
+    return apiClient<{ nextCode: string }>('/sales/quotations/next-number')
+  },
+
+  getQuotationSummary: async (): Promise<QuotationSummary> => {
+    return apiClient<QuotationSummary>('/sales/quotations/summary')
+  },
+
+  getQuotationById: async (id: number): Promise<Quotation> => {
+    return apiClient<Quotation>(`/sales/quotations/${id}`)
+  },
+
+  createQuotation: async (payload: CreateQuotationPayload): Promise<Quotation> => {
+    return apiClient<Quotation>('/sales/quotations', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
+
+  updateQuotation: async (id: number, payload: UpdateQuotationPayload): Promise<Quotation> => {
+    return apiClient<Quotation>(`/sales/quotations/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    })
+  },
+
+  updateQuotationStatus: async (id: number, status: QuotationStatus): Promise<Quotation> => {
+    return apiClient<Quotation>(`/sales/quotations/${id}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    })
+  },
+
+  reviseQuotation: async (id: number): Promise<Quotation> => {
+    return apiClient<Quotation>(`/sales/quotations/${id}/revise`, {
+      method: 'POST',
+    })
+  },
+
+  convertQuotationToSalesOrder: async (
+    id: number,
+    dispatchWarehouseId?: number
+  ): Promise<SalesOrder> => {
+    const qs = dispatchWarehouseId ? `?dispatchWarehouseId=${dispatchWarehouseId}` : ''
+    return apiClient<SalesOrder>(`/sales/quotations/${id}/convert-to-sales-order${qs}`, {
+      method: 'POST',
+    })
+  },
+
+  deleteQuotation: async (id: number): Promise<void> => {
+    return apiClient<void>(`/sales/quotations/${id}`, {
+      method: 'DELETE',
+    })
+  },
+
+  downloadQuotationPdf: async (
+    id: number,
+    quoteNumber: string,
+    revisionNumber = 1
+  ): Promise<void> => {
+    return downloadPdf(
+      `/sales/quotations/${id}/pdf`,
+      `${quoteNumber}-rev${revisionNumber}.pdf`,
+      'Failed to download quotation PDF.'
     )
   },
 }

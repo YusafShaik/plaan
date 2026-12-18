@@ -8,6 +8,7 @@ public record OrgRoleResponse(
     String description,
     String color,
     List<String> allowedModules,
+    List<String> permissions,
     boolean active,
     long memberCount
 ) {}

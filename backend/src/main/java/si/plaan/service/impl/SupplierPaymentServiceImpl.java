@@ -18,6 +18,7 @@ import si.plaan.exception.ResourceNotFoundException;
 import si.plaan.repository.OrganizationRepository;
 import si.plaan.repository.PurchaseInvoiceRepository;
 import si.plaan.repository.SupplierPaymentRepository;
+import si.plaan.service.AccountingPostingService;
 import si.plaan.service.SupplierPaymentService;
 import si.plaan.util.LinearPdfBuilder;
 
@@ -35,6 +36,7 @@ public class SupplierPaymentServiceImpl implements SupplierPaymentService {
     private final SupplierPaymentRepository supplierPaymentRepository;
     private final PurchaseInvoiceRepository purchaseInvoiceRepository;
     private final OrganizationRepository organizationRepository;
+    private final AccountingPostingService accountingPostingService;
 
     private static final String PAY_PREFIX = "PAY-";
 
@@ -253,6 +255,7 @@ public class SupplierPaymentServiceImpl implements SupplierPaymentService {
 
         payment.setStatus(SupplierPaymentStatus.POSTED);
         SupplierPayment saved = supplierPaymentRepository.save(payment);
+        accountingPostingService.postSupplierPayment(saved);
 
         log.info("Posted supplier payment {} of {} against invoice {}; outstanding now {}",
                 saved.getPaymentNumber(), saved.getAmount(), invoice.getInvoiceNumber(), newOutstanding);

@@ -189,6 +189,59 @@ export const financeService = {
     })
   },
 
+  generateEinvoice: async (id: number): Promise<SalesInvoice> => {
+    return apiClient<SalesInvoice>(`/finance/sales-invoices/${id}/generate-einvoice`, {
+      method: 'POST',
+    })
+  },
+
+  cancelEinvoice: async (id: number, reason?: string): Promise<SalesInvoice> => {
+    const q = reason ? `?reason=${encodeURIComponent(reason)}` : ''
+    return apiClient<SalesInvoice>(`/finance/sales-invoices/${id}/cancel-einvoice${q}`, {
+      method: 'POST',
+    })
+  },
+
+  exportGstr1: async (month: string): Promise<Record<string, unknown>> => {
+    return apiClient<Record<string, unknown>>(`/finance/gst/gstr1?month=${encodeURIComponent(month)}`)
+  },
+
+  exportGstr3b: async (month: string): Promise<Record<string, unknown>> => {
+    return apiClient<Record<string, unknown>>(`/finance/gst/gstr3b?month=${encodeURIComponent(month)}`)
+  },
+
+  getGspConfig: async (): Promise<{
+    provider: string
+    environment: string
+    apiBaseUrl: string | null
+    clientId: string | null
+    hasClientSecret: boolean
+    gstin: string | null
+  }> => {
+    return apiClient('/finance/gst/gsp-config')
+  },
+
+  saveGspConfig: async (payload: {
+    provider: string
+    environment: string
+    apiBaseUrl?: string
+    clientId?: string
+    clientSecret?: string
+    gstin?: string
+  }): Promise<{
+    provider: string
+    environment: string
+    apiBaseUrl: string | null
+    clientId: string | null
+    hasClientSecret: boolean
+    gstin: string | null
+  }> => {
+    return apiClient('/finance/gst/gsp-config', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    })
+  },
+
   deleteSalesInvoice: async (id: number): Promise<void> => {
     return apiClient<void>(`/finance/sales-invoices/${id}`, {
       method: 'DELETE',

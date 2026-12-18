@@ -662,20 +662,21 @@ export function StockLedgerPage({
             <Table variant="list" bare tableClassName="table-fixed">
               <THead>
                 <tr>
-                  <TH className="w-[11%]">Date</TH>
-                  <TH className="w-[12%]">Reference</TH>
-                  <TH className="w-[22%]">Item</TH>
-                  <TH className="w-[18%]">Warehouse</TH>
-                  <TH className="w-[13%]">Type</TH>
+                  <TH className="w-[10%]">Date</TH>
+                  <TH className="w-[11%]">Reference</TH>
+                  <TH className="w-[18%]">Item</TH>
+                  <TH className="w-[15%]">Warehouse</TH>
+                  <TH className="w-[12%]">Type</TH>
                   <TH className="w-[8%] text-right">In</TH>
                   <TH className="w-[8%] text-right">Out</TH>
-                  <TH className="w-[8%] text-right">Balance</TH>
+                  <TH className="w-[9%] text-right">Unit cost</TH>
+                  <TH className="w-[9%] text-right">Value / Bal</TH>
                 </tr>
               </THead>
               <TBody>
                 {paginatedMovements.length === 0 ? (
                   <TR className="hover:bg-transparent">
-                    <TD colSpan={8} className="p-0">
+                    <TD colSpan={9} className="p-0">
                       <TableEmptyState
                         icon={<Package className="h-5 w-5" />}
                         title="No stock movements found"
@@ -768,12 +769,16 @@ export function StockLedgerPage({
                           {entry.quantityOut ? `-${formatQuantity(entry.quantityOut)}` : '—'}
                         </TD>
 
+                        <TD className="text-right tabular-nums text-xs text-ink-subtle">
+                          {entry.unitCost != null ? Number(entry.unitCost).toFixed(2) : '0.00'}
+                        </TD>
+
                         <TD className="text-right tabular-nums">
                           <div className="font-medium text-ink">
-                            {formatQuantity(entry.runningBalance)}
+                            {formatQuantity(entry.runningBalance)} {entry.unitOfMeasure}
                           </div>
                           <div className="text-[11px] text-ink-tertiary">
-                            {entry.unitOfMeasure}
+                            {entry.totalValue != null ? `Val ${Number(entry.totalValue).toFixed(2)}` : 'Val 0.00'}
                           </div>
                         </TD>
                       </TR>

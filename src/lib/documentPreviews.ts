@@ -1,7 +1,7 @@
 import type { BadgeVariant } from '../components/ui/Badge'
 import type { DocumentPreviewData } from '../components/ui/DocumentPreviewModal'
 import { formatMoney, formatQuantity, formatShortDate } from './format'
-import { formatGstBreakdownLine, resolveGstBreakdown } from './tax'
+import { resolveGstBreakdown } from './tax'
 import { procurementService } from '../services/procurementService'
 import { salesService } from '../services/salesService'
 import { dispatchService } from '../services/dispatchService'
@@ -453,9 +453,53 @@ export function toPurchaseInvoicePreview(
 ): DocumentPreviewData {
   const docSt = statusMeta(inv.status)
   const gst = resolveGstBreakdown(inv.taxAmount, orgGstin, inv.supplierTaxId)
-  const gstLine = formatGstBreakdownLine(gst, (n) => formatMoney(n, baseCurrency))
+  const serverCgst = inv.cgstAmount ?? gst.cgst
+  const serverSgst = inv.sgstAmount ?? gst.sgst
+  const serverIgst = inv.igstAmount ?? gst.igst
+  const isInterstate = inv.gstMode ? inv.gstMode === 'INTERSTATE' : gst.mode === 'INTERSTATE'
   const paySt = inv.status === 'POSTED' ? statusMeta(inv.paymentStatus) : docSt
   const outstanding = formatMoney(inv.outstandingAmount, baseCurrency)
+  const taxTotals: DocumentPreviewData['totals'] = [
+    ...(inv.discountAmount && inv.discountAmount > 0
+      ? [{ label: 'Discount', value: `-${formatMoney(inv.discountAmount, baseCurrency)}` }]
+      : []),
+    { label: 'Taxable subtotal', value: formatMoney(inv.subtotal, baseCurrency) },
+    ...(isInterstate
+      ? [{ label: 'IGST', value: formatMoney(serverIgst, baseCurrency) }]
+      : [
+          { label: 'CGST', value: formatMoney(serverCgst, baseCurrency) },
+          { label: 'SGST', value: formatMoney(serverSgst, baseCurrency) },
+        ]),
+    { label: 'Invoice total', value: formatMoney(inv.totalAmount, baseCurrency), emphasis: true },
+    { label: 'Amount paid', value: formatMoney(inv.paidAmount, baseCurrency) },
+    { label: 'Outstanding', value: outstanding, emphasis: true, dividerAbove: true },
+  ]
+  const hsnSubTable =
+    inv.hsnSummary && inv.hsnSummary.length > 0
+      ? [
+          {
+            title: 'HSN / SAC Tax Summary',
+            columns: [
+              { label: 'HSN / SAC', align: 'left' as const },
+              { label: 'Taxable', align: 'right' as const, widthClass: 'w-24' },
+              { label: 'GST %', align: 'right' as const, widthClass: 'w-16' },
+              { label: 'CGST', align: 'right' as const, widthClass: 'w-20' },
+              { label: 'SGST', align: 'right' as const, widthClass: 'w-20' },
+              { label: 'IGST', align: 'right' as const, widthClass: 'w-20' },
+            ],
+            rows: inv.hsnSummary.map((h) => ({
+              cells: [
+                { primary: h.hsnCode, mono: true },
+                { primary: formatMoney(h.taxableAmount, baseCurrency), mono: true },
+                { primary: `${h.gstPercent}%`, mono: true },
+                { primary: formatMoney(h.cgstAmount, baseCurrency), mono: true },
+                { primary: formatMoney(h.sgstAmount, baseCurrency), mono: true },
+                { primary: formatMoney(h.igstAmount, baseCurrency), mono: true },
+              ],
+            })),
+          },
+        ]
+      : undefined
   return {
     id: inv.id,
     docType: 'Purchase Invoice',
@@ -484,27 +528,28 @@ export function toPurchaseInvoicePreview(
     },
     columns: [
       { label: 'Description', align: 'left' },
-      { label: 'UOM', align: 'center', widthClass: 'w-14' },
-      { label: 'Qty', align: 'right', widthClass: 'w-20' },
-      { label: 'Rate', align: 'right', widthClass: 'w-24' },
-      { label: 'Amount', align: 'right', widthClass: 'w-28' },
+      { label: 'HSN', align: 'center', widthClass: 'w-16' },
+      { label: 'Qty', align: 'right', widthClass: 'w-16' },
+      { label: 'Rate', align: 'right', widthClass: 'w-20' },
+      { label: 'GST', align: 'right', widthClass: 'w-14' },
+      { label: 'Total', align: 'right', widthClass: 'w-24' },
     ],
     rows: (inv.items || []).map((it) => ({
       cells: [
-        { primary: it.itemName, secondary: it.itemCode, bold: true },
-        { primary: it.unitOfMeasure, mono: true },
+        {
+          primary: it.itemName,
+          secondary: `${it.itemCode} · ${it.unitOfMeasure}${it.discountAmount ? ` · Disc ${formatMoney(it.discountAmount, baseCurrency)}` : ''}`,
+          bold: true,
+        },
+        { primary: it.hsnCode || '—', mono: true },
         { primary: formatQuantity(it.quantity), mono: true },
         { primary: formatMoney(it.unitPrice, baseCurrency), mono: true },
-        { primary: formatMoney(it.lineAmount, baseCurrency), mono: true, bold: true },
+        { primary: `${it.gstPercent ?? 0}%`, mono: true },
+        { primary: formatMoney(it.lineTotal ?? it.lineAmount, baseCurrency), mono: true, bold: true },
       ],
     })),
-    totals: [
-      { label: 'Subtotal', value: formatMoney(inv.subtotal, baseCurrency) },
-      { label: gst.label, value: gstLine },
-      { label: 'Invoice total', value: formatMoney(inv.totalAmount, baseCurrency), emphasis: true },
-      { label: 'Amount paid', value: formatMoney(inv.paidAmount, baseCurrency) },
-      { label: 'Outstanding', value: outstanding, emphasis: true, dividerAbove: true },
-    ],
+    subTables: hsnSubTable,
+    totals: taxTotals,
     notesTitle: 'Billing Notes',
     notes: inv.notes,
     signatures: ['Verified By', 'Authorized Signatory'],
@@ -546,7 +591,51 @@ export function toSalesInvoicePreview(
   const paySt = inv.status === 'POSTED' ? statusMeta(inv.paymentStatus) : docSt
   const outstanding = formatMoney(inv.outstandingAmount, baseCurrency)
   const gst = resolveGstBreakdown(inv.taxAmount, orgGstin, inv.customerTaxId)
-  const gstLine = formatGstBreakdownLine(gst, (n) => formatMoney(n, baseCurrency))
+  const serverCgst = inv.cgstAmount ?? gst.cgst
+  const serverSgst = inv.sgstAmount ?? gst.sgst
+  const serverIgst = inv.igstAmount ?? gst.igst
+  const isInterstate = inv.gstMode ? inv.gstMode === 'INTERSTATE' : gst.mode === 'INTERSTATE'
+  const salesTotals: DocumentPreviewData['totals'] = [
+    ...(inv.discountAmount && inv.discountAmount > 0
+      ? [{ label: 'Discount', value: `-${formatMoney(inv.discountAmount, baseCurrency)}` }]
+      : []),
+    { label: 'Taxable subtotal', value: formatMoney(inv.subtotal, baseCurrency) },
+    ...(isInterstate
+      ? [{ label: 'IGST', value: formatMoney(serverIgst, baseCurrency) }]
+      : [
+          { label: 'CGST', value: formatMoney(serverCgst, baseCurrency) },
+          { label: 'SGST', value: formatMoney(serverSgst, baseCurrency) },
+        ]),
+    { label: 'Invoice total', value: formatMoney(inv.totalAmount, baseCurrency), emphasis: true },
+    { label: 'Amount received', value: formatMoney(inv.receivedAmount, baseCurrency) },
+    { label: 'Balance due', value: outstanding, emphasis: true, dividerAbove: true },
+  ]
+  const salesHsnSubTable =
+    inv.hsnSummary && inv.hsnSummary.length > 0
+      ? [
+          {
+            title: 'HSN / SAC Tax Summary',
+            columns: [
+              { label: 'HSN / SAC', align: 'left' as const },
+              { label: 'Taxable', align: 'right' as const, widthClass: 'w-24' },
+              { label: 'GST %', align: 'right' as const, widthClass: 'w-16' },
+              { label: 'CGST', align: 'right' as const, widthClass: 'w-20' },
+              { label: 'SGST', align: 'right' as const, widthClass: 'w-20' },
+              { label: 'IGST', align: 'right' as const, widthClass: 'w-20' },
+            ],
+            rows: inv.hsnSummary.map((h) => ({
+              cells: [
+                { primary: h.hsnCode, mono: true },
+                { primary: formatMoney(h.taxableAmount, baseCurrency), mono: true },
+                { primary: `${h.gstPercent}%`, mono: true },
+                { primary: formatMoney(h.cgstAmount, baseCurrency), mono: true },
+                { primary: formatMoney(h.sgstAmount, baseCurrency), mono: true },
+                { primary: formatMoney(h.igstAmount, baseCurrency), mono: true },
+              ],
+            })),
+          },
+        ]
+      : undefined
   return {
     id: inv.id,
     docType: 'Sales Invoice',
@@ -566,7 +655,9 @@ export function toSalesInvoicePreview(
     leftParty: {
       eyebrow: 'From',
       title: orgName,
-      lines: [`Sales order: ${inv.salesOrderNumber}`, `Dispatch ref: ${inv.dispatchNumber}`],
+      lines: inv.dispatchOrderId == null
+        ? ['Project milestone']
+        : [`Sales order: ${inv.salesOrderNumber}`, `Dispatch ref: ${inv.dispatchNumber}`],
     },
     rightParty: {
       eyebrow: 'Bill to',
@@ -575,35 +666,36 @@ export function toSalesInvoicePreview(
     },
     columns: [
       { label: 'Description', align: 'left' },
-      { label: 'UOM', align: 'center', widthClass: 'w-14' },
-      { label: 'Qty', align: 'right', widthClass: 'w-20' },
-      { label: 'Rate', align: 'right', widthClass: 'w-24' },
-      { label: 'Amount', align: 'right', widthClass: 'w-28' },
+      { label: 'HSN', align: 'center', widthClass: 'w-16' },
+      { label: 'Qty', align: 'right', widthClass: 'w-16' },
+      { label: 'Rate', align: 'right', widthClass: 'w-20' },
+      { label: 'GST', align: 'right', widthClass: 'w-14' },
+      { label: 'Total', align: 'right', widthClass: 'w-24' },
     ],
     rows: (inv.items || []).map((it) => ({
       cells: [
-        { primary: it.itemName, secondary: it.itemCode, bold: true },
-        { primary: it.unitOfMeasure, mono: true },
+        {
+          primary: it.itemName,
+          secondary: `${it.itemCode} · ${it.unitOfMeasure}${it.discountAmount ? ` · Disc ${formatMoney(it.discountAmount, baseCurrency)}` : ''}`,
+          bold: true,
+        },
+        { primary: it.hsnCode || '—', mono: true },
         { primary: formatQuantity(it.quantity), mono: true },
         { primary: formatMoney(it.unitPrice, baseCurrency), mono: true },
-        { primary: formatMoney(it.lineAmount, baseCurrency), mono: true, bold: true },
+        { primary: `${it.gstPercent ?? 0}%`, mono: true },
+        { primary: formatMoney(it.lineTotal ?? it.lineAmount, baseCurrency), mono: true, bold: true },
       ],
     })),
-    totals: [
-      { label: 'Subtotal', value: formatMoney(inv.subtotal, baseCurrency) },
-      { label: gst.label, value: gstLine },
-      { label: 'Invoice total', value: formatMoney(inv.totalAmount, baseCurrency), emphasis: true },
-      { label: 'Amount received', value: formatMoney(inv.receivedAmount, baseCurrency) },
-      { label: 'Balance due', value: outstanding, emphasis: true, dividerAbove: true },
-    ],
+    subTables: salesHsnSubTable,
+    totals: salesTotals,
     notesTitle: 'Payment details',
     notes: inv.notes,
     signatures: ['Prepared By', 'Authorized Signatory'],
     inspectorDetails: [
       { label: 'Status', value: paySt.label },
       { label: 'Invoice no.', value: inv.invoiceNumber, mono: true },
-      { label: 'Sales order', value: inv.salesOrderNumber, mono: true },
-      { label: 'Dispatch ref', value: inv.dispatchNumber, mono: true },
+      ...(inv.salesOrderNumber ? [{ label: 'Sales order', value: inv.salesOrderNumber, mono: true }] : []),
+      ...(inv.dispatchNumber ? [{ label: 'Dispatch ref', value: inv.dispatchNumber, mono: true }] : []),
       { label: 'Customer', value: inv.customerName },
       { label: 'Due date', value: formatShortDate(inv.paymentDueDate) },
     ],

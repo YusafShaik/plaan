@@ -17,6 +17,8 @@ public interface ExpenseRepository extends JpaRepository<Expense, Long>, JpaSpec
 
     Optional<Expense> findByIdAndOrganizationId(Long id, Long organizationId);
 
+    List<Expense> findByOrganizationIdAndAttachmentDataIsNotNull(Long organizationId);
+
     boolean existsByOrganizationIdAndExpenseNumberIgnoreCase(Long organizationId, String expenseNumber);
 
     @Query(value = "SELECT COALESCE(MAX(CAST(SUBSTRING(expense_number FROM 5) AS INTEGER)), 0) FROM expenses WHERE organization_id = :orgId AND expense_number ~ '^EXP-[0-9]+$'", nativeQuery = true)
@@ -48,4 +50,6 @@ public interface ExpenseRepository extends JpaRepository<Expense, Long>, JpaSpec
             @Param("orgId") Long orgId,
             @Param("from") LocalDate from,
             @Param("to") LocalDate to);
+
+    List<Expense> findByOrganizationIdAndProjectIdOrderByIdAsc(Long organizationId, Long projectId);
 }

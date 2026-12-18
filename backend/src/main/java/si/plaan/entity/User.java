@@ -45,6 +45,13 @@ public class User extends BaseEntity {
     private OrgRole orgRole;
 
     @Builder.Default
+    @Column(name = "mfa_enabled", nullable = false)
+    private boolean mfaEnabled = false;
+
+    @Column(name = "mfa_secret", length = 64)
+    private String mfaSecret;
+
+    @Builder.Default
     @Column(nullable = false)
     private boolean active = true;
 }

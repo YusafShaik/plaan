@@ -8,6 +8,7 @@ import { Select } from '../../components/ui/Select'
 import { DateField } from '../../components/ui/DateField'
 import { Alert } from '../../components/ui/Alert'
 import { financeService } from '../../services/financeService'
+import { documentService } from '../../services/documentService'
 import { toast } from '../../lib/feedback'
 import { PAYMENT_METHOD_OPTIONS } from './financeHelpers'
 import type {
@@ -47,7 +48,7 @@ export function CreateExpenseModal({
   const [notes, setNotes] = useState('')
   const [attachmentFileName, setAttachmentFileName] = useState<string | undefined>()
   const [attachmentContentType, setAttachmentContentType] = useState<string | undefined>()
-  const [attachmentData, setAttachmentData] = useState<string | undefined>()
+  const [attachmentFile, setAttachmentFile] = useState<File | null>(null)
   const [attachmentSize, setAttachmentSize] = useState<number | null>(null)
   const [isLoading, setIsLoading] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -74,7 +75,7 @@ export function CreateExpenseModal({
         setNotes(expenseToEdit.notes || '')
         setAttachmentFileName(expenseToEdit.attachmentFileName)
         setAttachmentContentType(expenseToEdit.attachmentContentType)
-        setAttachmentData(undefined)
+        setAttachmentFile(null)
         setAttachmentSize(null)
         financeService
           .getExpenseCategories()
@@ -100,7 +101,7 @@ export function CreateExpenseModal({
       setNotes('')
       setAttachmentFileName(undefined)
       setAttachmentContentType(undefined)
-      setAttachmentData(undefined)
+      setAttachmentFile(null)
       setAttachmentSize(null)
       if (fileInputRef.current) fileInputRef.current.value = ''
 
@@ -131,15 +132,13 @@ export function CreateExpenseModal({
     setAttachmentFileName(file.name)
     setAttachmentContentType(file.type)
     setAttachmentSize(file.size)
-    const reader = new FileReader()
-    reader.onload = () => setAttachmentData(reader.result as string)
-    reader.readAsDataURL(file)
+    setAttachmentFile(file)
   }
 
   const handleRemoveAttachment = () => {
     setAttachmentFileName(undefined)
     setAttachmentContentType(undefined)
-    setAttachmentData(undefined)
+    setAttachmentFile(null)
     setAttachmentSize(null)
     if (fileInputRef.current) fileInputRef.current.value = ''
   }
@@ -175,11 +174,15 @@ export function CreateExpenseModal({
           paymentReference: paymentReference.trim() || undefined,
           attachmentFileName,
           attachmentContentType,
-          attachmentData,
           notes: notes.trim() || undefined,
           status: targetStatus,
         }
         await financeService.updateExpense(expenseToEdit.id, payload)
+        if (attachmentFile) {
+          await documentService.upload('EXPENSE', expenseToEdit.id, attachmentFile, {
+            drawingNumber: 'EXPENSE-ATT',
+          })
+        }
         toast.success(
           targetStatus === 'POSTED'
             ? `Expense ${expenseToEdit.expenseNumber} posted`
@@ -197,11 +200,15 @@ export function CreateExpenseModal({
           paymentReference: paymentReference.trim() || undefined,
           attachmentFileName,
           attachmentContentType,
-          attachmentData,
           notes: notes.trim() || undefined,
           status: targetStatus,
         }
         const created = await financeService.createExpense(payload)
+        if (attachmentFile) {
+          await documentService.upload('EXPENSE', created.id, attachmentFile, {
+            drawingNumber: 'EXPENSE-ATT',
+          })
+        }
         toast.success(
           targetStatus === 'POSTED'
             ? `Expense ${created.expenseNumber} posted`

@@ -14,6 +14,13 @@ import type {
   GoodsReceiptFilterParams,
   StockMovement,
   PoEligibleForGrn,
+  PurchaseRequisition,
+  PurchaseRequisitionStatus,
+  CreatePurchaseRequisitionPayload,
+  SupplierRfq,
+  CreateRfqPayload,
+  RecordSupplierQuotePayload,
+  RfqComparisonMatrix,
 } from '../types/procurement'
 
 export const procurementService = {
@@ -158,6 +165,75 @@ export const procurementService = {
       `/procurement/goods-receipts/${id}/pdf`,
       grnNumber || 'goods-receipt',
       'Failed to download goods receipt PDF.'
+    )
+  },
+
+  // ----------------- PR & MULTI-SUPPLIER RFQ (YUS-24) -----------------
+  listRequisitions: async (status?: PurchaseRequisitionStatus | ''): Promise<PurchaseRequisition[]> => {
+    const qs = status ? `?status=${status}` : ''
+    return apiClient<PurchaseRequisition[]>(`/procurement/requisitions${qs}`)
+  },
+
+  createRequisition: async (
+    payload: CreatePurchaseRequisitionPayload
+  ): Promise<PurchaseRequisition> => {
+    return apiClient<PurchaseRequisition>('/procurement/requisitions', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
+
+  submitRequisition: async (id: number): Promise<PurchaseRequisition> => {
+    return apiClient<PurchaseRequisition>(`/procurement/requisitions/${id}/submit`, {
+      method: 'POST',
+    })
+  },
+
+  listRfqs: async (): Promise<SupplierRfq[]> => {
+    return apiClient<SupplierRfq[]>('/procurement/rfqs')
+  },
+
+  createRfq: async (payload: CreateRfqPayload): Promise<SupplierRfq> => {
+    return apiClient<SupplierRfq>('/procurement/rfqs', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
+
+  recordRfqQuote: async (
+    rfqId: number,
+    payload: RecordSupplierQuotePayload
+  ): Promise<SupplierRfq> => {
+    return apiClient<SupplierRfq>(`/procurement/rfqs/${rfqId}/quotes`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
+
+  getRfqMatrix: async (rfqId: number): Promise<RfqComparisonMatrix> => {
+    return apiClient<RfqComparisonMatrix>(`/procurement/rfqs/${rfqId}/matrix`)
+  },
+
+  awardRfqLines: async (
+    rfqId: number,
+    quoteItemIds: number[],
+    receivingWarehouseId?: number
+  ): Promise<PurchaseOrder[]> => {
+    return apiClient<PurchaseOrder[]>(`/procurement/rfqs/${rfqId}/award`, {
+      method: 'POST',
+      body: JSON.stringify({ quoteItemIds, receivingWarehouseId }),
+    })
+  },
+
+  downloadRfqVendorPdf: async (
+    rfqId: number,
+    supplierId: number,
+    rfqNumber: string
+  ): Promise<void> => {
+    return downloadPdf(
+      `/procurement/rfqs/${rfqId}/suppliers/${supplierId}/pdf`,
+      `${rfqNumber}-vendor-${supplierId}`,
+      'Failed to download RFQ PDF.'
     )
   },
 }

@@ -8,9 +8,11 @@ import type {
   Equipment,
   EquipmentFilterParams,
   EquipmentMaintenanceHistoryItem,
+  IssueMaintenanceSparePayload,
   MaintenancePlan,
   MaintenancePlanFilterParams,
   MaintenanceWorkOrder,
+  MaintenanceWorkOrderSpare,
   MaintenanceWorkOrderFilterParams,
   MaintenanceWorkOrderSummary,
   StartMaintenanceWorkOrderPayload,
@@ -144,6 +146,15 @@ export const maintenanceService = {
   getWorkOrderById: async (id: number): Promise<MaintenanceWorkOrder> => {
     return apiClient<MaintenanceWorkOrder>(`/maintenance/work-orders/${id}`)
   },
+
+  getWorkOrderSpares: (id: number) =>
+    apiClient<MaintenanceWorkOrderSpare[]>(`/maintenance/work-orders/${id}/spares`),
+
+  issueSpare: (id: number, payload: IssueMaintenanceSparePayload) =>
+    apiClient<MaintenanceWorkOrderSpare>(`/maintenance/work-orders/${id}/spares`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 
   getNextWorkOrderNumber: async (): Promise<{ nextCode: string }> => {
     return apiClient<{ nextCode: string }>('/maintenance/work-orders/next-number')

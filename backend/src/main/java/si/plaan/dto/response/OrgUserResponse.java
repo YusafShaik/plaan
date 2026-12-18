@@ -14,6 +14,7 @@ public record OrgUserResponse(
     String orgRoleName,
     String orgRoleColor,
     List<String> allowedModules,
+    List<String> permissions,
     boolean active,
     LocalDateTime createdAt
 ) {}

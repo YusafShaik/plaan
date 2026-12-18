@@ -153,6 +153,33 @@ export function DispatchDetailsModal({
               </>
             )}
 
+            {dispatch.status === 'POSTED' && !dispatch.ewayBillNumber && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={isSubmitting}
+                onClick={async () => {
+                  setIsSubmitting(true)
+                  setError(null)
+                  try {
+                    await dispatchService.generateEwayBill(dispatch.id, {
+                      transporterId: dispatch.transporterId ?? undefined,
+                      vehicleNumber: dispatch.vehicleNumber ?? undefined,
+                    })
+                    toast.success(`e-Way Bill generated for ${dispatch.dispatchNumber}`)
+                    onDispatchUpdated?.()
+                  } catch (err: unknown) {
+                    setError(err instanceof Error ? err.message : 'Failed to generate e-Way Bill.')
+                  } finally {
+                    setIsSubmitting(false)
+                  }
+                }}
+              >
+                Generate e-Way Bill
+              </Button>
+            )}
+
             <Button
               type="button"
               variant="secondary"
@@ -178,6 +205,15 @@ export function DispatchDetailsModal({
             <span className="text-ink-subtle">Dispatch warehouse</span>
             <span className="font-medium text-ink">{dispatch.dispatchWarehouseName}</span>
           </div>
+          {dispatch.ewayBillNumber && (
+            <div className="flex items-center justify-between py-2.5 gap-4">
+              <span className="text-ink-subtle">e-Way Bill</span>
+              <span className="font-mono text-[12px] text-ink">
+                {dispatch.ewayBillNumber}
+                {dispatch.ewayBillValidUntil ? ` · Valid until ${formatShortDate(dispatch.ewayBillValidUntil)}` : ''}
+              </span>
+            </div>
+          )}
           <div className="flex items-center justify-between py-2.5 gap-4">
             <span className="text-ink-subtle">Total dispatched</span>
             <span className="font-medium tabular-nums text-ink">

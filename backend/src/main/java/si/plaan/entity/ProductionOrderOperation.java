@@ -51,9 +51,50 @@ public class ProductionOrderOperation extends BaseEntity {
     @Column(nullable = false, length = 20)
     private ProductionOrderOperationStatus status = ProductionOrderOperationStatus.PENDING;
 
+    @Builder.Default
+    @Column(name = "enforce_sequence", nullable = false)
+    private boolean enforceSequence = false;
+
+    @Builder.Default
+    @Column(name = "ipqc_required", nullable = false)
+    private boolean ipqcRequired = false;
+
+    @Column(name = "started_at")
+    private LocalDateTime startedAt;
+
+    @Column(name = "paused_at")
+    private LocalDateTime pausedAt;
+
+    @Builder.Default
+    @Column(name = "accumulated_minutes", nullable = false, precision = 12, scale = 2)
+    private BigDecimal accumulatedMinutes = BigDecimal.ZERO;
+
+    @Builder.Default
+    @Column(name = "setup_minutes", nullable = false, precision = 12, scale = 2)
+    private BigDecimal setupMinutes = BigDecimal.ZERO;
+
+    @Column(name = "actual_minutes", precision = 12, scale = 2)
+    private BigDecimal actualMinutes;
+
+    @Builder.Default
+    @Column(name = "scrap_qty", nullable = false, precision = 15, scale = 4)
+    private BigDecimal scrapQty = BigDecimal.ZERO;
+
+    @Column(name = "operator_id")
+    private Long operatorId;
+
+    @Column(name = "operator_name", length = 150)
+    private String operatorName;
+
     @Column(name = "completed_at")
     private LocalDateTime completedAt;
 
     @Column(name = "completed_by", length = 120)
     private String completedBy;
+
+    @Column(name = "scheduled_start_at")
+    private LocalDateTime scheduledStartAt;
+
+    @Column(name = "scheduled_end_at")
+    private LocalDateTime scheduledEndAt;
 }

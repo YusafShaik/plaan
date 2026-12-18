@@ -21,6 +21,7 @@ import si.plaan.dto.response.StockTransferResponse;
 import si.plaan.entity.*;
 import si.plaan.exception.ResourceNotFoundException;
 import si.plaan.repository.*;
+import si.plaan.service.InventoryValuationService;
 import si.plaan.service.StockAvailabilityService;
 import si.plaan.service.StockLockService;
 import si.plaan.service.StockTransferService;
@@ -42,6 +43,8 @@ public class StockTransferServiceImpl implements StockTransferService {
     private final WarehouseRepository warehouseRepository;
     private final ItemRepository itemRepository;
     private final StockLockService stockLockService;
+    private final InventoryValuationService inventoryValuationService;
+    private final si.plaan.service.WarehouseBinService warehouseBinService;
 
     private static final String ST_PREFIX = "ST-";
 
@@ -148,7 +151,14 @@ public class StockTransferServiceImpl implements StockTransferService {
                 .orElseThrow(() -> new ResourceNotFoundException("Organization not found with id: " + orgId));
 
         if (request.getFromWarehouseId().equals(request.getToWarehouseId())) {
-            throw new IllegalArgumentException("Source and destination warehouses must be different");
+            boolean hasBinToBin = request.getItems() != null && !request.getItems().isEmpty()
+                    && request.getItems().stream().allMatch(it ->
+                            it.getFromBinId() != null && it.getToBinId() != null
+                                    && !it.getFromBinId().equals(it.getToBinId()));
+            if (!hasBinToBin) {
+                throw new IllegalArgumentException(
+                        "Source and destination warehouses must be different unless performing a bin-to-bin transfer with distinct bins");
+            }
         }
 
         Warehouse fromWarehouse = warehouseRepository.findByIdAndOrganizationId(request.getFromWarehouseId(), orgId)
@@ -188,7 +198,7 @@ public class StockTransferServiceImpl implements StockTransferService {
                 .status(StockTransferStatus.DRAFT)
                 .build();
 
-        populateAndValidateItems(orgId, fromWarehouse, transfer, request.getItems(), Boolean.TRUE.equals(request.getPostImmediately()));
+        populateAndValidateItems(orgId, fromWarehouse, toWarehouse, transfer, request.getItems(), Boolean.TRUE.equals(request.getPostImmediately()));
 
         StockTransfer saved = stockTransferRepository.save(transfer);
 
@@ -214,7 +224,14 @@ public class StockTransferServiceImpl implements StockTransferService {
         }
 
         if (request.getFromWarehouseId().equals(request.getToWarehouseId())) {
-            throw new IllegalArgumentException("Source and destination warehouses must be different");
+            boolean hasBinToBin = request.getItems() != null && !request.getItems().isEmpty()
+                    && request.getItems().stream().allMatch(it ->
+                            it.getFromBinId() != null && it.getToBinId() != null
+                                    && !it.getFromBinId().equals(it.getToBinId()));
+            if (!hasBinToBin) {
+                throw new IllegalArgumentException(
+                        "Source and destination warehouses must be different unless performing a bin-to-bin transfer with distinct bins");
+            }
         }
 
         Warehouse fromWarehouse = warehouseRepository.findByIdAndOrganizationId(request.getFromWarehouseId(), orgId)
@@ -240,7 +257,7 @@ public class StockTransferServiceImpl implements StockTransferService {
         transfer.setNotes(request.getNotes() != null ? request.getNotes().trim() : null);
 
         transfer.clearItems();
-        populateAndValidateItems(orgId, fromWarehouse, transfer, request.getItems(), false);
+        populateAndValidateItems(orgId, fromWarehouse, toWarehouse, transfer, request.getItems(), false);
 
         StockTransfer saved = stockTransferRepository.save(transfer);
         return mapToResponse(saved);
@@ -267,7 +284,13 @@ public class StockTransferServiceImpl implements StockTransferService {
         Warehouse toWarehouse = transfer.getToWarehouse();
 
         if (fromWarehouse.getId().equals(toWarehouse.getId())) {
-            throw new IllegalArgumentException("Source and destination warehouses must be different");
+            boolean validBinMove = !transfer.getItems().isEmpty() && transfer.getItems().stream().allMatch(it ->
+                    it.getFromBin() != null && it.getToBin() != null
+                            && !it.getFromBin().getId().equals(it.getToBin().getId()));
+            if (!validBinMove) {
+                throw new IllegalArgumentException(
+                        "Source and destination warehouses must be different unless performing a bin-to-bin transfer with distinct bins");
+            }
         }
         if (!fromWarehouse.isActive()) {
             throw new IllegalArgumentException("Source warehouse '" + fromWarehouse.getName() + "' is inactive");
@@ -296,6 +319,7 @@ public class StockTransferServiceImpl implements StockTransferService {
             StockMovement outMovement = StockMovement.builder()
                     .organization(transfer.getOrganization())
                     .warehouse(fromWarehouse)
+                    .bin(item.getFromBin())
                     .item(item.getItem())
                     .stockTransfer(transfer)
                     .goodsReceipt(null)
@@ -307,12 +331,14 @@ public class StockTransferServiceImpl implements StockTransferService {
                     .movementDate(transfer.getTransferDate())
                     .referenceNumber(transfer.getTransferNumber())
                     .build();
-            movements.add(outMovement);
+            StockMovement savedOut = inventoryValuationService.recordOutbound(outMovement);
+            movements.add(savedOut);
 
-            // 2. Incoming movement to Destination Warehouse
+            // 2. Incoming movement to Destination Warehouse carrying exact transferred unit cost
             StockMovement inMovement = StockMovement.builder()
                     .organization(transfer.getOrganization())
                     .warehouse(toWarehouse)
+                    .bin(item.getToBin())
                     .item(item.getItem())
                     .stockTransfer(transfer)
                     .goodsReceipt(null)
@@ -324,9 +350,8 @@ public class StockTransferServiceImpl implements StockTransferService {
                     .movementDate(transfer.getTransferDate())
                     .referenceNumber(transfer.getTransferNumber())
                     .build();
-            movements.add(inMovement);
+            movements.add(inventoryValuationService.recordInbound(inMovement, savedOut.getUnitCost()));
         }
-        stockMovementRepository.saveAll(movements);
 
         transfer.setStatus(StockTransferStatus.POSTED);
         StockTransfer saved = stockTransferRepository.save(transfer);
@@ -356,16 +381,24 @@ public class StockTransferServiceImpl implements StockTransferService {
         return mapToResponse(saved);
     }
 
-    private void populateAndValidateItems(Long orgId, Warehouse fromWarehouse, StockTransfer transfer, List<StockTransferItemRequest> itemRequests, boolean validateStockImmediately) {
-        Set<Long> seenItemIds = new HashSet<>();
+    private void populateAndValidateItems(Long orgId, Warehouse fromWarehouse, Warehouse toWarehouse, StockTransfer transfer, List<StockTransferItemRequest> itemRequests, boolean validateStockImmediately) {
+        Set<String> seenKeys = new HashSet<>();
 
         for (StockTransferItemRequest itemReq : itemRequests) {
             if (itemReq.getItemId() == null) {
                 throw new IllegalArgumentException("Item is required for all line items");
             }
 
-            if (!seenItemIds.add(itemReq.getItemId())) {
-                throw new IllegalArgumentException("Duplicate items within the same transfer are not allowed");
+            WarehouseBin fromBin = warehouseBinService.resolveBin(orgId, fromWarehouse.getId(), itemReq.getFromBinId());
+            WarehouseBin toBin = warehouseBinService.resolveBin(orgId, toWarehouse.getId(), itemReq.getToBinId());
+            if (fromWarehouse.getId().equals(toWarehouse.getId())
+                    && (fromBin == null || toBin == null || fromBin.getId().equals(toBin.getId()))) {
+                throw new IllegalArgumentException("Same-warehouse transfer requires distinct source and destination bins");
+            }
+
+            String lineKey = itemReq.getItemId() + ":" + (fromBin != null ? fromBin.getId() : 0) + ":" + (toBin != null ? toBin.getId() : 0);
+            if (!seenKeys.add(lineKey)) {
+                throw new IllegalArgumentException("Duplicate item and bin pairs within the same transfer are not allowed");
             }
 
             if (itemReq.getTransferQuantity() == null || itemReq.getTransferQuantity().compareTo(BigDecimal.ZERO) <= 0) {
@@ -384,12 +417,23 @@ public class StockTransferServiceImpl implements StockTransferService {
                 if (available.compareTo(itemReq.getTransferQuantity()) < 0) {
                     throw new IllegalArgumentException("Insufficient stock for item " + item.getItemCode() + " (" + item.getName() + ") in " + fromWarehouse.getName() + ". Available: " + available + " " + item.getUnitOfMeasure() + ", Requested: " + itemReq.getTransferQuantity() + " " + item.getUnitOfMeasure());
                 }
+                if (fromBin != null) {
+                    BigDecimal binBal = stockMovementRepository.getCurrentStockForItemWarehouseAndBin(
+                            orgId, item.getId(), fromWarehouse.getId(), fromBin.getId());
+                    if (binBal == null || binBal.compareTo(itemReq.getTransferQuantity()) < 0) {
+                        throw new IllegalArgumentException("Insufficient stock in bin " + fromBin.getBinCode()
+                                + " for item " + item.getItemCode() + ". Available in bin: "
+                                + (binBal != null ? binBal : BigDecimal.ZERO) + ", Requested: " + itemReq.getTransferQuantity());
+                    }
+                }
             }
 
             StockTransferItem transferItem = StockTransferItem.builder()
                     .item(item)
                     .transferQuantity(itemReq.getTransferQuantity())
                     .unitOfMeasure(item.getUnitOfMeasure())
+                    .fromBin(fromBin)
+                    .toBin(toBin)
                     .build();
 
             transfer.addItem(transferItem);

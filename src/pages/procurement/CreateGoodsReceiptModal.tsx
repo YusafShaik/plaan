@@ -7,6 +7,8 @@ import { Select } from '../../components/ui/Select'
 import { DateField } from '../../components/ui/DateField'
 import { Alert } from '../../components/ui/Alert'
 import { Badge } from '../../components/ui/Badge'
+import { SerialNumbersInput, useItemTrackingModes } from '../../components/ui/SerialNumbersInput'
+import { BinSelect, useWarehouseBins } from '../../components/ui/BinSelect'
 import { procurementService } from '../../services/procurementService'
 import { useAuth } from '../../hooks/useAuth'
 import { formatQuantity, formatShortDate } from '../../lib/format'
@@ -35,6 +37,8 @@ interface ReceiptItemRow {
   receivingNow: number | ''
   lotCode: string
   expiryDate: string
+  serialNumbers: string[]
+  binId: number | null
 }
 
 /**
@@ -50,6 +54,7 @@ export function CreateGoodsReceiptModal({
   const lotMode = orgConfig?.flowPolicies?.lotTracking ?? 'NONE'
   const lotEnabled = lotMode !== 'NONE'
   const lotRequired = lotMode === 'REQUIRED'
+  const itemTrackingModes = useItemTrackingModes(isOpen)
 
   const [grnNumber, setGrnNumber] = useState('GRN-...')
   const [receiptDate, setReceiptDate] = useState(() => new Date().toISOString().split('T')[0])
@@ -97,6 +102,8 @@ export function CreateGoodsReceiptModal({
         receivingNow: item.remainingQuantity > 0 ? item.remainingQuantity : '',
         lotCode: '',
         expiryDate: '',
+        serialNumbers: [],
+        binId: null,
       }))
     )
   }
@@ -148,6 +155,7 @@ export function CreateGoodsReceiptModal({
     () => eligiblePos.find((p) => String(p.id) === selectedPoId) || null,
     [eligiblePos, selectedPoId]
   )
+  const warehouseBins = useWarehouseBins(currentPo?.warehouseId, isOpen)
 
   const handlePoChange = (poId: string) => {
     setSelectedPoId(poId)
@@ -205,6 +213,8 @@ export function CreateGoodsReceiptModal({
       receivedQuantity: typeof r.receivingNow === 'number' ? r.receivingNow : 0,
       lotCode: r.lotCode.trim() || null,
       expiryDate: r.expiryDate || null,
+      serialNumbers: r.serialNumbers.length > 0 ? r.serialNumbers : undefined,
+      binId: r.binId ?? undefined,
     }))
 
     if (targetStatus === 'POSTED' && itemsToSubmit.reduce((a, i) => a + i.receivedQuantity, 0) <= 0) {
@@ -413,7 +423,29 @@ export function CreateGoodsReceiptModal({
                                 <p className="text-[11.5px] text-ink-tertiary uppercase">
                                   {row.itemCode} · {row.unitOfMeasure}
                                 </p>
-                              </div>
+                                {itemTrackingModes[row.itemId] === 'SERIAL' &&
+                              typeof row.receivingNow === 'number' &&
+                              row.receivingNow > 0 && (
+                                <div className="pl-0 sm:pl-2">
+                                  <SerialNumbersInput
+                                    itemId={row.itemId}
+                                    warehouseId={currentPo?.warehouseId}
+                                    expectedCount={Math.round(row.receivingNow)}
+                                    value={row.serialNumbers}
+                                    onChange={(serialNumbers) =>
+                                      setReceiptItems((prev) =>
+                                        prev.map((r) =>
+                                          r.purchaseOrderItemId === row.purchaseOrderItemId
+                                            ? { ...r, serialNumbers }
+                                            : r
+                                        )
+                                      )
+                                    }
+                                    mode="CREATE"
+                                  />
+                                </div>
+                              )}
+                          </div>
 
                               <span className="text-right text-[13px] tabular-nums text-ink-subtle">
                                 {formatQuantity(row.remainingQuantity)}
@@ -441,7 +473,7 @@ export function CreateGoodsReceiptModal({
                               >
                                 {formatQuantity(remainingAfter)}
                               </span>
-                            </div>
+                          </div>
 
                             {lotEnabled && (
                               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pl-0 sm:pl-2">
@@ -477,6 +509,49 @@ export function CreateGoodsReceiptModal({
                                 />
                               </div>
                             )}
+
+                            {warehouseBins.length > 0 && (
+                              <div className="pl-0 sm:pl-2">
+                                <BinSelect
+                                  bins={warehouseBins}
+                                  label="Put-away bin (optional)"
+                                  value={row.binId}
+                                  onChange={(binId) =>
+                                    setReceiptItems((prev) =>
+                                      prev.map((r) =>
+                                        r.purchaseOrderItemId === row.purchaseOrderItemId
+                                          ? { ...r, binId }
+                                          : r
+                                      )
+                                    )
+                                  }
+                                  disabled={isLoading || row.remainingQuantity <= 0}
+                                />
+                              </div>
+                            )}
+
+                            {itemTrackingModes[row.itemId] === 'SERIAL' &&
+                              typeof row.receivingNow === 'number' &&
+                              row.receivingNow > 0 && (
+                                <div className="pl-0 sm:pl-2">
+                                  <SerialNumbersInput
+                                    itemId={row.itemId}
+                                    warehouseId={currentPo?.warehouseId}
+                                    expectedCount={Math.round(row.receivingNow)}
+                                    value={row.serialNumbers}
+                                    onChange={(serialNumbers) =>
+                                      setReceiptItems((prev) =>
+                                        prev.map((r) =>
+                                          r.purchaseOrderItemId === row.purchaseOrderItemId
+                                            ? { ...r, serialNumbers }
+                                            : r
+                                        )
+                                      )
+                                    }
+                                    mode="CREATE"
+                                  />
+                                </div>
+                              )}
                           </div>
                         )
                       })}

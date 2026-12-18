@@ -11,8 +11,12 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
 
 @Getter
 @Setter
@@ -50,4 +54,13 @@ public class DispatchOrderItem extends BaseEntity {
 
     @Column(name = "remaining_quantity", nullable = false, precision = 12, scale = 3)
     private BigDecimal remainingQuantity;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "serial_numbers", nullable = false, columnDefinition = "jsonb")
+    @Builder.Default
+    private List<String> serialNumbers = new ArrayList<>();
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "bin_id")
+    private WarehouseBin bin;
 }

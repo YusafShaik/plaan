@@ -15,12 +15,13 @@ public record StockOverviewItemResponse(
         BigDecimal onHandQuantity,
         BigDecimal pendingInspectionQuantity,
         BigDecimal rejectedQuantity,
+        BigDecimal reservedQuantity,
         BigDecimal availableQuantity,
         String unitOfMeasure,
         String lotCode,
         LocalDate expiryDate
 ) {
-    /** Constructor used by JPQL stock aggregation (on-hand + lot). Holds filled later. */
+    /** Constructor used by JPQL stock aggregation (on-hand + lot). Holds/reservations filled later. */
     public StockOverviewItemResponse(
             Long itemId,
             String itemCode,
@@ -44,6 +45,7 @@ public record StockOverviewItemResponse(
                 warehouseCode,
                 warehouseName,
                 onHandQuantity,
+                BigDecimal.ZERO,
                 BigDecimal.ZERO,
                 BigDecimal.ZERO,
                 onHandQuantity != null ? onHandQuantity : BigDecimal.ZERO,

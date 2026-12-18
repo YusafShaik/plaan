@@ -18,6 +18,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -75,6 +76,32 @@ public class SubcontractOrder extends BaseEntity {
 
     @Column(name = "received_at")
     private LocalDateTime receivedAt;
+
+    @Builder.Default
+    @Column(name = "service_charge_per_unit", nullable = false, precision = 15, scale = 2)
+    private BigDecimal serviceChargePerUnit = BigDecimal.ZERO;
+
+    @Column(name = "linked_purchase_order_id")
+    private Long linkedPurchaseOrderId;
+
+    @Column(name = "linked_purchase_invoice_id")
+    private Long linkedPurchaseInvoiceId;
+
+    @Column(name = "challan_number", length = 60)
+    private String challanNumber;
+
+    @Column(name = "challan_date")
+    private LocalDate challanDate;
+
+    @Column(name = "issued_lot_number", length = 60)
+    private String issuedLotNumber;
+
+    @Column(name = "issued_expiry_date")
+    private LocalDate issuedExpiryDate;
+
+    @OneToMany(mappedBy = "subcontractOrder", cascade = CascadeType.ALL, orphanRemoval = true)
+    @Builder.Default
+    private List<SubcontractReceipt> receipts = new ArrayList<>();
 
     @OneToMany(mappedBy = "subcontractOrder", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default

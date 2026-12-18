@@ -51,6 +51,10 @@ public class Routing extends BaseEntity {
     @Column(nullable = false, length = 20)
     private RoutingStatus status = RoutingStatus.DRAFT;
 
+    @Builder.Default
+    @Column(name = "enforce_sequence", nullable = false)
+    private boolean enforceSequence = false;
+
     @Column(length = 1000)
     private String notes;
 

@@ -1,7 +1,9 @@
 package si.plaan.repository;
 
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -9,6 +11,7 @@ import si.plaan.entity.MaintenanceWorkOrder;
 import si.plaan.entity.MaintenanceWorkOrderStatus;
 import si.plaan.entity.MaintenanceWorkOrderType;
 
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -18,6 +21,12 @@ public interface MaintenanceWorkOrderRepository
         extends JpaRepository<MaintenanceWorkOrder, Long>, JpaSpecificationExecutor<MaintenanceWorkOrder> {
 
     Optional<MaintenanceWorkOrder> findByIdAndOrganizationId(Long id, Long organizationId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select wo from MaintenanceWorkOrder wo where wo.id = :id and wo.organization.id = :orgId")
+    Optional<MaintenanceWorkOrder> findForUpdate(@Param("id") Long id, @Param("orgId") Long orgId);
+
+    boolean existsByMaintenancePlanIdAndScheduledDueDate(Long maintenancePlanId, LocalDate scheduledDueDate);
 
     boolean existsByOrganizationIdAndWorkOrderNumberIgnoreCase(Long organizationId, String workOrderNumber);
 

@@ -12,19 +12,22 @@ import java.math.BigDecimal;
 @AllArgsConstructor
 @Entity
 @Table(name = "sales_invoice_items")
-public class SalesInvoiceItem extends BaseEntity {
+public class SalesInvoiceItem extends TaxableLineEntity {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "sales_invoice_id", nullable = false)
     private SalesInvoice salesInvoice;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "dispatch_order_item_id", nullable = false)
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "dispatch_order_item_id")
     private DispatchOrderItem dispatchOrderItem;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "item_id", nullable = false)
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "item_id")
     private Item item;
+
+    @Column(length = 255)
+    private String description;
 
     @Column(name = "unit_of_measure", nullable = false, length = 30)
     private String unitOfMeasure;

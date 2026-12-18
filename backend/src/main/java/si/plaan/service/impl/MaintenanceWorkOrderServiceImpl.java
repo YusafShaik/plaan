@@ -23,11 +23,16 @@ import si.plaan.repository.MaintenancePlanRepository;
 import si.plaan.repository.MaintenanceWorkOrderRepository;
 import si.plaan.repository.OrganizationRepository;
 import si.plaan.service.MaintenanceWorkOrderService;
+import si.plaan.service.OrganizationConfigService;
 
+import java.time.DateTimeException;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
@@ -50,6 +55,7 @@ public class MaintenanceWorkOrderServiceImpl implements MaintenanceWorkOrderServ
     private final MaintenancePlanRepository maintenancePlanRepository;
     private final EquipmentRepository equipmentRepository;
     private final OrganizationRepository organizationRepository;
+    private final OrganizationConfigService organizationConfigService;
 
     @Override
     @Transactional(readOnly = true)
@@ -141,6 +147,43 @@ public class MaintenanceWorkOrderServiceImpl implements MaintenanceWorkOrderServ
     @Override
     @Transactional
     public MaintenanceWorkOrderResponse create(Long orgId, CreateMaintenanceWorkOrderRequest request) {
+        return create(orgId, request, null);
+    }
+
+    @Override
+    @Transactional
+    public void schedulePreventiveWorkOrder(Long planId, Instant now, int leadDays) {
+        MaintenancePlan plan = maintenancePlanRepository.findForScheduling(planId).orElse(null);
+        if (plan == null || plan.getStatus() != MaintenancePlanStatus.ACTIVE || plan.getNextDueDate() == null
+                || plan.getEquipment().getRecordStatus() != EquipmentRecordStatus.ACTIVE) return;
+
+        Organization org = plan.getOrganization();
+        Long orgId = org.getId();
+        LocalDate due = plan.getNextDueDate();
+        if (!org.isActive() || !organizationConfigService.isModuleEnabled(orgId, "MAINTENANCE")
+                || due.isAfter(LocalDate.ofInstant(now, maintenanceZone(org)).plusDays(leadDays))
+                || workOrderRepository.existsByMaintenancePlanIdAndScheduledDueDate(planId, due)
+                || workOrderRepository.existsByOrganizationIdAndMaintenancePlanIdAndStatusIn(orgId, planId, UNRESOLVED)) {
+            return;
+        }
+
+        String number = "MWO-PM-" + planId + "-" + due;
+        create(orgId, new CreateMaintenanceWorkOrderRequest(number, due, MaintenanceWorkOrderType.PREVENTIVE,
+                plan.getEquipment().getId(), planId, null, null, null, null, null, null), due);
+    }
+
+    private ZoneId maintenanceZone(Organization org) {
+        if (org.getTimeZone() != null) {
+            try {
+                return ZoneId.of(org.getTimeZone());
+            } catch (DateTimeException ex) {
+                log.warn("Invalid maintenance time zone for organization {}. Using UTC.", org.getId());
+            }
+        }
+        return ZoneOffset.UTC;
+    }
+
+    private MaintenanceWorkOrderResponse create(Long orgId, CreateMaintenanceWorkOrderRequest request, LocalDate scheduledDueDate) {
         Organization org = organizationRepository.findById(orgId)
                 .orElseThrow(() -> new ResourceNotFoundException("Organization not found with id: " + orgId));
 
@@ -207,6 +250,7 @@ public class MaintenanceWorkOrderServiceImpl implements MaintenanceWorkOrderServ
                 .organization(org)
                 .workOrderNumber(resolveNumber(orgId, request.workOrderNumber()))
                 .workOrderDate(workOrderDate)
+                .scheduledDueDate(scheduledDueDate)
                 .maintenanceType(request.maintenanceType())
                 .status(MaintenanceWorkOrderStatus.OPEN)
                 .priority(request.priority() != null ? request.priority() : MaintenanceWorkOrderPriority.MEDIUM)
@@ -270,7 +314,8 @@ public class MaintenanceWorkOrderServiceImpl implements MaintenanceWorkOrderServ
     @Transactional
     public MaintenanceWorkOrderResponse complete(Long orgId, Long id, CompleteMaintenanceWorkOrderRequest request) {
         requireOrg(orgId);
-        MaintenanceWorkOrder wo = requireWorkOrder(orgId, id);
+        MaintenanceWorkOrder wo = workOrderRepository.findForUpdate(id, orgId)
+                .orElseThrow(() -> new ResourceNotFoundException("Maintenance work order not found with id: " + id));
         if (wo.getStatus() != MaintenanceWorkOrderStatus.IN_PROGRESS) {
             throw new IllegalStateException("Only in-progress work orders can be completed");
         }
@@ -324,7 +369,7 @@ public class MaintenanceWorkOrderServiceImpl implements MaintenanceWorkOrderServ
         if (wo.getMaintenanceType() == MaintenanceWorkOrderType.PREVENTIVE
                 && Boolean.TRUE.equals(request.machineOperational())
                 && wo.getMaintenancePlan() != null) {
-            MaintenancePlan plan = wo.getMaintenancePlan();
+            MaintenancePlan plan = requirePlan(orgId, wo.getMaintenancePlan().getId());
             LocalDate completionDate = request.completionDate();
             plan.setLastCompletedDate(completionDate);
             plan.setNextDueDate(completionDate.plusDays(plan.getFrequencyDays()));
@@ -392,7 +437,7 @@ public class MaintenanceWorkOrderServiceImpl implements MaintenanceWorkOrderServ
     }
 
     private MaintenancePlan requirePlan(Long orgId, Long planId) {
-        return maintenancePlanRepository.findByIdAndOrganizationId(planId, orgId)
+        return maintenancePlanRepository.findForUpdate(planId, orgId)
                 .orElseThrow(() -> new ResourceNotFoundException("Maintenance plan not found with id: " + planId));
     }
 
@@ -457,6 +502,9 @@ public class MaintenanceWorkOrderServiceImpl implements MaintenanceWorkOrderServ
                 wo.getMachineOperational(),
                 wo.getDurationMinutes(),
                 wo.getDowntimeMinutes(),
+                wo.getScheduledDueDate(),
+                wo.getSparesCost(),
+                wo.getTotalMaintenanceCost(),
                 wo.getCreatedAt(),
                 wo.getUpdatedAt()
         );

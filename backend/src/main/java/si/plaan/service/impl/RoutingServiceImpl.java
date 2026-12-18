@@ -127,6 +127,7 @@ public class RoutingServiceImpl implements RoutingService {
                 .routingCode(code)
                 .product(product)
                 .status(target)
+                .enforceSequence(request.enforceSequence())
                 .notes(blankToNull(request.notes()))
                 .operations(new ArrayList<>())
                 .build();
@@ -158,6 +159,7 @@ public class RoutingServiceImpl implements RoutingService {
         routing.setProduct(product);
         routing.setNotes(blankToNull(request.notes()));
         routing.setStatus(target);
+        routing.setEnforceSequence(request.enforceSequence());
         routing.getOperations().clear();
         attachOperations(orgId, routing, ops);
         return mapDetail(routingRepository.save(routing));
@@ -244,6 +246,7 @@ public class RoutingServiceImpl implements RoutingService {
                     .operationName(name)
                     .workCenter(wc)
                     .standardMinutes(mins)
+                    .ipqcRequired(Boolean.TRUE.equals(req.ipqcRequired()))
                     .notes(blankToNull(req.notes()))
                     .build();
             routing.getOperations().add(op);
@@ -273,6 +276,7 @@ public class RoutingServiceImpl implements RoutingService {
                 r.getProduct().getItemCode(),
                 r.getProduct().getName(),
                 r.getStatus(),
+                r.isEnforceSequence(),
                 r.getNotes(),
                 r.getOperations() != null ? r.getOperations().size() : 0,
                 r.getCreatedAt(),
@@ -292,6 +296,7 @@ public class RoutingServiceImpl implements RoutingService {
                         op.getWorkCenter().getCode(),
                         op.getWorkCenter().getName(),
                         op.getStandardMinutes(),
+                        op.isIpqcRequired(),
                         op.getNotes()
                 ))
                 .toList();
@@ -302,6 +307,7 @@ public class RoutingServiceImpl implements RoutingService {
                 r.getProduct().getItemCode(),
                 r.getProduct().getName(),
                 r.getStatus(),
+                r.isEnforceSequence(),
                 r.getNotes(),
                 ops.size(),
                 r.getCreatedAt(),

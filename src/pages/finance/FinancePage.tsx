@@ -13,6 +13,8 @@ import { CustomerReceiptsPage } from './CustomerReceiptsPage'
 import { ExpensesPage } from './ExpensesPage'
 import { CustomerCreditPage } from './CustomerCreditPage'
 import { SalesCreditNotesPage } from './SalesCreditNotesPage'
+import { AccountingPage } from './AccountingPage'
+import { GstReturnsPage } from './GstReturnsPage'
 
 export type FinanceTab =
   | 'purchase-invoices'
@@ -22,6 +24,8 @@ export type FinanceTab =
   | 'credit-notes'
   | 'expenses'
   | 'customer-credit'
+  | 'accounting'
+  | 'gst-returns'
 
 const TABS = [
   { id: 'purchase-invoices', label: 'Purchase invoices' },
@@ -31,6 +35,8 @@ const TABS = [
   { id: 'credit-notes', label: 'Credit notes' },
   { id: 'expenses', label: 'Expenses' },
   { id: 'customer-credit', label: 'Customer credit' },
+  { id: 'accounting', label: 'General ledger' },
+  { id: 'gst-returns', label: 'GST returns' },
 ]
 
 const FINANCE_SECTIONS = new Set<FinanceTab>([
@@ -41,6 +47,8 @@ const FINANCE_SECTIONS = new Set<FinanceTab>([
   'credit-notes',
   'expenses',
   'customer-credit',
+  'accounting',
+  'gst-returns',
 ])
 
 const TAB_KEY = 'plaan_tab_finance'
@@ -87,6 +95,7 @@ export function FinancePage({
   const [isExpenseOpen, setIsExpenseOpen] = useState(
     () => intent?.action === 'create' && intent?.section === 'expenses'
   )
+  const [isJournalModalOpen, setIsJournalModalOpen] = useState(false)
   const [isManageCategoriesOpen, setIsManageCategoriesOpen] = useState(false)
 
   useEffect(() => {
@@ -172,6 +181,12 @@ export function FinancePage({
                   New expense
                 </Button>
               )}
+              {activeTab === 'accounting' && (
+                <Button variant="primary" size="sm" onClick={() => setIsJournalModalOpen(true)}>
+                  <Plus className="h-3.5 w-3.5" />
+                  Manual journal
+                </Button>
+              )}
             </>
           }
         />
@@ -223,6 +238,13 @@ export function FinancePage({
           />
         )}
         {activeTab === 'customer-credit' && <CustomerCreditPage />}
+        {activeTab === 'accounting' && (
+          <AccountingPage
+            isJournalModalOpen={isJournalModalOpen}
+            setIsJournalModalOpen={setIsJournalModalOpen}
+          />
+        )}
+        {activeTab === 'gst-returns' && <GstReturnsPage />}
       </div>
     </ContentCanvas>
   )

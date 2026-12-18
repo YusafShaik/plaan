@@ -37,6 +37,14 @@ public class SubcontractOrderOutput extends BaseEntity {
     @Column(name = "received_quantity", precision = 12, scale = 3)
     private BigDecimal receivedQuantity;
 
+    @Builder.Default
+    @Column(name = "rejected_quantity", nullable = false, precision = 12, scale = 3)
+    private BigDecimal rejectedQuantity = BigDecimal.ZERO;
+
+    @Builder.Default
+    @Column(name = "scrap_quantity", nullable = false, precision = 12, scale = 3)
+    private BigDecimal scrapQuantity = BigDecimal.ZERO;
+
     @Column(name = "unit_of_measure", nullable = false, length = 30)
     private String unitOfMeasure;
 }

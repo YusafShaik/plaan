@@ -10,7 +10,11 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import si.plaan.dto.request.CloseProductionOrderRequest;
+import si.plaan.dto.request.CompleteOperationRequest;
+import si.plaan.dto.request.CompleteProductionOrderRequest;
+import si.plaan.dto.request.CreateMtoProductionOrderRequest;
 import si.plaan.dto.request.CreateProductionOrderRequest;
+import si.plaan.dto.request.StartOperationRequest;
 import si.plaan.dto.request.UpdateProductionOrderRequest;
 import si.plaan.dto.response.MaterialAvailabilityItemResponse;
 import si.plaan.dto.response.MaterialReconciliationItemResponse;
@@ -24,6 +28,8 @@ import si.plaan.dto.response.ProductionOrderResponse;
 import si.plaan.entity.Bom;
 import si.plaan.entity.BomItem;
 import si.plaan.entity.BomStatus;
+import si.plaan.entity.InProcessInspection;
+import si.plaan.entity.IpqcDisposition;
 import si.plaan.entity.Item;
 import si.plaan.entity.MaterialConsumptionStatus;
 import si.plaan.entity.MaterialIssueStatus;
@@ -38,6 +44,11 @@ import si.plaan.entity.ProductionReceiptStatus;
 import si.plaan.entity.Routing;
 import si.plaan.entity.RoutingOperation;
 import si.plaan.entity.RoutingStatus;
+import si.plaan.entity.SalesOrder;
+import si.plaan.entity.SalesOrderItem;
+import si.plaan.entity.SalesOrderStatus;
+import si.plaan.entity.StockReservationRefType;
+import si.plaan.entity.User;
 import si.plaan.entity.Warehouse;
 import si.plaan.exception.ResourceNotFoundException;
 import si.plaan.dto.response.MaterialTransactionResponse;
@@ -48,20 +59,27 @@ import si.plaan.entity.MaterialIssueItem;
 import si.plaan.entity.MaterialReturn;
 import si.plaan.entity.MaterialReturnItem;
 import si.plaan.repository.BomRepository;
+import si.plaan.repository.InProcessInspectionRepository;
 import si.plaan.repository.ItemRepository;
 import si.plaan.repository.MaterialConsumptionRepository;
 import si.plaan.repository.MaterialIssueRepository;
 import si.plaan.repository.MaterialReturnRepository;
+import si.plaan.repository.OrganizationConfigRepository;
+import si.plaan.repository.OrganizationRepository;
 import si.plaan.repository.ProductionOrderOperationRepository;
 import si.plaan.repository.ProductionReceiptRepository;
-import si.plaan.repository.OrganizationRepository;
 import si.plaan.repository.ProductionOrderRepository;
 import si.plaan.repository.RoutingRepository;
+import si.plaan.repository.SalesOrderRepository;
 import si.plaan.repository.StockMovementRepository;
+import si.plaan.repository.UserRepository;
 import si.plaan.repository.WarehouseRepository;
 import si.plaan.service.FinishedGoodsInspectionService;
+import si.plaan.service.BomService;
+import si.plaan.service.ProductionJobCostingService;
 import si.plaan.service.ProductionOrderService;
 import si.plaan.service.StockAvailabilityService;
+import si.plaan.service.StockReservationService;
 import si.plaan.util.LinearPdfBuilder;
 
 import java.math.BigDecimal;
@@ -83,18 +101,26 @@ public class ProductionOrderServiceImpl implements ProductionOrderService {
 
     private final ProductionOrderRepository productionOrderRepository;
     private final BomRepository bomRepository;
+    private final BomService bomService;
     private final ItemRepository itemRepository;
     private final WarehouseRepository warehouseRepository;
     private final OrganizationRepository organizationRepository;
+    private final OrganizationConfigRepository orgConfigRepository;
+    private final UserRepository userRepository;
     private final RoutingRepository routingRepository;
+    private final InProcessInspectionRepository inProcessInspectionRepository;
+    private final SalesOrderRepository salesOrderRepository;
     private final ProductionOrderOperationRepository productionOrderOperationRepository;
     private final StockMovementRepository stockMovementRepository;
     private final StockAvailabilityService stockAvailabilityService;
+    private final StockReservationService stockReservationService;
     private final MaterialIssueRepository materialIssueRepository;
     private final MaterialConsumptionRepository materialConsumptionRepository;
     private final MaterialReturnRepository materialReturnRepository;
     private final ProductionReceiptRepository productionReceiptRepository;
     private final FinishedGoodsInspectionService finishedGoodsInspectionService;
+    private final ProductionJobCostingService productionJobCostingService;
+    private final si.plaan.service.AuditLogService auditLogService;
 
     @Override
     @Transactional(readOnly = true)
@@ -169,8 +195,12 @@ public class ProductionOrderServiceImpl implements ProductionOrderService {
         List<MaterialAvailabilityItemResponse> items = new ArrayList<>();
 
         for (ProductionOrderItem item : order.getItems()) {
-            BigDecimal onHand = stockAvailabilityService.getAvailable(
-                    orgId, item.getMaterial().getId(), sourceWarehouseId
+            BigDecimal physicalOnHand = stockAvailabilityService.getOnHand(orgId, item.getMaterial().getId(), sourceWarehouseId);
+            BigDecimal reserved = stockAvailabilityService.getReserved(orgId, item.getMaterial().getId(), sourceWarehouseId);
+            BigDecimal netAvailable = stockAvailabilityService.getAvailable(orgId, item.getMaterial().getId(), sourceWarehouseId);
+            BigDecimal onHand = stockAvailabilityService.getAvailableExcludingReference(
+                    orgId, item.getMaterial().getId(), sourceWarehouseId,
+                    StockReservationRefType.PRODUCTION_ORDER, order.getId()
             );
             if (onHand == null) {
                 onHand = BigDecimal.ZERO;
@@ -215,6 +245,9 @@ public class ProductionOrderServiceImpl implements ProductionOrderService {
                     .remainingQuantity(remaining)
                     .pendingQuantity(pending)
                     .onHandQuantity(onHand)
+                    .physicalOnHandQuantity(physicalOnHand)
+                    .reservedQuantity(reserved)
+                    .availableQuantity(netAvailable)
                     .shortageQuantity(shortage)
                     .availabilityStatus(status)
                     .unitOfMeasure(item.getUnitOfMeasure())
@@ -264,9 +297,10 @@ public class ProductionOrderServiceImpl implements ProductionOrderService {
             throw new IllegalArgumentException("Cannot create production order for inactive product: " + product.getName());
         }
 
-        Bom activeBom = bomRepository.findByOrganizationIdAndProductIdAndStatus(orgId, product.getId(), BomStatus.ACTIVE)
-                .orElseThrow(() -> new IllegalStateException("Product (" + product.getName()
-                        + ") does not have an active Bill of Materials. Only products with an active BOM can be manufactured."));
+        LocalDate effectiveDate = request.getPlannedStartDate() != null
+                ? request.getPlannedStartDate()
+                : (request.getOrderDate() != null ? request.getOrderDate() : LocalDate.now());
+        Bom activeBom = resolveBomForMo(orgId, product, request.getBomId(), effectiveDate);
 
         if (activeBom.getItems().isEmpty()) {
             throw new IllegalStateException("Active BOM (" + activeBom.getBomCode() + ") has no component materials defined.");
@@ -293,6 +327,20 @@ public class ProductionOrderServiceImpl implements ProductionOrderService {
             throw new IllegalArgumentException("Planned end date cannot precede planned start date.");
         }
 
+        SalesOrder linkedSo = null;
+        SalesOrderItem linkedSoItem = null;
+        if (request.getSalesOrderId() != null) {
+            linkedSo = salesOrderRepository.findByIdAndOrganizationId(request.getSalesOrderId(), orgId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Sales Order not found with id: " + request.getSalesOrderId()));
+            if (request.getSalesOrderItemId() != null) {
+                Long reqLineId = request.getSalesOrderItemId();
+                linkedSoItem = linkedSo.getItems().stream()
+                        .filter(li -> li.getId().equals(reqLineId))
+                        .findFirst()
+                        .orElseThrow(() -> new ResourceNotFoundException("Sales Order line not found with id: " + reqLineId));
+            }
+        }
+
         String orderNumber = request.getOrderNumber();
         if (orderNumber == null || orderNumber.trim().isEmpty() || orderNumber.startsWith("MO-...")) {
             orderNumber = getNextProductionOrderNumber(orgId);
@@ -314,6 +362,7 @@ public class ProductionOrderServiceImpl implements ProductionOrderService {
                 .product(product)
                 .bom(activeBom)
                 .bomCodeSnapshot(activeBom.getBomCode())
+                .bomRevisionSnapshot(activeBom.getRevision())
                 .bomOutputQuantitySnapshot(activeBom.getOutputQuantity())
                 .expectedYieldPercentSnapshot(activeBom.getExpectedYieldPercent() != null
                         ? activeBom.getExpectedYieldPercent()
@@ -324,6 +373,8 @@ public class ProductionOrderServiceImpl implements ProductionOrderService {
                 .plannedEndDate(request.getPlannedEndDate())
                 .sourceWarehouse(sourceWarehouse)
                 .finishedGoodsWarehouse(finishedGoodsWarehouse)
+                .salesOrder(linkedSo)
+                .salesOrderItem(linkedSoItem)
                 .status(targetStatus)
                 .notes(request.getNotes() != null ? request.getNotes().trim() : null)
                 .items(new ArrayList<>())
@@ -332,10 +383,72 @@ public class ProductionOrderServiceImpl implements ProductionOrderService {
 
         attachCalculatedRequirements(order, activeBom, request.getProductionQuantity());
         attachRoutingSnapshot(orgId, order, product);
+        productionJobCostingService.snapshotPlannedCosts(order);
 
         ProductionOrder saved = productionOrderRepository.save(order);
+        if (saved.getStatus() == ProductionOrderStatus.RELEASED) {
+            stockReservationService.reserveForProductionOrder(saved);
+        }
         log.info("Created Production Order {} with status {} for org {}", saved.getOrderNumber(), saved.getStatus(), orgId);
         return mapToResponse(saved, true);
+    }
+
+    @Override
+    @Transactional
+    public ProductionOrderResponse createLinkedMtoProductionOrder(
+            Long orgId,
+            Long salesOrderId,
+            Long salesOrderItemId,
+            CreateMtoProductionOrderRequest request
+    ) {
+        if (orgId == null) {
+            throw new AccessDeniedException("Organization context required");
+        }
+        SalesOrder so = salesOrderRepository.findByIdAndOrganizationId(salesOrderId, orgId)
+                .orElseThrow(() -> new ResourceNotFoundException("Sales Order not found with id: " + salesOrderId));
+        if (so.getStatus() != SalesOrderStatus.CONFIRMED && so.getStatus() != SalesOrderStatus.PARTIALLY_DISPATCHED) {
+            throw new IllegalStateException("Production orders can only be spawned from confirmed sales orders.");
+        }
+        SalesOrderItem line = so.getItems().stream()
+                .filter(it -> it.getId().equals(salesOrderItemId))
+                .findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException("Sales Order line not found with id: " + salesOrderItemId));
+
+        BigDecimal dispatched = line.getDispatchedQuantity() != null ? line.getDispatchedQuantity() : BigDecimal.ZERO;
+        BigDecimal netPending = line.getOrderedQuantity().subtract(dispatched).max(BigDecimal.ZERO);
+        BigDecimal qty = (request != null && request.productionQuantity() != null)
+                ? request.productionQuantity()
+                : netPending;
+        if (qty.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException("Production quantity must be greater than zero.");
+        }
+
+        Long fgWhId = (request != null && request.finishedGoodsWarehouseId() != null)
+                ? request.finishedGoodsWarehouseId()
+                : so.getDispatchWarehouse().getId();
+        Long srcWhId = (request != null && request.sourceWarehouseId() != null)
+                ? request.sourceWarehouseId()
+                : so.getDispatchWarehouse().getId();
+
+        CreateProductionOrderRequest createReq = CreateProductionOrderRequest.builder()
+                .orderDate(LocalDate.now())
+                .productId(line.getItem().getId())
+                .productionQuantity(qty)
+                .plannedStartDate(request != null ? request.plannedStartDate() : LocalDate.now())
+                .plannedEndDate(request != null && request.plannedEndDate() != null
+                        ? request.plannedEndDate()
+                        : so.getExpectedDeliveryDate())
+                .sourceWarehouseId(srcWhId)
+                .finishedGoodsWarehouseId(fgWhId)
+                .notes(request != null && request.notes() != null && !request.notes().isBlank()
+                        ? request.notes()
+                        : ("MTO for " + so.getOrderNumber() + " · " + so.getCustomer().getName()))
+                .releaseImmediately(request != null && Boolean.TRUE.equals(request.releaseImmediately()))
+                .salesOrderId(so.getId())
+                .salesOrderItemId(line.getId())
+                .build();
+
+        return createProductionOrder(orgId, createReq);
     }
 
     @Override
@@ -359,9 +472,10 @@ public class ProductionOrderServiceImpl implements ProductionOrderService {
             throw new IllegalArgumentException("Cannot update production order with inactive product: " + product.getName());
         }
 
-        Bom activeBom = bomRepository.findByOrganizationIdAndProductIdAndStatus(orgId, product.getId(), BomStatus.ACTIVE)
-                .orElseThrow(() -> new IllegalStateException("Product (" + product.getName()
-                        + ") does not have an active Bill of Materials."));
+        LocalDate effectiveDate = request.getPlannedStartDate() != null
+                ? request.getPlannedStartDate()
+                : (request.getOrderDate() != null ? request.getOrderDate() : LocalDate.now());
+        Bom activeBom = resolveBomForMo(orgId, product, request.getBomId(), effectiveDate);
 
         if (request.getProductionQuantity() == null || request.getProductionQuantity().compareTo(BigDecimal.ZERO) <= 0) {
             throw new IllegalArgumentException("Production quantity must be greater than zero.");
@@ -388,6 +502,7 @@ public class ProductionOrderServiceImpl implements ProductionOrderService {
         order.setProduct(product);
         order.setBom(activeBom);
         order.setBomCodeSnapshot(activeBom.getBomCode());
+        order.setBomRevisionSnapshot(activeBom.getRevision());
         order.setBomOutputQuantitySnapshot(activeBom.getOutputQuantity());
         order.setExpectedYieldPercentSnapshot(activeBom.getExpectedYieldPercent() != null
                 ? activeBom.getExpectedYieldPercent()
@@ -412,8 +527,12 @@ public class ProductionOrderServiceImpl implements ProductionOrderService {
             order.getOperations().clear();
         }
         attachRoutingSnapshot(orgId, order, product);
+        productionJobCostingService.snapshotPlannedCosts(order);
 
         ProductionOrder saved = productionOrderRepository.save(order);
+        if (saved.getStatus() == ProductionOrderStatus.RELEASED) {
+            stockReservationService.reserveForProductionOrder(saved);
+        }
         log.info("Updated Production Order {} for org {}", saved.getOrderNumber(), orgId);
         return mapToResponse(saved, true);
     }
@@ -442,8 +561,14 @@ public class ProductionOrderServiceImpl implements ProductionOrderService {
             order.setBomOutputQuantitySnapshot(order.getBom().getOutputQuantity());
         }
 
+        ProductionOrderStatus prevStatus = order.getStatus();
         order.setStatus(ProductionOrderStatus.RELEASED);
+        productionJobCostingService.snapshotPlannedCosts(order);
         ProductionOrder saved = productionOrderRepository.save(order);
+        stockReservationService.reserveForProductionOrder(saved);
+        auditLogService.record(orgId, "MANUFACTURING", "PRODUCTION_ORDER", saved.getId(), saved.getOrderNumber(),
+                "RELEASE", "Released Production Order " + saved.getOrderNumber(),
+                Map.of("status", prevStatus.name()), Map.of("status", saved.getStatus().name()));
         log.info("Released Production Order {} for org {}", saved.getOrderNumber(), orgId);
         return mapToResponse(saved, true);
     }
@@ -472,8 +597,13 @@ public class ProductionOrderServiceImpl implements ProductionOrderService {
             throw new IllegalStateException("Production order with posted material or receipt transactions, or in completed/closed status cannot be cancelled.");
         }
 
+        ProductionOrderStatus prevStatus = order.getStatus();
         order.setStatus(ProductionOrderStatus.CANCELLED);
         ProductionOrder saved = productionOrderRepository.save(order);
+        stockReservationService.releaseReservations(orgId, StockReservationRefType.PRODUCTION_ORDER, saved.getId());
+        auditLogService.record(orgId, "MANUFACTURING", "PRODUCTION_ORDER", saved.getId(), saved.getOrderNumber(),
+                "CANCEL", "Cancelled Production Order " + saved.getOrderNumber(),
+                Map.of("status", prevStatus.name()), Map.of("status", saved.getStatus().name()));
         log.info("Cancelled Production Order {} for org {}", saved.getOrderNumber(), orgId);
         return mapToResponse(saved, true);
     }
@@ -492,6 +622,9 @@ public class ProductionOrderServiceImpl implements ProductionOrderService {
             throw new IllegalStateException("Only draft production orders can be deleted. Released or cancelled orders must be preserved for audit history.");
         }
 
+        auditLogService.record(orgId, "MANUFACTURING", "PRODUCTION_ORDER", order.getId(), order.getOrderNumber(),
+                "DELETE", "Deleted draft Production Order " + order.getOrderNumber(),
+                Map.of("status", order.getStatus().name()), null);
         productionOrderRepository.delete(order);
         log.info("Deleted draft Production Order {} for org {}", order.getOrderNumber(), orgId);
     }
@@ -506,7 +639,7 @@ public class ProductionOrderServiceImpl implements ProductionOrderService {
         Item product = itemRepository.findByIdAndOrganizationId(productId, orgId)
                 .orElseThrow(() -> new ResourceNotFoundException("Product not found with id: " + productId));
 
-        Bom activeBom = bomRepository.findByOrganizationIdAndProductIdAndStatus(orgId, product.getId(), BomStatus.ACTIVE)
+        Bom activeBom = Optional.ofNullable(bomService.resolveEffectiveBomEntity(orgId, product.getId(), LocalDate.now()))
                 .orElseThrow(() -> new IllegalStateException("Product (" + product.getName()
                         + ") does not have an active Bill of Materials."));
 
@@ -520,7 +653,7 @@ public class ProductionOrderServiceImpl implements ProductionOrderService {
 
         // Multi-level: explode nested active BOMs into leaf materials
         Map<Long, ExplodedMaterial> exploded = explodeBomToLeaves(
-                orgId, activeBom, prodQty, new java.util.HashSet<>());
+                orgId, activeBom, prodQty, null, new java.util.HashMap<>(), new java.util.HashSet<>());
 
         List<ProductionOrderItemResponse> items = exploded.values().stream()
                 .map(leaf -> {
@@ -638,6 +771,17 @@ public class ProductionOrderServiceImpl implements ProductionOrderService {
     @Override
     @Transactional
     public ProductionOrderResponse completeProductionOrder(Long orgId, Long id, String userEmail) {
+        return completeProductionOrder(orgId, id, null, userEmail);
+    }
+
+    @Override
+    @Transactional
+    public ProductionOrderResponse completeProductionOrder(
+            Long orgId,
+            Long id,
+            CompleteProductionOrderRequest request,
+            String userEmail
+    ) {
         if (orgId == null) {
             throw new AccessDeniedException("Organization context required");
         }
@@ -649,17 +793,53 @@ public class ProductionOrderServiceImpl implements ProductionOrderService {
             throw new IllegalStateException("Production order can only be completed from In Progress status. Current status: " + order.getStatus());
         }
 
-        // 1. Entire planned quantity must be received
-        if (order.getPendingProductionQuantity().compareTo(BigDecimal.ZERO) > 0) {
-            throw new IllegalStateException(String.format(
-                    "Cannot complete production: entire planned quantity must be received first. Planned: %s %s, Received: %s %s, Pending: %s %s.",
-                    order.getProductionQuantity().stripTrailingZeros().toPlainString(), order.getUnitOfMeasure(),
-                    order.getReceivedQuantity().stripTrailingZeros().toPlainString(), order.getUnitOfMeasure(),
-                    order.getPendingProductionQuantity().stripTrailingZeros().toPlainString(), order.getUnitOfMeasure()
-            ));
+        boolean shortClose = request != null && Boolean.TRUE.equals(request.shortClose());
+        boolean overrideOps = request != null && (Boolean.TRUE.equals(request.overrideIncompleteOperations()) || shortClose);
+
+        // 1. Validate all routing operations completed unless explicitly overridden/short-closed
+        long pendingOps = order.getOperations() != null
+                ? order.getOperations().stream()
+                        .filter(op -> op.getStatus() != ProductionOrderOperationStatus.COMPLETED)
+                        .count()
+                : 0L;
+        if (pendingOps > 0 && !overrideOps) {
+            throw new IllegalStateException("Cannot complete production: " + pendingOps
+                    + " routing operation(s) are still pending. Complete all operations or short-close.");
         }
 
-        // 2. Resolve or delete pending draft issues and receipts before completion
+        // 2. Validate planned quantity received or handle short-close with scrap recording
+        BigDecimal pending = order.getPendingProductionQuantity();
+        if (pending.compareTo(BigDecimal.ZERO) > 0) {
+            if (!shortClose) {
+                throw new IllegalStateException(String.format(
+                        "Cannot complete production: entire planned quantity must be received first. Planned: %s %s, Received: %s %s, Pending: %s %s.",
+                        order.getProductionQuantity().stripTrailingZeros().toPlainString(), order.getUnitOfMeasure(),
+                        order.getReceivedQuantity().stripTrailingZeros().toPlainString(), order.getUnitOfMeasure(),
+                        pending.stripTrailingZeros().toPlainString(), order.getUnitOfMeasure()
+                ));
+            }
+            BigDecimal scrapQty = request.scrapQuantity();
+            String scrapReason = request.scrapReason();
+            if (scrapQty == null || scrapQty.compareTo(BigDecimal.ZERO) <= 0) {
+                throw new IllegalArgumentException("Scrap quantity greater than zero is required to short-close a production order.");
+            }
+            if (scrapReason == null || scrapReason.isBlank()) {
+                throw new IllegalArgumentException("Scrap reason is required to short-close a production order.");
+            }
+            if (order.getReceivedQuantity().add(scrapQty).compareTo(order.getProductionQuantity()) > 0) {
+                throw new IllegalArgumentException("Received quantity plus scrap quantity cannot exceed planned production quantity.");
+            }
+            order.setScrapQuantity(scrapQty.setScale(4, RoundingMode.HALF_UP));
+            order.setScrapReason(scrapReason.trim());
+            order.setShortClosed(true);
+        } else if (request != null && request.scrapQuantity() != null && request.scrapQuantity().compareTo(BigDecimal.ZERO) > 0) {
+            order.setScrapQuantity(request.scrapQuantity().setScale(4, RoundingMode.HALF_UP));
+            if (request.scrapReason() != null && !request.scrapReason().isBlank()) {
+                order.setScrapReason(request.scrapReason().trim());
+            }
+        }
+
+        // 3. Resolve or delete pending draft issues and receipts before completion
         boolean hasDraftIssues = materialIssueRepository.existsByOrganizationIdAndProductionOrderIdAndStatus(
                 orgId, id, MaterialIssueStatus.DRAFT
         );
@@ -673,9 +853,10 @@ public class ProductionOrderServiceImpl implements ProductionOrderService {
         order.setStatus(ProductionOrderStatus.COMPLETED);
         order.setCompletedDate(LocalDate.now());
         order.setCompletedBy(userEmail != null ? userEmail : "System");
-        ProductionOrder saved = productionOrderRepository.save(order);
+        ProductionOrder saved = productionJobCostingService.recalculateAndRevalueOrder(order);
 
-        log.info("Production order {} completed for org {} by {}", saved.getOrderNumber(), orgId, order.getCompletedBy());
+        log.info("Production order {} completed (shortClosed={}) for org {} by {}",
+                saved.getOrderNumber(), saved.isShortClosed(), orgId, order.getCompletedBy());
         return mapToResponse(saved);
     }
 
@@ -693,8 +874,8 @@ public class ProductionOrderServiceImpl implements ProductionOrderService {
             throw new IllegalStateException("Production order must be Completed before it can be closed. Current status: " + order.getStatus());
         }
 
-        // 1. All planned quantities received
-        if (order.getPendingProductionQuantity().compareTo(BigDecimal.ZERO) > 0) {
+        // 1. All planned quantities received (unless explicitly short-closed with scrap recorded)
+        if (!order.isShortClosed() && order.getPendingProductionQuantity().compareTo(BigDecimal.ZERO) > 0) {
             throw new IllegalStateException("Cannot close production order: all planned quantities must be received.");
         }
 
@@ -736,6 +917,7 @@ public class ProductionOrderServiceImpl implements ProductionOrderService {
                     pending));
         }
 
+        ProductionOrderStatus prevStatus = order.getStatus();
         order.setStatus(ProductionOrderStatus.CLOSED);
         order.setClosedDate(LocalDate.now());
         order.setClosedBy(userEmail != null ? userEmail : "System");
@@ -743,6 +925,10 @@ public class ProductionOrderServiceImpl implements ProductionOrderService {
             order.setClosureNotes(request.getClosureNotes().trim());
         }
         ProductionOrder saved = productionOrderRepository.save(order);
+        stockReservationService.releaseReservations(orgId, StockReservationRefType.PRODUCTION_ORDER, saved.getId());
+        auditLogService.record(orgId, "MANUFACTURING", "PRODUCTION_ORDER", saved.getId(), saved.getOrderNumber(),
+                "CLOSE", "Closed Production Order " + saved.getOrderNumber(),
+                Map.of("status", prevStatus.name()), Map.of("status", saved.getStatus().name()));
 
         log.info("Production order {} closed for org {} by {}", saved.getOrderNumber(), orgId, order.getClosedBy());
         return mapToResponse(saved);
@@ -826,8 +1012,9 @@ public class ProductionOrderServiceImpl implements ProductionOrderService {
                 : BigDecimal.ONE;
 
         Long orgId = order.getOrganization().getId();
+        Long sourceWarehouseId = order.getSourceWarehouse() != null ? order.getSourceWarehouse().getId() : null;
         Map<Long, ExplodedMaterial> exploded = explodeBomToLeaves(
-                orgId, bom, productionQuantity, new java.util.HashSet<>());
+                orgId, bom, productionQuantity, sourceWarehouseId, new java.util.HashMap<>(), new java.util.HashSet<>());
 
         for (ExplodedMaterial leaf : exploded.values()) {
             BigDecimal bomQty = productionQuantity.compareTo(BigDecimal.ZERO) > 0
@@ -850,13 +1037,15 @@ public class ProductionOrderServiceImpl implements ProductionOrderService {
     }
 
     /**
-     * Recursively expands components that themselves have an ACTIVE BOM into leaf materials.
-     * shortcut: no phantom/yield factors — upgrade when process recipes land (T3-5).
+     * Recursively expands components with ACTIVE BOMs into required materials, applying
+     * BOM yield factors and netting stocked sub-assemblies against available inventory.
      */
     private Map<Long, ExplodedMaterial> explodeBomToLeaves(
             Long orgId,
             Bom bom,
             BigDecimal outputNeeded,
+            Long sourceWarehouseId,
+            Map<Long, BigDecimal> remainingSubAssemblyStock,
             java.util.Set<Long> visitedProducts) {
         Map<Long, ExplodedMaterial> acc = new java.util.LinkedHashMap<>();
         if (bom.getProduct() != null && !visitedProducts.add(bom.getProduct().getId())) {
@@ -868,30 +1057,64 @@ public class ProductionOrderServiceImpl implements ProductionOrderService {
                 ? bom.getOutputQuantity()
                 : BigDecimal.ONE;
 
+        BigDecimal yieldPct = bom.getExpectedYieldPercent() != null
+                ? bom.getExpectedYieldPercent()
+                : new BigDecimal("100.00");
+        if (yieldPct.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException(
+                    "Expected yield percent must be greater than zero for BOM " + bom.getBomCode());
+        }
+        BigDecimal effectiveOutput = outputNeeded.multiply(new BigDecimal("100"))
+                .divide(yieldPct, 8, RoundingMode.HALF_UP);
+
         for (BomItem bomItem : bom.getItems()) {
-            BigDecimal need = outputNeeded.divide(bomOut, 6, RoundingMode.HALF_UP)
+            BigDecimal need = effectiveOutput.divide(bomOut, 8, RoundingMode.HALF_UP)
                     .multiply(bomItem.getQuantity())
                     .setScale(4, RoundingMode.HALF_UP);
             Item material = bomItem.getMaterial();
+            String uom = bomItem.getUnitOfMeasure() != null
+                    ? bomItem.getUnitOfMeasure()
+                    : material.getUnitOfMeasure();
 
-            Optional<Bom> childBom = bomRepository.findByOrganizationIdAndProductIdAndStatus(
-                    orgId, material.getId(), BomStatus.ACTIVE);
+            Optional<Bom> childBomOpt = Optional.ofNullable(
+                    bomService.resolveEffectiveBomEntity(orgId, material.getId(), LocalDate.now()));
 
-            if (childBom.isPresent()
-                    && childBom.get().getItems() != null
-                    && !childBom.get().getItems().isEmpty()) {
-                Map<Long, ExplodedMaterial> childLeaves = explodeBomToLeaves(
-                        orgId, childBom.get(), need, new java.util.HashSet<>(visitedProducts));
-                for (ExplodedMaterial leaf : childLeaves.values()) {
-                    mergeExploded(acc, leaf);
+            if (childBomOpt.isPresent()
+                    && childBomOpt.get().getItems() != null
+                    && !childBomOpt.get().getItems().isEmpty()) {
+                Bom childBom = childBomOpt.get();
+                BigDecimal toExplode = need;
+
+                // Stocked sub-assemblies consume available stock before exploding net shortfall; phantoms always explode fully.
+                if (!childBom.isPhantom()) {
+                    BigDecimal available = remainingSubAssemblyStock.computeIfAbsent(
+                            material.getId(),
+                            id -> sourceWarehouseId != null
+                                    ? stockAvailabilityService.getAvailable(orgId, id, sourceWarehouseId)
+                                    : stockAvailabilityService.getAvailableAcrossOrg(orgId, id)
+                    );
+                    BigDecimal fromStock = available.min(need).setScale(4, RoundingMode.HALF_UP);
+                    if (fromStock.compareTo(BigDecimal.ZERO) > 0) {
+                        remainingSubAssemblyStock.put(material.getId(), available.subtract(fromStock));
+                        mergeExploded(acc, new ExplodedMaterial(material, fromStock, uom));
+                        toExplode = need.subtract(fromStock).setScale(4, RoundingMode.HALF_UP);
+                    }
+                }
+
+                if (toExplode.compareTo(BigDecimal.ZERO) > 0) {
+                    Map<Long, ExplodedMaterial> childLeaves = explodeBomToLeaves(
+                            orgId,
+                            childBom,
+                            toExplode,
+                            sourceWarehouseId,
+                            remainingSubAssemblyStock,
+                            new java.util.HashSet<>(visitedProducts));
+                    for (ExplodedMaterial leaf : childLeaves.values()) {
+                        mergeExploded(acc, leaf);
+                    }
                 }
             } else {
-                mergeExploded(acc, new ExplodedMaterial(
-                        material,
-                        need,
-                        bomItem.getUnitOfMeasure() != null
-                                ? bomItem.getUnitOfMeasure()
-                                : material.getUnitOfMeasure()));
+                mergeExploded(acc, new ExplodedMaterial(material, need, uom));
             }
         }
         return acc;
@@ -924,6 +1147,9 @@ public class ProductionOrderServiceImpl implements ProductionOrderService {
 
         for (ProductionOrderItem it : order.getItems()) {
             BigDecimal onHand = null;
+            BigDecimal physicalOnHand = null;
+            BigDecimal reserved = null;
+            BigDecimal netAvailable = null;
             BigDecimal shortage = null;
             String status = null;
 
@@ -935,8 +1161,12 @@ public class ProductionOrderServiceImpl implements ProductionOrderService {
             BigDecimal pending = it.getPendingQuantity();
 
             if (calculateAvailability) {
-                BigDecimal currentStock = stockAvailabilityService.getAvailable(
-                        orgId, it.getMaterial().getId(), sourceWarehouseId
+                physicalOnHand = stockAvailabilityService.getOnHand(orgId, it.getMaterial().getId(), sourceWarehouseId);
+                reserved = stockAvailabilityService.getReserved(orgId, it.getMaterial().getId(), sourceWarehouseId);
+                netAvailable = stockAvailabilityService.getAvailable(orgId, it.getMaterial().getId(), sourceWarehouseId);
+                BigDecimal currentStock = stockAvailabilityService.getAvailableExcludingReference(
+                        orgId, it.getMaterial().getId(), sourceWarehouseId,
+                        StockReservationRefType.PRODUCTION_ORDER, order.getId()
                 );
                 onHand = currentStock != null ? currentStock : BigDecimal.ZERO;
                 BigDecimal rawShortage = pending.subtract(onHand);
@@ -969,6 +1199,9 @@ public class ProductionOrderServiceImpl implements ProductionOrderService {
                     .pendingQuantity(pending)
                     .unitOfMeasure(it.getUnitOfMeasure())
                     .onHandQuantity(onHand)
+                    .physicalOnHandQuantity(physicalOnHand)
+                    .reservedQuantity(reserved)
+                    .availableQuantity(netAvailable)
                     .shortageQuantity(shortage)
                     .availabilityStatus(status)
                     .build());
@@ -997,6 +1230,9 @@ public class ProductionOrderServiceImpl implements ProductionOrderService {
                 .productName(order.getProduct().getName())
                 .bomId(order.getBom() != null ? order.getBom().getId() : null)
                 .bomCode(bomCode)
+                .bomRevision(order.getBomRevisionSnapshot() != null
+                        ? order.getBomRevisionSnapshot()
+                        : (order.getBom() != null ? order.getBom().getRevision() : null))
                 .bomOutputQuantity(bomOutputQty)
                 .productionQuantity(order.getProductionQuantity())
                 .expectedYieldPercent(yieldPercent(order))
@@ -1019,11 +1255,24 @@ public class ProductionOrderServiceImpl implements ProductionOrderService {
                 .finishedGoodsWarehouseName(order.getFinishedGoodsWarehouse().getName())
                 .status(order.getStatus())
                 .notes(order.getNotes())
+                .salesOrderId(order.getSalesOrder() != null ? order.getSalesOrder().getId() : null)
+                .salesOrderNumber(order.getSalesOrder() != null ? order.getSalesOrder().getOrderNumber() : null)
+                .salesOrderItemId(order.getSalesOrderItem() != null ? order.getSalesOrderItem().getId() : null)
                 .completedDate(order.getCompletedDate())
                 .completedBy(order.getCompletedBy())
                 .closedDate(order.getClosedDate())
                 .closedBy(order.getClosedBy())
                 .closureNotes(order.getClosureNotes())
+                .plannedMaterialCost(order.getPlannedMaterialCost())
+                .actualMaterialCost(order.getActualMaterialCost())
+                .plannedLaborCost(order.getPlannedLaborCost())
+                .actualLaborCost(order.getActualLaborCost())
+                .overheadCost(order.getOverheadCost())
+                .totalActualCost(order.getTotalActualCost())
+                .unitManufacturedCost(order.getUnitManufacturedCost())
+                .scrapQuantity(order.getScrapQuantity())
+                .scrapReason(order.getScrapReason())
+                .shortClosed(order.isShortClosed())
                 .totalComponents(order.getItems().size())
                 .overallAvailability(overallAvailability)
                 .shortageCount(calculateAvailability ? shortageCount : 0)
@@ -1032,6 +1281,23 @@ public class ProductionOrderServiceImpl implements ProductionOrderService {
                 .items(itemResponses)
                 .operations(mapOperations(order))
                 .build();
+    }
+
+    private Bom resolveBomForMo(Long orgId, Item product, Long requestedBomId, LocalDate effectiveDate) {
+        if (requestedBomId != null) {
+            Bom chosen = bomRepository.findByIdAndOrganizationId(requestedBomId, orgId)
+                    .orElseThrow(() -> new ResourceNotFoundException("BOM not found with id: " + requestedBomId));
+            if (!chosen.getProduct().getId().equals(product.getId())) {
+                throw new IllegalArgumentException("Selected BOM does not belong to product: " + product.getName());
+            }
+            if (chosen.getStatus() != BomStatus.ACTIVE) {
+                throw new IllegalStateException("Selected BOM (" + chosen.getBomCode() + ") must be ACTIVE.");
+            }
+            return chosen;
+        }
+        return Optional.ofNullable(bomService.resolveEffectiveBomEntity(orgId, product.getId(), effectiveDate))
+                .orElseThrow(() -> new IllegalStateException("Product (" + product.getName()
+                        + ") does not have an active Bill of Materials. Only products with an active BOM can be manufactured."));
     }
 
     private static BigDecimal yieldPercent(ProductionOrder order) {
@@ -1059,6 +1325,15 @@ public class ProductionOrderServiceImpl implements ProductionOrderService {
         if (order.getOperations() == null || order.getOperations().isEmpty()) {
             return List.of();
         }
+        Map<Long, IpqcDisposition> latestIpqcByOp = order.getId() != null
+                ? inProcessInspectionRepository.findByProductionOrderIdOrderByIdAsc(order.getId()).stream()
+                        .filter(i -> i.getOperation() != null)
+                        .collect(Collectors.toMap(
+                                i -> i.getOperation().getId(),
+                                InProcessInspection::getDisposition,
+                                (prev, next) -> next
+                        ))
+                : Map.of();
         return order.getOperations().stream()
                 .sorted(Comparator.comparingInt(ProductionOrderOperation::getSequenceNo))
                 .map(op -> new ProductionOrderOperationResponse(
@@ -1069,8 +1344,21 @@ public class ProductionOrderServiceImpl implements ProductionOrderService {
                         op.getWorkCenterName(),
                         op.getStandardMinutes(),
                         op.getStatus(),
+                        op.isEnforceSequence(),
+                        op.isIpqcRequired(),
+                        op.getId() != null ? latestIpqcByOp.get(op.getId()) : null,
+                        op.getStartedAt(),
+                        op.getPausedAt(),
+                        op.getAccumulatedMinutes(),
+                        op.getSetupMinutes(),
+                        op.getActualMinutes(),
+                        op.getScrapQty(),
+                        op.getOperatorId(),
+                        op.getOperatorName(),
                         op.getCompletedAt(),
-                        op.getCompletedBy()
+                        op.getCompletedBy(),
+                        op.getScheduledStartAt(),
+                        op.getScheduledEndAt()
                 ))
                 .toList();
     }
@@ -1081,6 +1369,7 @@ public class ProductionOrderServiceImpl implements ProductionOrderService {
         if (routing.isEmpty()) {
             return;
         }
+        boolean routingSeq = routing.get().isEnforceSequence();
         BigDecimal qty = order.getProductionQuantity() != null ? order.getProductionQuantity() : BigDecimal.ONE;
         for (RoutingOperation ro : routing.get().getOperations()) {
             BigDecimal std = ro.getStandardMinutes() != null ? ro.getStandardMinutes() : BigDecimal.ZERO;
@@ -1093,6 +1382,8 @@ public class ProductionOrderServiceImpl implements ProductionOrderService {
                     .workCenterName(ro.getWorkCenter().getName())
                     .standardMinutes(scaled)
                     .status(ProductionOrderOperationStatus.PENDING)
+                    .enforceSequence(routingSeq)
+                    .ipqcRequired(ro.isIpqcRequired())
                     .build();
             order.getOperations().add(op);
         }
@@ -1100,8 +1391,123 @@ public class ProductionOrderServiceImpl implements ProductionOrderService {
 
     @Override
     @Transactional
+    public ProductionOrderResponse startOperation(
+            Long orgId, Long orderId, Long operationId, StartOperationRequest request, String userEmail) {
+        ProductionOrder order = requireExecutableOrderForOps(orgId, orderId);
+        ProductionOrderOperation op = findOperation(orgId, orderId, operationId);
+        if (op.getStatus() == ProductionOrderOperationStatus.COMPLETED) {
+            throw new IllegalStateException("Operation " + op.getOperationName() + " is already completed.");
+        }
+        if (op.getStatus() == ProductionOrderOperationStatus.IN_PROGRESS) {
+            return mapToResponse(order, true);
+        }
+        assertSequenceGateSatisfied(orgId, order, op, "start");
+
+        op.setStatus(ProductionOrderOperationStatus.IN_PROGRESS);
+        op.setPausedAt(null);
+        op.setStartedAt(java.time.LocalDateTime.now());
+        if (request != null) {
+            assignOperator(orgId, op, request.operatorId(), request.operatorName(), userEmail);
+        } else if (op.getOperatorName() == null) {
+            op.setOperatorName(userEmail);
+        }
+        productionOrderOperationRepository.save(op);
+        log.info("Started operation #{} {} on MO {} by {}", op.getSequenceNo(), op.getOperationName(), order.getOrderNumber(), userEmail);
+        return mapToResponse(order, true);
+    }
+
+    @Override
+    @Transactional
+    public ProductionOrderResponse pauseOperation(
+            Long orgId, Long orderId, Long operationId, String userEmail) {
+        ProductionOrder order = requireExecutableOrderForOps(orgId, orderId);
+        ProductionOrderOperation op = findOperation(orgId, orderId, operationId);
+        if (op.getStatus() != ProductionOrderOperationStatus.IN_PROGRESS) {
+            throw new IllegalStateException("Only IN_PROGRESS operations can be paused.");
+        }
+        java.time.LocalDateTime now = java.time.LocalDateTime.now();
+        BigDecimal elapsed = elapsedMinutes(op.getStartedAt(), now);
+        BigDecimal prevAcc = op.getAccumulatedMinutes() != null ? op.getAccumulatedMinutes() : BigDecimal.ZERO;
+        op.setAccumulatedMinutes(prevAcc.add(elapsed).setScale(2, RoundingMode.HALF_UP));
+        op.setStartedAt(null);
+        op.setPausedAt(now);
+        op.setStatus(ProductionOrderOperationStatus.PAUSED);
+        productionOrderOperationRepository.save(op);
+        log.info("Paused operation #{} {} on MO {} (accumulated {} min)",
+                op.getSequenceNo(), op.getOperationName(), order.getOrderNumber(), op.getAccumulatedMinutes());
+        return mapToResponse(order, true);
+    }
+
+    @Override
+    @Transactional
     public ProductionOrderResponse completeOperation(
             Long orgId, Long orderId, Long operationId, String userEmail) {
+        return completeOperation(orgId, orderId, operationId, null, userEmail);
+    }
+
+    @Override
+    @Transactional
+    public ProductionOrderResponse completeOperation(
+            Long orgId, Long orderId, Long operationId, CompleteOperationRequest request, String userEmail) {
+        ProductionOrder order = requireExecutableOrderForOps(orgId, orderId);
+        ProductionOrderOperation op = findOperation(orgId, orderId, operationId);
+        if (op.getStatus() == ProductionOrderOperationStatus.COMPLETED) {
+            return mapToResponse(order, true);
+        }
+        assertSequenceGateSatisfied(orgId, order, op, "complete");
+        assertIpqcSatisfiedIfRequired(op);
+
+        java.time.LocalDateTime now = java.time.LocalDateTime.now();
+        BigDecimal acc = op.getAccumulatedMinutes() != null ? op.getAccumulatedMinutes() : BigDecimal.ZERO;
+        if (op.getStatus() == ProductionOrderOperationStatus.IN_PROGRESS && op.getStartedAt() != null) {
+            acc = acc.add(elapsedMinutes(op.getStartedAt(), now)).setScale(2, RoundingMode.HALF_UP);
+        }
+        op.setAccumulatedMinutes(acc);
+
+        BigDecimal setupMins = request != null && request.setupMinutes() != null
+                ? nonNegativeScaled(request.setupMinutes(), 2, "Setup minutes")
+                : (op.getSetupMinutes() != null ? op.getSetupMinutes() : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
+
+        BigDecimal actualMins;
+        if (request != null && request.actualMinutes() != null) {
+            actualMins = nonNegativeScaled(request.actualMinutes(), 2, "Actual minutes");
+        } else if (op.getStatus() == ProductionOrderOperationStatus.IN_PROGRESS
+                || op.getStatus() == ProductionOrderOperationStatus.PAUSED
+                || acc.compareTo(BigDecimal.ZERO) > 0) {
+            actualMins = acc;
+        } else {
+            actualMins = op.getStandardMinutes() != null
+                    ? op.getStandardMinutes().setScale(2, RoundingMode.HALF_UP)
+                    : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        }
+
+        BigDecimal scrapQty = request != null && request.scrapQty() != null
+                ? nonNegativeScaled(request.scrapQty(), 4, "Scrap quantity")
+                : BigDecimal.ZERO.setScale(4, RoundingMode.HALF_UP);
+
+        if (request != null) {
+            assignOperator(orgId, op, request.operatorId(), request.operatorName(), userEmail);
+        } else if (op.getOperatorName() == null) {
+            op.setOperatorName(userEmail);
+        }
+
+        op.setSetupMinutes(setupMins);
+        op.setActualMinutes(actualMins);
+        op.setScrapQty(scrapQty);
+        op.setStartedAt(null);
+        op.setPausedAt(null);
+        op.setStatus(ProductionOrderOperationStatus.COMPLETED);
+        op.setCompletedAt(now);
+        op.setCompletedBy(userEmail);
+        productionOrderOperationRepository.save(op);
+
+        ProductionOrder refreshed = productionJobCostingService.recalculateAndRevalueOrder(order);
+        log.info("Completed operation {} on MO {} (setup={}m, actual={}m, scrap={}) by {}",
+                op.getOperationName(), order.getOrderNumber(), setupMins, actualMins, scrapQty, userEmail);
+        return mapToResponse(refreshed, true);
+    }
+
+    private ProductionOrder requireExecutableOrderForOps(Long orgId, Long orderId) {
         if (orgId == null) {
             throw new AccessDeniedException("Organization context required");
         }
@@ -1110,23 +1516,87 @@ public class ProductionOrderServiceImpl implements ProductionOrderService {
         if (order.getStatus() == ProductionOrderStatus.DRAFT
                 || order.getStatus() == ProductionOrderStatus.CANCELLED
                 || order.getStatus() == ProductionOrderStatus.CLOSED) {
-            throw new IllegalStateException("Operations can only be completed on released / in-progress orders.");
+            throw new IllegalStateException("Operations can only be executed on released or in-progress orders.");
         }
+        return order;
+    }
+
+    private ProductionOrderOperation findOperation(Long orgId, Long orderId, Long operationId) {
         ProductionOrderOperation op = productionOrderOperationRepository
                 .findByIdAndProductionOrder_Organization_Id(operationId, orgId)
                 .orElseThrow(() -> new ResourceNotFoundException("Operation not found with id: " + operationId));
         if (!op.getProductionOrder().getId().equals(orderId)) {
             throw new IllegalArgumentException("Operation does not belong to this production order.");
         }
-        if (op.getStatus() == ProductionOrderOperationStatus.COMPLETED) {
-            return mapToResponse(order, true);
+        return op;
+    }
+
+    private void assertSequenceGateSatisfied(
+            Long orgId, ProductionOrder order, ProductionOrderOperation current, String action) {
+        boolean orgEnforced = orgConfigRepository.findByOrganizationId(orgId)
+                .map(cfg -> cfg.getFlowPolicies() != null && cfg.getFlowPolicies().isEnforceOperationSequence())
+                .orElse(false);
+        if (!current.isEnforceSequence() && !orgEnforced) {
+            return;
         }
-        op.setStatus(ProductionOrderOperationStatus.COMPLETED);
-        op.setCompletedAt(java.time.LocalDateTime.now());
-        op.setCompletedBy(userEmail);
-        productionOrderOperationRepository.save(op);
-        log.info("Completed operation {} on MO {} by {}", op.getOperationName(), order.getOrderNumber(), userEmail);
-        return mapToResponse(order, true);
+        for (ProductionOrderOperation other : order.getOperations()) {
+            if (other.getSequenceNo() < current.getSequenceNo()
+                    && other.getStatus() != ProductionOrderOperationStatus.COMPLETED) {
+                throw new IllegalStateException(
+                        "Cannot " + action + " operation #" + current.getSequenceNo()
+                                + " (" + current.getOperationName() + ") before prior operation #"
+                                + other.getSequenceNo() + " (" + other.getOperationName() + ") is completed.");
+            }
+        }
+    }
+
+    private void assertIpqcSatisfiedIfRequired(ProductionOrderOperation op) {
+        if (!op.isIpqcRequired()) {
+            return;
+        }
+        List<InProcessInspection> records = inProcessInspectionRepository.findByOperationIdOrderByIdDesc(op.getId());
+        if (records.isEmpty()) {
+            throw new IllegalStateException(
+                    "In-Process QC (IPQC) checkpoint is mandatory before completing operation #"
+                            + op.getSequenceNo() + " (" + op.getOperationName() + "). Record an IPQC check first.");
+        }
+        IpqcDisposition latest = records.get(0).getDisposition();
+        if (latest == IpqcDisposition.PENDING || latest == IpqcDisposition.FAILED) {
+            throw new IllegalStateException(
+                    "Cannot complete operation #" + op.getSequenceNo() + " (" + op.getOperationName()
+                            + ") while latest IPQC disposition is " + latest
+                            + ". Pass inspection, mark REWORK, or raise an NCR first.");
+        }
+    }
+
+    private void assignOperator(
+            Long orgId, ProductionOrderOperation op, Long operatorId, String operatorName, String fallback) {
+        if (operatorId != null) {
+            User u = userRepository.findByIdAndOrganizationId(operatorId, orgId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Operator not found with id: " + operatorId));
+            op.setOperatorId(u.getId());
+            op.setOperatorName(u.getFullName() != null && !u.getFullName().isBlank() ? u.getFullName() : u.getEmail());
+        } else if (operatorName != null && !operatorName.isBlank()) {
+            op.setOperatorName(operatorName.trim());
+        } else if (op.getOperatorName() == null) {
+            op.setOperatorName(fallback);
+        }
+    }
+
+    private static BigDecimal elapsedMinutes(java.time.LocalDateTime from, java.time.LocalDateTime to) {
+        if (from == null || to == null || to.isBefore(from)) {
+            return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        }
+        long seconds = java.time.Duration.between(from, to).getSeconds();
+        return BigDecimal.valueOf(seconds)
+                .divide(new BigDecimal("60"), 2, RoundingMode.HALF_UP);
+    }
+
+    private static BigDecimal nonNegativeScaled(BigDecimal val, int scale, String field) {
+        if (val.compareTo(BigDecimal.ZERO) < 0) {
+            throw new IllegalArgumentException(field + " cannot be negative.");
+        }
+        return val.setScale(scale, RoundingMode.HALF_UP);
     }
 
     @Override
@@ -1150,7 +1620,9 @@ public class ProductionOrderServiceImpl implements ProductionOrderService {
                 .status(order.getStatus().name())
                 .metaStrip(
                         LinearPdfBuilder.MetaField.mono("Order Date", LinearPdfBuilder.formatDate(order.getOrderDate())),
-                        LinearPdfBuilder.MetaField.mono("BOM Ref", order.getBomCodeSnapshot() != null ? order.getBomCodeSnapshot() : "—"),
+                        LinearPdfBuilder.MetaField.mono("BOM Ref", order.getBomCodeSnapshot() != null
+                                ? order.getBomCodeSnapshot() + (order.getBomRevisionSnapshot() != null ? " (" + order.getBomRevisionSnapshot() + ")" : "")
+                                : "—"),
                         LinearPdfBuilder.MetaField.mono("Target Output", LinearPdfBuilder.formatQty(order.getProductionQuantity()) + " " + uom),
                         LinearPdfBuilder.MetaField.mono("Planned Window", LinearPdfBuilder.formatDate(order.getPlannedStartDate()) + " -> " + LinearPdfBuilder.formatDate(order.getPlannedEndDate()))
                 )
@@ -1194,8 +1666,26 @@ public class ProductionOrderServiceImpl implements ProductionOrderService {
                             }
                         }
                 )
+                .qrCodeBlock(
+                        "Shop-Floor Traveler Scan Code",
+                        buildTravelerBarcodeLines(order),
+                        "PLAAN:MO:" + order.getOrderNumber() + ":" + order.getId()
+                )
                 .notes("Shop-Floor Instructions", order.getNotes())
                 .signatures("Stores Issue", "Production Supervisor", "QC Release")
                 .build();
+    }
+
+    private List<String> buildTravelerBarcodeLines(ProductionOrder order) {
+        List<String> lines = new ArrayList<>();
+        lines.add("MO: " + order.getOrderNumber() + " (ID " + order.getId() + ")");
+        lines.add("Product: " + order.getProduct().getItemCode() + " · Qty " + LinearPdfBuilder.formatQty(order.getProductionQuantity()));
+        if (order.getOperations() != null && !order.getOperations().isEmpty()) {
+            for (ProductionOrderOperation op : order.getOperations()) {
+                lines.add("OP-" + op.getSequenceNo() + ": " + op.getOperationName()
+                        + " [PLAAN:OP:" + order.getId() + ":" + op.getId() + "]");
+            }
+        }
+        return lines;
     }
 }

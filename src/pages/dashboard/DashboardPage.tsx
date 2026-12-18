@@ -30,15 +30,18 @@ import {
 import { Alert } from '../../components/ui/Alert'
 import { Button } from '../../components/ui/Button'
 import { SummaryStrip } from '../../components/ui/SummaryStrip'
+import { AiCopilotDrawer } from '../../components/copilot/AiCopilotDrawer'
 import { ContentCanvas } from '../../components/layout/ContentCanvas'
 import { navigatePlaan } from '../../lib/navigate'
-import { formatMoney as formatCurrency } from '../../lib/format'
+import { formatMoney as formatCurrency, formatQuantity } from '../../lib/format'
 import { cn } from '../../lib/cn'
 import { dashboardService } from '../../services/dashboardService'
+import { inventoryService } from '../../services/inventoryService'
 import { orgConfigService } from '../../services/orgConfigService'
 import { useAuth } from '../../hooks/useAuth'
 import type { CustomMetricValue } from '../../types/config'
 import type { DashboardOverview, DashboardTrendMonth } from '../../types/dashboard'
+import type { LowStockAlert } from '../../types/inventory'
 
 function formatMoney(amount: number, currency: string) {
   return formatCurrency(amount, currency, 0)
@@ -163,6 +166,7 @@ export function DashboardPage() {
   const { user, organization, orgConfig } = useAuth()
   const [overview, setOverview] = useState<DashboardOverview | null>(null)
   const [customMetrics, setCustomMetrics] = useState<CustomMetricValue[]>([])
+  const [reorderAlerts, setReorderAlerts] = useState<LowStockAlert[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const enabledModules = orgConfig?.enabledModules ? new Set(orgConfig.enabledModules) : null
@@ -182,12 +186,14 @@ export function DashboardPage() {
     Promise.all([
       dashboardService.getOverview(),
       orgConfigService.evaluateCustomMetrics().catch(() => [] as CustomMetricValue[]),
+      inventoryService.getReorderAlerts().catch(() => [] as LowStockAlert[]),
     ])
-      .then(([data, metrics]) => {
+      .then(([data, metrics, alerts]) => {
         if (!cancelled) {
           setError(null)
           setOverview(data)
           setCustomMetrics(metrics)
+          setReorderAlerts(alerts)
         }
       })
       .catch((err: Error) => {
@@ -488,8 +494,11 @@ export function DashboardPage() {
     user?.email?.split('@')[0] ||
     'there'
 
+  const [copilotOpen, setCopilotOpen] = useState(false)
+
   return (
     <ContentCanvas className="space-y-8 pt-1 pb-10" maxWidth={1060}>
+      <AiCopilotDrawer isOpen={copilotOpen} onClose={() => setCopilotOpen(false)} />
       {/* Mercury: Welcome + existing action pills — Mobbin a0539f69 */}
       <div className="space-y-4">
         <h1 className="text-[28px] leading-[1.2] font-normal tracking-[-0.025em] text-ink">
@@ -513,6 +522,14 @@ export function DashboardPage() {
                 {cta.label}
               </Button>
             ))}
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setCopilotOpen(true)}
+              className="h-[34px] px-3.5 text-[13px]"
+            >
+              Copilot & Alerts
+            </Button>
           </div>
         )}
       </div>
@@ -779,6 +796,71 @@ export function DashboardPage() {
                     }
                   />
                 )}
+              </div>
+            </section>
+          )}
+
+          {/* Low-stock / Reorder Alerts widget (YUS-16) */}
+          {reorderAlerts.length > 0 && hasMod('INVENTORY') && (
+            <section className="space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="text-[17px] font-normal tracking-[-0.01em] text-ink">
+                  Low-stock reorder alerts
+                </h2>
+                <button
+                  type="button"
+                  onClick={() =>
+                    navigatePlaan({ tab: 'inventory', section: 'reorder-alerts' })
+                  }
+                  className="inline-flex items-center gap-0.5 text-[13px] font-medium text-primary cursor-pointer"
+                >
+                  View all ({reorderAlerts.length}) <ChevronRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              <div className="rounded-[14px] border border-hairline bg-surface-1 divide-y divide-hairline overflow-hidden shadow-xs">
+                {reorderAlerts.slice(0, 4).map((alert) => (
+                  <div
+                    key={alert.itemId}
+                    className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 hover:bg-surface-2/40 transition-colors"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-[13.5px] font-medium text-ink truncate">
+                        {alert.itemName}{' '}
+                        <span className="text-xs font-normal text-ink-tertiary tabular-nums">
+                          {alert.itemCode}
+                        </span>
+                      </p>
+                      <p className="text-xs text-ink-subtle tabular-nums mt-0.5">
+                        Available {formatQuantity(alert.availableQuantity)} {alert.unitOfMeasure} · Reorder level{' '}
+                        {formatQuantity(alert.reorderLevel ?? alert.safetyStock ?? 0)} {alert.unitOfMeasure}
+                        {alert.onOrderQuantity > 0
+                          ? ` · On order ${formatQuantity(alert.onOrderQuantity)}`
+                          : ''}
+                      </p>
+                    </div>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() =>
+                        navigatePlaan({
+                          tab: 'procurement',
+                          section: 'orders',
+                          action: 'create',
+                          preselect: {
+                            itemId: alert.itemId,
+                            quantity:
+                              alert.suggestedOrderQuantity > 0
+                                ? alert.suggestedOrderQuantity
+                                : alert.reorderLevel ?? 1,
+                          },
+                        })
+                      }
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Create Draft PO
+                    </Button>
+                  </div>
+                ))}
               </div>
             </section>
           )}

@@ -17,7 +17,10 @@ import si.plaan.dto.response.*;
 import si.plaan.entity.*;
 import si.plaan.exception.ResourceNotFoundException;
 import si.plaan.repository.*;
+import si.plaan.service.AccountingPostingService;
+import si.plaan.service.InventoryValuationService;
 import si.plaan.service.SalesCreditNoteService;
+import si.plaan.service.TaxCalculationService;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -38,6 +41,9 @@ public class SalesCreditNoteServiceImpl implements SalesCreditNoteService {
     private final OrganizationRepository organizationRepository;
     private final WarehouseRepository warehouseRepository;
     private final StockMovementRepository stockMovementRepository;
+    private final TaxCalculationService taxCalculationService;
+    private final InventoryValuationService inventoryValuationService;
+    private final AccountingPostingService accountingPostingService;
 
     private static final String SCN_PREFIX = "SCN-";
 
@@ -225,6 +231,14 @@ public class SalesCreditNoteServiceImpl implements SalesCreditNoteService {
             invoiceItemsById.put(invItem.getId(), invItem);
         }
 
+        TaxCalculationService.OrgTaxContext taxCtx = taxCalculationService.resolveContext(
+                orgId, invoice.getCustomer() != null ? invoice.getCustomer().getTaxId() : null);
+        String gstMode = invoice.getGstTotals() != null && invoice.getGstTotals().getGstMode() != null
+                ? invoice.getGstTotals().getGstMode()
+                : taxCtx.gstMode();
+
+        BigDecimal subtotal = BigDecimal.ZERO;
+        BigDecimal taxTotal = BigDecimal.ZERO;
         BigDecimal amount = BigDecimal.ZERO;
         for (SalesCreditNoteItemRequest req : itemRequests) {
             SalesInvoiceItem invItem = invoiceItemsById.get(req.salesInvoiceItemId());
@@ -232,6 +246,9 @@ public class SalesCreditNoteServiceImpl implements SalesCreditNoteService {
                 throw new IllegalArgumentException(
                         "Invoice line " + req.salesInvoiceItemId() + " does not belong to invoice "
                                 + invoice.getInvoiceNumber());
+            }
+            if (invItem.getItem() == null) {
+                throw new IllegalArgumentException("Use an amount-based credit for a milestone invoice");
             }
 
             BigDecimal qty = req.quantity().setScale(3, RoundingMode.HALF_UP);
@@ -249,21 +266,43 @@ public class SalesCreditNoteServiceImpl implements SalesCreditNoteService {
                                 + invItem.getItem().getName());
             }
 
-            BigDecimal lineAmount = qty.multiply(invItem.getUnitPrice()).setScale(2, RoundingMode.HALF_UP);
-            amount = amount.add(lineAmount);
+            String hsn = taxCalculationService.resolveHsnCode(invItem.getHsnCode(), invItem.getItem());
+            BigDecimal gstPct = invItem.getGstPercent() != null ? invItem.getGstPercent() : BigDecimal.ZERO;
+            BigDecimal discPct = invItem.getDiscountPercent() != null && invItem.getDiscountPercent().compareTo(BigDecimal.ZERO) > 0
+                    ? invItem.getDiscountPercent()
+                    : null;
+            BigDecimal discAmt = null;
+            if (discPct == null && invItem.getDiscountAmount() != null && invItem.getDiscountAmount().compareTo(BigDecimal.ZERO) > 0
+                    && invItem.getQuantity() != null && invItem.getQuantity().compareTo(BigDecimal.ZERO) > 0) {
+                discAmt = invItem.getDiscountAmount()
+                        .multiply(qty)
+                        .divide(invItem.getQuantity(), 2, RoundingMode.HALF_UP);
+            }
 
-            note.addItem(SalesCreditNoteItem.builder()
+            TaxCalculationService.LineCalculation calc = taxCalculationService.computeLine(
+                    hsn, qty, invItem.getUnitPrice(), discPct, discAmt, gstPct, gstMode);
+
+            SalesCreditNoteItem cnItem = SalesCreditNoteItem.builder()
                     .salesInvoiceItem(invItem)
                     .item(invItem.getItem())
                     .unitOfMeasure(invItem.getUnitOfMeasure())
                     .quantity(qty)
                     .unitPrice(invItem.getUnitPrice())
-                    .lineAmount(lineAmount)
-                    .build());
+                    .lineAmount(calc.taxableAmount())
+                    .build();
+            TaxCalculationService.applyToLine(cnItem, calc);
+
+            subtotal = subtotal.add(calc.taxableAmount());
+            taxTotal = taxTotal.add(calc.taxAmount());
+            amount = amount.add(calc.lineTotal());
+            note.addItem(cnItem);
         }
 
         amount = amount.setScale(2, RoundingMode.HALF_UP);
         validateAmount(amount, invoice.getOutstandingAmount());
+        note.setSubtotal(subtotal.setScale(2, RoundingMode.HALF_UP));
+        note.setTaxAmount(taxTotal.setScale(2, RoundingMode.HALF_UP));
+        note.setGstTotals(taxCalculationService.aggregateHeaderTotals(note.getItems(), gstMode));
         note.setAmount(amount);
 
         if (receiveStock) {
@@ -335,7 +374,18 @@ public class SalesCreditNoteServiceImpl implements SalesCreditNoteService {
             }
             for (SalesCreditNoteItem line : note.getItems()) {
                 if (line.getQuantity().compareTo(BigDecimal.ZERO) <= 0) continue;
-                stockMovementRepository.save(StockMovement.builder()
+                BigDecimal returnCost = inventoryValuationService.getCurrentWeightedUnitCost(
+                        orgId, line.getItem().getId(), warehouse.getId());
+                if (returnCost.compareTo(BigDecimal.ZERO) == 0) {
+                    returnCost = stockMovementRepository.findByDispatchOrderIdOrderByCreatedAtDesc(invoice.getDispatchOrder().getId())
+                            .stream()
+                            .filter(m -> m.getItem().getId().equals(line.getItem().getId())
+                                    && m.getUnitCost() != null && m.getUnitCost().compareTo(BigDecimal.ZERO) > 0)
+                            .map(StockMovement::getUnitCost)
+                            .findFirst()
+                            .orElse(BigDecimal.ZERO);
+                }
+                inventoryValuationService.recordInbound(StockMovement.builder()
                         .organization(note.getOrganization())
                         .salesCreditNote(note)
                         .salesOrder(invoice.getSalesOrder())
@@ -347,12 +397,13 @@ public class SalesCreditNoteServiceImpl implements SalesCreditNoteService {
                         .unitOfMeasure(line.getUnitOfMeasure())
                         .movementDate(note.getCreditNoteDate())
                         .referenceNumber(note.getCreditNoteNumber())
-                        .build());
+                        .build(), returnCost);
             }
         }
 
         note.setStatus(SalesCreditNoteStatus.POSTED);
         SalesCreditNote saved = salesCreditNoteRepository.save(note);
+        accountingPostingService.postSalesCreditNote(saved);
         log.info("Posted sales credit note {} of {} against {}; outstanding {}; receiveStock={}",
                 saved.getCreditNoteNumber(), saved.getAmount(), invoice.getInvoiceNumber(),
                 newOutstanding, Boolean.TRUE.equals(saved.getReceiveStock()));
@@ -387,6 +438,7 @@ public class SalesCreditNoteServiceImpl implements SalesCreditNoteService {
                 : null;
 
         List<EligibleCreditInvoiceItemResponse> items = invoice.getItems().stream()
+                .filter(invItem -> invItem.getItem() != null)
                 .map(invItem -> {
                     BigDecimal previouslyReturned = salesCreditNoteItemRepository
                             .sumPostedReturnedQuantity(invItem.getId(), excludeCreditNoteId);
@@ -442,11 +494,23 @@ public class SalesCreditNoteServiceImpl implements SalesCreditNoteService {
                         i.getItem().getItemCode(),
                         i.getItem().getName(),
                         i.getUnitOfMeasure(),
+                        i.getHsnCode() != null ? i.getHsnCode() : i.getItem().getHsnCode(),
                         i.getQuantity(),
                         i.getUnitPrice(),
+                        i.getDiscountPercent(),
+                        i.getDiscountAmount(),
+                        i.getTaxableAmount(),
+                        i.getGstPercent(),
+                        i.getCgstAmount(),
+                        i.getSgstAmount(),
+                        i.getIgstAmount(),
+                        i.getLineTotal(),
                         i.getLineAmount()
                 ))
                 .toList();
+
+        GstHeaderTotals gst = note.getGstTotals() != null ? note.getGstTotals() : GstHeaderTotals.zero();
+        List<HsnTaxSummaryResponse> hsnSummary = taxCalculationService.summarizeByHsn(note.getItems());
 
         Warehouse wh = note.getWarehouse();
         return new SalesCreditNoteResponse(
@@ -461,6 +525,14 @@ public class SalesCreditNoteServiceImpl implements SalesCreditNoteService {
                 invoice.getTotalAmount(),
                 previouslyCredited,
                 invoice.getOutstandingAmount(),
+                note.getSubtotal(),
+                gst.getDiscountAmount(),
+                note.getTaxAmount(),
+                gst.getCgstAmount(),
+                gst.getSgstAmount(),
+                gst.getIgstAmount(),
+                gst.getGstMode(),
+                hsnSummary,
                 note.getAmount(),
                 Boolean.TRUE.equals(note.getReceiveStock()),
                 wh != null ? wh.getId() : null,

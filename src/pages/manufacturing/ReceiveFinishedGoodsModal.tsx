@@ -4,6 +4,7 @@ import { Modal, ModalHeader } from '../../components/ui/Modal'
 import { Button } from '../../components/ui/Button'
 import { Input, ReadOnlyField, Textarea } from '../../components/ui/Input'
 import { DateField } from '../../components/ui/DateField'
+import { SerialNumbersInput, useItemTrackingModes } from '../../components/ui/SerialNumbersInput'
 import { manufacturingService } from '../../services/manufacturingService'
 import { useAuth } from '../../hooks/useAuth'
 import { confirmAction, toast } from '../../lib/feedback'
@@ -33,12 +34,15 @@ export function ReceiveFinishedGoodsModal({
   const lotMode = orgConfig?.flowPolicies?.lotTracking ?? 'NONE'
   const lotEnabled = lotMode !== 'NONE'
   const lotRequired = lotMode === 'REQUIRED'
+  const itemTrackingModes = useItemTrackingModes(isOpen)
+  const isProductSerial = order ? itemTrackingModes[order.productId] === 'SERIAL' : false
 
   const [receiptNumber, setReceiptNumber] = useState('PR-...')
   const [receiptDate, setReceiptDate] = useState(() => new Date().toISOString().split('T')[0])
   const [receiptQuantity, setReceiptQuantity] = useState<number | string>('')
   const [lotCode, setLotCode] = useState('')
   const [expiryDate, setExpiryDate] = useState('')
+  const [serialNumbers, setSerialNumbers] = useState<string[]>([])
   const [notes, setNotes] = useState('')
 
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -63,6 +67,7 @@ export function ReceiveFinishedGoodsModal({
         setReceiptQuantity(pendingQuantity > 0 ? pendingQuantity : '')
         setLotCode('')
         setExpiryDate('')
+        setSerialNumbers([])
         setNotes('')
         setError(null)
       })
@@ -73,6 +78,7 @@ export function ReceiveFinishedGoodsModal({
         setReceiptQuantity(initialDraft.receiptQuantity)
         setLotCode(initialDraft.lotCode || '')
         setExpiryDate(initialDraft.expiryDate || '')
+        setSerialNumbers(initialDraft.serialNumbers || [])
         setNotes(initialDraft.notes || '')
         setError(null)
       })
@@ -126,6 +132,7 @@ export function ReceiveFinishedGoodsModal({
     const lotPayload = {
       lotCode: lotCode.trim() || null,
       expiryDate: expiryDate || null,
+      serialNumbers: serialNumbers.length > 0 ? serialNumbers : undefined,
     }
 
     setIsSubmitting(true)
@@ -305,6 +312,18 @@ export function ReceiveFinishedGoodsModal({
                 onChange={(e) => setExpiryDate(e.target.value)}
               />
             </div>
+          )}
+
+          {isProductSerial && order && Number(receiptQuantity) > 0 && (
+            <SerialNumbersInput
+              itemId={order.productId}
+              warehouseId={order.finishedGoodsWarehouseId}
+              expectedCount={Math.round(Number(receiptQuantity))}
+              value={serialNumbers}
+              onChange={setSerialNumbers}
+              mode="CREATE"
+              label="Finished goods serial numbers"
+            />
           )}
 
           <div className="border-y border-hairline/70 py-3 space-y-1.5 text-xs">

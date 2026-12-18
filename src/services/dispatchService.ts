@@ -60,6 +60,16 @@ export const dispatchService = {
     })
   },
 
+  generateEwayBill: async (
+    id: number,
+    payload?: { transporterId?: string; vehicleNumber?: string; distanceKm?: number }
+  ): Promise<DispatchOrder> => {
+    return apiClient<DispatchOrder>(`/dispatch/orders/${id}/generate-eway-bill`, {
+      method: 'POST',
+      body: JSON.stringify(payload ?? {}),
+    })
+  },
+
   deleteDispatchOrder: async (id: number): Promise<void> => {
     return apiClient<void>(`/dispatch/orders/${id}`, {
       method: 'DELETE',

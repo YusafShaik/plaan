@@ -9,7 +9,10 @@ public record EligibleGrnItemResponse(
     String itemCode,
     String itemName,
     String unitOfMeasure,
+    String hsnCode,
     BigDecimal quantity,
     BigDecimal defaultUnitPrice,
+    BigDecimal discountPercent,
+    BigDecimal gstPercent,
     BigDecimal lineAmount
 ) {}

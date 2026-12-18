@@ -17,5 +17,11 @@ public record SaveOrgRoleRequest(
 
     List<String> allowedModules,
 
+    List<String> permissions,
+
     Boolean active
-) {}
+) {
+    public SaveOrgRoleRequest(String name, String description, String color, List<String> allowedModules, Boolean active) {
+        this(name, description, color, allowedModules, null, active);
+    }
+}

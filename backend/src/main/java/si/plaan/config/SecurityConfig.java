@@ -62,10 +62,22 @@ public class SecurityConfig {
                 )
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/api/v1/auth/login", "/error").permitAll()
+                        .requestMatchers(
+                                "/api/v1/auth/login",
+                                "/api/v1/auth/refresh",
+                                "/api/v1/auth/logout",
+                                "/api/v1/auth/forgot-password",
+                                "/api/v1/auth/reset-password",
+                                "/api/v1/auth/signup",
+                                "/error",
+                                "/actuator/health",
+                                "/actuator/health/**"
+                        ).permitAll()
+                        .requestMatchers("/api/v1/documents/presigned/**", "/api/v1/documents/presigned-upload", "/api/v1/public/portal/**").permitAll()
                         .requestMatchers("/api/v1/platform/**").hasRole("PLATFORM_ADMIN")
                         .requestMatchers("/api/v1/org/**", "/api/v1/approvals/**").hasAnyRole("ADMIN", "ORG_ADMIN", "MANAGER", "OPERATOR", "USER", "PLATFORM_ADMIN")
-                        .requestMatchers("/api/v1/master-data/**", "/api/v1/procurement/**", "/api/v1/inventory/**", "/api/v1/manufacturing/**", "/api/v1/sales/**", "/api/v1/crm/**", "/api/v1/dispatch/**", "/api/v1/finance/**", "/api/v1/quality/**", "/api/v1/maintenance/**", "/api/v1/reports/**", "/api/v1/dashboard/**").hasAnyRole("ADMIN", "ORG_ADMIN", "MANAGER", "OPERATOR", "USER")
+                        .requestMatchers("/api/v1/projects/**").hasAnyRole("ADMIN", "ORG_ADMIN", "MANAGER", "OPERATOR", "USER")
+                        .requestMatchers("/api/v1/master-data/**", "/api/v1/procurement/**", "/api/v1/inventory/**", "/api/v1/manufacturing/**", "/api/v1/sales/**", "/api/v1/crm/**", "/api/v1/dispatch/**", "/api/v1/finance/**", "/api/v1/accounting/**", "/api/v1/quality/**", "/api/v1/maintenance/**", "/api/v1/reports/**", "/api/v1/dashboard/**", "/api/v1/documents/**").hasAnyRole("ADMIN", "ORG_ADMIN", "MANAGER", "OPERATOR", "USER")
                         .anyRequest().authenticated()
                 )
                 .addFilterBefore(authenticationFilter, UsernamePasswordAuthenticationFilter.class);

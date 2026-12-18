@@ -32,9 +32,14 @@ import si.plaan.repository.MaterialIssueRepository;
 import si.plaan.repository.OrganizationRepository;
 import si.plaan.repository.ProductionOrderRepository;
 import si.plaan.repository.StockMovementRepository;
+import si.plaan.entity.StockReservationRefType;
+import si.plaan.service.InventoryValuationService;
 import si.plaan.service.MaterialIssueService;
+import si.plaan.service.ProductionJobCostingService;
+import si.plaan.service.SerialGenealogyService;
 import si.plaan.service.StockAvailabilityService;
 import si.plaan.service.StockLockService;
+import si.plaan.service.StockReservationService;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -58,6 +63,11 @@ public class MaterialIssueServiceImpl implements MaterialIssueService {
     private final StockMovementRepository stockMovementRepository;
     private final StockAvailabilityService stockAvailabilityService;
     private final StockLockService stockLockService;
+    private final StockReservationService stockReservationService;
+    private final InventoryValuationService inventoryValuationService;
+    private final ProductionJobCostingService productionJobCostingService;
+    private final SerialGenealogyService serialGenealogyService;
+    private final si.plaan.service.WarehouseBinService warehouseBinService;
 
     @Override
     @Transactional(readOnly = true)
@@ -198,8 +208,9 @@ public class MaterialIssueServiceImpl implements MaterialIssueService {
                         + pendingQty + " " + orderItem.getUnitOfMeasure() + ".");
             }
 
-            BigDecimal onHand = stockAvailabilityService.getAvailable(
-                    orgId, orderItem.getMaterial().getId(), sourceWarehouse.getId()
+            BigDecimal onHand = stockAvailabilityService.getAvailableExcludingReference(
+                    orgId, orderItem.getMaterial().getId(), sourceWarehouse.getId(),
+                    StockReservationRefType.PRODUCTION_ORDER, order.getId()
             );
             if (onHand == null) {
                 onHand = BigDecimal.ZERO;
@@ -218,6 +229,9 @@ public class MaterialIssueServiceImpl implements MaterialIssueService {
                     .productionOrderItem(orderItem)
                     .issueQuantity(issueQty)
                     .unitOfMeasure(orderItem.getUnitOfMeasure())
+                    .lotCode(itemReq.getLotCode() != null && !itemReq.getLotCode().isBlank() ? itemReq.getLotCode().trim() : null)
+                    .serialNumbers(itemReq.getSerialNumbers() != null ? new ArrayList<>(itemReq.getSerialNumbers()) : new ArrayList<>())
+                    .bin(warehouseBinService.resolveBin(orgId, sourceWarehouse.getId(), itemReq.getBinId()))
                     .build();
 
             issue.getItems().add(issueItem);
@@ -282,8 +296,9 @@ public class MaterialIssueServiceImpl implements MaterialIssueService {
                         + pendingQty + " " + orderItem.getUnitOfMeasure() + ".");
             }
 
-            BigDecimal onHand = stockAvailabilityService.getAvailable(
-                    orgId, orderItem.getMaterial().getId(), sourceWarehouse.getId()
+            BigDecimal onHand = stockAvailabilityService.getAvailableExcludingReference(
+                    orgId, orderItem.getMaterial().getId(), sourceWarehouse.getId(),
+                    StockReservationRefType.PRODUCTION_ORDER, order.getId()
             );
             if (onHand == null) {
                 onHand = BigDecimal.ZERO;
@@ -302,6 +317,9 @@ public class MaterialIssueServiceImpl implements MaterialIssueService {
                     .productionOrderItem(orderItem)
                     .issueQuantity(issueQty)
                     .unitOfMeasure(orderItem.getUnitOfMeasure())
+                    .lotCode(itemReq.getLotCode() != null && !itemReq.getLotCode().isBlank() ? itemReq.getLotCode().trim() : null)
+                    .serialNumbers(itemReq.getSerialNumbers() != null ? new ArrayList<>(itemReq.getSerialNumbers()) : new ArrayList<>())
+                    .bin(warehouseBinService.resolveBin(orgId, sourceWarehouse.getId(), itemReq.getBinId()))
                     .build();
 
             issue.getItems().add(issueItem);
@@ -357,8 +375,9 @@ public class MaterialIssueServiceImpl implements MaterialIssueService {
 
             stockLockService.lockItemWarehouse(org, orderItem.getMaterial(), sourceWarehouse);
 
-            BigDecimal onHand = stockAvailabilityService.getAvailable(
-                    orgId, orderItem.getMaterial().getId(), sourceWarehouse.getId()
+            BigDecimal onHand = stockAvailabilityService.getAvailableExcludingReference(
+                    orgId, orderItem.getMaterial().getId(), sourceWarehouse.getId(),
+                    StockReservationRefType.PRODUCTION_ORDER, order.getId()
             );
             if (onHand == null) {
                 onHand = BigDecimal.ZERO;
@@ -385,14 +404,20 @@ public class MaterialIssueServiceImpl implements MaterialIssueService {
                     .productionOrder(order)
                     .item(issueItem.getMaterial())
                     .warehouse(sourceWarehouse)
+                    .bin(issueItem.getBin())
                     .movementType("MATERIAL_ISSUE")
                     .quantity(issueQty)
                     .unitOfMeasure(issueItem.getUnitOfMeasure())
                     .movementDate(issue.getIssueDate())
                     .referenceNumber(issue.getIssueNumber())
+                    .lotCode(issueItem.getLotCode())
                     .build();
 
-            stockMovementRepository.save(movement);
+            StockMovement savedMove = inventoryValuationService.recordOutbound(movement);
+            serialGenealogyService.onMaterialIssuePosted(issue, issueItem, order, sourceWarehouse, savedMove);
+            stockReservationService.consumeReservation(
+                    orgId, StockReservationRefType.PRODUCTION_ORDER, order.getId(),
+                    issueItem.getMaterial().getId(), sourceWarehouse.getId(), issueQty);
 
             // Update cumulative issued quantity on ProductionOrderItem
             ProductionOrderItem orderItem = issueItem.getProductionOrderItem();
@@ -403,7 +428,7 @@ public class MaterialIssueServiceImpl implements MaterialIssueService {
         if (order.getStatus() == ProductionOrderStatus.RELEASED) {
             order.setStatus(ProductionOrderStatus.IN_PROGRESS);
         }
-        productionOrderRepository.save(order);
+        productionJobCostingService.recalculateAndRevalueOrder(order);
 
         issue.setStatus(MaterialIssueStatus.POSTED);
         MaterialIssue saved = materialIssueRepository.save(issue);

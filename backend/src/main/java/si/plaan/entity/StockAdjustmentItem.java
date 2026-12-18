@@ -33,4 +33,8 @@ public class StockAdjustmentItem extends BaseEntity {
 
     @Column(name = "unit_of_measure", nullable = false, length = 30)
     private String unitOfMeasure;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "bin_id")
+    private WarehouseBin bin;
 }

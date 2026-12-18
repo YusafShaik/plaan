@@ -11,5 +11,12 @@ public record RoutingOperationRequest(
     @NotBlank String operationName,
     @NotNull Long workCenterId,
     @DecimalMin(value = "0") BigDecimal standardMinutes,
-    String notes
-) {}
+    String notes,
+    Boolean ipqcRequired
+) {
+    public RoutingOperationRequest(
+            Integer sequenceNo, String operationName, Long workCenterId,
+            BigDecimal standardMinutes, String notes) {
+        this(sequenceNo, operationName, workCenterId, standardMinutes, notes, false);
+    }
+}

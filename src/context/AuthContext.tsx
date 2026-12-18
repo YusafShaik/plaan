@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, type ReactNode } from "react";
-import type { Organization, User, LoginPayload } from "../types/auth";
+import type { Organization, User, LoginPayload, SignupPayload, AuthResponse } from "../types/auth";
 import type { OrgConfig } from "../types/config";
 import { authService } from "../services/authService";
 import { orgConfigService } from "../services/orgConfigService";
@@ -34,6 +34,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [token, user?.role]);
 
+  const refreshCurrentUser = useCallback(async () => {
+    if (!token) return;
+    try {
+      const freshUser = await authService.getCurrentUser();
+      setUser(freshUser);
+      localStorage.setItem("plaan_user", JSON.stringify(freshUser));
+    } catch {
+      // Ignore transient refresh failure
+    }
+  }, [token]);
+
   useEffect(() => {
     if (!token || user?.role === "ROLE_PLATFORM_ADMIN") return;
     let active = true;
@@ -51,7 +62,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [token, user?.role]);
 
-  // Listen for session expiry from API client
   useEffect(() => {
     const handleAuthExpired = () => {
       setToken(null);
@@ -66,38 +76,65 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const login = async (credentials: LoginPayload) => {
+  const persistSession = async (response: AuthResponse) => {
+    if (!response.accessToken) return;
+    setToken(response.accessToken);
+    setUser(response.user);
+    setOrganization(response.organization);
+
+    localStorage.setItem("plaan_token", response.accessToken);
+    if (response.refreshToken) {
+      localStorage.setItem("plaan_refresh_token", response.refreshToken);
+    }
+    localStorage.setItem("plaan_user", JSON.stringify(response.user));
+    localStorage.setItem("plaan_org", JSON.stringify(response.organization));
+
+    if (response.user.role !== "ROLE_PLATFORM_ADMIN") {
+      try {
+        const cfg = await orgConfigService.getOwnConfig();
+        setOrgConfig(cfg);
+        localStorage.setItem("plaan_org_config", JSON.stringify(cfg));
+      } catch {
+        // Optional fallback
+      }
+    }
+  };
+
+  const login = async (credentials: LoginPayload): Promise<AuthResponse> => {
     setIsLoading(true);
     try {
       const response = await authService.login(credentials);
-      setToken(response.accessToken);
-      setUser(response.user);
-      setOrganization(response.organization);
-
-      localStorage.setItem("plaan_token", response.accessToken);
-      localStorage.setItem("plaan_user", JSON.stringify(response.user));
-      localStorage.setItem("plaan_org", JSON.stringify(response.organization));
-
-      if (response.user.role !== "ROLE_PLATFORM_ADMIN") {
-        try {
-          const cfg = await orgConfigService.getOwnConfig();
-          setOrgConfig(cfg);
-          localStorage.setItem("plaan_org_config", JSON.stringify(cfg));
-        } catch {
-          // Optional fallback
-        }
+      if (response.mfaRequired || !response.accessToken) {
+        return response;
       }
+      await persistSession(response);
+      return response;
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const signup = async (payload: SignupPayload): Promise<void> => {
+    setIsLoading(true);
+    try {
+      const response = await authService.signup(payload);
+      await persistSession(response);
     } finally {
       setIsLoading(false);
     }
   };
 
   const logout = () => {
+    const rt = localStorage.getItem("plaan_refresh_token");
+    if (rt) {
+      void authService.logout(rt).catch(() => {});
+    }
     setToken(null);
     setUser(null);
     setOrganization(null);
     setOrgConfig(null);
     localStorage.removeItem("plaan_token");
+    localStorage.removeItem("plaan_refresh_token");
     localStorage.removeItem("plaan_user");
     localStorage.removeItem("plaan_org");
     localStorage.removeItem("plaan_org_config");
@@ -110,10 +147,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         organization,
         orgConfig,
         refreshOrgConfig,
+        refreshCurrentUser,
         token,
         isAuthenticated: !!token,
         isLoading,
         login,
+        signup,
         logout,
       }}
     >

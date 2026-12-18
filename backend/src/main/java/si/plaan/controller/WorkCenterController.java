@@ -13,6 +13,7 @@ import si.plaan.dto.request.UpdateWorkCenterRequest;
 import si.plaan.dto.response.ApiResponse;
 import si.plaan.dto.response.NextCodeResponse;
 import si.plaan.dto.response.PageResponse;
+import si.plaan.dto.response.WorkCenterLoadRowResponse;
 import si.plaan.dto.response.WorkCenterResponse;
 import si.plaan.security.CustomUserDetails;
 import si.plaan.service.WorkCenterService;
@@ -45,6 +46,14 @@ public class WorkCenterController {
             @AuthenticationPrincipal CustomUserDetails userDetails) {
         return ResponseEntity.ok(ApiResponse.success(
                 workCenterService.listActive(userDetails.getOrganizationId())));
+    }
+
+    @GetMapping("/load-report")
+    public ResponseEntity<ApiResponse<List<WorkCenterLoadRowResponse>>> loadReport(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @RequestParam(defaultValue = "7") int days) {
+        return ResponseEntity.ok(ApiResponse.success(
+                workCenterService.getLoadReport(userDetails.getOrganizationId(), days)));
     }
 
     @GetMapping("/next-code")

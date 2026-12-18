@@ -4,6 +4,7 @@ import org.springframework.data.domain.Pageable;
 import si.plaan.dto.request.CreateWorkCenterRequest;
 import si.plaan.dto.request.UpdateWorkCenterRequest;
 import si.plaan.dto.response.PageResponse;
+import si.plaan.dto.response.WorkCenterLoadRowResponse;
 import si.plaan.dto.response.WorkCenterResponse;
 
 import java.util.List;
@@ -16,4 +17,5 @@ public interface WorkCenterService {
     WorkCenterResponse create(Long orgId, CreateWorkCenterRequest request);
     WorkCenterResponse update(Long orgId, Long id, UpdateWorkCenterRequest request);
     WorkCenterResponse toggleStatus(Long orgId, Long id);
+    List<WorkCenterLoadRowResponse> getLoadReport(Long orgId, int days);
 }

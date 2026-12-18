@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Edit, Plus, Power } from 'lucide-react'
 import { Drawer, DrawerCloseButton } from '../../components/ui/Drawer'
+import { DocumentAttachmentsPanel } from '../../components/ui/DocumentAttachmentsPanel'
 import { Button } from '../../components/ui/Button'
 import { Badge } from '../../components/ui/Badge'
 import { Alert } from '../../components/ui/Alert'
@@ -345,6 +346,13 @@ export function EquipmentDetailsModal({
               </Table>
             )}
           </section>
+
+          <DocumentAttachmentsPanel
+            entityType="EQUIPMENT"
+            entityId={equipment.id}
+            drawingMode
+            title="Manuals, schematics & calibration certs"
+          />
         </div>
       </Drawer>
 

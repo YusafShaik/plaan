@@ -97,4 +97,14 @@ public interface SalesInvoiceRepository extends JpaRepository<SalesInvoice, Long
     BigDecimal sumPostedTotalByOrganizationIdAndSalesOrderId(
             @Param("orgId") Long orgId,
             @Param("salesOrderId") Long salesOrderId);
+
+    List<SalesInvoice> findByOrganizationIdAndProjectIdOrderByIdAsc(Long organizationId, Long projectId);
+
+    List<SalesInvoice> findByOrganizationIdAndStatusAndInvoiceDateBetween(
+            Long organizationId, SalesInvoiceStatus status, java.time.LocalDate start, java.time.LocalDate end);
+
+    List<SalesInvoice> findByOrganizationIdAndCustomerIdAndStatus(
+            Long organizationId, Long customerId, SalesInvoiceStatus status);
+
+    List<SalesInvoice> findByOrganizationIdAndStatus(Long organizationId, SalesInvoiceStatus status);
 }

@@ -11,6 +11,16 @@ import si.plaan.dto.request.CompleteMaintenanceWorkOrderRequest;
 import si.plaan.dto.request.CreateEquipmentRequest;
 import si.plaan.dto.request.CreateMaintenancePlanRequest;
 import si.plaan.dto.request.CreateMaintenanceWorkOrderRequest;
+import si.plaan.dto.request.CreateItemRequest;
+import si.plaan.dto.request.CreateOpeningStockRequest;
+import si.plaan.dto.request.CreateWarehouseRequest;
+import si.plaan.dto.request.CreateSupplierRequest;
+import si.plaan.dto.request.CreatePurchaseOrderRequest;
+import si.plaan.dto.request.PurchaseOrderItemRequest;
+import si.plaan.dto.request.CreateGoodsReceiptRequest;
+import si.plaan.dto.request.GoodsReceiptItemRequest;
+import si.plaan.dto.request.IssueMaintenanceSpareRequest;
+import si.plaan.dto.request.OpeningStockItemRequest;
 import si.plaan.dto.request.StartMaintenanceWorkOrderRequest;
 import si.plaan.dto.response.EquipmentMaintenanceHistoryItemResponse;
 import si.plaan.dto.response.EquipmentResponse;
@@ -20,10 +30,22 @@ import si.plaan.dto.response.MaintenanceWorkOrderSummaryResponse;
 import si.plaan.entity.*;
 import si.plaan.exception.ResourceNotFoundException;
 import si.plaan.repository.OrganizationRepository;
+import si.plaan.repository.MaintenancePlanRepository;
+import si.plaan.repository.StockMovementRepository;
 import si.plaan.service.EquipmentService;
+import si.plaan.service.ItemService;
+import si.plaan.service.GoodsReceiptService;
+import si.plaan.service.MaintenanceSpareService;
 import si.plaan.service.MaintenancePlanService;
 import si.plaan.service.MaintenanceWorkOrderService;
+import si.plaan.service.OpeningStockService;
+import si.plaan.service.PurchaseOrderService;
+import si.plaan.service.StockAvailabilityService;
+import si.plaan.service.SupplierService;
+import si.plaan.service.WarehouseService;
 
+import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
@@ -37,6 +59,16 @@ public class MaintenanceWorkOrderTests {
     @Autowired private MaintenancePlanService maintenancePlanService;
     @Autowired private EquipmentService equipmentService;
     @Autowired private OrganizationRepository organizationRepository;
+    @Autowired private MaintenancePlanRepository plans;
+    @Autowired private MaintenanceSpareService spares;
+    @Autowired private ItemService itemService;
+    @Autowired private WarehouseService warehouseService;
+    @Autowired private OpeningStockService openingStock;
+    @Autowired private PurchaseOrderService purchaseOrders;
+    @Autowired private GoodsReceiptService receipts;
+    @Autowired private SupplierService suppliers;
+    @Autowired private StockAvailabilityService stockAvailability;
+    @Autowired private StockMovementRepository stockMovements;
 
     private Organization org1;
     private Organization org2;
@@ -64,6 +96,72 @@ public class MaintenanceWorkOrderTests {
         lubricationPlan = maintenancePlanService.create(org1.getId(), new CreateMaintenancePlanRequest(
                 null, "Lubrication", cuttingMachine.id(), 30, LocalDate.of(2026, 12, 1),
                 "1. Clean\n2. Lubricate", null, MaintenancePlanStatus.ACTIVE));
+    }
+
+    @Test
+    void scheduledPreventiveWorkOrderUsesTheTenantDateAndOnlyRunsOncePerCycle() {
+        var firstRun = Instant.parse("2026-11-23T12:00:00Z");
+        var localNextDay = Instant.parse("2026-11-23T20:00:00Z");
+        workOrderService.schedulePreventiveWorkOrder(lubricationPlan.id(), firstRun, 7);
+        Assertions.assertEquals(0, workOrderService.getSummary(org1.getId()).openCount());
+        Assertions.assertTrue(plans.findScheduleCandidates(LocalDate.of(2026, 12, 1)).contains(lubricationPlan.id()));
+
+        workOrderService.schedulePreventiveWorkOrder(lubricationPlan.id(), localNextDay, 7);
+        workOrderService.schedulePreventiveWorkOrder(lubricationPlan.id(), localNextDay.plusSeconds(1), 7);
+        var scheduled = workOrderService.getWorkOrders(org1.getId(), null, null, null, null, PageRequest.of(0, 10));
+        Assertions.assertEquals(1, scheduled.totalElements());
+        var order = scheduled.content().getFirst();
+        Assertions.assertEquals(lubricationPlan.nextDueDate(), order.scheduledDueDate());
+        Assertions.assertEquals(lubricationPlan.nextDueDate(), order.workOrderDate());
+        Assertions.assertFalse(plans.findScheduleCandidates(LocalDate.of(2026, 12, 1)).contains(lubricationPlan.id()));
+
+        workOrderService.cancel(org1.getId(), order.id());
+        workOrderService.schedulePreventiveWorkOrder(lubricationPlan.id(), localNextDay, 7);
+        Assertions.assertEquals(0, workOrderService.getSummary(org1.getId()).openCount());
+    }
+
+    @Test
+    void issuesSparesAtFifoCostAndReusesTheSameIssueOnRetry() {
+        Long orgId = org1.getId();
+        org1.setValuationMethod(ValuationMethod.FIFO);
+        var item = itemService.createItem(orgId, new CreateItemRequest(
+                "BEARING", "Bearing", null, "Raw Material", null, null, "Nos", null, true));
+        var warehouse = warehouseService.createWarehouse(orgId, new CreateWarehouseRequest(
+                "STORE", "Spares store", null, null, true));
+        LocalDate today = LocalDate.now();
+        BigDecimal batchQuantity = BigDecimal.valueOf(2);
+        openingStock.createOpeningStock(orgId, CreateOpeningStockRequest.builder()
+                .warehouseId(warehouse.id()).openingDate(today.minusDays(1)).postImmediately(true)
+                .items(List.of(OpeningStockItemRequest.builder().itemId(item.id())
+                        .quantity(batchQuantity).unitCost(new BigDecimal("100")).build()))
+                .build());
+        var supplier = suppliers.createSupplier(orgId,
+                new CreateSupplierRequest(null, "Bearing supplier", null, null, null, null, null, true));
+        var purchase = purchaseOrders.createPurchaseOrder(orgId, new CreatePurchaseOrderRequest(
+                null, supplier.id(), warehouse.id(), today, null, null, PurchaseOrderStatus.DRAFT,
+                List.of(new PurchaseOrderItemRequest(item.id(), batchQuantity, new BigDecimal("150")))));
+        purchaseOrders.updateStatus(orgId, purchase.id(), PurchaseOrderStatus.ISSUED);
+        var receipt = receipts.createGoodsReceipt(orgId, new CreateGoodsReceiptRequest(null, purchase.id(),
+                today, null, null, GoodsReceiptStatus.DRAFT,
+                List.of(new GoodsReceiptItemRequest(purchase.items().getFirst().id(), item.id(), batchQuantity))));
+        receipts.postGoodsReceipt(orgId, receipt.id());
+        var order = workOrderService.create(orgId, new CreateMaintenanceWorkOrderRequest(
+                null, today, MaintenanceWorkOrderType.PREVENTIVE, cuttingMachine.id(), lubricationPlan.id(),
+                null, null, null, null, null, null));
+        workOrderService.start(orgId, order.id(), null);
+        var request = new IssueMaintenanceSpareRequest(UUID.randomUUID(), item.id(), warehouse.id(),
+                null, new BigDecimal("3.000"), null, null);
+        var issued = spares.issue(orgId, order.id(), request);
+        Assertions.assertEquals(issued.id(), spares.issue(orgId, order.id(), request).id());
+        Assertions.assertEquals(new BigDecimal("350.00"), issued.totalCost());
+        Assertions.assertEquals(new BigDecimal("116.6667"), issued.unitCost());
+        Assertions.assertEquals(0, BigDecimal.ONE.compareTo(stockAvailability.getAvailable(orgId, item.id(), warehouse.id())));
+        Assertions.assertEquals(new BigDecimal("350.00"), workOrderService.getById(orgId, order.id()).sparesCost());
+        Assertions.assertEquals(new BigDecimal("350.00"), workOrderService.getById(orgId, order.id()).totalMaintenanceCost());
+        Assertions.assertEquals(1, spares.list(orgId, order.id()).size());
+        Assertions.assertTrue(stockMovements.findStockLedgerMovements(orgId, item.id(), warehouse.id()).stream()
+                .anyMatch(movement -> movement.getId().equals(issued.stockMovementId())));
+        Assertions.assertThrows(ResourceNotFoundException.class, () -> spares.list(org2.getId(), order.id()));
     }
 
     @Test

@@ -14,14 +14,17 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import si.plaan.dto.request.ChangeSubscriptionPlanRequest;
 import si.plaan.dto.request.SaveOrgRoleRequest;
 import si.plaan.dto.request.SaveOrgUserRequest;
 import si.plaan.dto.response.ApiResponse;
 import si.plaan.dto.response.OrgRoleResponse;
+import si.plaan.dto.response.OrgSubscriptionResponse;
 import si.plaan.dto.response.OrgUserResponse;
 import si.plaan.entity.Role;
 import si.plaan.security.CustomUserDetails;
 import si.plaan.service.OrgTeamService;
+import si.plaan.service.SubscriptionService;
 
 import java.util.List;
 
@@ -31,6 +34,7 @@ import java.util.List;
 public class OrgTeamController {
 
     private final OrgTeamService orgTeamService;
+    private final SubscriptionService subscriptionService;
 
     @GetMapping("/roles")
     @PreAuthorize("hasAnyRole('ROLE_ORG_ADMIN', 'ROLE_ADMIN', 'ROLE_MANAGER', 'ROLE_PLATFORM_ADMIN')")
@@ -113,6 +117,28 @@ public class OrgTeamController {
                         userId,
                         request,
                         userDetails.getId())
+        ));
+    }
+
+    @GetMapping("/subscription")
+    @PreAuthorize("hasAnyRole('ROLE_ORG_ADMIN', 'ROLE_ADMIN', 'ROLE_MANAGER', 'ROLE_PLATFORM_ADMIN')")
+    public ResponseEntity<ApiResponse<OrgSubscriptionResponse>> getSubscription(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @RequestParam(required = false) Long organizationId) {
+        return ResponseEntity.ok(ApiResponse.success(
+                subscriptionService.getSubscription(resolveOrgId(userDetails, organizationId))
+        ));
+    }
+
+    @PutMapping("/subscription")
+    @PreAuthorize("hasAnyRole('ROLE_ORG_ADMIN', 'ROLE_ADMIN', 'ROLE_PLATFORM_ADMIN')")
+    public ResponseEntity<ApiResponse<OrgSubscriptionResponse>> changePlan(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @RequestParam(required = false) Long organizationId,
+            @Valid @RequestBody ChangeSubscriptionPlanRequest request) {
+        return ResponseEntity.ok(ApiResponse.success(
+                "Subscription plan updated",
+                subscriptionService.changePlan(resolveOrgId(userDetails, organizationId), request.planCode())
         ));
     }
 

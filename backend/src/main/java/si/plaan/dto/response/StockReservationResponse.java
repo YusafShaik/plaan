@@ -1,0 +1,25 @@
+package si.plaan.dto.response;
+
+import si.plaan.entity.StockReservationRefType;
+import si.plaan.entity.StockReservationStatus;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+
+public record StockReservationResponse(
+        Long id,
+        Long itemId,
+        String itemCode,
+        String itemName,
+        Long warehouseId,
+        String warehouseCode,
+        String warehouseName,
+        StockReservationRefType referenceType,
+        Long referenceId,
+        String referenceNumber,
+        BigDecimal reservedQty,
+        BigDecimal fulfilledQty,
+        BigDecimal remainingQty,
+        StockReservationStatus status,
+        LocalDateTime createdAt
+) {}

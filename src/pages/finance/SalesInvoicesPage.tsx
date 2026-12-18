@@ -307,7 +307,7 @@ export function SalesInvoicesPage({
                           {inv.customerName}
                         </span>
                         <span className="block text-[11px] text-ink-tertiary truncate tabular-nums">
-                          {inv.salesOrderNumber}
+                          {inv.salesOrderNumber ?? 'Project milestone'}
                         </span>
                       </div>
                     </TD>
@@ -435,14 +435,14 @@ export function SalesInvoicesPage({
 
                             {!isPosted && (
                               <>
-                                <button
+                                {inv.dispatchOrderId != null && <button
                                   type="button"
                                   onClick={() => handleOpenEdit(inv)}
                                   className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer"
                                 >
                                   <Edit className="h-3.5 w-3.5 text-ink-subtle" />
                                   Edit draft
-                                </button>
+                                </button>}
                                 <button
                                   type="button"
                                   onClick={() => void handlePostInvoice(inv.id)}
@@ -451,14 +451,14 @@ export function SalesInvoicesPage({
                                   <CheckCircle2 className="h-3.5 w-3.5 text-ink-subtle" />
                                   Post invoice
                                 </button>
-                                <button
+                                {inv.dispatchOrderId != null && <button
                                   type="button"
                                   onClick={() => void handleDeleteInvoice(inv)}
                                   className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-destructive hover:bg-destructive-soft cursor-pointer"
                                 >
                                   <Trash2 className="h-3.5 w-3.5" />
                                   Delete draft
-                                </button>
+                                </button>}
                               </>
                             )}
                           </div>

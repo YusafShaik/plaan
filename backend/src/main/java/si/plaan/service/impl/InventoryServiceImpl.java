@@ -210,6 +210,8 @@ public class InventoryServiceImpl implements InventoryService {
                     qtyOut,
                     balance,
                     sm.getUnitOfMeasure(),
+                    sm.getUnitCost() != null ? sm.getUnitCost() : BigDecimal.ZERO,
+                    sm.getTotalValue() != null ? sm.getTotalValue() : BigDecimal.ZERO,
                     sm.getCreatedAt()
             ));
         }
@@ -264,15 +266,18 @@ public class InventoryServiceImpl implements InventoryService {
     private List<StockOverviewItemResponse> enrichWithHolds(
             List<StockOverviewItemResponse> rows, Long orgId) {
         Map<String, BigDecimal[]> holds = stockAvailabilityService.getHoldsMap(orgId);
+        Map<String, BigDecimal> reservedMap = stockAvailabilityService.getReservedMap(orgId);
         List<StockOverviewItemResponse> enriched = new ArrayList<>(rows.size());
         for (StockOverviewItemResponse row : rows) {
+            String key = row.itemId() + ":" + row.warehouseId();
             BigDecimal[] hold = holds.getOrDefault(
-                    row.itemId() + ":" + row.warehouseId(),
+                    key,
                     new BigDecimal[]{BigDecimal.ZERO, BigDecimal.ZERO});
             BigDecimal pending = hold[0] != null ? hold[0] : BigDecimal.ZERO;
             BigDecimal rejected = hold[1] != null ? hold[1] : BigDecimal.ZERO;
+            BigDecimal reserved = reservedMap.getOrDefault(key, BigDecimal.ZERO);
             BigDecimal onHand = row.onHandQuantity() != null ? row.onHandQuantity() : BigDecimal.ZERO;
-            BigDecimal available = onHand.subtract(pending).subtract(rejected);
+            BigDecimal available = onHand.subtract(pending).subtract(rejected).subtract(reserved);
             if (available.compareTo(BigDecimal.ZERO) < 0) {
                 available = BigDecimal.ZERO;
             }
@@ -288,6 +293,7 @@ public class InventoryServiceImpl implements InventoryService {
                     onHand,
                     pending,
                     rejected,
+                    reserved,
                     available,
                     row.unitOfMeasure(),
                     row.lotCode(),

@@ -74,6 +74,10 @@ public class IncomingInspection extends BaseEntity {
     @Column(name = "rejected_quantity", precision = 12, scale = 3)
     private BigDecimal rejectedQuantity;
 
+    @Builder.Default
+    @Column(name = "rtv_returned_quantity", nullable = false, precision = 12, scale = 3)
+    private BigDecimal rtvReturnedQuantity = BigDecimal.ZERO;
+
     @Column(length = 2000)
     private String remarks;
 

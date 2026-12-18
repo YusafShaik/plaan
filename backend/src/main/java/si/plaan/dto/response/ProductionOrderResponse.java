@@ -30,6 +30,7 @@ public class ProductionOrderResponse {
 
     private Long bomId;
     private String bomCode;
+    private String bomRevision;
     private BigDecimal bomOutputQuantity;
 
     private BigDecimal productionQuantity;
@@ -61,11 +62,26 @@ public class ProductionOrderResponse {
     private ProductionOrderStatus status;
     private String notes;
 
+    private Long salesOrderId;
+    private String salesOrderNumber;
+    private Long salesOrderItemId;
+
     private LocalDate completedDate;
     private String completedBy;
     private LocalDate closedDate;
     private String closedBy;
     private String closureNotes;
+
+    private BigDecimal plannedMaterialCost;
+    private BigDecimal actualMaterialCost;
+    private BigDecimal plannedLaborCost;
+    private BigDecimal actualLaborCost;
+    private BigDecimal overheadCost;
+    private BigDecimal totalActualCost;
+    private BigDecimal unitManufacturedCost;
+    private BigDecimal scrapQuantity;
+    private String scrapReason;
+    private boolean shortClosed;
 
     private int totalComponents;
     private String overallAvailability; // "ALL_MATERIALS_AVAILABLE" or "MATERIAL_SHORTAGE"

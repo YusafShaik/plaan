@@ -126,8 +126,14 @@ public class ItemServiceImpl implements ItemService {
                 .alternateUnitOfMeasure(alt.unit())
                 .unitsPerAlternate(alt.factor())
                 .hsnCode(normalizeHsn(request.hsnCode()))
+                .defaultGstPercent(normalizeGstPercent(request.defaultGstPercent()))
                 .barcode(normalizeBarcode(request.barcode()))
                 .description(request.description() != null ? request.description().trim() : null)
+                .reorderLevel(normalizeNonNegativeQty(request.reorderLevel(), "Reorder level"))
+                .safetyStock(normalizeNonNegativeQty(request.safetyStock(), "Safety stock"))
+                .maxStockLevel(normalizeNonNegativeQty(request.maxStockLevel(), "Max stock level"))
+                .leadTimeDays(normalizeLeadTime(request.leadTimeDays()))
+                .trackingMode(request.trackingMode() != null ? request.trackingMode() : si.plaan.entity.ItemTrackingMode.NONE)
                 .active(request.active() == null || request.active())
                 .customFields(customFieldService.validateAndNormalize(orgId, "ITEM", request.customFields()))
                 .build();
@@ -172,8 +178,16 @@ public class ItemServiceImpl implements ItemService {
         item.setAlternateUnitOfMeasure(alt.unit());
         item.setUnitsPerAlternate(alt.factor());
         item.setHsnCode(normalizeHsn(request.hsnCode()));
+        item.setDefaultGstPercent(normalizeGstPercent(request.defaultGstPercent()));
         item.setBarcode(normalizeBarcode(request.barcode()));
         item.setDescription(request.description() != null ? request.description().trim() : null);
+        item.setReorderLevel(normalizeNonNegativeQty(request.reorderLevel(), "Reorder level"));
+        item.setSafetyStock(normalizeNonNegativeQty(request.safetyStock(), "Safety stock"));
+        item.setMaxStockLevel(normalizeNonNegativeQty(request.maxStockLevel(), "Max stock level"));
+        item.setLeadTimeDays(normalizeLeadTime(request.leadTimeDays()));
+        if (request.trackingMode() != null) {
+            item.setTrackingMode(request.trackingMode());
+        }
         if (request.active() != null) {
             item.setActive(request.active());
         }
@@ -315,12 +329,18 @@ public class ItemServiceImpl implements ItemService {
                 item.getAlternateUnitOfMeasure(),
                 item.getUnitsPerAlternate(),
                 item.getHsnCode(),
+                item.getDefaultGstPercent(),
                 item.getBarcode(),
                 parent != null ? parent.getId() : null,
                 parent != null ? parent.getItemCode() : null,
                 item.getVariantAttributes() != null ? item.getVariantAttributes() : Map.of(),
                 variantCount,
                 item.getDescription(),
+                item.getReorderLevel(),
+                item.getSafetyStock(),
+                item.getMaxStockLevel(),
+                item.getLeadTimeDays(),
+                item.getTrackingMode() != null ? item.getTrackingMode() : si.plaan.entity.ItemTrackingMode.NONE,
                 item.isActive(),
                 item.getApprovalState() != null ? item.getApprovalState() : si.plaan.entity.ApprovalState.NOT_REQUIRED,
                 item.getCustomFields() != null ? item.getCustomFields() : Map.of(),
@@ -366,10 +386,34 @@ public class ItemServiceImpl implements ItemService {
         return trimmed.isEmpty() ? null : trimmed;
     }
 
+    private BigDecimal normalizeGstPercent(BigDecimal gstPercent) {
+        if (gstPercent == null) return null;
+        if (gstPercent.compareTo(BigDecimal.ZERO) < 0 || gstPercent.compareTo(new BigDecimal("100")) > 0) {
+            throw new IllegalArgumentException("Default GST % must be between 0 and 100");
+        }
+        return gstPercent.setScale(2, java.math.RoundingMode.HALF_UP);
+    }
+
     private String normalizeBarcode(String barcode) {
         if (barcode == null) return null;
         String trimmed = barcode.trim();
         return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    private BigDecimal normalizeNonNegativeQty(BigDecimal value, String label) {
+        if (value == null) return null;
+        if (value.compareTo(BigDecimal.ZERO) < 0) {
+            throw new IllegalArgumentException(label + " must not be negative");
+        }
+        return value.setScale(3, java.math.RoundingMode.HALF_UP);
+    }
+
+    private Integer normalizeLeadTime(Integer days) {
+        if (days == null) return null;
+        if (days < 0) {
+            throw new IllegalArgumentException("Lead time days must not be negative");
+        }
+        return days;
     }
 
     private record AlternateUom(String unit, BigDecimal factor) {}

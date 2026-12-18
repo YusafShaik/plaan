@@ -2,16 +2,20 @@ import { useEffect, useState } from 'react'
 import {
   Ban,
   Calculator,
+  Copy,
   Pencil,
   Trash2,
   PackageCheck,
 } from 'lucide-react'
 import { Drawer, DrawerCloseButton } from '../../components/ui/Drawer'
+import { DocumentAttachmentsPanel } from '../../components/ui/DocumentAttachmentsPanel'
 import { Button } from '../../components/ui/Button'
 import { Input } from '../../components/ui/Input'
+import { Select } from '../../components/ui/Select'
 import { Badge, type BadgeVariant } from '../../components/ui/Badge'
 import { Table, THead, TBody, TR, TH, TD } from '../../components/ui/Table'
 import { formatQuantity, formatShortDate } from '../../lib/format'
+import { manufacturingService } from '../../services/manufacturingService'
 import type { Bom, BomStatus } from '../../types/manufacturing'
 
 const STATUS_BADGE: Record<BomStatus, { variant: BadgeVariant; label: string }> = {
@@ -28,6 +32,8 @@ export interface BomDetailsModalProps {
   onActivate?: (id: number) => Promise<void>
   onDeactivate?: (id: number) => Promise<void>
   onDelete?: (id: number) => Promise<void>
+  onCloneRevision?: (bom: Bom) => Promise<void>
+  onSelectRevision?: (bom: Bom) => void
 }
 
 export function BomDetailsModal({
@@ -38,8 +44,11 @@ export function BomDetailsModal({
   onActivate,
   onDeactivate,
   onDelete,
+  onCloneRevision,
+  onSelectRevision,
 }: BomDetailsModalProps) {
   const [plannedQty, setPlannedQty] = useState<string | number>(bom ? bom.outputQuantity : 1)
+  const [revisions, setRevisions] = useState<Bom[]>([])
 
   useEffect(() => {
     if (!bom) return
@@ -48,6 +57,22 @@ export function BomDetailsModal({
     }, 0)
     return () => clearTimeout(timer)
   }, [bom])
+
+  useEffect(() => {
+    if (!isOpen || !bom) return
+    let active = true
+    manufacturingService
+      .getBomRevisionsForProduct(bom.productId)
+      .then((list) => {
+        if (active) setRevisions(list)
+      })
+      .catch(() => {
+        if (active) setRevisions([])
+      })
+    return () => {
+      active = false
+    }
+  }, [isOpen, bom?.id, bom?.productId])
 
   if (!isOpen || !bom) return null
 
@@ -66,17 +91,49 @@ export function BomDetailsModal({
         </div>
 
         <div className="space-y-3">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h2 className="text-[22px] font-normal tracking-tight text-ink tabular-nums">
-              {bom.bomCode}
-            </h2>
-            <Badge variant={badge.variant} size="sm">
-              {badge.label}
-            </Badge>
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-[22px] font-normal tracking-tight text-ink tabular-nums">
+                {bom.bomCode}
+              </h2>
+              <Badge variant="neutral" size="sm">
+                {bom.revision || 'Rev A'}
+              </Badge>
+              <Badge variant={badge.variant} size="sm">
+                {badge.label}
+              </Badge>
+              {bom.defaultBom && bom.status === 'ACTIVE' && (
+                <Badge variant="info" size="sm">
+                  Default
+                </Badge>
+              )}
+            </div>
+
+            {revisions.length > 1 && onSelectRevision && (
+              <Select
+                dense
+                value={String(bom.id)}
+                options={revisions.map((r) => ({
+                  value: String(r.id),
+                  label: `${r.revision || 'Rev A'} · ${r.bomCode} (${r.status})`,
+                }))}
+                onChange={(val) => {
+                  const found = revisions.find((r) => String(r.id) === val)
+                  if (found) onSelectRevision(found)
+                }}
+                className="w-56"
+              />
+            )}
           </div>
           <p className="text-sm text-ink-subtle">
             <span className="font-medium text-ink">{bom.productName}</span>
             <span className="ml-1.5 text-xs text-ref text-ink-tertiary">{bom.productCode}</span>
+            {(bom.effectiveFrom || bom.effectiveTo) && (
+              <span className="ml-2 text-xs text-ink-tertiary tabular-nums">
+                · Effective {bom.effectiveFrom ? formatShortDate(bom.effectiveFrom) : 'start'} →{' '}
+                {bom.effectiveTo ? formatShortDate(bom.effectiveTo) : 'ongoing'}
+              </span>
+            )}
           </p>
 
           {(bom.status === 'DRAFT' || bom.status === 'INACTIVE' || bom.status === 'ACTIVE') && (
@@ -85,6 +142,12 @@ export function BomDetailsModal({
                 <Button variant="secondary" size="sm" onClick={() => onEdit(bom)}>
                   <Pencil className="h-3.5 w-3.5" />
                   Edit draft
+                </Button>
+              )}
+              {onCloneRevision && (
+                <Button variant="secondary" size="sm" onClick={() => onCloneRevision(bom)}>
+                  <Copy className="h-3.5 w-3.5" />
+                  Clone new revision
                 </Button>
               )}
               {(bom.status === 'DRAFT' || bom.status === 'INACTIVE') && onActivate && (
@@ -218,6 +281,13 @@ export function BomDetailsModal({
             <p className="text-[13px] text-ink whitespace-pre-wrap">{bom.notes}</p>
           </div>
         )}
+
+        <DocumentAttachmentsPanel
+          entityType="BOM"
+          entityId={bom.id}
+          drawingMode
+          title="BOM drawings & work instructions"
+        />
       </div>
     </Drawer>
   )

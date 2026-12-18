@@ -217,6 +217,7 @@ export function StockOverviewPage({
           'On Hand',
           'Pending Inspection',
           'Rejected',
+          'Reserved',
           'Available',
           'UOM',
         ],
@@ -228,6 +229,7 @@ export function StockOverviewPage({
           item.onHandQuantity,
           item.pendingInspectionQuantity ?? 0,
           item.rejectedQuantity ?? 0,
+          item.reservedQuantity ?? 0,
           item.availableQuantity ?? item.onHandQuantity,
           item.unitOfMeasure,
         ])
@@ -379,6 +381,7 @@ export function StockOverviewPage({
                   <TH className="text-right">On hand</TH>
                   <TH className="text-right">Pending</TH>
                   <TH className="text-right">Rejected</TH>
+                  <TH className="text-right">Reserved</TH>
                   <TH className="text-right">Available</TH>
                   <TH>UOM</TH>
                   <TH className="text-right" aria-label="Actions" />
@@ -387,7 +390,7 @@ export function StockOverviewPage({
               <TBody>
                 {visibleItems.length === 0 ? (
                   <TR className="hover:bg-transparent">
-                    <TD colSpan={lotEnabled ? 11 : 9} className="p-0">
+                    <TD colSpan={lotEnabled ? 12 : 10} className="p-0">
                       <TableEmptyState
                         icon={<Package className="h-5 w-5" />}
                         title="No stock records found"
@@ -420,6 +423,7 @@ export function StockOverviewPage({
                   visibleItems.map((row) => {
                     const pending = row.pendingInspectionQuantity ?? 0
                     const rejected = row.rejectedQuantity ?? 0
+                    const reserved = row.reservedQuantity ?? 0
                     const available = row.availableQuantity ?? row.onHandQuantity
                     return (
                       <TR
@@ -486,6 +490,16 @@ export function StockOverviewPage({
                             <span className="inline-flex items-center justify-end gap-1.5 font-medium text-destructive">
                               <span className="h-1.5 w-1.5 rounded-full bg-destructive shrink-0" />
                               {formatQuantity(rejected)}
+                            </span>
+                          ) : (
+                            <span className="text-ink-subtle font-normal">0</span>
+                          )}
+                        </TD>
+
+                        <TD className="text-right tabular-nums">
+                          {reserved > 0 ? (
+                            <span className="font-medium text-primary">
+                              {formatQuantity(reserved)}
                             </span>
                           ) : (
                             <span className="text-ink-subtle font-normal">0</span>

@@ -1,6 +1,7 @@
 package si.plaan.dto.request;
 
 import jakarta.validation.constraints.NotBlank;
+import si.plaan.entity.ItemTrackingMode;
 
 import java.math.BigDecimal;
 import java.util.Map;
@@ -29,19 +30,66 @@ public record CreateItemRequest(
 
     String hsnCode,
 
+    BigDecimal defaultGstPercent,
+
     String barcode,
 
     String description,
 
+    BigDecimal reorderLevel,
+
+    BigDecimal safetyStock,
+
+    BigDecimal maxStockLevel,
+
+    Integer leadTimeDays,
+
     Boolean active,
 
-    Map<String, Object> customFields
+    Map<String, Object> customFields,
+
+    ItemTrackingMode trackingMode
 ) {
+    public CreateItemRequest(
+            String itemCode, String name, Long itemTypeId, String newItemTypeName,
+            Long prefixId, String newPrefix, String unitOfMeasure,
+            String alternateUnitOfMeasure, BigDecimal unitsPerAlternate,
+            String hsnCode, BigDecimal defaultGstPercent, String barcode,
+            String description, BigDecimal reorderLevel, BigDecimal safetyStock,
+            BigDecimal maxStockLevel, Integer leadTimeDays,
+            Boolean active, Map<String, Object> customFields) {
+        this(itemCode, name, itemTypeId, newItemTypeName, prefixId, newPrefix, unitOfMeasure,
+                alternateUnitOfMeasure, unitsPerAlternate, hsnCode, defaultGstPercent, barcode,
+                description, reorderLevel, safetyStock, maxStockLevel, leadTimeDays,
+                active, customFields, null);
+    }
+    public CreateItemRequest(
+            String itemCode, String name, Long itemTypeId, String newItemTypeName,
+            Long prefixId, String newPrefix, String unitOfMeasure,
+            String alternateUnitOfMeasure, BigDecimal unitsPerAlternate,
+            String hsnCode, BigDecimal defaultGstPercent, String barcode,
+            String description, Boolean active, Map<String, Object> customFields) {
+        this(itemCode, name, itemTypeId, newItemTypeName, prefixId, newPrefix, unitOfMeasure,
+                alternateUnitOfMeasure, unitsPerAlternate, hsnCode, defaultGstPercent, barcode,
+                description, null, null, null, null, active, customFields);
+    }
+
+    public CreateItemRequest(
+            String itemCode, String name, Long itemTypeId, String newItemTypeName,
+            Long prefixId, String newPrefix, String unitOfMeasure,
+            String alternateUnitOfMeasure, BigDecimal unitsPerAlternate,
+            String hsnCode, String barcode, String description, Boolean active,
+            Map<String, Object> customFields) {
+        this(itemCode, name, itemTypeId, newItemTypeName, prefixId, newPrefix, unitOfMeasure,
+                alternateUnitOfMeasure, unitsPerAlternate, hsnCode, null, barcode, description,
+                null, null, null, null, active, customFields);
+    }
+
     public CreateItemRequest(
             String itemCode, String name, Long itemTypeId, String newItemTypeName,
             Long prefixId, String newPrefix, String unitOfMeasure, String description, Boolean active) {
         this(itemCode, name, itemTypeId, newItemTypeName, prefixId, newPrefix, unitOfMeasure,
-                null, null, null, null, description, active, null);
+                null, null, null, null, null, description, null, null, null, null, active, null);
     }
 
     public CreateItemRequest(
@@ -49,6 +97,6 @@ public record CreateItemRequest(
             Long prefixId, String newPrefix, String unitOfMeasure, String description, Boolean active,
             Map<String, Object> customFields) {
         this(itemCode, name, itemTypeId, newItemTypeName, prefixId, newPrefix, unitOfMeasure,
-                null, null, null, null, description, active, customFields);
+                null, null, null, null, null, description, null, null, null, null, active, customFields);
     }
 }

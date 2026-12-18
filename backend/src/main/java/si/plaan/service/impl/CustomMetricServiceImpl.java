@@ -12,6 +12,9 @@ import si.plaan.entity.Customer;
 import si.plaan.entity.Item;
 import si.plaan.entity.Lead;
 import si.plaan.entity.Organization;
+import si.plaan.entity.ProductionOrder;
+import si.plaan.entity.PurchaseInvoice;
+import si.plaan.entity.PurchaseInvoiceStatus;
 import si.plaan.entity.PurchaseOrder;
 import si.plaan.entity.SalesInvoice;
 import si.plaan.entity.SalesOrder;
@@ -21,6 +24,8 @@ import si.plaan.repository.CustomerRepository;
 import si.plaan.repository.ItemRepository;
 import si.plaan.repository.LeadRepository;
 import si.plaan.repository.OrganizationRepository;
+import si.plaan.repository.ProductionOrderRepository;
+import si.plaan.repository.PurchaseInvoiceRepository;
 import si.plaan.repository.PurchaseOrderRepository;
 import si.plaan.repository.SalesInvoiceRepository;
 import si.plaan.repository.SalesOrderRepository;
@@ -29,16 +34,16 @@ import si.plaan.service.OrganizationConfigService;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 @Service
-@RequiredArgsConstructor
 public class CustomMetricServiceImpl implements CustomMetricService {
 
-    private static final Set<String> VALID_ENTITIES = Set.of(
-            "LEAD", "SALES_ORDER", "PURCHASE_ORDER", "SALES_INVOICE", "CUSTOMER", "ITEM");
+    public static final Set<String> VALID_ENTITIES = Set.of(
+            "LEAD", "SALES_ORDER", "PURCHASE_ORDER", "SALES_INVOICE", "PURCHASE_INVOICE", "CUSTOMER", "ITEM", "PRODUCTION_ORDER");
     private static final Set<String> VALID_AGGREGATIONS = Set.of("COUNT", "SUM", "AVG");
     private static final Set<String> VALID_OPERATORS = Set.of("EQ", "NEQ", "GT", "GTE", "LT", "LTE");
 
@@ -48,9 +53,57 @@ public class CustomMetricServiceImpl implements CustomMetricService {
     private final LeadRepository leadRepository;
     private final SalesOrderRepository salesOrderRepository;
     private final PurchaseOrderRepository purchaseOrderRepository;
+    private final PurchaseInvoiceRepository purchaseInvoiceRepository;
     private final SalesInvoiceRepository salesInvoiceRepository;
     private final CustomerRepository customerRepository;
     private final ItemRepository itemRepository;
+    private final ProductionOrderRepository productionOrderRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public CustomMetricServiceImpl(
+            CustomMetricDefinitionRepository repository,
+            OrganizationRepository organizationRepository,
+            OrganizationConfigService organizationConfigService,
+            LeadRepository leadRepository,
+            SalesOrderRepository salesOrderRepository,
+            PurchaseOrderRepository purchaseOrderRepository,
+            PurchaseInvoiceRepository purchaseInvoiceRepository,
+            SalesInvoiceRepository salesInvoiceRepository,
+            CustomerRepository customerRepository,
+            ItemRepository itemRepository,
+            ProductionOrderRepository productionOrderRepository) {
+        this.repository = repository;
+        this.organizationRepository = organizationRepository;
+        this.organizationConfigService = organizationConfigService;
+        this.leadRepository = leadRepository;
+        this.salesOrderRepository = salesOrderRepository;
+        this.purchaseOrderRepository = purchaseOrderRepository;
+        this.purchaseInvoiceRepository = purchaseInvoiceRepository;
+        this.salesInvoiceRepository = salesInvoiceRepository;
+        this.customerRepository = customerRepository;
+        this.itemRepository = itemRepository;
+        this.productionOrderRepository = productionOrderRepository;
+    }
+
+    public CustomMetricServiceImpl(
+            CustomMetricDefinitionRepository repository,
+            OrganizationRepository organizationRepository,
+            OrganizationConfigService organizationConfigService,
+            LeadRepository leadRepository,
+            SalesOrderRepository salesOrderRepository,
+            PurchaseOrderRepository purchaseOrderRepository,
+            PurchaseInvoiceRepository purchaseInvoiceRepository,
+            SalesInvoiceRepository salesInvoiceRepository,
+            CustomerRepository customerRepository,
+            ItemRepository itemRepository) {
+        this(repository, organizationRepository, organizationConfigService, leadRepository, salesOrderRepository,
+                purchaseOrderRepoNullSafe(purchaseOrderRepository), purchaseInvoiceRepository, salesInvoiceRepository,
+                customerRepository, itemRepository, null);
+    }
+
+    private static PurchaseOrderRepository purchaseOrderRepoNullSafe(PurchaseOrderRepository r) {
+        return r;
+    }
 
     @Override
     @Transactional(readOnly = true)
@@ -150,6 +203,10 @@ public class CustomMetricServiceImpl implements CustomMetricService {
                             (r, q, cb) -> cb.equal(r.get("organization").get("id"), orgId)).stream()
                     .map(this::fromSalesInvoice)
                     .toList();
+            case "PURCHASE_INVOICE" -> purchaseInvoiceRepository.findAll(
+                            (r, q, cb) -> cb.equal(r.get("organization").get("id"), orgId)).stream()
+                    .map(this::fromPurchaseInvoice)
+                    .toList();
             case "CUSTOMER" -> customerRepository.findAll(
                             (r, q, cb) -> cb.equal(r.get("organization").get("id"), orgId)).stream()
                     .map(this::fromCustomer)
@@ -157,6 +214,11 @@ public class CustomMetricServiceImpl implements CustomMetricService {
             case "ITEM" -> itemRepository.findAll(
                             (r, q, cb) -> cb.equal(r.get("organization").get("id"), orgId)).stream()
                     .map(this::fromItem)
+                    .toList();
+            case "PRODUCTION_ORDER" -> productionOrderRepository == null ? List.of()
+                    : productionOrderRepository.findAll(
+                            (r, q, cb) -> cb.equal(r.get("organization").get("id"), orgId)).stream()
+                    .map(this::fromProductionOrder)
                     .toList();
             default -> List.of();
         };
@@ -203,6 +265,23 @@ public class CustomMetricServiceImpl implements CustomMetricService {
         );
     }
 
+    private RowSnapshot fromPurchaseInvoice(PurchaseInvoice i) {
+        boolean isOverdue = i.getStatus() == PurchaseInvoiceStatus.POSTED
+                && i.getOutstandingAmount() != null
+                && i.getOutstandingAmount().signum() > 0
+                && i.getPaymentDueDate() != null
+                && i.getPaymentDueDate().isBefore(LocalDate.now());
+        return new RowSnapshot(
+                Map.of(
+                        "status", i.getStatus().name(),
+                        "totalAmount", i.getTotalAmount(),
+                        "outstandingAmount", i.getOutstandingAmount(),
+                        "overdue", isOverdue
+                ),
+                Map.of()
+        );
+    }
+
     private RowSnapshot fromCustomer(Customer c) {
         return new RowSnapshot(
                 Map.of(
@@ -217,6 +296,26 @@ public class CustomMetricServiceImpl implements CustomMetricService {
         return new RowSnapshot(
                 Map.of("active", it.isActive()),
                 it.getCustomFields()
+        );
+    }
+
+    private RowSnapshot fromProductionOrder(ProductionOrder mo) {
+        BigDecimal prodQty = mo.getProductionQuantity() != null ? mo.getProductionQuantity() : BigDecimal.ZERO;
+        BigDecimal recQty = mo.getReceivedQuantity() != null ? mo.getReceivedQuantity() : BigDecimal.ZERO;
+        BigDecimal actualYield = (prodQty.signum() > 0 && recQty.signum() > 0)
+                ? recQty.multiply(BigDecimal.valueOf(100)).divide(prodQty, 2, RoundingMode.HALF_UP)
+                : BigDecimal.ZERO;
+        return new RowSnapshot(
+                Map.of(
+                        "status", mo.getStatus().name(),
+                        "productionQuantity", prodQty,
+                        "receivedQuantity", recQty,
+                        "actualYieldPercent", actualYield,
+                        "scrapQuantity", mo.getScrapQuantity() != null ? mo.getScrapQuantity() : BigDecimal.ZERO,
+                        "totalActualCost", mo.getTotalActualCost() != null ? mo.getTotalActualCost() : BigDecimal.ZERO,
+                        "shortClosed", mo.isShortClosed()
+                ),
+                Map.of()
         );
     }
 

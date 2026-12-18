@@ -35,12 +35,12 @@ public class SalesInvoice extends BaseEntity {
     @Column(name = "payment_due_date")
     private LocalDate paymentDueDate;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "dispatch_order_id", nullable = false)
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "dispatch_order_id")
     private DispatchOrder dispatchOrder;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "sales_order_id", nullable = false)
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "sales_order_id")
     private SalesOrder salesOrder;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
@@ -60,6 +60,10 @@ public class SalesInvoice extends BaseEntity {
     @Column(name = "tax_amount", nullable = false, precision = 15, scale = 2)
     @Builder.Default
     private BigDecimal taxAmount = BigDecimal.ZERO;
+
+    @Embedded
+    @Builder.Default
+    private GstHeaderTotals gstTotals = GstHeaderTotals.zero();
 
     @Column(name = "total_amount", nullable = false, precision = 15, scale = 2)
     @Builder.Default
@@ -85,6 +89,35 @@ public class SalesInvoice extends BaseEntity {
     @Column(nullable = false, length = 30)
     @Builder.Default
     private SalesInvoiceStatus status = SalesInvoiceStatus.DRAFT;
+
+    @Column(name = "project_id")
+    private Long projectId;
+
+    @Column(name = "wbs_task_id")
+    private Long wbsTaskId;
+
+    @Column(name = "irn", length = 64)
+    private String irn;
+
+    @Column(name = "ack_number", length = 64)
+    private String ackNumber;
+
+    @Column(name = "ack_date")
+    private java.time.LocalDateTime ackDate;
+
+    @Column(name = "signed_qr_code", columnDefinition = "TEXT")
+    private String signedQrCode;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "einvoice_status", nullable = false, length = 30)
+    @Builder.Default
+    private EinvoiceStatus einvoiceStatus = EinvoiceStatus.NONE;
+
+    @Column(name = "einvoice_cancelled_at")
+    private java.time.LocalDateTime einvoiceCancelledAt;
+
+    @Column(name = "einvoice_cancel_reason", length = 255)
+    private String einvoiceCancelReason;
 
     @Version
     @Column(name = "version")

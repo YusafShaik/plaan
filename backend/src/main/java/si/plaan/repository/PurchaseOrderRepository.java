@@ -37,4 +37,10 @@ public interface PurchaseOrderRepository extends JpaRepository<PurchaseOrder, Lo
 
     @Query(value = "SELECT COALESCE(MAX(CAST(SUBSTRING(po_number FROM 4) AS INTEGER)), 0) FROM purchase_orders WHERE organization_id = :orgId AND po_number ~ '^PO-[0-9]+$'", nativeQuery = true)
     int findMaxPoNumberByOrganizationId(@Param("orgId") Long orgId);
+
+    List<PurchaseOrder> findByOrganizationIdAndProjectIdOrderByIdAsc(Long organizationId, Long projectId);
+
+    List<PurchaseOrder> findByOrganizationIdAndSupplierId(Long organizationId, Long supplierId);
+
+    List<PurchaseOrder> findByOrganizationIdAndStatus(Long organizationId, PurchaseOrderStatus status);
 }

@@ -23,6 +23,8 @@ import si.plaan.entity.OrgRole;
 import si.plaan.entity.Organization;
 import si.plaan.entity.PurchaseOrder;
 import si.plaan.entity.PurchaseOrderStatus;
+import si.plaan.entity.PurchaseRequisition;
+import si.plaan.entity.PurchaseRequisitionStatus;
 import si.plaan.entity.Role;
 import si.plaan.entity.SalesOrder;
 import si.plaan.entity.User;
@@ -36,6 +38,7 @@ import si.plaan.repository.LeadRepository;
 import si.plaan.repository.OrgRoleRepository;
 import si.plaan.repository.OrganizationRepository;
 import si.plaan.repository.PurchaseOrderRepository;
+import si.plaan.repository.PurchaseRequisitionRepository;
 import si.plaan.repository.SalesOrderRepository;
 import si.plaan.repository.UserRepository;
 import si.plaan.service.ApprovalService;
@@ -64,6 +67,7 @@ public class ApprovalServiceImpl implements ApprovalService {
     private final OrgRoleRepository orgRoleRepository;
 
     private final PurchaseOrderRepository purchaseOrderRepository;
+    private final PurchaseRequisitionRepository purchaseRequisitionRepository;
     private final SalesOrderRepository salesOrderRepository;
     private final ItemRepository itemRepository;
     private final ExpenseRepository expenseRepository;
@@ -279,6 +283,13 @@ public class ApprovalServiceImpl implements ApprovalService {
                 lead.setApprovalState(ApprovalState.APPROVED);
                 leadRepository.save(lead);
             }
+            case PURCHASE_REQUISITION -> {
+                PurchaseRequisition pr = purchaseRequisitionRepository.findByIdAndOrganizationId(req.getEntityId(), orgId)
+                        .orElseThrow(() -> new ResourceNotFoundException("Purchase requisition not found"));
+                pr.setApprovalState(ApprovalState.APPROVED);
+                pr.setStatus(PurchaseRequisitionStatus.APPROVED);
+                purchaseRequisitionRepository.save(pr);
+            }
         }
     }
 
@@ -296,6 +307,12 @@ public class ApprovalServiceImpl implements ApprovalService {
                     .ifPresent(grn -> { grn.setApprovalState(ApprovalState.REJECTED); goodsReceiptRepository.save(grn); });
             case LEAD -> leadRepository.findByIdAndOrganizationId(req.getEntityId(), orgId)
                     .ifPresent(l -> { l.setApprovalState(ApprovalState.REJECTED); leadRepository.save(l); });
+            case PURCHASE_REQUISITION -> purchaseRequisitionRepository.findByIdAndOrganizationId(req.getEntityId(), orgId)
+                    .ifPresent(pr -> {
+                        pr.setApprovalState(ApprovalState.REJECTED);
+                        pr.setStatus(PurchaseRequisitionStatus.REJECTED);
+                        purchaseRequisitionRepository.save(pr);
+                    });
         }
     }
 

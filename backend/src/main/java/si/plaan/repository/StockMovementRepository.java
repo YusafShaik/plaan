@@ -5,11 +5,13 @@ import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import si.plaan.dto.response.BinStockBalanceResponse;
 import si.plaan.dto.response.StockOverviewItemResponse;
 import si.plaan.entity.StockMovement;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface StockMovementRepository extends JpaRepository<StockMovement, Long>, JpaSpecificationExecutor<StockMovement> {
@@ -31,6 +33,17 @@ public interface StockMovementRepository extends JpaRepository<StockMovement, Lo
     List<StockMovement> findByProductionReceiptIdOrderByCreatedAtDesc(Long productionReceiptId);
 
     List<StockMovement> findByDispatchOrderIdOrderByCreatedAtDesc(Long dispatchOrderId);
+
+    List<StockMovement> findByProductionOrderIdOrderByIdAsc(Long productionOrderId);
+
+    Optional<StockMovement> findFirstByOrganizationIdAndItemIdAndLotCodeIgnoreCaseAndGoodsReceiptIsNotNullOrderByIdDesc(
+            Long organizationId, Long itemId, String lotCode);
+
+    List<StockMovement> findByOrganizationIdAndLotCodeIgnoreCaseAndGoodsReceiptIsNotNullOrderByIdAsc(
+            Long organizationId, String lotCode);
+
+    Optional<StockMovement> findFirstByOrganizationIdAndItemIdAndWarehouseIdAndLotCodeIgnoreCaseAndExpiryDateIsNotNullOrderByIdDesc(
+            Long organizationId, Long itemId, Long warehouseId, String lotCode);
 
     @Query("SELECT new si.plaan.dto.response.StockOverviewItemResponse(" +
            "sm.item.id, sm.item.itemCode, sm.item.name, " +
@@ -57,7 +70,7 @@ public interface StockMovementRepository extends JpaRepository<StockMovement, Lo
            "       OR (mr IS NOT NULL AND mr.status = si.plaan.entity.MaterialReturnStatus.POSTED) " +
            "       OR (pr IS NOT NULL AND pr.status = si.plaan.entity.ProductionReceiptStatus.POSTED) " +
            "       OR (do IS NOT NULL AND do.status = si.plaan.entity.DispatchOrderStatus.POSTED) " +
-           "       OR sm.movementType = 'SUBCONTRACT_ISSUE' OR sm.movementType = 'SUBCONTRACT_RECEIPT') " +
+           "       OR sm.movementType = 'SUBCONTRACT_ISSUE' OR sm.movementType = 'SUBCONTRACT_RECEIPT' OR sm.movementType = 'OUTBOUND_RTV' OR sm.movementType = 'MAINTENANCE_ISSUE') " +
            "GROUP BY sm.item.id, sm.item.itemCode, sm.item.name, " +
            "         sm.item.itemType.id, sm.item.itemType.name, " +
            "         sm.warehouse.id, sm.warehouse.warehouseCode, sm.warehouse.name, " +
@@ -92,7 +105,7 @@ public interface StockMovementRepository extends JpaRepository<StockMovement, Lo
            "       OR (mi IS NOT NULL AND mi.status = si.plaan.entity.MaterialIssueStatus.POSTED) " +
            "       OR (mr IS NOT NULL AND mr.status = si.plaan.entity.MaterialReturnStatus.POSTED) " +
            "       OR (pr IS NOT NULL AND pr.status = si.plaan.entity.ProductionReceiptStatus.POSTED) " +
-           "       OR (do IS NOT NULL AND do.status = si.plaan.entity.DispatchOrderStatus.POSTED)) " +
+           "       OR (do IS NOT NULL AND do.status = si.plaan.entity.DispatchOrderStatus.POSTED) OR sm.movementType = 'MAINTENANCE_ISSUE') " +
            "  AND (:itemId IS NULL OR sm.item.id = :itemId) " +
            "  AND (:warehouseId IS NULL OR sm.warehouse.id = :warehouseId) " +
            "ORDER BY sm.movementDate ASC, sm.id ASC")
@@ -121,7 +134,7 @@ public interface StockMovementRepository extends JpaRepository<StockMovement, Lo
            "       OR (mi IS NOT NULL AND mi.status = si.plaan.entity.MaterialIssueStatus.POSTED) " +
            "       OR (mr IS NOT NULL AND mr.status = si.plaan.entity.MaterialReturnStatus.POSTED) " +
            "       OR (pr IS NOT NULL AND pr.status = si.plaan.entity.ProductionReceiptStatus.POSTED) " +
-           "       OR (do IS NOT NULL AND do.status = si.plaan.entity.DispatchOrderStatus.POSTED))")
+           "       OR (do IS NOT NULL AND do.status = si.plaan.entity.DispatchOrderStatus.POSTED) OR sm.movementType = 'MAINTENANCE_ISSUE')")
     boolean existsPostedMovementForItemAndWarehouse(
             @Param("orgId") Long orgId,
             @Param("itemId") Long itemId,
@@ -149,10 +162,84 @@ public interface StockMovementRepository extends JpaRepository<StockMovement, Lo
            "       OR (mr IS NOT NULL AND mr.status = si.plaan.entity.MaterialReturnStatus.POSTED) " +
            "       OR (pr IS NOT NULL AND pr.status = si.plaan.entity.ProductionReceiptStatus.POSTED) " +
            "       OR (do IS NOT NULL AND do.status = si.plaan.entity.DispatchOrderStatus.POSTED) " +
-           "       OR sm.movementType = 'SUBCONTRACT_ISSUE' OR sm.movementType = 'SUBCONTRACT_RECEIPT')")
+           "       OR sm.movementType = 'SUBCONTRACT_ISSUE' OR sm.movementType = 'SUBCONTRACT_RECEIPT' OR sm.movementType = 'OUTBOUND_RTV' OR sm.movementType = 'MAINTENANCE_ISSUE')")
     BigDecimal getCurrentStockForItemAndWarehouse(
             @Param("orgId") Long orgId,
             @Param("itemId") Long itemId,
             @Param("warehouseId") Long warehouseId
+    );
+
+    @Query("SELECT COALESCE(SUM(CASE WHEN sm.movementType LIKE 'OUTBOUND%' OR sm.movementType = 'TRANSFER_OUT' OR sm.movementType = 'ADJUSTMENT_OUT' OR sm.movementType = 'MATERIAL_ISSUE' OR sm.movementType LIKE '%ISSUE%' OR sm.movementType = 'SALES_DISPATCH' OR sm.movementType LIKE '%DISPATCH%' THEN -sm.quantity ELSE sm.quantity END), 0) " +
+           "FROM StockMovement sm " +
+           "LEFT JOIN sm.goodsReceipt gr " +
+           "LEFT JOIN sm.openingStock os " +
+           "LEFT JOIN sm.stockTransfer st " +
+           "LEFT JOIN sm.stockAdjustment sa " +
+           "LEFT JOIN sm.materialIssue mi " +
+           "LEFT JOIN sm.materialReturn mr " +
+           "LEFT JOIN sm.productionReceipt pr " +
+           "LEFT JOIN sm.dispatchOrder do " +
+           "WHERE sm.organization.id = :orgId " +
+           "  AND sm.item.id = :itemId " +
+           "  AND sm.warehouse.id = :warehouseId " +
+           "  AND ((:binId IS NULL AND sm.bin IS NULL) OR sm.bin.id = :binId) " +
+           "  AND (:lotCode IS NULL OR UPPER(sm.lotCode) = :lotCode) " +
+           "  AND ((gr IS NOT NULL AND gr.status = si.plaan.entity.GoodsReceiptStatus.POSTED) " +
+           "       OR (os IS NOT NULL AND os.status = si.plaan.entity.OpeningStockStatus.POSTED) " +
+           "       OR (st IS NOT NULL AND st.status = si.plaan.entity.StockTransferStatus.POSTED) " +
+           "       OR (sa IS NOT NULL AND sa.status = si.plaan.entity.StockAdjustmentStatus.POSTED) " +
+           "       OR (mi IS NOT NULL AND mi.status = si.plaan.entity.MaterialIssueStatus.POSTED) " +
+           "       OR (mr IS NOT NULL AND mr.status = si.plaan.entity.MaterialReturnStatus.POSTED) " +
+           "       OR (pr IS NOT NULL AND pr.status = si.plaan.entity.ProductionReceiptStatus.POSTED) " +
+           "       OR (do IS NOT NULL AND do.status = si.plaan.entity.DispatchOrderStatus.POSTED) " +
+           "       OR sm.movementType = 'SUBCONTRACT_ISSUE' OR sm.movementType = 'SUBCONTRACT_RECEIPT' OR sm.movementType = 'OUTBOUND_RTV' OR sm.movementType = 'MAINTENANCE_ISSUE')")
+    BigDecimal getStockInBinAndLot(
+            @Param("orgId") Long orgId,
+            @Param("itemId") Long itemId,
+            @Param("warehouseId") Long warehouseId,
+            @Param("binId") Long binId,
+            @Param("lotCode") String lotCode
+    );
+
+    default BigDecimal getCurrentStockForItemWarehouseAndBin(Long orgId, Long itemId, Long warehouseId, Long binId) {
+        return getStockInBinAndLot(orgId, itemId, warehouseId, binId, null);
+    }
+
+    @Query("SELECT new si.plaan.dto.response.BinStockBalanceResponse(" +
+           "sm.item.id, sm.item.itemCode, sm.item.name, sm.item.unitOfMeasure, " +
+           "sm.warehouse.id, sm.warehouse.warehouseCode, sm.warehouse.name, " +
+           "b.id, b.zone, b.rack, b.binCode, " +
+           "SUM(CASE WHEN sm.movementType LIKE 'OUTBOUND%' OR sm.movementType = 'TRANSFER_OUT' OR sm.movementType = 'ADJUSTMENT_OUT' OR sm.movementType = 'MATERIAL_ISSUE' OR sm.movementType LIKE '%ISSUE%' OR sm.movementType = 'SALES_DISPATCH' OR sm.movementType LIKE '%DISPATCH%' THEN -sm.quantity ELSE sm.quantity END)) " +
+           "FROM StockMovement sm " +
+           "JOIN sm.bin b " +
+           "LEFT JOIN sm.goodsReceipt gr " +
+           "LEFT JOIN sm.openingStock os " +
+           "LEFT JOIN sm.stockTransfer st " +
+           "LEFT JOIN sm.stockAdjustment sa " +
+           "LEFT JOIN sm.materialIssue mi " +
+           "LEFT JOIN sm.materialReturn mr " +
+           "LEFT JOIN sm.productionReceipt pr " +
+           "LEFT JOIN sm.dispatchOrder do " +
+           "WHERE sm.organization.id = :orgId " +
+           "  AND (:warehouseId IS NULL OR sm.warehouse.id = :warehouseId) " +
+           "  AND (:binId IS NULL OR b.id = :binId) " +
+           "  AND ((gr IS NOT NULL AND gr.status = si.plaan.entity.GoodsReceiptStatus.POSTED) " +
+           "       OR (os IS NOT NULL AND os.status = si.plaan.entity.OpeningStockStatus.POSTED) " +
+           "       OR (st IS NOT NULL AND st.status = si.plaan.entity.StockTransferStatus.POSTED) " +
+           "       OR (sa IS NOT NULL AND sa.status = si.plaan.entity.StockAdjustmentStatus.POSTED) " +
+           "       OR (mi IS NOT NULL AND mi.status = si.plaan.entity.MaterialIssueStatus.POSTED) " +
+           "       OR (mr IS NOT NULL AND mr.status = si.plaan.entity.MaterialReturnStatus.POSTED) " +
+           "       OR (pr IS NOT NULL AND pr.status = si.plaan.entity.ProductionReceiptStatus.POSTED) " +
+           "       OR (do IS NOT NULL AND do.status = si.plaan.entity.DispatchOrderStatus.POSTED) " +
+           "       OR sm.movementType = 'SUBCONTRACT_ISSUE' OR sm.movementType = 'SUBCONTRACT_RECEIPT' OR sm.movementType = 'OUTBOUND_RTV' OR sm.movementType = 'MAINTENANCE_ISSUE') " +
+           "GROUP BY sm.item.id, sm.item.itemCode, sm.item.name, sm.item.unitOfMeasure, " +
+           "         sm.warehouse.id, sm.warehouse.warehouseCode, sm.warehouse.name, " +
+           "         b.id, b.zone, b.rack, b.binCode " +
+           "HAVING SUM(CASE WHEN sm.movementType LIKE 'OUTBOUND%' OR sm.movementType = 'TRANSFER_OUT' OR sm.movementType = 'ADJUSTMENT_OUT' OR sm.movementType = 'MATERIAL_ISSUE' OR sm.movementType LIKE '%ISSUE%' OR sm.movementType = 'SALES_DISPATCH' OR sm.movementType LIKE '%DISPATCH%' THEN -sm.quantity ELSE sm.quantity END) <> 0 " +
+           "ORDER BY b.zone ASC, b.rack ASC, b.binCode ASC, sm.item.itemCode ASC")
+    List<BinStockBalanceResponse> aggregateBinStockBalances(
+            @Param("orgId") Long orgId,
+            @Param("warehouseId") Long warehouseId,
+            @Param("binId") Long binId
     );
 }

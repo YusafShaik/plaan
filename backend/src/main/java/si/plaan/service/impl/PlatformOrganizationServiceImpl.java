@@ -32,6 +32,7 @@ public class PlatformOrganizationServiceImpl implements PlatformOrganizationServ
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final si.plaan.service.OrganizationConfigService organizationConfigService;
+    private final si.plaan.service.IndustryPackService industryPackService;
 
     @Override
     @Transactional(readOnly = true)
@@ -114,11 +115,22 @@ public class PlatformOrganizationServiceImpl implements PlatformOrganizationServ
 
         userRepository.save(adminUser);
 
-        organizationConfigService.applyPreset(
-                savedOrg.getId(),
-                request.flowPreset(),
-                Boolean.TRUE.equals(request.allowOrgAdminCustomization())
-        );
+        if (request.industryPack() != null && !request.industryPack().isBlank()) {
+            industryPackService.applyPack(savedOrg.getId(), request.industryPack());
+            if (request.allowOrgAdminCustomization() != null) {
+                organizationConfigService.updateConfig(
+                        savedOrg.getId(),
+                        new si.plaan.dto.request.UpdateOrganizationConfigRequest(
+                                null, request.allowOrgAdminCustomization(), null, null, null, null),
+                        true);
+            }
+        } else {
+            organizationConfigService.applyPreset(
+                    savedOrg.getId(),
+                    request.flowPreset(),
+                    Boolean.TRUE.equals(request.allowOrgAdminCustomization())
+            );
+        }
 
         log.info("Created organization {} (slug: {}) with admin {}",
                 savedOrg.getName(), savedOrg.getSlug(), adminUser.getEmail());

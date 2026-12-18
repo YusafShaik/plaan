@@ -9,15 +9,20 @@ import { useCreateHotkey } from '../../hooks/useWorkspaceHotkeys'
 import { InspectionTemplatesPage } from './InspectionTemplatesPage'
 import { IncomingInspectionsPage } from './IncomingInspectionsPage'
 import { FinishedGoodsInspectionsPage } from './FinishedGoodsInspectionsPage'
+import { IpqcRecordsPage, NcrCapaPage } from './IpqcAndNcrPanels'
 
 export type QualityTab =
   | 'incoming-inspections'
+  | 'in-process-qc'
   | 'finished-goods-inspections'
+  | 'ncr-capa'
   | 'inspection-templates'
 
 const TABS = [
   { id: 'incoming-inspections', label: 'Incoming inspections' },
-  { id: 'finished-goods-inspections', label: 'Finished goods inspections' },
+  { id: 'in-process-qc', label: 'In-process QC' },
+  { id: 'finished-goods-inspections', label: 'Finished goods' },
+  { id: 'ncr-capa', label: 'NCR & CAPA' },
   { id: 'inspection-templates', label: 'Inspection templates' },
 ]
 
@@ -28,7 +33,9 @@ export function QualityPage() {
   const [activeTab, setActiveTab] = useState<QualityTab>(() => {
     if (
       intent?.section === 'incoming-inspections' ||
+      intent?.section === 'in-process-qc' ||
       intent?.section === 'finished-goods-inspections' ||
+      intent?.section === 'ncr-capa' ||
       intent?.section === 'inspection-templates'
     ) {
       return intent.section
@@ -36,7 +43,9 @@ export function QualityPage() {
     const saved = sessionStorage.getItem(TAB_KEY)
     if (
       saved === 'incoming-inspections' ||
+      saved === 'in-process-qc' ||
       saved === 'finished-goods-inspections' ||
+      saved === 'ncr-capa' ||
       saved === 'inspection-templates'
     ) {
       return saved
@@ -46,6 +55,9 @@ export function QualityPage() {
   const [isTemplateModalOpen, setIsTemplateModalOpen] = useState(
     () => intent?.action === 'create' && intent?.section === 'inspection-templates'
   )
+  const [isNcrModalOpen, setIsNcrModalOpen] = useState(
+    () => intent?.action === 'create' && intent?.section === 'ncr-capa'
+  )
 
   useEffect(() => {
     sessionStorage.setItem(TAB_KEY, activeTab)
@@ -53,6 +65,7 @@ export function QualityPage() {
 
   useCreateHotkey(() => {
     if (activeTab === 'inspection-templates') setIsTemplateModalOpen(true)
+    if (activeTab === 'ncr-capa') setIsNcrModalOpen(true)
   })
 
   return (
@@ -71,6 +84,15 @@ export function QualityPage() {
                 <Plus className="h-3.5 w-3.5" />
                 New template
               </Button>
+            ) : activeTab === 'ncr-capa' ? (
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => setIsNcrModalOpen(true)}
+              >
+                <Plus className="h-3.5 w-3.5" />
+                New NCR
+              </Button>
             ) : undefined
           }
         />
@@ -84,7 +106,11 @@ export function QualityPage() {
 
       <div>
         {activeTab === 'incoming-inspections' && <IncomingInspectionsPage />}
+        {activeTab === 'in-process-qc' && <IpqcRecordsPage />}
         {activeTab === 'finished-goods-inspections' && <FinishedGoodsInspectionsPage />}
+        {activeTab === 'ncr-capa' && (
+          <NcrCapaPage isCreateOpen={isNcrModalOpen} setIsCreateOpen={setIsNcrModalOpen} />
+        )}
         {activeTab === 'inspection-templates' && (
           <InspectionTemplatesPage
             isModalOpen={isTemplateModalOpen}

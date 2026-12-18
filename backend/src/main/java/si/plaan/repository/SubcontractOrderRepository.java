@@ -8,6 +8,7 @@ import org.springframework.data.repository.query.Param;
 import si.plaan.entity.SubcontractOrder;
 import si.plaan.entity.SubcontractOrderStatus;
 
+import java.util.List;
 import java.util.Optional;
 
 public interface SubcontractOrderRepository extends JpaRepository<SubcontractOrder, Long> {
@@ -15,6 +16,9 @@ public interface SubcontractOrderRepository extends JpaRepository<SubcontractOrd
     boolean existsByOrganizationIdAndJobNumber(Long organizationId, String jobNumber);
 
     Optional<SubcontractOrder> findByIdAndOrganizationId(Long id, Long organizationId);
+
+    List<SubcontractOrder> findByOrganizationIdAndStatusInOrderByJobDateAscIdAsc(
+            Long organizationId, List<SubcontractOrderStatus> statuses);
 
     @Query("""
         SELECT o FROM SubcontractOrder o

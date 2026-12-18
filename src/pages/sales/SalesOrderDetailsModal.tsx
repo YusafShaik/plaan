@@ -3,6 +3,7 @@ import {
   Ban,
   ChevronRight,
   Download,
+  Factory,
   FileText,
   Pencil,
   Plus,
@@ -20,6 +21,7 @@ import { Table, THead, TBody, TR, TH, TD } from '../../components/ui/Table'
 import { salesService } from '../../services/salesService'
 import { dispatchService } from '../../services/dispatchService'
 import { toSalesOrderPreview } from '../../lib/documentPreviews'
+import { navigatePlaan } from '../../lib/navigate'
 import { useAuth } from '../../hooks/useAuth'
 import { confirmAction, toast } from '../../lib/feedback'
 import { formatMoney, formatQuantity, formatShortDate } from '../../lib/format'
@@ -461,6 +463,61 @@ export function SalesOrderDetailsModal({
                         <p className="text-[11.5px] text-ink-tertiary">
                           {it.itemCode} · {it.unitOfMeasure}
                         </p>
+                        {(it.linkedProductionOrders?.length ?? 0) > 0 && (
+                          <div className="mt-1 flex flex-wrap items-center gap-1">
+                            {it.linkedProductionOrders!.map((mo) => (
+                              <button
+                                key={mo.id}
+                                type="button"
+                                onClick={() =>
+                                  navigatePlaan({
+                                    tab: 'manufacturing',
+                                    section: 'production-orders',
+                                    openId: mo.id,
+                                  })
+                                }
+                                className="inline-flex items-center gap-1 rounded bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-primary hover:bg-surface-3 cursor-pointer"
+                              >
+                                <Factory className="h-3 w-3" />
+                                {mo.orderNumber} · {mo.status}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                        {(displayOrder.status === 'CONFIRMED' ||
+                          displayOrder.status === 'PARTIALLY_DISPATCHED') &&
+                          it.hasActiveBom &&
+                          (it.pendingQuantity ?? it.orderedQuantity) > 0 && (
+                            <button
+                              type="button"
+                              disabled={isSubmitting}
+                              onClick={() => {
+                                setIsSubmitting(true)
+                                setActionError(null)
+                                salesService
+                                  .createLinkedProductionOrder(displayOrder.id, it.id)
+                                  .then((mo) => {
+                                    toast.success(`Created linked MTO ${mo.orderNumber}`)
+                                    return refreshOrder(displayOrder.id)
+                                  })
+                                  .then(() => {
+                                    onOrderUpdated?.()
+                                  })
+                                  .catch((err: unknown) => {
+                                    setActionError(
+                                      err instanceof Error
+                                        ? err.message
+                                        : 'Failed to create linked production order.'
+                                    )
+                                  })
+                                  .finally(() => setIsSubmitting(false))
+                              }}
+                              className="mt-1 inline-flex items-center gap-1 text-[11.5px] font-medium text-primary hover:underline cursor-pointer"
+                            >
+                              <Plus className="h-3 w-3" />
+                              Create Production Order
+                            </button>
+                          )}
                       </TD>
                       <TD className="py-2.5 text-right tabular-nums text-[13px] text-ink-subtle">
                         {formatQuantity(it.orderedQuantity)}
@@ -655,17 +712,18 @@ export function SalesOrderDetailsModal({
                   <Table variant="list" bare tableClassName="table-fixed">
                     <THead>
                       <tr>
-                        <TH className="w-[38%]">Item</TH>
-                        <TH className="w-[14%] text-right">Ordered</TH>
-                        <TH className="w-[14%] text-right">On hand</TH>
-                        <TH className="w-[14%] text-right">Shortage</TH>
-                        <TH className="w-[20%] text-right">Status</TH>
+                        <TH className="w-[30%]">Item</TH>
+                        <TH className="w-[12%] text-right">Ordered</TH>
+                        <TH className="w-[13%] text-right">On hand</TH>
+                        <TH className="w-[13%] text-right">Reserved</TH>
+                        <TH className="w-[13%] text-right">Available</TH>
+                        <TH className="w-[19%] text-right">Status</TH>
                       </tr>
                     </THead>
                     <TBody>
                       {isLoadingAvailability && !availability ? (
                         <TR>
-                          <TD colSpan={5} className="py-5 text-center text-[13px] text-ink-tertiary">
+                          <TD colSpan={6} className="py-5 text-center text-[13px] text-ink-tertiary">
                             Checking warehouse stock levels...
                           </TD>
                         </TR>
@@ -680,15 +738,13 @@ export function SalesOrderDetailsModal({
                               {formatQuantity(it.orderedQuantity)}
                             </TD>
                             <TD className="py-2.5 text-right tabular-nums text-[13px]">
-                              {formatQuantity(it.onHandQuantity)}
+                              {formatQuantity(it.physicalOnHandQuantity ?? it.onHandQuantity)}
                             </TD>
-                            <TD
-                              className={cn(
-                                'py-2.5 text-right tabular-nums text-[13px]',
-                                it.shortageQuantity > 0 ? 'text-destructive' : 'text-ink-tertiary'
-                              )}
-                            >
-                              {formatQuantity(it.shortageQuantity)}
+                            <TD className="py-2.5 text-right tabular-nums text-[13px] text-ink-subtle">
+                              {formatQuantity(it.reservedQuantity ?? 0)}
+                            </TD>
+                            <TD className="py-2.5 text-right tabular-nums text-[13px] font-medium">
+                              {formatQuantity(it.availableQuantity ?? it.onHandQuantity)}
                             </TD>
                             <TD className="py-2.5 text-right">
                               {it.status === 'AVAILABLE' && (
@@ -705,7 +761,7 @@ export function SalesOrderDetailsModal({
                         ))
                       ) : (
                         <TR>
-                          <TD colSpan={5} className="py-4 text-center text-[13px] text-ink-tertiary">
+                          <TD colSpan={6} className="py-4 text-center text-[13px] text-ink-tertiary">
                             No items to evaluate.
                           </TD>
                         </TR>

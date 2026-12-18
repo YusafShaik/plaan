@@ -6,14 +6,17 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import si.plaan.dto.request.CompleteMaintenanceWorkOrderRequest;
 import si.plaan.dto.request.CreateMaintenanceWorkOrderRequest;
+import si.plaan.dto.request.IssueMaintenanceSpareRequest;
 import si.plaan.dto.request.StartMaintenanceWorkOrderRequest;
 import si.plaan.dto.response.ApiResponse;
 import si.plaan.dto.response.EquipmentMaintenanceHistoryItemResponse;
 import si.plaan.dto.response.MaintenanceWorkOrderResponse;
+import si.plaan.dto.response.MaintenanceWorkOrderSpareResponse;
 import si.plaan.dto.response.MaintenanceWorkOrderSummaryResponse;
 import si.plaan.dto.response.NextCodeResponse;
 import si.plaan.dto.response.PageResponse;
@@ -21,6 +24,7 @@ import si.plaan.entity.MaintenanceWorkOrderStatus;
 import si.plaan.entity.MaintenanceWorkOrderType;
 import si.plaan.security.CustomUserDetails;
 import si.plaan.service.MaintenanceWorkOrderService;
+import si.plaan.service.MaintenanceSpareService;
 
 import java.util.List;
 
@@ -30,6 +34,7 @@ import java.util.List;
 public class MaintenanceWorkOrderController {
 
     private final MaintenanceWorkOrderService workOrderService;
+    private final MaintenanceSpareService spareService;
 
     @GetMapping
     public ResponseEntity<ApiResponse<PageResponse<MaintenanceWorkOrderResponse>>> list(
@@ -87,6 +92,22 @@ public class MaintenanceWorkOrderController {
         return ResponseEntity.ok(ApiResponse.success(
                 "Maintenance work order created",
                 workOrderService.create(userDetails.getOrganizationId(), request)));
+    }
+
+    @GetMapping("/{id}/spares")
+    public ResponseEntity<ApiResponse<List<MaintenanceWorkOrderSpareResponse>>> listSpares(
+            @AuthenticationPrincipal CustomUserDetails userDetails, @PathVariable Long id) {
+        return ResponseEntity.ok(ApiResponse.success(spareService.list(userDetails.getOrganizationId(), id)));
+    }
+
+    @PostMapping("/{id}/spares")
+    @PreAuthorize("hasAuthority('MAINTENANCE_MANAGE') and "
+            + "(principal.allowedModules == null or principal.allowedModules.contains('INVENTORY'))")
+    public ResponseEntity<ApiResponse<MaintenanceWorkOrderSpareResponse>> issueSpare(
+            @AuthenticationPrincipal CustomUserDetails userDetails, @PathVariable Long id,
+            @Valid @RequestBody IssueMaintenanceSpareRequest request) {
+        return ResponseEntity.ok(ApiResponse.success("Spare issued",
+                spareService.issue(userDetails.getOrganizationId(), id, request)));
     }
 
     @PostMapping("/{id}/start")

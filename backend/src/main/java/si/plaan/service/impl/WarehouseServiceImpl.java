@@ -21,6 +21,7 @@ import si.plaan.exception.ResourceNotFoundException;
 import si.plaan.repository.OrganizationConfigRepository;
 import si.plaan.repository.OrganizationRepository;
 import si.plaan.repository.WarehouseRepository;
+import si.plaan.service.SubscriptionService;
 import si.plaan.service.WarehouseService;
 
 import java.util.ArrayList;
@@ -34,6 +35,7 @@ public class WarehouseServiceImpl implements WarehouseService {
     private final WarehouseRepository warehouseRepository;
     private final OrganizationRepository organizationRepository;
     private final OrganizationConfigRepository organizationConfigRepository;
+    private final SubscriptionService subscriptionService;
 
     @Override
     @Transactional(readOnly = true)
@@ -41,6 +43,7 @@ public class WarehouseServiceImpl implements WarehouseService {
         if (orgId == null) {
             throw new AccessDeniedException("Organization context required");
         }
+        subscriptionService.assertWarehouseQuotaAvailable(orgId);
 
         Specification<Warehouse> spec = (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
@@ -72,6 +75,7 @@ public class WarehouseServiceImpl implements WarehouseService {
         if (orgId == null) {
             throw new AccessDeniedException("Organization context required");
         }
+        subscriptionService.assertWarehouseQuotaAvailable(orgId);
         Warehouse warehouse = warehouseRepository.findByIdAndOrganizationId(id, orgId)
                 .orElseThrow(() -> new ResourceNotFoundException("Warehouse not found with id: " + id));
         return mapToResponse(warehouse);
@@ -83,6 +87,7 @@ public class WarehouseServiceImpl implements WarehouseService {
         if (orgId == null) {
             throw new AccessDeniedException("Organization context required");
         }
+        subscriptionService.assertWarehouseQuotaAvailable(orgId);
         long total = warehouseRepository.countByOrganizationId(orgId);
         long active = warehouseRepository.countByOrganizationIdAndActive(orgId, true);
         long inactive = total - active;
@@ -95,6 +100,7 @@ public class WarehouseServiceImpl implements WarehouseService {
         if (orgId == null) {
             throw new AccessDeniedException("Organization context required");
         }
+        subscriptionService.assertWarehouseQuotaAvailable(orgId);
         String prefix = resolveWarehousePrefix(orgId);
         int maxNum = maxTrailingNumber(
                 warehouseRepository.findCodesByOrganizationIdAndPrefix(orgId, prefix),
@@ -132,6 +138,7 @@ public class WarehouseServiceImpl implements WarehouseService {
         if (orgId == null) {
             throw new AccessDeniedException("Organization context required");
         }
+        subscriptionService.assertWarehouseQuotaAvailable(orgId);
 
         String finalCode;
         if (request.warehouseCode() != null && !request.warehouseCode().trim().isBlank()) {
@@ -167,6 +174,7 @@ public class WarehouseServiceImpl implements WarehouseService {
         if (orgId == null) {
             throw new AccessDeniedException("Organization context required");
         }
+        subscriptionService.assertWarehouseQuotaAvailable(orgId);
 
         Warehouse warehouse = warehouseRepository.findByIdAndOrganizationId(id, orgId)
                 .orElseThrow(() -> new ResourceNotFoundException("Warehouse not found with id: " + id));
@@ -189,6 +197,7 @@ public class WarehouseServiceImpl implements WarehouseService {
         if (orgId == null) {
             throw new AccessDeniedException("Organization context required");
         }
+        subscriptionService.assertWarehouseQuotaAvailable(orgId);
 
         Warehouse warehouse = warehouseRepository.findByIdAndOrganizationId(id, orgId)
                 .orElseThrow(() -> new ResourceNotFoundException("Warehouse not found with id: " + id));

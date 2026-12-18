@@ -10,6 +10,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -20,6 +21,12 @@ import java.util.List;
 @AllArgsConstructor
 public class UpdateBomRequest {
 
+    private String revision;
+
+    private LocalDate effectiveFrom;
+
+    private LocalDate effectiveTo;
+
     @NotNull(message = "Product is required")
     private Long productId;
 
@@ -28,6 +35,8 @@ public class UpdateBomRequest {
     private BigDecimal outputQuantity;
 
     private BigDecimal expectedYieldPercent;
+
+    private boolean phantom;
 
     private String notes;
 

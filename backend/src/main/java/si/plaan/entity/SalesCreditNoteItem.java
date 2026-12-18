@@ -12,7 +12,7 @@ import java.math.BigDecimal;
 @AllArgsConstructor
 @Entity
 @Table(name = "sales_credit_note_items")
-public class SalesCreditNoteItem extends BaseEntity {
+public class SalesCreditNoteItem extends TaxableLineEntity {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "sales_credit_note_id", nullable = false)

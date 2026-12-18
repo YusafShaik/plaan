@@ -25,7 +25,9 @@ public record CreateOrganizationRequest(
 
     String flowPreset,
 
-    Boolean allowOrgAdminCustomization
+    Boolean allowOrgAdminCustomization,
+
+    String industryPack
 ) {
     public CreateOrganizationRequest(
             String organizationName,
@@ -34,6 +36,19 @@ public record CreateOrganizationRequest(
             String timeZone,
             String adminFullName,
             String adminEmail) {
-        this(organizationName, country, baseCurrency, timeZone, adminFullName, adminEmail, null, null);
+        this(organizationName, country, baseCurrency, timeZone, adminFullName, adminEmail, null, null, null);
+    }
+
+    public CreateOrganizationRequest(
+            String organizationName,
+            String country,
+            String baseCurrency,
+            String timeZone,
+            String adminFullName,
+            String adminEmail,
+            String flowPreset,
+            Boolean allowOrgAdminCustomization) {
+        this(organizationName, country, baseCurrency, timeZone, adminFullName, adminEmail,
+                flowPreset, allowOrgAdminCustomization, null);
     }
 }

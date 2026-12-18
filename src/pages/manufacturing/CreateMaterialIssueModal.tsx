@@ -1,9 +1,11 @@
-import { useState, useEffect } from 'react'
+import { Fragment, useState, useEffect } from 'react'
 import { AlertCircle, PackageCheck, Sparkles } from 'lucide-react'
 import { Modal, ModalHeader, ModalFooter } from '../../components/ui/Modal'
 import { Button } from '../../components/ui/Button'
 import { Input, ReadOnlyField, Textarea } from '../../components/ui/Input'
 import { DateField } from '../../components/ui/DateField'
+import { SerialNumbersInput, useItemTrackingModes } from '../../components/ui/SerialNumbersInput'
+import { BinSelect, useWarehouseBins } from '../../components/ui/BinSelect'
 import { Table, THead, TBody, TR, TH, TD } from '../../components/ui/Table'
 import { toast } from '../../lib/feedback'
 import { manufacturingService } from '../../services/manufacturingService'
@@ -29,6 +31,9 @@ interface IssueRowState {
   pendingQuantity: number
   onHandQuantity: number
   issueQuantity: number | string
+  lotCode: string
+  serialNumbers: string[]
+  binId: number | null
   unitOfMeasure: string
 }
 
@@ -40,6 +45,8 @@ export function CreateMaterialIssueModal({
   onClose,
   onSuccess,
 }: CreateMaterialIssueModalProps) {
+  const itemTrackingModes = useItemTrackingModes(isOpen)
+  const warehouseBins = useWarehouseBins(order?.sourceWarehouseId, isOpen)
   const [issueNumber, setIssueNumber] = useState('MI-...')
   const [issueDate, setIssueDate] = useState(() => new Date().toISOString().split('T')[0])
   const [notes, setNotes] = useState('')
@@ -81,6 +88,9 @@ export function CreateMaterialIssueModal({
             pendingQuantity: pending,
             onHandQuantity: onHand,
             issueQuantity: defaultIssueQty,
+            lotCode: '',
+            serialNumbers: [],
+            binId: null,
             unitOfMeasure: it.unitOfMeasure,
           }
         })
@@ -109,6 +119,9 @@ export function CreateMaterialIssueModal({
             pendingQuantity: pending,
             onHandQuantity: onHand,
             issueQuantity: draftItem ? draftItem.issueQuantity : '',
+            lotCode: draftItem?.lotCode || '',
+            serialNumbers: draftItem?.serialNumbers || [],
+            binId: null,
             unitOfMeasure: it.unitOfMeasure,
           }
         })
@@ -184,6 +197,9 @@ export function CreateMaterialIssueModal({
       const itemsPayload = rows.map((r) => ({
         materialId: r.materialId,
         issueQuantity: r.issueQuantity === '' ? 0 : Number(r.issueQuantity),
+        lotCode: r.lotCode.trim() || null,
+        serialNumbers: r.serialNumbers.length > 0 ? r.serialNumbers : undefined,
+        binId: r.binId ?? undefined,
       }))
 
       if (initialDraft) {
@@ -298,41 +314,99 @@ export function CreateMaterialIssueModal({
                   {rows.map((r) => {
                     const isExceedingPending = r.issueQuantity !== '' && Number(r.issueQuantity) > r.pendingQuantity
                     const isExceedingOnHand = r.issueQuantity !== '' && Number(r.issueQuantity) > r.onHandQuantity
+                    const mode = itemTrackingModes[r.materialId] || 'NONE'
+                    const numQty = r.issueQuantity === '' ? 0 : Number(r.issueQuantity)
 
                     return (
-                      <TR key={r.materialId} className="hover:bg-surface-2 transition-colors">
-                        <TD className="py-2.5 px-3.5">
-                          <p className="font-medium text-ink">{r.materialName}</p>
-                          <p className="text-xs text-ink-subtle tabular-nums">
-                            {r.materialCode}
-                          </p>
-                        </TD>
-                        <TD className="py-2.5 px-3 text-right tabular-nums text-ink-subtle">
-                          {formatQuantity(r.pendingQuantity)}
-                        </TD>
-                        <TD className="py-2.5 px-3 text-right tabular-nums font-medium text-ink">
-                          {formatQuantity(r.onHandQuantity)}
-                        </TD>
-                        <TD className="py-2.5 px-3 text-right">
-                          <Input
-                            dense
-                            type="number"
-                            min="0"
-                            step="any"
-                            placeholder="0"
-                            value={r.issueQuantity}
-                            onChange={(e) => handleRowQuantityChange(r.materialId, e.target.value)}
-                            className={`w-28 ml-auto [&_input]:text-right [&_input]:tabular-nums ${
-                              isExceedingPending || isExceedingOnHand
-                                ? '[&_input]:border-destructive [&_input]:bg-destructive-soft [&_input]:text-destructive'
-                                : ''
-                            }`}
-                          />
-                        </TD>
-                        <TD className="py-2.5 px-3.5 text-ink-subtle">
-                          {r.unitOfMeasure}
-                        </TD>
-                      </TR>
+                      <Fragment key={r.materialId}>
+                        <TR className="hover:bg-surface-2 transition-colors">
+                          <TD className="py-2.5 px-3.5">
+                            <p className="font-medium text-ink">{r.materialName}</p>
+                            <p className="text-xs text-ink-subtle tabular-nums">
+                              {r.materialCode}
+                            </p>
+                          </TD>
+                          <TD className="py-2.5 px-3 text-right tabular-nums text-ink-subtle">
+                            {formatQuantity(r.pendingQuantity)}
+                          </TD>
+                          <TD className="py-2.5 px-3 text-right tabular-nums font-medium text-ink">
+                            {formatQuantity(r.onHandQuantity)}
+                          </TD>
+                          <TD className="py-2.5 px-3 text-right">
+                            <Input
+                              dense
+                              type="number"
+                              min="0"
+                              step="any"
+                              placeholder="0"
+                              value={r.issueQuantity}
+                              onChange={(e) => handleRowQuantityChange(r.materialId, e.target.value)}
+                              className={`w-28 ml-auto [&_input]:text-right [&_input]:tabular-nums ${
+                                isExceedingPending || isExceedingOnHand
+                                  ? '[&_input]:border-destructive [&_input]:bg-destructive-soft [&_input]:text-destructive'
+                                  : ''
+                              }`}
+                            />
+                          </TD>
+                          <TD className="py-2.5 px-3.5 text-ink-subtle">
+                            {r.unitOfMeasure}
+                          </TD>
+                        </TR>
+                        {(mode === 'LOT' || mode === 'SERIAL' || warehouseBins.length > 0) && numQty > 0 && (
+                          <TR>
+                            <TD colSpan={5} className="bg-surface-1/50 px-3.5 py-2 space-y-2">
+                              {warehouseBins.length > 0 && (
+                                <BinSelect
+                                  bins={warehouseBins}
+                                  label="Pick from bin (optional)"
+                                  value={r.binId}
+                                  onChange={(binId) =>
+                                    setRows((prev) =>
+                                      prev.map((row) =>
+                                        row.materialId === r.materialId ? { ...row, binId } : row
+                                      )
+                                    )
+                                  }
+                                />
+                              )}
+                              {mode === 'SERIAL' ? (
+                                <SerialNumbersInput
+                                  itemId={r.materialId}
+                                  warehouseId={order?.sourceWarehouseId}
+                                  expectedCount={Math.round(numQty)}
+                                  value={r.serialNumbers}
+                                  onChange={(serialNumbers) =>
+                                    setRows((prev) =>
+                                      prev.map((row) =>
+                                        row.materialId === r.materialId
+                                          ? { ...row, serialNumbers }
+                                          : row
+                                      )
+                                    )
+                                  }
+                                  mode="PICK_AVAILABLE"
+                                />
+                              ) : mode === 'LOT' ? (
+                                <Input
+                                  dense
+                                  label="Lot / batch (optional override for traceability)"
+                                  placeholder="Leave blank to auto-FIFO"
+                                  value={r.lotCode}
+                                  onChange={(e) =>
+                                    setRows((prev) =>
+                                      prev.map((row) =>
+                                        row.materialId === r.materialId
+                                          ? { ...row, lotCode: e.target.value }
+                                          : row
+                                      )
+                                    )
+                                  }
+                                />
+                              ) : null}
+                            </TD>
+                          </TR>
+                        )}
+                      </Fragment>
                     )
                   })}
                 </TBody>

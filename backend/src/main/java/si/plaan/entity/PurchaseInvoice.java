@@ -59,6 +59,10 @@ public class PurchaseInvoice extends BaseEntity {
     @Builder.Default
     private BigDecimal taxAmount = BigDecimal.ZERO;
 
+    @Embedded
+    @Builder.Default
+    private GstHeaderTotals gstTotals = GstHeaderTotals.zero();
+
     @Column(name = "total_amount", nullable = false, precision = 15, scale = 2)
     @Builder.Default
     private BigDecimal totalAmount = BigDecimal.ZERO;

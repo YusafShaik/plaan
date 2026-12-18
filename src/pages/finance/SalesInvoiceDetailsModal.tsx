@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { CheckCircle2, Download, Edit, Trash2, Wallet } from 'lucide-react'
+import { CheckCircle2, Download, Edit, QrCode, Trash2, Wallet, XCircle } from 'lucide-react'
 import { Drawer, DrawerCloseButton } from '../../components/ui/Drawer'
 import { DocumentPreviewModal } from '../../components/ui/DocumentPreviewModal'
 import { SummaryStrip } from '../../components/ui/SummaryStrip'
@@ -9,8 +9,9 @@ import { Table, THead, TBody, TR, TH, TD, RefCode } from '../../components/ui/Ta
 import { toSalesInvoicePreview } from '../../lib/documentPreviews'
 import { useAuth } from '../../hooks/useAuth'
 import { formatMoney, formatQuantity, formatShortDate } from '../../lib/format'
-import { confirmAction } from '../../lib/feedback'
+import { confirmAction, toast } from '../../lib/feedback'
 import { formatGstBreakdownLine, resolveGstBreakdown } from '../../lib/tax'
+import { financeService } from '../../services/financeService'
 import { getPaymentStatusMeta, PAYMENT_METHOD_LABELS } from './financeHelpers'
 import type { SalesInvoice } from '../../types/finance'
 
@@ -40,10 +41,47 @@ export function SalesInvoiceDetailsModal({
   const orgGstin = orgConfig?.workspaceSettings?.gstin ?? null
   const [isProcessing, setIsProcessing] = useState(false)
   const [isPreviewOpen, setIsPreviewOpen] = useState(false)
+  const [einvoiceOverride, setEinvoiceOverride] = useState<SalesInvoice | null>(null)
 
   if (!isOpen || !invoice) return null
 
-  const isPosted = invoice.status === 'POSTED'
+  const activeInvoice = einvoiceOverride && einvoiceOverride.id === invoice.id ? einvoiceOverride : invoice
+  const isPosted = activeInvoice.status === 'POSTED'
+  const isEinvoiceGenerated = activeInvoice.einvoiceStatus === 'GENERATED' && Boolean(activeInvoice.irn)
+
+  const handleGenerateEinvoice = async () => {
+    setIsProcessing(true)
+    try {
+      const updated = await financeService.generateEinvoice(activeInvoice.id)
+      setEinvoiceOverride(updated)
+      toast.success(`IRN generated for ${activeInvoice.invoiceNumber}`)
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Failed to generate e-Invoice IRN')
+    } finally {
+      setIsProcessing(false)
+    }
+  }
+
+  const handleCancelEinvoice = async () => {
+    const ok = await confirmAction({
+      title: `Cancel e-Invoice IRN for ${activeInvoice.invoiceNumber}?`,
+      description: 'NIC allows cancellation only within 24 hours of IRN generation.',
+      confirmLabel: 'Cancel IRN',
+      variant: 'destructive',
+    })
+    if (!ok) return
+    setIsProcessing(true)
+    try {
+      const updated = await financeService.cancelEinvoice(activeInvoice.id, 'Data entry correction')
+      setEinvoiceOverride(updated)
+      toast.success(`IRN cancelled for ${activeInvoice.invoiceNumber}`)
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Failed to cancel e-Invoice IRN')
+    } finally {
+      setIsProcessing(false)
+    }
+  }
+  const isMilestone = invoice.dispatchOrderId == null
   const paymentMeta = getPaymentStatusMeta(invoice.paymentStatus)
   const receiptHistory = invoice.receiptHistory || []
   const percentReceived =
@@ -107,17 +145,19 @@ export function SalesInvoiceDetailsModal({
             {isPosted && (
               <Badge variant={paymentMeta.variant} size="sm">{paymentMeta.label}</Badge>
             )}
+            {isEinvoiceGenerated && activeInvoice.signedQrCode?.startsWith('SANDBOX-NOT-VALID-FOR-TAX|') && (
+              <Badge variant="warning" size="sm">Sandbox IRN</Badge>
+            )}
           </div>
           <p className="text-sm text-ink-subtle">
             <span className="font-medium text-ink">{invoice.customerName}</span>
-            {' · Order '}
-            <span className="tabular-nums">{invoice.salesOrderNumber}</span>
+            {isMilestone ? ' · Project milestone' : <> · Order <span className="tabular-nums">{invoice.salesOrderNumber}</span></>}
           </p>
 
           <div className="flex flex-wrap items-center gap-2 pt-1">
             {!isPosted && (
               <>
-                <Button
+                {!isMilestone && <Button
                   type="button"
                   variant="secondary"
                   size="sm"
@@ -129,7 +169,7 @@ export function SalesInvoiceDetailsModal({
                 >
                   <Edit className="h-3.5 w-3.5" />
                   Edit draft
-                </Button>
+                </Button>}
                 <Button
                   type="button"
                   variant="primary"
@@ -140,7 +180,7 @@ export function SalesInvoiceDetailsModal({
                   <CheckCircle2 className="h-3.5 w-3.5" />
                   Post invoice
                 </Button>
-                <Button
+                {!isMilestone && <Button
                   type="button"
                   variant="secondary"
                   size="sm"
@@ -150,7 +190,7 @@ export function SalesInvoiceDetailsModal({
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                   Delete
-                </Button>
+                </Button>}
               </>
             )}
 
@@ -174,6 +214,33 @@ export function SalesInvoiceDetailsModal({
                 onClick={() => onIssueCreditNote(invoice)}
               >
                 Issue credit note
+              </Button>
+            )}
+
+            {isPosted && !isEinvoiceGenerated && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={isProcessing}
+                onClick={() => void handleGenerateEinvoice()}
+              >
+                <QrCode className="h-3.5 w-3.5" />
+                Generate IRN
+              </Button>
+            )}
+
+            {isPosted && isEinvoiceGenerated && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={isProcessing}
+                onClick={() => void handleCancelEinvoice()}
+                className="text-destructive hover:bg-destructive-soft"
+              >
+                <XCircle className="h-3.5 w-3.5" />
+                Cancel IRN
               </Button>
             )}
 
@@ -223,14 +290,14 @@ export function SalesInvoiceDetailsModal({
               {invoice.paymentDueDate ? formatShortDate(invoice.paymentDueDate) : 'Not set'}
             </span>
           </div>
-          <div className="flex items-center justify-between py-2.5 gap-4">
+          {!isMilestone && <div className="flex items-center justify-between py-2.5 gap-4">
             <span className="text-ink-subtle">Dispatch</span>
             <RefCode>{invoice.dispatchNumber}</RefCode>
-          </div>
-          <div className="flex items-center justify-between py-2.5 gap-4">
+          </div>}
+          {!isMilestone && <div className="flex items-center justify-between py-2.5 gap-4">
             <span className="text-ink-subtle">Sales order</span>
             <RefCode>{invoice.salesOrderNumber}</RefCode>
-          </div>
+          </div>}
           {invoice.billingAddress && (
             <div className="flex items-start justify-between py-2.5 gap-4">
               <span className="text-ink-subtle shrink-0">Billing address</span>
@@ -305,6 +372,8 @@ export function SalesInvoiceDetailsModal({
                     <p className="text-xs text-ref text-ink-tertiary">
                       {it.itemCode}
                       {it.hsnCode ? ` · HSN ${it.hsnCode}` : ''}
+                      {it.gstPercent ? ` · ${it.gstPercent}% GST` : ''}
+                      {it.discountAmount ? ` · Disc ${formatMoney(it.discountAmount, currency, 2)}` : ''}
                     </p>
                   </TD>
                   <TD className="text-right tabular-nums text-sm font-medium whitespace-nowrap">
@@ -317,7 +386,7 @@ export function SalesInvoiceDetailsModal({
                     {formatMoney(it.unitPrice, currency, 2)}
                   </TD>
                   <TD className="text-right tabular-nums font-medium whitespace-nowrap">
-                    {formatMoney(it.lineAmount, currency, 2)}
+                    {formatMoney(it.lineTotal ?? it.lineAmount, currency, 2)}
                   </TD>
                 </TR>
               ))}

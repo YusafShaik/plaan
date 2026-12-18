@@ -3,6 +3,7 @@ package si.plaan.entity;
 import jakarta.persistence.*;
 import lombok.*;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -30,6 +31,17 @@ public class MaintenanceWorkOrder extends BaseEntity {
 
     @Column(name = "work_order_date", nullable = false)
     private LocalDate workOrderDate;
+
+    @Column(name = "scheduled_due_date")
+    private LocalDate scheduledDueDate;
+
+    @Builder.Default
+    @Column(nullable = false, precision = 15, scale = 2)
+    private BigDecimal sparesCost = BigDecimal.ZERO;
+
+    @Builder.Default
+    @Column(nullable = false, precision = 15, scale = 2)
+    private BigDecimal totalMaintenanceCost = BigDecimal.ZERO;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "maintenance_type", nullable = false, length = 20)

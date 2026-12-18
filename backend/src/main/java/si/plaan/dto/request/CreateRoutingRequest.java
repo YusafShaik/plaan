@@ -10,5 +10,15 @@ public record CreateRoutingRequest(
     @NotNull Long productId,
     String notes,
     boolean saveAndActivate,
+    boolean enforceSequence,
     @Valid List<RoutingOperationRequest> operations
-) {}
+) {
+    public CreateRoutingRequest(
+            String routingCode,
+            Long productId,
+            String notes,
+            boolean saveAndActivate,
+            List<RoutingOperationRequest> operations) {
+        this(routingCode, productId, notes, saveAndActivate, false, operations);
+    }
+}

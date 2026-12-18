@@ -6,17 +6,22 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import si.plaan.dto.request.CloneBomRevisionRequest;
 import si.plaan.dto.request.CreateBomRequest;
 import si.plaan.dto.request.UpdateBomRequest;
 import si.plaan.dto.response.ApiResponse;
+import si.plaan.dto.response.BomDiffResponse;
 import si.plaan.dto.response.BomResponse;
 import si.plaan.dto.response.NextCodeResponse;
 import si.plaan.dto.response.PageResponse;
 import si.plaan.entity.BomStatus;
 import si.plaan.security.CustomUserDetails;
 import si.plaan.service.BomService;
+
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/v1/manufacturing/boms")
@@ -64,6 +69,33 @@ public class BomController {
                 productId
         );
         return ResponseEntity.ok(ApiResponse.success(response));
+    }
+
+    @GetMapping("/product/{productId}/revisions")
+    public ResponseEntity<ApiResponse<List<BomResponse>>> getRevisionsForProduct(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @PathVariable Long productId) {
+        return ResponseEntity.ok(ApiResponse.success(
+                bomService.getRevisionsForProduct(userDetails.getOrganizationId(), productId)));
+    }
+
+    @GetMapping("/diff")
+    public ResponseEntity<ApiResponse<BomDiffResponse>> diffBoms(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @RequestParam Long fromBomId,
+            @RequestParam Long toBomId) {
+        return ResponseEntity.ok(ApiResponse.success(
+                bomService.diffBoms(userDetails.getOrganizationId(), fromBomId, toBomId)));
+    }
+
+    @PostMapping("/{id}/clone-revision")
+    public ResponseEntity<ApiResponse<BomResponse>> cloneRevision(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @PathVariable Long id,
+            @RequestBody(required = false) CloneBomRevisionRequest request) {
+        return ResponseEntity.ok(ApiResponse.success(
+                "BOM revision cloned as draft",
+                bomService.cloneRevision(userDetails.getOrganizationId(), id, request)));
     }
 
     @GetMapping("/{id}")
@@ -124,6 +156,7 @@ public class BomController {
     }
 
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasAuthority('RECORD_DELETE')")
     public ResponseEntity<ApiResponse<Void>> deleteDraftBom(
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @PathVariable Long id) {

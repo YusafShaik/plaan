@@ -4,6 +4,7 @@ import type {
   ApprovalRequest,
   ApprovalRule,
   ApplyIndustryPackResult,
+  AuditEventRecord,
   CustomerCreditSummary,
   CustomerInterestCharge,
   CustomFieldDefinition,
@@ -299,5 +300,32 @@ export const orgConfigService = {
         method: 'POST',
       }
     )
+  },
+
+  getAuditLogs: async (params?: {
+    module?: string
+    entityType?: string
+    actorUserId?: number
+    fromDate?: string
+    toDate?: string
+    page?: number
+    size?: number
+  }): Promise<{
+    content: AuditEventRecord[]
+    page: number
+    size: number
+    totalElements: number
+    totalPages: number
+  }> => {
+    const query = new URLSearchParams()
+    if (params?.module) query.set('module', params.module)
+    if (params?.entityType) query.set('entityType', params.entityType)
+    if (params?.actorUserId != null) query.set('actorUserId', String(params.actorUserId))
+    if (params?.fromDate) query.set('fromDate', params.fromDate)
+    if (params?.toDate) query.set('toDate', params.toDate)
+    if (params?.page != null) query.set('page', String(params.page))
+    if (params?.size != null) query.set('size', String(params.size))
+    const qs = query.toString() ? `?${query.toString()}` : ''
+    return apiClient(`/org/audit-logs${qs}`)
   },
 }

@@ -20,6 +20,7 @@ import { Checkbox } from '../../components/ui/Checkbox'
 import { Modal, ModalHeader, ModalFooter } from '../../components/ui/Modal'
 import { Table, THead, TBody, TR, TH, TD, TableEmptyState } from '../../components/ui/Table'
 import { FlowPlayground } from './FlowPlayground'
+import { IndustryPackPicker } from './IndustryPackPicker'
 import { TeamAndRolesPage } from '../team/TeamAndRolesPage'
 import { orgConfigService } from '../../services/orgConfigService'
 import { useAuth } from '../../hooks/useAuth'
@@ -763,7 +764,9 @@ export function FlowStudioPage({
               options={[
                 { value: 'SALES_ORDER', label: 'Sales Orders' },
                 { value: 'PURCHASE_ORDER', label: 'Purchase Orders' },
+                { value: 'PRODUCTION_ORDER', label: 'Production Orders' },
                 { value: 'SALES_INVOICE', label: 'Sales Invoices' },
+                { value: 'PURCHASE_INVOICE', label: 'Purchase Invoices' },
                 { value: 'LEAD', label: 'CRM Leads' },
                 { value: 'CUSTOMER', label: 'Customers' },
                 { value: 'ITEM', label: 'Items' },
@@ -834,35 +837,20 @@ export function FlowStudioPage({
       <Modal
         isOpen={isPackModalOpen}
         onClose={() => setIsPackModalOpen(false)}
-        className="!max-w-[520px]"
+        className="!max-w-[640px] max-h-[90vh] overflow-y-auto"
       >
         <div className="space-y-4">
         <ModalHeader
           title="Apply industry pack"
-          subtitle="Sets modules & policies from the pack preset, then seeds custom fields and metrics. Existing keys/names are skipped."
+          subtitle="Sets modules & policies from the vertical starter kit, then seeds custom fields, KPIs, and approval gates. Existing items are skipped."
           onClose={() => setIsPackModalOpen(false)}
         />
-        <div className="space-y-3">
-          <Select
-            label="Industry pack *"
-            value={selectedPackId}
-            onChange={setSelectedPackId}
-            options={industryPacks.map((p) => ({
-              value: p.id,
-              label: p.label,
-            }))}
-            placeholder="Select a pack..."
-          />
-          {selectedPackId && (
-            <p className="text-xs text-ink-subtle">
-              {industryPacks.find((p) => p.id === selectedPackId)?.description}
-              {' · '}
-              {industryPacks.find((p) => p.id === selectedPackId)?.fieldCount ?? 0} fields
-              {' · '}
-              {industryPacks.find((p) => p.id === selectedPackId)?.metricCount ?? 0} metrics
-            </p>
-          )}
-        </div>
+        <IndustryPackPicker
+          packs={industryPacks}
+          value={selectedPackId}
+          onChange={setSelectedPackId}
+          disabled={isApplyingPack}
+        />
         <ModalFooter>
           <Button
             type="button"

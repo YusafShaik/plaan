@@ -66,8 +66,17 @@ public class DispatchOrder extends BaseEntity {
     @Column(name = "transporter_name", length = 150)
     private String transporterName;
 
+    @Column(name = "transporter_id", length = 64)
+    private String transporterId;
+
     @Column(name = "vehicle_number", length = 50)
     private String vehicleNumber;
+
+    @Column(name = "eway_bill_number", length = 64)
+    private String ewayBillNumber;
+
+    @Column(name = "eway_bill_valid_until")
+    private LocalDateTime ewayBillValidUntil;
 
     @Column(name = "transport_reference", length = 100)
     private String transportReference;

@@ -173,3 +173,160 @@ export interface FinishedGoodsInspectionFilterParams {
   page?: number
   size?: number
 }
+
+export type IpqcDisposition = 'PENDING' | 'PASSED' | 'FAILED' | 'REWORK' | 'NCR_RAISED'
+
+export interface InProcessInspection {
+  id: number
+  inspectionNumber: string
+  productionOrderId: number
+  orderNumber: string
+  operationId: number
+  sequenceNo: number
+  operationName: string
+  itemId: number
+  itemCode: string
+  itemName: string
+  inspectionDate: string
+  sampleSize: number
+  inspectedQty: number
+  passedQty: number
+  failedQty: number
+  reworkQty: number
+  checkpointParameters: string | null
+  measuredValues: string | null
+  disposition: IpqcDisposition
+  inspectorName: string | null
+  notes: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface RecordIpqcPayload {
+  productionOrderId: number
+  operationId: number
+  inspectionDate?: string
+  sampleSize?: number
+  inspectedQty?: number
+  passedQty?: number
+  failedQty?: number
+  reworkQty?: number
+  checkpointParameters?: string
+  measuredValues?: string
+  disposition: IpqcDisposition
+  notes?: string
+}
+
+export type NcrSourceType = 'IQC' | 'IPQC' | 'FQC' | 'CUSTOMER_RETURN' | 'OTHER'
+export type NcrSeverity = 'MINOR' | 'MAJOR' | 'CRITICAL'
+export type NcrStatus = 'OPEN' | 'IN_ANALYSIS' | 'CAPA_IMPLEMENTED' | 'CLOSED'
+
+export interface NonConformanceReport {
+  id: number
+  ncrNumber: string
+  sourceType: NcrSourceType
+  sourceId: number | null
+  sourceRefNumber: string | null
+  itemId: number
+  itemCode: string
+  itemName: string
+  lotNumber: string | null
+  defectQty: number
+  severity: NcrSeverity
+  defectDescription: string | null
+  rootCause: string | null
+  correctiveAction: string | null
+  preventiveAction: string | null
+  ownerId: number | null
+  ownerName: string | null
+  status: NcrStatus
+  closedAt: string | null
+  closedBy: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface CreateNcrPayload {
+  sourceType: NcrSourceType
+  sourceId?: number
+  sourceRefNumber?: string
+  itemId: number
+  lotNumber?: string
+  defectQty?: number
+  severity?: NcrSeverity
+  defectDescription?: string
+  ownerId?: number
+  ownerName?: string
+}
+
+export interface UpdateNcrCapaPayload {
+  rootCause?: string
+  correctiveAction?: string
+  preventiveAction?: string
+  ownerId?: number
+  ownerName?: string
+  status?: NcrStatus
+}
+
+export type PurchaseDebitNoteStatus = 'DRAFT' | 'POSTED' | 'CANCELLED'
+
+export interface PurchaseDebitNoteLine {
+  id: number
+  itemId: number
+  itemCode: string
+  itemName: string
+  hsnCode: string | null
+  quantity: number
+  unitPrice: number
+  unitOfMeasure: string
+  taxableAmount: number
+  gstPercent: number
+  taxAmount: number
+  lineTotal: number
+}
+
+export interface PurchaseDebitNote {
+  id: number
+  debitNoteNumber: string
+  debitNoteDate: string
+  supplierId: number
+  supplierCode: string
+  supplierName: string
+  purchaseInvoiceId: number | null
+  purchaseInvoiceNumber: string | null
+  goodsReceiptId: number | null
+  incomingInspectionId: number | null
+  warehouseId: number | null
+  warehouseName: string | null
+  reason: string
+  notes: string | null
+  subtotal: number
+  taxAmount: number
+  cgstAmount: number
+  sgstAmount: number
+  igstAmount: number
+  gstMode: string | null
+  totalAmount: number
+  status: PurchaseDebitNoteStatus
+  items: PurchaseDebitNoteLine[]
+  createdAt: string
+  updatedAt: string
+}
+
+export interface CreateRtvDebitNotePayload {
+  debitNoteDate?: string
+  supplierId?: number
+  purchaseInvoiceId?: number
+  incomingInspectionId?: number
+  warehouseId?: number
+  reason: string
+  notes?: string
+  items: Array<{
+    itemId: number
+    purchaseInvoiceItemId?: number
+    quantity: number
+    unitPrice?: number
+    gstPercent?: number
+    hsnCode?: string
+  }>
+}

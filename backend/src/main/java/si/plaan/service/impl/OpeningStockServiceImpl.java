@@ -20,6 +20,7 @@ import si.plaan.dto.response.PageResponse;
 import si.plaan.entity.*;
 import si.plaan.exception.ResourceNotFoundException;
 import si.plaan.repository.*;
+import si.plaan.service.InventoryValuationService;
 import si.plaan.service.OpeningStockService;
 
 import java.math.BigDecimal;
@@ -38,6 +39,7 @@ public class OpeningStockServiceImpl implements OpeningStockService {
     private final WarehouseRepository warehouseRepository;
     private final ItemRepository itemRepository;
     private final si.plaan.service.OrganizationConfigService organizationConfigService;
+    private final InventoryValuationService inventoryValuationService;
 
     private static final String OS_PREFIX = "OS-";
 
@@ -225,7 +227,7 @@ public class OpeningStockServiceImpl implements OpeningStockService {
             }
         }
 
-        // Create stock movements atomically
+        // Create stock movements atomically with FIFO / Weighted Avg cost layers
         List<StockMovement> movements = new ArrayList<>();
         for (OpeningStockItem item : openingStock.getItems()) {
             StockMovement movement = StockMovement.builder()
@@ -243,9 +245,11 @@ public class OpeningStockServiceImpl implements OpeningStockService {
                     .lotCode(item.getLotCode())
                     .expiryDate(item.getExpiryDate())
                     .build();
-            movements.add(movement);
+            StockMovement valued = inventoryValuationService.recordInbound(movement, item.getUnitCost());
+            item.setUnitCost(valued.getUnitCost());
+            item.setTotalValue(valued.getTotalValue());
+            movements.add(valued);
         }
-        stockMovementRepository.saveAll(movements);
 
         openingStock.setStatus(OpeningStockStatus.POSTED);
         OpeningStock saved = openingStockRepository.save(openingStock);
@@ -309,12 +313,23 @@ public class OpeningStockServiceImpl implements OpeningStockService {
                     itemReq.getExpiryDate(),
                     "item '" + item.getName() + "'");
 
+            BigDecimal safeUnitCost = itemReq.getUnitCost() != null
+                    ? itemReq.getUnitCost().setScale(4, java.math.RoundingMode.HALF_UP)
+                    : BigDecimal.ZERO.setScale(4, java.math.RoundingMode.HALF_UP);
+            if (safeUnitCost.compareTo(BigDecimal.ZERO) < 0) {
+                throw new IllegalArgumentException("Unit cost cannot be negative for item '" + item.getName() + "'");
+            }
+            BigDecimal lineTotalVal = itemReq.getQuantity().multiply(safeUnitCost)
+                    .setScale(2, java.math.RoundingMode.HALF_UP);
+
             OpeningStockItem stockItem = OpeningStockItem.builder()
                     .item(item)
                     .quantity(itemReq.getQuantity())
                     .unitOfMeasure(item.getUnitOfMeasure())
                     .lotCode(lotCode)
                     .expiryDate(itemReq.getExpiryDate())
+                    .unitCost(safeUnitCost)
+                    .totalValue(lineTotalVal)
                     .build();
 
             openingStock.addItem(stockItem);
@@ -332,6 +347,8 @@ public class OpeningStockServiceImpl implements OpeningStockService {
                         .quantity(item.getQuantity())
                         .lotCode(item.getLotCode())
                         .expiryDate(item.getExpiryDate())
+                        .unitCost(item.getUnitCost())
+                        .totalValue(item.getTotalValue())
                         .build())
                 .collect(Collectors.toList());
 

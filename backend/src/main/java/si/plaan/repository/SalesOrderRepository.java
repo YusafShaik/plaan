@@ -42,4 +42,8 @@ public interface SalesOrderRepository extends JpaRepository<SalesOrder, Long>, J
 
     @Query(value = "SELECT COALESCE(MAX(CAST(SUBSTRING(order_number FROM 4) AS INTEGER)), 0) FROM sales_orders WHERE organization_id = :orgId AND order_number ~ '^SO-[0-9]+$'", nativeQuery = true)
     int findMaxSalesOrderNumberByOrganizationId(@Param("orgId") Long orgId);
+
+    List<SalesOrder> findByOrganizationIdAndProjectIdOrderByIdAsc(Long organizationId, Long projectId);
+
+    List<SalesOrder> findByOrganizationIdAndCustomerId(Long organizationId, Long customerId);
 }

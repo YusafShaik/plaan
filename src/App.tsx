@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { AuthProvider } from './context/AuthContext'
 import { useAuth } from './hooks/useAuth'
 import { LoginPage } from './pages/LoginPage'
@@ -7,6 +7,13 @@ import { PlatformSidebar } from './components/layout/PlatformSidebar'
 import { ContentCanvas } from './components/layout/ContentCanvas'
 import { OrganizationsPage } from './pages/platform/OrganizationsPage'
 import { FeedbackHost } from './components/ui/FeedbackHost'
+
+const ShopFloorKioskPage = lazy(() =>
+  import('./pages/kiosk/ShopFloorKioskPage').then((m) => ({ default: m.ShopFloorKioskPage }))
+)
+const ExternalPortalPage = lazy(() =>
+  import('./pages/portal/ExternalPortalPage').then((m) => ({ default: m.ExternalPortalPage }))
+)
 function PlatformSettingsView() {
   const { user } = useAuth()
   return (
@@ -67,12 +74,35 @@ function PlatformLayout() {
 function MainContent() {
   const { isAuthenticated, user } = useAuth()
 
+  if (window.location.pathname.startsWith('/portal/vendor')) {
+    return (
+      <Suspense fallback={null}>
+        <ExternalPortalPage portalType="vendor" />
+      </Suspense>
+    )
+  }
+  if (window.location.pathname.startsWith('/portal/customer')) {
+    return (
+      <Suspense fallback={null}>
+        <ExternalPortalPage portalType="customer" />
+      </Suspense>
+    )
+  }
+
   if (!isAuthenticated || !user) {
     return <LoginPage />
   }
 
   if (user.role === 'ROLE_PLATFORM_ADMIN') {
     return <PlatformLayout />
+  }
+
+  if (window.location.pathname.startsWith('/kiosk') || window.location.hash.startsWith('#/kiosk')) {
+    return (
+      <Suspense fallback={null}>
+        <ShopFloorKioskPage />
+      </Suspense>
+    )
   }
 
   return <AppLayout />

@@ -6,5 +6,6 @@ public enum ApprovalEntityType {
     ITEM,
     EXPENSE,
     GOODS_RECEIPT,
-    LEAD
+    LEAD,
+    PURCHASE_REQUISITION
 }

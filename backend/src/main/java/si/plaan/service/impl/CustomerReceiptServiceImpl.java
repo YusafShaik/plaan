@@ -18,6 +18,7 @@ import si.plaan.exception.ResourceNotFoundException;
 import si.plaan.repository.CustomerReceiptRepository;
 import si.plaan.repository.OrganizationRepository;
 import si.plaan.repository.SalesInvoiceRepository;
+import si.plaan.service.AccountingPostingService;
 import si.plaan.service.CustomerReceiptService;
 import si.plaan.util.LinearPdfBuilder;
 
@@ -35,6 +36,7 @@ public class CustomerReceiptServiceImpl implements CustomerReceiptService {
     private final CustomerReceiptRepository customerReceiptRepository;
     private final SalesInvoiceRepository salesInvoiceRepository;
     private final OrganizationRepository organizationRepository;
+    private final AccountingPostingService accountingPostingService;
 
     private static final String REC_PREFIX = "REC-";
 
@@ -232,6 +234,7 @@ public class CustomerReceiptServiceImpl implements CustomerReceiptService {
 
         receipt.setStatus(CustomerReceiptStatus.POSTED);
         CustomerReceipt saved = customerReceiptRepository.save(receipt);
+        accountingPostingService.postCustomerReceipt(saved);
         log.info("Posted customer receipt {} of {} against {}; outstanding {}",
                 saved.getReceiptNumber(), saved.getAmount(), invoice.getInvoiceNumber(), newOutstanding);
         return mapToResponse(saved);
@@ -319,7 +322,7 @@ public class CustomerReceiptServiceImpl implements CustomerReceiptService {
         SalesInvoice inv = r.getSalesInvoice();
         SalesOrder so = inv.getSalesOrder();
         String currencyStr = LinearPdfBuilder.normalizeCurrencyCode(
-                so.getCurrency() != null && !so.getCurrency().isBlank()
+                so != null && so.getCurrency() != null && !so.getCurrency().isBlank()
                         ? so.getCurrency()
                         : org.getBaseCurrency()
         );
@@ -348,7 +351,7 @@ public class CustomerReceiptServiceImpl implements CustomerReceiptService {
                                 "Issued By",
                                 org.getName(),
                                 org.getCountry(),
-                                "Sales Order: " + so.getOrderNumber(),
+                                so == null ? "Project milestone" : "Sales Order: " + so.getOrderNumber(),
                                 "Invoice Date: " + LinearPdfBuilder.formatDate(inv.getInvoiceDate())
                         )
                 )

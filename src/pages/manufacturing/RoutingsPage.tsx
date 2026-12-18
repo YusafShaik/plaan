@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Ban, Layers, MoreHorizontal, Pencil, RotateCcw, Trash2 } from 'lucide-react'
+import { Activity, Ban, Layers, MoreHorizontal, Pencil, RotateCcw, Trash2 } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { SearchInput } from '../../components/ui/Input'
 import { FilterToolbar } from '../../components/ui/FilterToolbar'
@@ -16,8 +16,9 @@ import {
 } from '../../components/ui/Table'
 import { manufacturingService } from '../../services/manufacturingService'
 import { confirmAction, toast } from '../../lib/feedback'
+import { formatQuantity } from '../../lib/format'
 import { CreateRoutingModal } from './CreateRoutingModal'
-import type { Routing, RoutingStatus } from '../../types/manufacturing'
+import type { Routing, RoutingStatus, WorkCenterLoadRow } from '../../types/manufacturing'
 import type { PageResponse } from '../../types/masterData'
 
 const STATUS_FILTERS: Array<{ id: RoutingStatus | ''; label: string }> = [
@@ -56,6 +57,9 @@ export function RoutingsPage({
     controlledModalOpen !== undefined ? controlledModalOpen : internalModalOpen
   const setIsCreateOpen = setControlledModalOpen || setInternalModalOpen
   const [editingDraft, setEditingDraft] = useState<Routing | null>(null)
+  const [showLoadReport, setShowLoadReport] = useState(false)
+  const [loadRows, setLoadRows] = useState<WorkCenterLoadRow[]>([])
+  const [loadLoading, setLoadLoading] = useState(false)
 
   const menuRef = useRef<HTMLDivElement>(null)
 
@@ -100,22 +104,109 @@ export function RoutingsPage({
 
   const refresh = () => load(currentPage)
 
+  const toggleLoadReport = () => {
+    const next = !showLoadReport
+    setShowLoadReport(next)
+    if (next) {
+      setLoadLoading(true)
+      manufacturingService
+        .getWorkCenterLoadReport(7)
+        .then(setLoadRows)
+        .catch(() => setLoadRows([]))
+        .finally(() => setLoadLoading(false))
+    }
+  }
+
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <SearchInput
-          value={search}
-          onChange={setSearch}
-          placeholder="Search routing or product…"
-          className="w-64 sm:w-72"
-        />
-        <FilterToolbar
-          label="Status"
-          options={STATUS_FILTERS}
-          value={statusFilter}
-          onChange={(id) => setStatusFilter(id as RoutingStatus | '')}
-        />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <SearchInput
+            value={search}
+            onChange={setSearch}
+            placeholder="Search routing or product…"
+            className="w-64 sm:w-72"
+          />
+          <FilterToolbar
+            label="Status"
+            options={STATUS_FILTERS}
+            value={statusFilter}
+            onChange={(id) => setStatusFilter(id as RoutingStatus | '')}
+          />
+        </div>
+        <Button variant={showLoadReport ? 'primary' : 'secondary'} size="sm" onClick={toggleLoadReport}>
+          <Activity className="h-3.5 w-3.5" />
+          Work center capacity (7d)
+        </Button>
       </div>
+
+      {showLoadReport && (
+        <div className="space-y-2 rounded-xl border border-hairline bg-surface-1 p-4">
+          <div className="flex items-center justify-between">
+            <h3 className="text-[13px] font-medium text-ink">
+              Work Center Load &amp; Efficiency (7-day shift capacity)
+            </h3>
+            <span className="text-xs text-ink-tertiary">
+              {loadRows.length} active work center(s)
+            </span>
+          </div>
+          {loadLoading ? (
+            <p className="text-xs text-ink-subtle py-2">Loading work center capacity...</p>
+          ) : loadRows.length === 0 ? (
+            <p className="text-xs text-ink-subtle py-2">No active work centers configured.</p>
+          ) : (
+            <Table variant="list" bare>
+              <THead>
+                <tr>
+                  <TH>Work center</TH>
+                  <TH>Shift capacity</TH>
+                  <TH className="text-right">7d Cap (hr)</TH>
+                  <TH className="text-right">Planned (hr)</TH>
+                  <TH className="text-right">Actual (hr)</TH>
+                  <TH className="text-right">Utilization</TH>
+                  <TH className="text-right">Efficiency</TH>
+                  <TH className="text-right">Scrap</TH>
+                </tr>
+              </THead>
+              <TBody>
+                {loadRows.map((wc) => (
+                  <TR key={wc.workCenterId}>
+                    <TD>
+                      <p className="font-medium text-ink">{wc.workCenterName}</p>
+                      <p className="text-xs text-ink-tertiary tabular-nums">
+                        {wc.workCenterCode}
+                        {wc.equipmentName ? ` · ${wc.equipmentName}` : ''}
+                      </p>
+                    </TD>
+                    <TD className="text-xs text-ink-subtle tabular-nums whitespace-nowrap">
+                      {wc.shiftsPerDay}×{formatQuantity(wc.hoursPerShift)}h ({formatQuantity(wc.efficiencyPercent)}%)
+                    </TD>
+                    <TD className="text-right tabular-nums text-xs">{formatQuantity(wc.periodCapacityHours)}</TD>
+                    <TD className="text-right tabular-nums text-xs">{formatQuantity(wc.plannedHours)}</TD>
+                    <TD className="text-right tabular-nums text-xs font-medium text-ink">
+                      {formatQuantity(wc.actualHours)}
+                    </TD>
+                    <TD className="text-right tabular-nums text-xs">
+                      <Badge
+                        variant={wc.utilizationPercent > 100 ? 'destructive' : wc.utilizationPercent > 80 ? 'warning' : 'success'}
+                        size="sm"
+                      >
+                        {formatQuantity(wc.utilizationPercent)}%
+                      </Badge>
+                    </TD>
+                    <TD className="text-right tabular-nums text-xs text-ink-subtle">
+                      {formatQuantity(wc.measuredEfficiencyPercent)}%
+                    </TD>
+                    <TD className="text-right tabular-nums text-xs text-ink-subtle">
+                      {formatQuantity(wc.totalScrapQty)}
+                    </TD>
+                  </TR>
+                ))}
+              </TBody>
+            </Table>
+          )}
+        </div>
+      )}
 
       {error && <p className="text-sm text-destructive">{error}</p>}
 

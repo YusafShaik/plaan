@@ -24,6 +24,13 @@ public interface BomRepository extends JpaRepository<Bom, Long>, JpaSpecificatio
 
     Optional<Bom> findByOrganizationIdAndProductIdAndStatus(Long organizationId, Long productId, BomStatus status);
 
+    List<Bom> findByOrganizationIdAndProductIdAndStatusOrderByDefaultBomDescEffectiveFromDescIdDesc(
+            Long organizationId, Long productId, BomStatus status);
+
+    List<Bom> findByOrganizationIdAndProductIdOrderByCreatedAtDescIdDesc(Long organizationId, Long productId);
+
+    List<Bom> findByOrganizationIdAndStatus(Long organizationId, BomStatus status);
+
     List<Bom> findByOrganizationIdAndProductId(Long organizationId, Long productId);
 
     @Query(value = "SELECT COALESCE(MAX(CAST(SUBSTRING(bom_code FROM 5) AS INTEGER)), 0) " +

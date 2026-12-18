@@ -10,6 +10,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -22,6 +23,12 @@ public class CreateBomRequest {
 
     private String bomCode;
 
+    private String revision;
+
+    private LocalDate effectiveFrom;
+
+    private LocalDate effectiveTo;
+
     @NotNull(message = "Product is required")
     private Long productId;
 
@@ -31,6 +38,8 @@ public class CreateBomRequest {
 
     /** Expected yield % (default 100). Process recipes typically 1–100. */
     private BigDecimal expectedYieldPercent;
+
+    private boolean phantom;
 
     private String notes;
 

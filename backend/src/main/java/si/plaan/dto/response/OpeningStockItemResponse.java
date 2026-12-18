@@ -21,4 +21,6 @@ public class OpeningStockItemResponse {
     private BigDecimal quantity;
     private String lotCode;
     private LocalDate expiryDate;
+    private BigDecimal unitCost;
+    private BigDecimal totalValue;
 }

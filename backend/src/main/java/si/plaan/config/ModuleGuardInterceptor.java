@@ -23,6 +23,7 @@ public class ModuleGuardInterceptor implements HandlerInterceptor {
             Map.entry("/api/v1/procurement", "PROCUREMENT"),
             Map.entry("/api/v1/inventory", "INVENTORY"),
             Map.entry("/api/v1/manufacturing", "MANUFACTURING"),
+            Map.entry("/api/v1/projects", "MANUFACTURING"),
             Map.entry("/api/v1/quality", "QUALITY"),
             Map.entry("/api/v1/sales", "SALES"),
             Map.entry("/api/v1/dispatch", "DISPATCH"),

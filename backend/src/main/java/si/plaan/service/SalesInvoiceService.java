@@ -5,6 +5,8 @@ import si.plaan.dto.request.CreateSalesInvoiceRequest;
 import si.plaan.dto.request.UpdateSalesInvoiceRequest;
 import si.plaan.dto.response.*;
 import si.plaan.entity.SalesInvoiceStatus;
+import si.plaan.entity.SalesInvoice;
+import si.plaan.entity.ProjectBillingMilestone;
 
 import java.util.List;
 
@@ -28,6 +30,8 @@ public interface SalesInvoiceService {
     SalesInvoiceSummaryResponse getSummary(Long orgId);
 
     SalesInvoiceResponse createSalesInvoice(Long orgId, CreateSalesInvoiceRequest request);
+
+    SalesInvoice createMilestoneInvoice(ProjectBillingMilestone milestone);
 
     SalesInvoiceResponse updateSalesInvoice(Long orgId, Long id, UpdateSalesInvoiceRequest request);
 

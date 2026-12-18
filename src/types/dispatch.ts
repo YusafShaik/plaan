@@ -11,6 +11,7 @@ export interface DispatchOrderItem {
   previouslyDispatchedQuantity: number
   dispatchQuantity: number
   remainingQuantity: number
+  serialNumbers?: string[]
 }
 
 export interface DispatchOrder {
@@ -27,7 +28,10 @@ export interface DispatchOrder {
   dispatchDate: string
   shippingAddress?: string
   transporterName?: string
+  transporterId?: string | null
   vehicleNumber?: string
+  ewayBillNumber?: string | null
+  ewayBillValidUntil?: string | null
   transportReference?: string
   freightAmount?: number | null
   notes?: string
@@ -44,6 +48,8 @@ export interface CreateDispatchOrderItemPayload {
   salesOrderItemId: number
   itemId: number
   dispatchQuantity: number
+  serialNumbers?: string[]
+  binId?: number | null
 }
 
 export interface CreateDispatchOrderPayload {

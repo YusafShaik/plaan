@@ -349,6 +349,68 @@ public final class LinearPdfBuilder {
         return cell;
     }
 
+    public LinearPdfBuilder sectionLabel(String label) {
+        if (label == null || label.isBlank()) {
+            return this;
+        }
+        sections.add(doc -> {
+            Paragraph p = new Paragraph(formatHeaderLabel(label.trim()), fEyebrow);
+            p.setSpacingBefore(2f);
+            p.setSpacingAfter(4f);
+            doc.add(p);
+        });
+        return this;
+    }
+
+    public LinearPdfBuilder qrCodeBlock(String title, List<String> lines, String qrPayload) {
+        if (qrPayload == null || qrPayload.isBlank()) {
+            return this;
+        }
+        sections.add(doc -> {
+            PdfPTable grid = new PdfPTable(2);
+            grid.setWidthPercentage(100);
+            grid.setWidths(new float[]{78f, 22f});
+            grid.setSpacingBefore(6f);
+            grid.setSpacingAfter(12f);
+
+            PdfPCell textCell = new PdfPCell();
+            textCell.setBorder(Rectangle.BOX);
+            textCell.setBorderColor(HAIRLINE);
+            textCell.setPadding(8f);
+            Paragraph header = new Paragraph(formatHeaderLabel(title), fEyebrow);
+            header.setSpacingAfter(4f);
+            textCell.addElement(header);
+            if (lines != null) {
+                for (String line : lines) {
+                    if (line != null && !line.isBlank()) {
+                        Paragraph p = new Paragraph(line, fMono);
+                        p.setLeading(12f);
+                        textCell.addElement(p);
+                    }
+                }
+            }
+            grid.addCell(textCell);
+
+            PdfPCell qrCell = new PdfPCell();
+            qrCell.setBorder(Rectangle.BOX);
+            qrCell.setBorderColor(HAIRLINE);
+            qrCell.setHorizontalAlignment(Element.ALIGN_CENTER);
+            qrCell.setVerticalAlignment(Element.ALIGN_MIDDLE);
+            qrCell.setPadding(6f);
+            // shortcut: uses OpenPDF built-in 2D PDF417 barcode to avoid adding zxing; swap to ZXing QR if strict NIC QR scan required.
+            com.lowagie.text.pdf.BarcodePDF417 barcode = new com.lowagie.text.pdf.BarcodePDF417();
+            barcode.setText(qrPayload);
+            com.lowagie.text.Image img = barcode.getImage();
+            img.scaleToFit(96f, 76f);
+            img.setAlignment(Element.ALIGN_CENTER);
+            qrCell.addElement(img);
+            grid.addCell(qrCell);
+
+            doc.add(grid);
+        });
+        return this;
+    }
+
     public LinearPdfBuilder table(List<ColumnSpec> columns, Consumer<TableWriter> writerConsumer) {
         sections.add(doc -> {
             PdfPTable table = new PdfPTable(columns.size());

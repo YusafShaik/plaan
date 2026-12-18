@@ -8,6 +8,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import si.plaan.dto.request.CreatePurchaseOrderRequest;
@@ -75,6 +76,7 @@ public class PurchaseOrderController {
     }
 
     @PostMapping
+    @PreAuthorize("hasAuthority('PO_CREATE')")
     public ResponseEntity<ApiResponse<PurchaseOrderResponse>> createPurchaseOrder(
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @Valid @RequestBody CreatePurchaseOrderRequest request) {
@@ -83,6 +85,7 @@ public class PurchaseOrderController {
     }
 
     @PutMapping("/{id}")
+    @PreAuthorize("hasAuthority('PO_CREATE')")
     public ResponseEntity<ApiResponse<PurchaseOrderResponse>> updatePurchaseOrder(
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @PathVariable Long id,
@@ -92,6 +95,7 @@ public class PurchaseOrderController {
     }
 
     @PatchMapping("/{id}/status")
+    @PreAuthorize("hasAuthority('PO_APPROVE')")
     public ResponseEntity<ApiResponse<PurchaseOrderResponse>> updateStatus(
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @PathVariable Long id,

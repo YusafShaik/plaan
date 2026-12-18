@@ -41,7 +41,8 @@ public interface IncomingInspectionRepository
             @Param("statuses") Collection<IncomingInspectionStatus> statuses);
 
     @Query("""
-        SELECT COALESCE(SUM(i.rejectedQuantity), 0) FROM IncomingInspection i
+        SELECT COALESCE(SUM(GREATEST(COALESCE(i.rejectedQuantity, 0) - COALESCE(i.rtvReturnedQuantity, 0), 0)), 0)
+        FROM IncomingInspection i
         WHERE i.organization.id = :orgId
           AND i.item.id = :itemId
           AND i.warehouse.id = :warehouseId
@@ -60,7 +61,7 @@ public interface IncomingInspectionRepository
                    si.plaan.entity.IncomingInspectionStatus.DRAFT)
                  THEN i.receivedQuantity ELSE 0 END), 0),
                COALESCE(SUM(CASE WHEN i.status = si.plaan.entity.IncomingInspectionStatus.COMPLETED
-                 THEN COALESCE(i.rejectedQuantity, 0) ELSE 0 END), 0)
+                 THEN GREATEST(COALESCE(i.rejectedQuantity, 0) - COALESCE(i.rtvReturnedQuantity, 0), 0) ELSE 0 END), 0)
         FROM IncomingInspection i
         WHERE i.organization.id = :orgId
         GROUP BY i.item.id, i.warehouse.id

@@ -3,16 +3,25 @@ import { downloadPdf } from '../lib/export'
 import type { PageResponse } from '../types/masterData'
 import type {
   CreateInspectionTemplatePayload,
+  CreateNcrPayload,
+  CreateRtvDebitNotePayload,
   FinishedGoodsInspection,
   FinishedGoodsInspectionFilterParams,
+  InProcessInspection,
   IncomingInspection,
   IncomingInspectionFilterParams,
   InspectionTemplate,
   InspectionTemplateFilterParams,
   InspectionType,
+  NcrSourceType,
+  NcrStatus,
+  NonConformanceReport,
+  PurchaseDebitNote,
+  RecordIpqcPayload,
   UpdateFinishedGoodsInspectionPayload,
   UpdateIncomingInspectionPayload,
   UpdateInspectionTemplatePayload,
+  UpdateNcrCapaPayload,
 } from '../types/quality'
 
 export const qualityService = {
@@ -174,6 +183,65 @@ export const qualityService = {
       `/quality/finished-goods-inspections/${id}/pdf`,
       inspectionNumber || `fg-qc-${id}`,
       'Failed to download finished goods inspection PDF.'
+    )
+  },
+
+  getIpqcRecords: async (productionOrderId?: number): Promise<InProcessInspection[]> => {
+    const qs = productionOrderId ? `?productionOrderId=${productionOrderId}` : ''
+    return apiClient<InProcessInspection[]>(`/quality/ipqc${qs}`)
+  },
+
+  recordIpqc: async (payload: RecordIpqcPayload): Promise<InProcessInspection> => {
+    return apiClient<InProcessInspection>('/quality/ipqc', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
+
+  getNcrs: async (params?: { status?: NcrStatus; sourceType?: NcrSourceType }): Promise<NonConformanceReport[]> => {
+    const query = new URLSearchParams()
+    if (params?.status) query.set('status', params.status)
+    if (params?.sourceType) query.set('sourceType', params.sourceType)
+    const qs = query.toString() ? `?${query.toString()}` : ''
+    return apiClient<NonConformanceReport[]>(`/quality/ncrs${qs}`)
+  },
+
+  createNcr: async (payload: CreateNcrPayload): Promise<NonConformanceReport> => {
+    return apiClient<NonConformanceReport>('/quality/ncrs', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
+
+  updateNcrCapa: async (id: number, payload: UpdateNcrCapaPayload): Promise<NonConformanceReport> => {
+    return apiClient<NonConformanceReport>(`/quality/ncrs/${id}/capa`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    })
+  },
+
+  closeNcr: async (id: number): Promise<NonConformanceReport> => {
+    return apiClient<NonConformanceReport>(`/quality/ncrs/${id}/close`, {
+      method: 'POST',
+    })
+  },
+
+  getDebitNotes: async (): Promise<PurchaseDebitNote[]> => {
+    return apiClient<PurchaseDebitNote[]>('/procurement/debit-notes')
+  },
+
+  createDebitNote: async (payload: CreateRtvDebitNotePayload): Promise<PurchaseDebitNote> => {
+    return apiClient<PurchaseDebitNote>('/procurement/debit-notes', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
+
+  downloadDebitNotePdf: async (id: number, debitNoteNumber: string): Promise<void> => {
+    return downloadPdf(
+      `/procurement/debit-notes/${id}/pdf`,
+      debitNoteNumber || `PDN-${id}`,
+      'Failed to download purchase debit note PDF.'
     )
   },
 }

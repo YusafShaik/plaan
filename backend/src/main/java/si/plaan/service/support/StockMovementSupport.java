@@ -42,6 +42,7 @@ public final class StockMovementSupport {
             return "Stock Adjustment";
         }
         if (type.equals("SUBCONTRACT_ISSUE")) return "Subcontract Issue";
+        if (type.equals("MAINTENANCE_ISSUE")) return "Maintenance Spare Issue";
         if (type.equals("SUBCONTRACT_RECEIPT")) return "Subcontract Receipt";
         if (type.contains("ISSUE")) return "Material Issue";
         if (type.equals("SALES_RETURN")) return "Sales Return";

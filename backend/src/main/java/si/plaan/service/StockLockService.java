@@ -1,12 +1,10 @@
 package si.plaan.service;
 
 import lombok.RequiredArgsConstructor;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import si.plaan.entity.Item;
 import si.plaan.entity.Organization;
-import si.plaan.entity.StockLock;
 import si.plaan.entity.Warehouse;
 import si.plaan.repository.StockLockRepository;
 
@@ -29,15 +27,7 @@ public class StockLockService {
             return;
         }
 
-        try {
-            stockLockRepository.saveAndFlush(StockLock.builder()
-                    .organization(org)
-                    .item(item)
-                    .warehouse(warehouse)
-                    .build());
-        } catch (DataIntegrityViolationException ignored) {
-            // Concurrent insert won — fall through to lock the existing row
-        }
+        stockLockRepository.insertIgnore(orgId, itemId, warehouseId);
 
         stockLockRepository.findForUpdate(orgId, itemId, warehouseId)
                 .orElseThrow(() -> new IllegalStateException(

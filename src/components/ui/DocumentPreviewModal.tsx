@@ -60,6 +60,11 @@ export interface DocumentPreviewData {
   rightParty: { eyebrow: string; title: string; lines: string[] }
   columns: DocumentPreviewColumn[]
   rows: DocumentPreviewRow[]
+  subTables?: Array<{
+    title: string
+    columns: DocumentPreviewColumn[]
+    rows: DocumentPreviewRow[]
+  }>
   totals?: DocumentPreviewTotal[]
   notesTitle?: string
   notes?: string
@@ -401,6 +406,63 @@ export function DocumentPreviewModal({
                         )}
                       </tbody>
                     </table>
+
+                    {/* Sub-tables (e.g. HSN / SAC Tax Summary) */}
+                    {doc.subTables && doc.subTables.map((sub) => (
+                      <div key={sub.title} className="space-y-1.5 pt-1">
+                        <p className="text-[11px] font-medium uppercase tracking-wider text-ink-tertiary">
+                          {sub.title}
+                        </p>
+                        <table className="w-full border-collapse text-[11.5px]">
+                          <thead>
+                            <tr className="border-t border-hairline-strong border-b border-hairline text-[10.5px] font-normal text-ink-tertiary">
+                              {sub.columns.map((col) => (
+                                <th
+                                  key={col.label}
+                                  className={cn(
+                                    'py-1.5 font-medium',
+                                    col.align === 'right'
+                                      ? 'text-right'
+                                      : col.align === 'center'
+                                        ? 'text-center'
+                                        : 'text-left',
+                                    col.widthClass
+                                  )}
+                                >
+                                  {col.label}
+                                </th>
+                              ))}
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-hairline">
+                            {sub.rows.map((r, rIdx) => (
+                              <tr key={rIdx}>
+                                {r.cells.map((cell, cIdx) => {
+                                  const align = sub.columns[cIdx]?.align ?? 'left'
+                                  return (
+                                    <td
+                                      key={cIdx}
+                                      className={cn(
+                                        'py-1.5',
+                                        align === 'right'
+                                          ? 'text-right'
+                                          : align === 'center'
+                                            ? 'text-center'
+                                            : 'text-left',
+                                        cell.mono && 'tabular-nums',
+                                        cell.bold ? 'font-semibold text-ink' : 'text-ink-muted'
+                                      )}
+                                    >
+                                      {cell.primary}
+                                    </td>
+                                  )
+                                })}
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    ))}
 
                     {/* Notes & Borderless Totals */}
                     <div className="flex flex-col sm:flex-row justify-between gap-6 pt-1 text-[12px]">

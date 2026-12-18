@@ -9,7 +9,16 @@ public record SalesCreditNoteItemResponse(
     String itemCode,
     String itemName,
     String unitOfMeasure,
+    String hsnCode,
     BigDecimal quantity,
     BigDecimal unitPrice,
+    BigDecimal discountPercent,
+    BigDecimal discountAmount,
+    BigDecimal taxableAmount,
+    BigDecimal gstPercent,
+    BigDecimal cgstAmount,
+    BigDecimal sgstAmount,
+    BigDecimal igstAmount,
+    BigDecimal lineTotal,
     BigDecimal lineAmount
 ) {}

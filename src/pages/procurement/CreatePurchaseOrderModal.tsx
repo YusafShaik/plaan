@@ -20,6 +20,7 @@ export interface CreatePurchaseOrderModalProps {
   onSuccess: () => void
   orderToEdit?: PurchaseOrder | null
   duplicateFrom?: PurchaseOrder | null
+  preselectItem?: { itemId: number; quantity?: number } | null
 }
 
 interface OrderItemRow {
@@ -39,6 +40,7 @@ export function CreatePurchaseOrderModal({
   onSuccess,
   orderToEdit = null,
   duplicateFrom = null,
+  preselectItem = null,
 }: CreatePurchaseOrderModalProps) {
   const { organization } = useAuth()
   const currency = organization?.baseCurrency || 'INR'
@@ -140,6 +142,16 @@ export function CreatePurchaseOrderModal({
         if (!isMounted) return
         setEditingSupplier(true)
         setShowNotes(false)
+        if (preselectItem?.itemId) {
+          setOrderItems([
+            {
+              rowId: `pre-${Date.now()}`,
+              itemId: String(preselectItem.itemId),
+              quantity: preselectItem.quantity ?? 1,
+              unitPrice: '',
+            },
+          ])
+        }
       })
     }
 

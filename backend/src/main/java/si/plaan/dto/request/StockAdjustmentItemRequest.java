@@ -23,4 +23,10 @@ public class StockAdjustmentItemRequest {
     private BigDecimal physicalQuantity;
 
     private BigDecimal systemQuantity;
+
+    private Long binId;
+
+    public StockAdjustmentItemRequest(Long itemId, BigDecimal physicalQuantity, BigDecimal systemQuantity) {
+        this(itemId, physicalQuantity, systemQuantity, null);
+    }
 }

@@ -3,6 +3,16 @@ export type InvoicePaymentStatus = 'UNPAID' | 'PARTIALLY_PAID' | 'PAID'
 export type SupplierPaymentStatus = 'DRAFT' | 'POSTED'
 export type PaymentMethod = 'CASH' | 'BANK_TRANSFER' | 'UPI' | 'CHEQUE' | 'OTHER'
 
+export interface HsnTaxSummary {
+  hsnCode: string
+  gstPercent: number
+  taxableAmount: number
+  cgstAmount: number
+  sgstAmount: number
+  igstAmount: number
+  totalTaxAmount: number
+}
+
 export interface PurchaseInvoiceItem {
   id: number
   goodsReceiptItemId: number
@@ -10,8 +20,17 @@ export interface PurchaseInvoiceItem {
   itemCode: string
   itemName: string
   unitOfMeasure: string
+  hsnCode?: string | null
   quantity: number
   unitPrice: number
+  discountPercent?: number
+  discountAmount?: number
+  taxableAmount?: number
+  gstPercent?: number
+  cgstAmount?: number
+  sgstAmount?: number
+  igstAmount?: number
+  lineTotal?: number
   lineAmount: number
 }
 
@@ -39,7 +58,13 @@ export interface PurchaseInvoice {
   supplierName: string
   supplierTaxId?: string | null
   subtotal: number
+  discountAmount?: number
   taxAmount: number
+  cgstAmount?: number
+  sgstAmount?: number
+  igstAmount?: number
+  gstMode?: string | null
+  hsnSummary?: HsnTaxSummary[]
   totalAmount: number
   paidAmount: number
   outstandingAmount: number
@@ -63,8 +88,11 @@ export interface EligibleGrnItem {
   itemCode: string
   itemName: string
   unitOfMeasure: string
+  hsnCode?: string | null
   quantity: number
   defaultUnitPrice: number
+  discountPercent?: number
+  gstPercent?: number
   lineAmount: number
 }
 
@@ -88,6 +116,10 @@ export interface PurchaseInvoiceItemPayload {
   goodsReceiptItemId: number
   itemId: number
   unitPrice: number
+  discountPercent?: number
+  discountAmount?: number
+  gstPercent?: number
+  hsnCode?: string
 }
 
 export interface CreatePurchaseInvoicePayload {
@@ -137,14 +169,22 @@ export type SalesInvoiceStatus = 'DRAFT' | 'POSTED'
 
 export interface SalesInvoiceItem {
   id: number
-  dispatchOrderItemId: number
-  itemId: number
+  dispatchOrderItemId: number | null
+  itemId: number | null
   itemCode: string
   itemName: string
   unitOfMeasure: string
   hsnCode?: string | null
   quantity: number
   unitPrice: number
+  discountPercent?: number
+  discountAmount?: number
+  taxableAmount?: number
+  gstPercent?: number
+  cgstAmount?: number
+  sgstAmount?: number
+  igstAmount?: number
+  lineTotal?: number
   lineAmount: number
 }
 
@@ -162,10 +202,10 @@ export interface SalesInvoice {
   invoiceNumber: string
   invoiceDate: string
   paymentDueDate?: string
-  dispatchOrderId: number
-  dispatchNumber: string
-  salesOrderId: number
-  salesOrderNumber: string
+  dispatchOrderId: number | null
+  dispatchNumber: string | null
+  salesOrderId: number | null
+  salesOrderNumber: string | null
   customerId: number
   customerCode: string
   customerName: string
@@ -173,7 +213,13 @@ export interface SalesInvoice {
   billingAddress?: string
   shippingAddress?: string
   subtotal: number
+  discountAmount?: number
   taxAmount: number
+  cgstAmount?: number
+  sgstAmount?: number
+  igstAmount?: number
+  gstMode?: string | null
+  hsnSummary?: HsnTaxSummary[]
   totalAmount: number
   receivedAmount: number
   creditedAmount: number
@@ -182,6 +228,11 @@ export interface SalesInvoice {
   receiptHistory: CustomerReceiptHistoryItem[]
   notes?: string
   status: SalesInvoiceStatus
+  irn?: string | null
+  ackNumber?: string | null
+  ackDate?: string | null
+  signedQrCode?: string | null
+  einvoiceStatus?: 'NONE' | 'GENERATED' | 'CANCELLED' | 'FAILED' | string
   itemsCount: number
   items: SalesInvoiceItem[]
   createdAt: string
@@ -195,8 +246,11 @@ export interface EligibleDispatchItem {
   itemCode: string
   itemName: string
   unitOfMeasure: string
+  hsnCode?: string | null
   quantity: number
   unitPrice: number
+  discountPercent?: number
+  gstPercent?: number
   lineAmount: number
 }
 

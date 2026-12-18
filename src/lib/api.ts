@@ -1,13 +1,61 @@
 const API_BASE_URL = '/api/v1'
 
+let inFlightRefresh: Promise<string | null> | null = null
+
+async function silentRefreshToken(): Promise<string | null> {
+  const refreshToken = localStorage.getItem('plaan_refresh_token')
+  if (!refreshToken) return null
+
+  if (!inFlightRefresh) {
+    inFlightRefresh = (async () => {
+      try {
+        const res = await fetch(`${API_BASE_URL}/auth/refresh`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({ refreshToken }),
+        })
+        const payload = await res.json().catch(() => null)
+        if (!res.ok || !payload?.data?.accessToken) {
+          return null
+        }
+        const data = payload.data
+        localStorage.setItem('plaan_token', data.accessToken)
+        if (data.refreshToken) {
+          localStorage.setItem('plaan_refresh_token', data.refreshToken)
+        }
+        if (data.user) {
+          localStorage.setItem('plaan_user', JSON.stringify(data.user))
+        }
+        return data.accessToken as string
+      } catch {
+        return null
+      } finally {
+        inFlightRefresh = null
+      }
+    })()
+  }
+  return inFlightRefresh
+}
+
+function clearSessionAndNotify() {
+  localStorage.removeItem('plaan_token')
+  localStorage.removeItem('plaan_refresh_token')
+  localStorage.removeItem('plaan_user')
+  localStorage.removeItem('plaan_org')
+  window.dispatchEvent(new Event('plaan_auth_expired'))
+}
+
 export async function apiClient<T>(
   endpoint: string,
-  options: RequestInit = {}
+  options: RequestInit = {},
+  isRetry = false
 ): Promise<T> {
   const token = localStorage.getItem('plaan_token')
 
   const headers = new Headers(options.headers || {})
-  headers.set('Content-Type', 'application/json')
+  if (!(options.body instanceof FormData)) {
+    headers.set('Content-Type', 'application/json')
+  }
   headers.set('Accept', 'application/json')
 
   if (token) {
@@ -24,15 +72,27 @@ export async function apiClient<T>(
     throw new Error('Unable to connect to the server. Please try again shortly.')
   }
 
+  const isAuthPublic =
+    endpoint.startsWith('/auth/login') ||
+    endpoint.startsWith('/auth/refresh') ||
+    endpoint.startsWith('/auth/signup') ||
+    endpoint.startsWith('/auth/forgot-password') ||
+    endpoint.startsWith('/auth/reset-password')
+
+  if (response.status === 401 && !isRetry && !isAuthPublic) {
+    const newToken = await silentRefreshToken()
+    if (newToken) {
+      return apiClient<T>(endpoint, options, true)
+    }
+    clearSessionAndNotify()
+    throw new Error('Your session has expired. Please log in again.')
+  }
+
   const payload = await response.json().catch(() => null)
 
   if (!response.ok) {
     if (response.status === 401) {
-      // Clear expired or invalidated session
-      localStorage.removeItem('plaan_token')
-      localStorage.removeItem('plaan_user')
-      localStorage.removeItem('plaan_org')
-      window.dispatchEvent(new Event('plaan_auth_expired'))
+      if (!isAuthPublic) clearSessionAndNotify()
       throw new Error(payload?.message || 'Invalid email or password.')
     }
     if (response.status === 403) {

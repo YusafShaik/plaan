@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { CheckCircle2, Download, Edit, FileText, Trash2 } from 'lucide-react'
 import { Drawer, DrawerCloseButton } from '../../components/ui/Drawer'
+import { DocumentAttachmentsPanel } from '../../components/ui/DocumentAttachmentsPanel'
 import { Button } from '../../components/ui/Button'
 import { Badge } from '../../components/ui/Badge'
 import { Alert } from '../../components/ui/Alert'
@@ -204,6 +205,12 @@ export function ExpenseDetailsModal({
             <p className="text-[13px] text-ink whitespace-pre-wrap">{expense.notes}</p>
           </div>
         )}
+
+        <DocumentAttachmentsPanel
+          entityType="EXPENSE"
+          entityId={expense.id}
+          title="Supporting receipts"
+        />
       </div>
     </Drawer>
   )

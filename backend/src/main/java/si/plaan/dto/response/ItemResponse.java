@@ -1,6 +1,7 @@
 package si.plaan.dto.response;
 
 import si.plaan.entity.ApprovalState;
+import si.plaan.entity.ItemTrackingMode;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -15,12 +16,18 @@ public record ItemResponse(
     String alternateUnitOfMeasure,
     BigDecimal unitsPerAlternate,
     String hsnCode,
+    BigDecimal defaultGstPercent,
     String barcode,
     Long parentItemId,
     String parentItemCode,
     Map<String, Object> variantAttributes,
     int variantCount,
     String description,
+    BigDecimal reorderLevel,
+    BigDecimal safetyStock,
+    BigDecimal maxStockLevel,
+    Integer leadTimeDays,
+    ItemTrackingMode trackingMode,
     boolean active,
     ApprovalState approvalState,
     Map<String, Object> customFields,

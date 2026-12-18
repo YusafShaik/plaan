@@ -17,5 +17,17 @@ public record SalesOrderItemRequest(
 
     @NotNull(message = "Unit price is required")
     @DecimalMin(value = "0.00", message = "Unit price cannot be negative")
-    BigDecimal unitPrice
-) {}
+    BigDecimal unitPrice,
+
+    BigDecimal discountPercent,
+
+    BigDecimal discountAmount,
+
+    BigDecimal gstPercent,
+
+    String hsnCode
+) {
+    public SalesOrderItemRequest(Long id, Long itemId, BigDecimal orderedQuantity, BigDecimal unitPrice) {
+        this(id, itemId, orderedQuantity, unitPrice, null, null, null, null);
+    }
+}

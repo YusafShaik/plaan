@@ -1,0 +1,188 @@
+package si.plaan.service;
+
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import si.plaan.dto.request.CreatePurchaseRequisitionRequest;
+import si.plaan.dto.response.PurchaseRequisitionResponse;
+import si.plaan.entity.*;
+import si.plaan.exception.ResourceNotFoundException;
+import si.plaan.repository.ItemRepository;
+import si.plaan.repository.OrganizationRepository;
+import si.plaan.repository.PurchaseRequisitionRepository;
+import si.plaan.repository.WarehouseRepository;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class PurchaseRequisitionService {
+
+    private static final String PR_PREFIX = "PR-";
+
+    private final PurchaseRequisitionRepository requisitionRepository;
+    private final OrganizationRepository organizationRepository;
+    private final WarehouseRepository warehouseRepository;
+    private final ItemRepository itemRepository;
+    private final ApprovalSubmissionService approvalSubmissionService;
+    private final InventoryValuationService inventoryValuationService;
+
+    @Transactional(readOnly = true)
+    public List<PurchaseRequisitionResponse> list(Long orgId, PurchaseRequisitionStatus status) {
+        requireOrg(orgId);
+        List<PurchaseRequisition> rows = status != null
+                ? requisitionRepository.findByOrganizationIdAndStatusOrderByCreatedAtDescIdDesc(orgId, status)
+                : requisitionRepository.findByOrganizationIdOrderByCreatedAtDescIdDesc(orgId);
+        return rows.stream().map(this::map).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public PurchaseRequisitionResponse getById(Long orgId, Long id) {
+        requireOrg(orgId);
+        return map(find(orgId, id));
+    }
+
+    @Transactional
+    public PurchaseRequisitionResponse create(
+            Long orgId, CreatePurchaseRequisitionRequest request, String requestedBy) {
+        requireOrg(orgId);
+        Organization org = organizationRepository.findById(orgId)
+                .orElseThrow(() -> new ResourceNotFoundException("Organization not found with id: " + orgId));
+        Warehouse wh = warehouseRepository.findByIdAndOrganizationId(request.receivingWarehouseId(), orgId)
+                .orElseThrow(() -> new ResourceNotFoundException("Warehouse not found with id: " + request.receivingWarehouseId()));
+
+        int nextNum = requisitionRepository.findMaxPrNumberByOrganizationId(orgId) + 1;
+        PurchaseRequisition pr = PurchaseRequisition.builder()
+                .organization(org)
+                .prNumber(String.format("%s%03d", PR_PREFIX, nextNum))
+                .requestedBy(requestedBy != null && !requestedBy.isBlank() ? requestedBy : "System")
+                .department(trimOrNull(request.department()))
+                .requiredByDate(request.requiredByDate())
+                .receivingWarehouse(wh)
+                .notes(trimOrNull(request.notes()))
+                .status(PurchaseRequisitionStatus.DRAFT)
+                .approvalState(ApprovalState.NOT_REQUIRED)
+                .build();
+
+        BigDecimal estTotal = BigDecimal.ZERO;
+        for (CreatePurchaseRequisitionRequest.PurchaseRequisitionItemRequest line : request.items()) {
+            Item item = itemRepository.findByIdAndOrganizationId(line.itemId(), orgId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Item not found with id: " + line.itemId()));
+            BigDecimal price = line.estimatedUnitPrice() != null
+                    ? line.estimatedUnitPrice().setScale(2, RoundingMode.HALF_UP)
+                    : inventoryValuationService.getCurrentWeightedUnitCost(orgId, item.getId(), wh.getId())
+                            .setScale(2, RoundingMode.HALF_UP);
+            BigDecimal qty = line.quantity().setScale(3, RoundingMode.HALF_UP);
+            estTotal = estTotal.add(qty.multiply(price));
+
+            pr.addItem(PurchaseRequisitionItem.builder()
+                    .item(item)
+                    .quantity(qty)
+                    .estimatedUnitPrice(price)
+                    .unitOfMeasure(item.getUnitOfMeasure())
+                    .notes(trimOrNull(line.notes()))
+                    .build());
+        }
+        pr.setEstimatedTotal(estTotal.setScale(2, RoundingMode.HALF_UP));
+
+        PurchaseRequisition saved = requisitionRepository.save(pr);
+        log.info("Created PR {} for org {}", saved.getPrNumber(), orgId);
+        return map(saved);
+    }
+
+    @Transactional
+    public PurchaseRequisitionResponse submitForApproval(Long orgId, Long id) {
+        requireOrg(orgId);
+        PurchaseRequisition pr = find(orgId, id);
+        if (pr.getStatus() != PurchaseRequisitionStatus.DRAFT && pr.getStatus() != PurchaseRequisitionStatus.REJECTED) {
+            throw new IllegalStateException("Only DRAFT or REJECTED requisitions can be submitted.");
+        }
+
+        String summary = String.format("Purchase Requisition %s (%d items)", pr.getPrNumber(), pr.getItems().size());
+        Optional<ApprovalRequest> submitted = approvalSubmissionService.submitIfRequired(
+                orgId,
+                ApprovalEntityType.PURCHASE_REQUISITION,
+                pr.getId(),
+                pr.getPrNumber(),
+                summary,
+                pr.getEstimatedTotal(),
+                Map.of());
+
+        if (submitted.isPresent()) {
+            pr.setStatus(PurchaseRequisitionStatus.PENDING_APPROVAL);
+            pr.setApprovalState(ApprovalState.PENDING_APPROVAL);
+        } else {
+            pr.setStatus(PurchaseRequisitionStatus.APPROVED);
+            pr.setApprovalState(ApprovalState.APPROVED);
+        }
+        return map(requisitionRepository.save(pr));
+    }
+
+    @Transactional
+    public PurchaseRequisitionResponse rejectDirect(Long orgId, Long id) {
+        requireOrg(orgId);
+        PurchaseRequisition pr = find(orgId, id);
+        if (pr.getStatus() == PurchaseRequisitionStatus.ORDERED) {
+            throw new IllegalStateException("Ordered requisition cannot be rejected.");
+        }
+        pr.setStatus(PurchaseRequisitionStatus.REJECTED);
+        pr.setApprovalState(ApprovalState.REJECTED);
+        return map(requisitionRepository.save(pr));
+    }
+
+    private PurchaseRequisition find(Long orgId, Long id) {
+        return requisitionRepository.findByIdAndOrganizationId(id, orgId)
+                .orElseThrow(() -> new ResourceNotFoundException("Purchase requisition not found with id: " + id));
+    }
+
+    private PurchaseRequisitionResponse map(PurchaseRequisition pr) {
+        List<PurchaseRequisitionResponse.ItemLine> lines = pr.getItems().stream()
+                .map(li -> new PurchaseRequisitionResponse.ItemLine(
+                        li.getId(),
+                        li.getItem().getId(),
+                        li.getItem().getItemCode(),
+                        li.getItem().getName(),
+                        li.getItem().getHsnCode(),
+                        li.getQuantity(),
+                        li.getEstimatedUnitPrice(),
+                        li.getUnitOfMeasure(),
+                        li.getNotes()
+                ))
+                .toList();
+        return new PurchaseRequisitionResponse(
+                pr.getId(),
+                pr.getPrNumber(),
+                pr.getRequestedBy(),
+                pr.getDepartment(),
+                pr.getRequiredByDate(),
+                pr.getReceivingWarehouse().getId(),
+                pr.getReceivingWarehouse().getWarehouseCode(),
+                pr.getReceivingWarehouse().getName(),
+                pr.getNotes(),
+                pr.getStatus(),
+                pr.getApprovalState(),
+                pr.getEstimatedTotal(),
+                lines,
+                pr.getCreatedAt(),
+                pr.getUpdatedAt()
+        );
+    }
+
+    private static void requireOrg(Long orgId) {
+        if (orgId == null) {
+            throw new AccessDeniedException("Organization context required");
+        }
+    }
+
+    private static String trimOrNull(String val) {
+        if (val == null || val.isBlank()) return null;
+        return val.trim();
+    }
+}

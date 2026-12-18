@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Check, CheckCheck, Download, X } from 'lucide-react'
 import { Drawer, DrawerCloseButton } from '../../components/ui/Drawer'
+import { DocumentAttachmentsPanel } from '../../components/ui/DocumentAttachmentsPanel'
 import { DocumentPreviewModal, type DocumentPreviewData } from '../../components/ui/DocumentPreviewModal'
 import { Button } from '../../components/ui/Button'
 import { Badge } from '../../components/ui/Badge'
@@ -481,6 +482,16 @@ export function InspectionWorkbenchDrawer<T extends InspectionWorkbenchRecord>({
               </p>
             )
           )}
+
+          <DocumentAttachmentsPanel
+            entityType={
+              title.toLowerCase().includes('incoming')
+                ? 'INCOMING_INSPECTION'
+                : 'FINISHED_GOODS_INSPECTION'
+            }
+            entityId={inspection.id}
+            title="Inspection photos & lab certificates"
+          />
         </div>
       )}
 

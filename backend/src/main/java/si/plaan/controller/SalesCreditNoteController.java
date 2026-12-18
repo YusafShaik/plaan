@@ -6,6 +6,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import si.plaan.dto.request.CreateSalesCreditNoteRequest;
@@ -89,6 +90,7 @@ public class SalesCreditNoteController {
     }
 
     @PostMapping("/{id}/post")
+    @PreAuthorize("hasAuthority('CREDIT_NOTE_POST')")
     public ResponseEntity<ApiResponse<SalesCreditNoteResponse>> postCreditNote(
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @PathVariable Long id) {
@@ -98,6 +100,7 @@ public class SalesCreditNoteController {
     }
 
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasAuthority('RECORD_DELETE')")
     public ResponseEntity<ApiResponse<Void>> deleteCreditNote(
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @PathVariable Long id) {

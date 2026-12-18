@@ -1,6 +1,7 @@
 package si.plaan.dto.request;
 
 import jakarta.validation.constraints.NotBlank;
+import si.plaan.entity.ItemTrackingMode;
 
 import java.math.BigDecimal;
 import java.util.Map;
@@ -22,22 +23,68 @@ public record UpdateItemRequest(
 
     String hsnCode,
 
+    BigDecimal defaultGstPercent,
+
     String barcode,
 
     String description,
 
+    BigDecimal reorderLevel,
+
+    BigDecimal safetyStock,
+
+    BigDecimal maxStockLevel,
+
+    Integer leadTimeDays,
+
     Boolean active,
 
-    Map<String, Object> customFields
+    Map<String, Object> customFields,
+
+    ItemTrackingMode trackingMode
 ) {
     public UpdateItemRequest(
+            String name, Long itemTypeId, String newItemTypeName, String unitOfMeasure,
+            String alternateUnitOfMeasure, BigDecimal unitsPerAlternate,
+            String hsnCode, BigDecimal defaultGstPercent, String barcode,
+            String description, BigDecimal reorderLevel, BigDecimal safetyStock,
+            BigDecimal maxStockLevel, Integer leadTimeDays,
+            Boolean active, Map<String, Object> customFields) {
+        this(name, itemTypeId, newItemTypeName, unitOfMeasure,
+                alternateUnitOfMeasure, unitsPerAlternate, hsnCode, defaultGstPercent, barcode,
+                description, reorderLevel, safetyStock, maxStockLevel, leadTimeDays,
+                active, customFields, null);
+    }
+    public UpdateItemRequest(
+            String name, Long itemTypeId, String newItemTypeName, String unitOfMeasure,
+            String alternateUnitOfMeasure, BigDecimal unitsPerAlternate,
+            String hsnCode, BigDecimal defaultGstPercent, String barcode,
+            String description, Boolean active, Map<String, Object> customFields) {
+        this(name, itemTypeId, newItemTypeName, unitOfMeasure,
+                alternateUnitOfMeasure, unitsPerAlternate, hsnCode, defaultGstPercent, barcode,
+                description, null, null, null, null, active, customFields);
+    }
+
+    public UpdateItemRequest(
+            String name, Long itemTypeId, String newItemTypeName, String unitOfMeasure,
+            String alternateUnitOfMeasure, BigDecimal unitsPerAlternate,
+            String hsnCode, String barcode, String description, Boolean active,
+            Map<String, Object> customFields) {
+        this(name, itemTypeId, newItemTypeName, unitOfMeasure,
+                alternateUnitOfMeasure, unitsPerAlternate, hsnCode, null, barcode, description,
+                null, null, null, null, active, customFields);
+    }
+
+    public UpdateItemRequest(
             String name, Long itemTypeId, String newItemTypeName, String unitOfMeasure, String description, Boolean active) {
-        this(name, itemTypeId, newItemTypeName, unitOfMeasure, null, null, null, null, description, active, null);
+        this(name, itemTypeId, newItemTypeName, unitOfMeasure, null, null, null, null, null, description,
+                null, null, null, null, active, null);
     }
 
     public UpdateItemRequest(
             String name, Long itemTypeId, String newItemTypeName, String unitOfMeasure, String description, Boolean active,
             Map<String, Object> customFields) {
-        this(name, itemTypeId, newItemTypeName, unitOfMeasure, null, null, null, null, description, active, customFields);
+        this(name, itemTypeId, newItemTypeName, unitOfMeasure, null, null, null, null, null, description,
+                null, null, null, null, active, customFields);
     }
 }

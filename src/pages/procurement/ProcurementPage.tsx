@@ -8,12 +8,16 @@ import { consumeNavIntent, onNavIntent } from '../../lib/navigate'
 import { useCreateHotkey } from '../../hooks/useWorkspaceHotkeys'
 import { PurchaseOrdersPage } from './PurchaseOrdersPage'
 import { GoodsReceiptsPage } from './GoodsReceiptsPage'
+import { RequisitionsAndRfqsPage } from './RequisitionsAndRfqsPage'
+import { RtvDebitNotesPage } from './RtvDebitNotesPage'
 
-export type ProcurementTab = 'orders' | 'grn'
+export type ProcurementTab = 'orders' | 'grn' | 'requisitions' | 'rtv-debit-notes'
 
 const TABS = [
   { id: 'orders', label: 'Purchase orders' },
+  { id: 'requisitions', label: 'Requisitions & RFQs' },
   { id: 'grn', label: 'Goods receipts (GRN)' },
+  { id: 'rtv-debit-notes', label: 'RTV & Debit notes' },
 ]
 
 const TAB_KEY = 'plaan_tab_procurement'
@@ -26,8 +30,12 @@ export function ProcurementPage() {
   const [navOpenId, setNavOpenId] = useState<number | undefined>(() => initialIntent?.openId)
   const [activeTab, setActiveTab] = useState<ProcurementTab>(() => {
     if (initialIntent?.section === 'grn') return 'grn'
+    if (initialIntent?.section === 'requisitions') return 'requisitions'
+    if (initialIntent?.section === 'rtv-debit-notes') return 'rtv-debit-notes'
     if (initialIntent?.section === 'orders') return 'orders'
-    return sessionStorage.getItem(TAB_KEY) === 'grn' ? 'grn' : 'orders'
+    const saved = sessionStorage.getItem(TAB_KEY)
+    if (saved === 'grn' || saved === 'requisitions' || saved === 'rtv-debit-notes') return saved
+    return 'orders'
   })
   const [isPoModalOpen, setIsPoModalOpen] = useState(
     () => initialIntent?.action === 'create' && initialIntent?.section !== 'grn'
@@ -35,7 +43,20 @@ export function ProcurementPage() {
   const [isGrnModalOpen, setIsGrnModalOpen] = useState(
     () => initialIntent?.action === 'create' && initialIntent?.section === 'grn'
   )
+  const [isDebitNoteModalOpen, setIsDebitNoteModalOpen] = useState(false)
   const [preselectedPoId, setPreselectedPoId] = useState<number | undefined>(undefined)
+  const [poPreselectItem, setPoPreselectItem] = useState<{ itemId: number; quantity?: number } | null>(
+    () => {
+      const pre = initialIntent?.preselect
+      if (initialIntent?.action === 'create' && pre?.itemId) {
+        return {
+          itemId: Number(pre.itemId),
+          quantity: pre.quantity !== undefined ? Number(pre.quantity) : undefined,
+        }
+      }
+      return null
+    }
+  )
 
   useEffect(() => {
     return onNavIntent('procurement', (detail) => {
@@ -47,6 +68,15 @@ export function ProcurementPage() {
       if (detail.action === 'create') {
         if (detail.section === 'grn') setIsGrnModalOpen(true)
         else {
+          if (detail.preselect?.itemId) {
+            setPoPreselectItem({
+              itemId: Number(detail.preselect.itemId),
+              quantity:
+                detail.preselect.quantity !== undefined
+                  ? Number(detail.preselect.quantity)
+                  : undefined,
+            })
+          }
           setActiveTab('orders')
           setIsPoModalOpen(true)
         }
@@ -60,6 +90,7 @@ export function ProcurementPage() {
 
   useCreateHotkey(() => {
     if (activeTab === 'grn') setIsGrnModalOpen(true)
+    else if (activeTab === 'rtv-debit-notes') setIsDebitNoteModalOpen(true)
     else setIsPoModalOpen(true)
   })
 
@@ -86,12 +117,17 @@ export function ProcurementPage() {
                 <Plus className="h-3.5 w-3.5" />
                 Create purchase order
               </Button>
-            ) : (
+            ) : activeTab === 'grn' ? (
               <Button variant="primary" size="sm" onClick={() => setIsGrnModalOpen(true)}>
                 <Plus className="h-3.5 w-3.5" />
                 Create goods receipt
               </Button>
-            )
+            ) : activeTab === 'rtv-debit-notes' ? (
+              <Button variant="primary" size="sm" onClick={() => setIsDebitNoteModalOpen(true)}>
+                <Plus className="h-3.5 w-3.5" />
+                Issue debit note
+              </Button>
+            ) : undefined
           }
         />
 
@@ -109,19 +145,30 @@ export function ProcurementPage() {
         {activeTab === 'orders' && (
           <PurchaseOrdersPage
             isModalOpen={isPoModalOpen}
-            setIsModalOpen={setIsPoModalOpen}
+            setIsModalOpen={(open) => {
+              setIsPoModalOpen(open)
+              if (!open) setPoPreselectItem(null)
+            }}
+            preselectItem={poPreselectItem}
             onReceiveGoods={handleReceiveGoods}
             showHeader={false}
             initialFilter={navFilter}
             initialOpenId={navOpenId}
           />
         )}
+        {activeTab === 'requisitions' && <RequisitionsAndRfqsPage />}
         {activeTab === 'grn' && (
           <GoodsReceiptsPage
             isModalOpen={isGrnModalOpen}
             setIsModalOpen={handleGrnModalOpenChange}
             preselectedPoId={preselectedPoId}
             showHeader={false}
+          />
+        )}
+        {activeTab === 'rtv-debit-notes' && (
+          <RtvDebitNotesPage
+            isModalOpen={isDebitNoteModalOpen}
+            setIsModalOpen={setIsDebitNoteModalOpen}
           />
         )}
       </div>

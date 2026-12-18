@@ -3,6 +3,7 @@ import type {
   Item,
   ItemType,
   CreateItemPayload,
+  UpdateItemPayload,
   PageResponse,
   ItemFilterParams,
   ItemSummary,
@@ -62,6 +63,13 @@ export const masterDataService = {
   createItem: async (payload: CreateItemPayload): Promise<Item> => {
     return apiClient<Item>('/master-data/items', {
       method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
+
+  updateItem: async (id: number, payload: UpdateItemPayload): Promise<Item> => {
+    return apiClient<Item>(`/master-data/items/${id}`, {
+      method: 'PUT',
       body: JSON.stringify(payload),
     })
   },

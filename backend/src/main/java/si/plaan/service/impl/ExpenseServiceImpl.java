@@ -16,6 +16,8 @@ import si.plaan.exception.ResourceNotFoundException;
 import si.plaan.repository.ExpenseCategoryRepository;
 import si.plaan.repository.ExpenseRepository;
 import si.plaan.repository.OrganizationRepository;
+import si.plaan.service.AccountingPostingService;
+import si.plaan.service.DocumentAttachmentService;
 import si.plaan.service.ExpenseService;
 import si.plaan.util.AttachmentLimits;
 
@@ -35,6 +37,8 @@ public class ExpenseServiceImpl implements ExpenseService {
     private final ExpenseRepository expenseRepository;
     private final ExpenseCategoryRepository expenseCategoryRepository;
     private final OrganizationRepository organizationRepository;
+    private final DocumentAttachmentService documentAttachmentService;
+    private final AccountingPostingService accountingPostingService;
     private final si.plaan.service.ApprovalSubmissionService approvalSubmissionService;
 
     private static final String EXP_PREFIX = "EXP-";
@@ -174,12 +178,21 @@ public class ExpenseServiceImpl implements ExpenseService {
                 .paymentReference(trimToNull(request.paymentReference()))
                 .attachmentFileName(request.attachmentFileName())
                 .attachmentContentType(request.attachmentContentType())
-                .attachmentData(request.attachmentData())
+                .attachmentData(null)
                 .notes(trimToNull(request.notes()))
                 .status(target == ExpenseStatus.POSTED ? ExpenseStatus.POSTED : ExpenseStatus.DRAFT)
                 .build();
 
         Expense saved = expenseRepository.save(expense);
+        if (request.attachmentData() != null && !request.attachmentData().isBlank()) {
+            byte[] bytes = AttachmentLimits.decodeAndValidateBase64(
+                    request.attachmentFileName(), request.attachmentContentType(), request.attachmentData());
+            documentAttachmentService.storeBytes(
+                    orgId, DocumentEntityType.EXPENSE, saved.getId(),
+                    request.attachmentFileName() != null ? request.attachmentFileName() : saved.getExpenseNumber() + ".pdf",
+                    request.attachmentContentType(),
+                    bytes, "EXPENSE-ATT", "Rev A", null, "system");
+        }
         if (target == ExpenseStatus.POSTED
                 && approvalSubmissionService.submitIfRequired(
                         orgId,
@@ -192,6 +205,9 @@ public class ExpenseServiceImpl implements ExpenseService {
             saved.setStatus(ExpenseStatus.DRAFT);
             saved.setApprovalState(si.plaan.entity.ApprovalState.PENDING_APPROVAL);
             saved = expenseRepository.save(saved);
+        }
+        if (saved.getStatus() == ExpenseStatus.POSTED) {
+            accountingPostingService.postExpense(saved);
         }
         log.info("Created expense {} status {} for org {}", saved.getExpenseNumber(), saved.getStatus(), orgId);
         return mapToResponse(saved);
@@ -228,7 +244,7 @@ public class ExpenseServiceImpl implements ExpenseService {
                     request.attachmentFileName(), request.attachmentContentType(), request.attachmentData());
             expense.setAttachmentFileName(request.attachmentFileName());
             expense.setAttachmentContentType(request.attachmentContentType());
-            expense.setAttachmentData(request.attachmentData());
+            expense.setAttachmentData(null);
         }
 
         ExpenseStatus target = request.status() != null ? request.status() : expense.getStatus();
@@ -236,7 +252,20 @@ public class ExpenseServiceImpl implements ExpenseService {
             expense.setStatus(ExpenseStatus.POSTED);
         }
 
-        return mapToResponse(expenseRepository.save(expense));
+        Expense updatedExpense = expenseRepository.save(expense);
+        if (updatedExpense.getStatus() == ExpenseStatus.POSTED) {
+            accountingPostingService.postExpense(updatedExpense);
+        }
+        if (request.attachmentData() != null && !request.attachmentData().isBlank()) {
+            byte[] bytes = AttachmentLimits.decodeAndValidateBase64(
+                    request.attachmentFileName(), request.attachmentContentType(), request.attachmentData());
+            documentAttachmentService.storeBytes(
+                    orgId, DocumentEntityType.EXPENSE, updatedExpense.getId(),
+                    request.attachmentFileName() != null ? request.attachmentFileName() : updatedExpense.getExpenseNumber() + ".pdf",
+                    request.attachmentContentType(),
+                    bytes, "EXPENSE-ATT", null, null, "system");
+        }
+        return mapToResponse(updatedExpense);
     }
 
     @Override
@@ -262,6 +291,7 @@ public class ExpenseServiceImpl implements ExpenseService {
         }
         expense.setStatus(ExpenseStatus.POSTED);
         Expense saved = expenseRepository.save(expense);
+        accountingPostingService.postExpense(saved);
         log.info("Posted expense {} amount {} for org {}", saved.getExpenseNumber(), saved.getAmount(), orgId);
         return mapToResponse(saved);
     }
@@ -335,6 +365,11 @@ public class ExpenseServiceImpl implements ExpenseService {
         requireOrg(orgId);
         Expense expense = expenseRepository.findByIdAndOrganizationId(id, orgId)
                 .orElseThrow(() -> new ResourceNotFoundException("Expense not found with id: " + id));
+        DocumentAttachmentService.LoadedBlob stored =
+                documentAttachmentService.loadLatestForEntity(orgId, DocumentEntityType.EXPENSE, id);
+        if (stored != null) {
+            return new AttachmentData(stored.fileName(), stored.contentType(), stored.bytes());
+        }
         if (expense.getAttachmentData() == null || expense.getAttachmentData().isBlank()) {
             throw new ResourceNotFoundException("No attachment found for expense " + expense.getExpenseNumber());
         }
@@ -386,9 +421,17 @@ public class ExpenseServiceImpl implements ExpenseService {
                 expense.getPaymentMethod(),
                 expense.getPaidTo(),
                 expense.getPaymentReference(),
-                expense.getAttachmentFileName(),
-                expense.getAttachmentContentType(),
-                expense.getAttachmentData() != null && !expense.getAttachmentData().isBlank(),
+                documentAttachmentService.findLatestMetadata(
+                                expense.getOrganization().getId(), DocumentEntityType.EXPENSE, expense.getId())
+                        .map(DocumentAttachment::getFileName)
+                        .orElse(expense.getAttachmentFileName()),
+                documentAttachmentService.findLatestMetadata(
+                                expense.getOrganization().getId(), DocumentEntityType.EXPENSE, expense.getId())
+                        .map(DocumentAttachment::getContentType)
+                        .orElse(expense.getAttachmentContentType()),
+                documentAttachmentService.countForEntity(
+                                expense.getOrganization().getId(), DocumentEntityType.EXPENSE, expense.getId()) > 0
+                        || (expense.getAttachmentData() != null && !expense.getAttachmentData().isBlank()),
                 expense.getNotes(),
                 expense.getStatus(),
                 expense.getApprovalState() != null ? expense.getApprovalState() : si.plaan.entity.ApprovalState.NOT_REQUIRED,

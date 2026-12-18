@@ -13,7 +13,9 @@ import si.plaan.dto.response.MaterialReturnResponse;
 import si.plaan.entity.*;
 import si.plaan.exception.ResourceNotFoundException;
 import si.plaan.repository.*;
+import si.plaan.service.InventoryValuationService;
 import si.plaan.service.MaterialReturnService;
+import si.plaan.service.ProductionJobCostingService;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -36,6 +38,8 @@ public class MaterialReturnServiceImpl implements MaterialReturnService {
     private final WarehouseRepository warehouseRepository;
     private final ItemRepository itemRepository;
     private final StockMovementRepository stockMovementRepository;
+    private final InventoryValuationService inventoryValuationService;
+    private final ProductionJobCostingService productionJobCostingService;
 
     @Override
     @Transactional(readOnly = true)
@@ -303,7 +307,13 @@ public class MaterialReturnServiceImpl implements MaterialReturnService {
                     .referenceNumber(mr.getReturnNumber())
                     .build();
 
-            stockMovementRepository.save(movement);
+            BigDecimal returnUnitCost = inventoryValuationService.getCurrentWeightedUnitCost(
+                    orgId, item.getMaterial().getId(), returnWarehouse.getId());
+            if (returnUnitCost.compareTo(BigDecimal.ZERO) == 0 && order.getSourceWarehouse() != null) {
+                returnUnitCost = inventoryValuationService.getCurrentWeightedUnitCost(
+                        orgId, item.getMaterial().getId(), order.getSourceWarehouse().getId());
+            }
+            inventoryValuationService.recordInbound(movement, returnUnitCost);
 
             // Update cumulative returned quantity on ProductionOrderItem
             ProductionOrderItem orderItem = item.getProductionOrderItem();
@@ -313,6 +323,7 @@ public class MaterialReturnServiceImpl implements MaterialReturnService {
 
         mr.setStatus(MaterialReturnStatus.POSTED);
         MaterialReturn saved = materialReturnRepository.save(mr);
+        productionJobCostingService.recalculateAndRevalueOrder(order);
         log.info("Posted Material Return {} for Production Order {} in org {}. Incoming stock movement generated (+stock to warehouse {}).",
                 saved.getReturnNumber(), order.getOrderNumber(), orgId, returnWarehouse.getName());
 

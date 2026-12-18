@@ -24,8 +24,39 @@ public record StockLedgerEntryResponse(
         BigDecimal quantityOut,
         BigDecimal runningBalance,
         String unitOfMeasure,
+        BigDecimal unitCost,
+        BigDecimal totalValue,
         LocalDateTime createdAt
 ) {
+    public StockLedgerEntryResponse(
+            Long id,
+            LocalDate date,
+            String referenceNumber,
+            Long goodsReceiptId,
+            Long openingStockId,
+            Long stockTransferId,
+            Long stockAdjustmentId,
+            Long materialIssueId,
+            Long materialReturnId,
+            Long productionReceiptId,
+            String transactionType,
+            String itemCode,
+            String itemName,
+            String warehouseCode,
+            String warehouseName,
+            BigDecimal quantityIn,
+            BigDecimal quantityOut,
+            BigDecimal runningBalance,
+            String unitOfMeasure,
+            LocalDateTime createdAt
+    ) {
+        this(id, date, referenceNumber, goodsReceiptId, openingStockId, stockTransferId,
+                stockAdjustmentId, materialIssueId, materialReturnId, productionReceiptId,
+                transactionType, itemCode, itemName, warehouseCode, warehouseName,
+                quantityIn, quantityOut, runningBalance, unitOfMeasure,
+                BigDecimal.ZERO, BigDecimal.ZERO, createdAt);
+    }
+
     public StockLedgerEntryResponse(
             Long id,
             LocalDate date,
@@ -49,7 +80,8 @@ public record StockLedgerEntryResponse(
     ) {
         this(id, date, referenceNumber, goodsReceiptId, openingStockId, stockTransferId,
                 stockAdjustmentId, materialIssueId, materialReturnId, null, transactionType, itemCode, itemName,
-                warehouseCode, warehouseName, quantityIn, quantityOut, runningBalance, unitOfMeasure, createdAt);
+                warehouseCode, warehouseName, quantityIn, quantityOut, runningBalance, unitOfMeasure,
+                BigDecimal.ZERO, BigDecimal.ZERO, createdAt);
     }
 
     public StockLedgerEntryResponse(
@@ -74,6 +106,7 @@ public record StockLedgerEntryResponse(
     ) {
         this(id, date, referenceNumber, goodsReceiptId, openingStockId, stockTransferId,
                 stockAdjustmentId, materialIssueId, null, null, transactionType, itemCode, itemName,
-                warehouseCode, warehouseName, quantityIn, quantityOut, runningBalance, unitOfMeasure, createdAt);
+                warehouseCode, warehouseName, quantityIn, quantityOut, runningBalance, unitOfMeasure,
+                BigDecimal.ZERO, BigDecimal.ZERO, createdAt);
     }
 }

@@ -10,11 +10,15 @@ import si.plaan.dto.request.UpdateOrganizationConfigRequest;
 import si.plaan.dto.response.ApplyIndustryPackResponse;
 import si.plaan.dto.response.IndustryPackSummaryResponse;
 import si.plaan.dto.response.OrganizationConfigResponse;
+import si.plaan.entity.ApprovalRule;
+import si.plaan.entity.Organization;
 import si.plaan.entity.OrganizationConfig;
 import si.plaan.industry.IndustryPackCatalog;
 import si.plaan.industry.IndustryPackDefinition;
+import si.plaan.repository.ApprovalRuleRepository;
 import si.plaan.repository.CustomFieldDefinitionRepository;
 import si.plaan.repository.CustomMetricDefinitionRepository;
+import si.plaan.repository.OrganizationRepository;
 import si.plaan.service.CustomFieldService;
 import si.plaan.service.CustomMetricService;
 import si.plaan.service.IndustryPackService;
@@ -33,6 +37,8 @@ public class IndustryPackServiceImpl implements IndustryPackService {
     private final CustomMetricService customMetricService;
     private final CustomFieldDefinitionRepository customFieldDefinitionRepository;
     private final CustomMetricDefinitionRepository customMetricDefinitionRepository;
+    private final ApprovalRuleRepository approvalRuleRepository;
+    private final OrganizationRepository organizationRepository;
 
     @Override
     @Transactional(readOnly = true)
@@ -66,13 +72,17 @@ public class IndustryPackServiceImpl implements IndustryPackService {
                 afterPreset.workspaceSettings(), pack.workspaceOverrides());
 
         OrganizationConfigResponse config = afterPreset;
-        if (pack.policyOverrides() != null || pack.workspaceOverrides() != null) {
+        if (pack.policyOverrides() != null
+                || pack.workspaceOverrides() != null
+                || (pack.recommendedModules() != null && !pack.recommendedModules().isEmpty())) {
             config = organizationConfigService.updateConfig(
                     orgId,
                     new UpdateOrganizationConfigRequest(
                             null,
                             true,
-                            null,
+                            pack.recommendedModules() != null && !pack.recommendedModules().isEmpty()
+                                    ? new java.util.LinkedHashSet<>(pack.recommendedModules())
+                                    : null,
                             pack.policyOverrides(),
                             null,
                             pack.workspaceOverrides() != null ? workspace : null
@@ -105,6 +115,35 @@ public class IndustryPackServiceImpl implements IndustryPackService {
             }
             customMetricService.createDefinition(orgId, metric, true);
             metricsCreated++;
+        }
+
+        if (pack.approvalRules() != null && !pack.approvalRules().isEmpty()) {
+            Organization org = organizationRepository.findById(orgId).orElse(null);
+            if (org != null) {
+                List<ApprovalRule> existingRules = approvalRuleRepository
+                        .findByOrganizationIdOrderByEntityTypeAscPriorityAscIdAsc(orgId);
+                for (IndustryPackDefinition.ApprovalRuleSeed seed : pack.approvalRules()) {
+                    boolean dup = existingRules.stream().anyMatch(r ->
+                            r.getEntityType() == seed.entityType() && r.getName().equalsIgnoreCase(seed.name()));
+                    if (dup) continue;
+                    approvalRuleRepository.save(ApprovalRule.builder()
+                            .organization(org)
+                            .entityType(seed.entityType())
+                            .name(seed.name())
+                            .conditionField(seed.conditionField())
+                            .conditionOperator(seed.conditionOperator())
+                            .conditionValue(seed.conditionValue())
+                            .active(true)
+                            .priority(10)
+                            .steps(List.of(ApprovalRule.StepDefinition.builder()
+                                    .stepOrder(1)
+                                    .stepName(seed.stepName())
+                                    .approverType("ROLE")
+                                    .approverRole(seed.approverRole())
+                                    .build()))
+                            .build());
+                }
+            }
         }
 
         log.info("Applied industry pack {} to org {}: fields +{}/skip {}, metrics +{}/skip {}",

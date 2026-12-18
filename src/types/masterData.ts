@@ -13,12 +13,18 @@ export interface Item {
   alternateUnitOfMeasure?: string | null
   unitsPerAlternate?: number | null
   hsnCode?: string | null
+  defaultGstPercent?: number | null
   barcode?: string | null
   parentItemId?: number | null
   parentItemCode?: string | null
   variantAttributes?: Record<string, unknown>
   variantCount?: number
   description?: string
+  reorderLevel?: number | null
+  safetyStock?: number | null
+  maxStockLevel?: number | null
+  leadTimeDays?: number | null
+  trackingMode?: 'NONE' | 'LOT' | 'SERIAL'
   active: boolean
   approvalState?: string
   customFields?: Record<string, unknown>
@@ -36,11 +42,19 @@ export interface CreateItemPayload {
   alternateUnitOfMeasure?: string | null
   unitsPerAlternate?: number | null
   hsnCode?: string | null
+  defaultGstPercent?: number | null
   barcode?: string | null
   description?: string
+  reorderLevel?: number | null
+  safetyStock?: number | null
+  maxStockLevel?: number | null
+  leadTimeDays?: number | null
+  trackingMode?: 'NONE' | 'LOT' | 'SERIAL'
   active?: boolean
   customFields?: Record<string, unknown>
 }
+
+export type UpdateItemPayload = Omit<CreateItemPayload, 'itemCode' | 'prefixId' | 'newPrefix'>
 
 export interface ItemPrefix {
   id: number
@@ -150,6 +164,11 @@ export interface Warehouse {
   name: string
   address?: string
   description?: string
+  reorderLevel?: number | null
+  safetyStock?: number | null
+  maxStockLevel?: number | null
+  leadTimeDays?: number | null
+  trackingMode?: 'NONE' | 'LOT' | 'SERIAL'
   active: boolean
   createdAt: string
   updatedAt: string

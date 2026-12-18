@@ -10,6 +10,7 @@ import lombok.Setter;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 
 @Getter
 @Setter
@@ -35,6 +36,8 @@ public class CreateProductionReceiptRequest {
     private String lotCode;
 
     private LocalDate expiryDate;
+
+    private List<String> serialNumbers;
 
     private boolean postImmediately;
 }

@@ -11,6 +11,30 @@ export interface GstBreakdown {
   partyStateCode: string | null
 }
 
+export interface HsnTaxSummary {
+  hsnCode: string
+  gstPercent: number
+  taxableAmount: number
+  cgstAmount: number
+  sgstAmount: number
+  igstAmount: number
+  totalTaxAmount: number
+}
+
+export interface LineTaxPreview {
+  hsnCode?: string | null
+  grossAmount: number
+  discountPercent: number
+  discountAmount: number
+  taxableAmount: number
+  gstPercent: number
+  cgstAmount: number
+  sgstAmount: number
+  igstAmount: number
+  taxAmount: number
+  lineTotal: number
+}
+
 /** GSTIN starts with 2-digit state code (e.g. 27 = Maharashtra). */
 export function stateCodeFromGstin(gstin?: string | null): string | null {
   if (!gstin) return null
@@ -35,6 +59,63 @@ export function splitGstAmount(totalTax: number): { cgst: number; sgst: number; 
   const cgst = Number((safe / 2).toFixed(2))
   const sgst = Number((safe - cgst).toFixed(2))
   return { cgst, sgst, total: Number((cgst + sgst).toFixed(2)) }
+}
+
+/** UI preview mirroring TaxCalculationService.computeLine (server remains source of truth). */
+export function computeLineTaxPreview(params: {
+  hsnCode?: string | null
+  quantity: number
+  unitPrice: number
+  discountPercent?: number | null
+  discountAmount?: number | null
+  gstPercent?: number | null
+  mode: GstMode
+}): LineTaxPreview {
+  const qty = Number.isFinite(params.quantity) && params.quantity > 0 ? params.quantity : 0
+  const price = Number.isFinite(params.unitPrice) && params.unitPrice >= 0 ? params.unitPrice : 0
+  const gross = Number((qty * price).toFixed(2))
+
+  let discPct = 0
+  let discAmt = 0
+  if (params.discountPercent != null && params.discountPercent > 0) {
+    discPct = Math.min(100, Math.max(0, Number(params.discountPercent)))
+    discAmt = Number(Math.min(gross, (gross * discPct) / 100).toFixed(2))
+  } else if (params.discountAmount != null && params.discountAmount > 0) {
+    discAmt = Number(Math.min(gross, params.discountAmount).toFixed(2))
+    discPct = gross > 0 ? Number(((discAmt * 100) / gross).toFixed(2)) : 0
+  }
+
+  const taxableAmount = Number((gross - discAmt).toFixed(2))
+  const gstPercent =
+    params.gstPercent != null && Number.isFinite(params.gstPercent) && params.gstPercent >= 0
+      ? Number(params.gstPercent.toFixed(2))
+      : 0
+  const lineTax = Number(((taxableAmount * gstPercent) / 100).toFixed(2))
+
+  let cgstAmount = 0
+  let sgstAmount = 0
+  let igstAmount = 0
+  if (params.mode === 'INTERSTATE') {
+    igstAmount = lineTax
+  } else {
+    const split = splitGstAmount(lineTax)
+    cgstAmount = split.cgst
+    sgstAmount = split.sgst
+  }
+
+  return {
+    hsnCode: params.hsnCode,
+    grossAmount: gross,
+    discountPercent: discPct,
+    discountAmount: discAmt,
+    taxableAmount,
+    gstPercent,
+    cgstAmount,
+    sgstAmount,
+    igstAmount,
+    taxAmount: lineTax,
+    lineTotal: Number((taxableAmount + lineTax).toFixed(2)),
+  }
 }
 
 export function resolveGstBreakdown(

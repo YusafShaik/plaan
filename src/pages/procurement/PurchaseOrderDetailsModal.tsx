@@ -10,6 +10,7 @@ import {
   Truck,
 } from 'lucide-react'
 import { Drawer, DrawerCloseButton } from '../../components/ui/Drawer'
+import { DocumentAttachmentsPanel } from '../../components/ui/DocumentAttachmentsPanel'
 import { DocumentPreviewModal } from '../../components/ui/DocumentPreviewModal'
 import { Button } from '../../components/ui/Button'
 import { Badge, type BadgeVariant } from '../../components/ui/Badge'
@@ -372,6 +373,12 @@ export function PurchaseOrderDetailsModal({
                 <dd className="mt-1 text-ink-subtle whitespace-pre-wrap">{order.notes}</dd>
               </dl>
             )}
+
+            <DocumentAttachmentsPanel
+              entityType="PURCHASE_ORDER"
+              entityId={order.id}
+              title="Order attachments & drawings"
+            />
           </div>
         ) : (
           <div className="space-y-3">

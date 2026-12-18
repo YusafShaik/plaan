@@ -13,6 +13,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 
 @Getter
 @Setter
@@ -36,4 +37,10 @@ public class SubcontractOrderMaterial extends BaseEntity {
 
     @Column(name = "unit_of_measure", nullable = false, length = 30)
     private String unitOfMeasure;
+
+    @Column(name = "lot_number", length = 60)
+    private String lotNumber;
+
+    @Column(name = "expiry_date")
+    private LocalDate expiryDate;
 }

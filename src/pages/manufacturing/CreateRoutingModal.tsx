@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import { Alert } from '../../components/ui/Alert'
+import { DocumentAttachmentsPanel } from '../../components/ui/DocumentAttachmentsPanel'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { Input, Textarea } from '../../components/ui/Input'
@@ -25,6 +26,7 @@ interface OpRow {
   operationName: string
   workCenterId: number | null
   standardMinutes: string
+  ipqcRequired: boolean
 }
 
 const emptyOpRow = (rowId: string): OpRow => ({
@@ -32,6 +34,7 @@ const emptyOpRow = (rowId: string): OpRow => ({
   operationName: '',
   workCenterId: null,
   standardMinutes: '0',
+  ipqcRequired: false,
 })
 
 export function CreateRoutingModal({
@@ -48,6 +51,11 @@ export function CreateRoutingModal({
   const [workCenters, setWorkCenters] = useState<WorkCenter[]>([])
   const [showNewWc, setShowNewWc] = useState(false)
   const [newWcName, setNewWcName] = useState('')
+  const [newWcHourlyRate, setNewWcHourlyRate] = useState('')
+  const [newWcOverheadRate, setNewWcOverheadRate] = useState('')
+  const [newWcShifts, setNewWcShifts] = useState('1')
+  const [newWcHoursPerShift, setNewWcHoursPerShift] = useState('8')
+  const [enforceSequence, setEnforceSequence] = useState(false)
   const [isAddingWc, setIsAddingWc] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -58,6 +66,11 @@ export function CreateRoutingModal({
     setError(null)
     setShowNewWc(false)
     setNewWcName('')
+    setNewWcHourlyRate('')
+    setNewWcOverheadRate('')
+    setNewWcShifts('1')
+    setNewWcHoursPerShift('8')
+    setEnforceSequence(false)
     setRows([emptyOpRow(`r-${Date.now()}`)])
   }
 
@@ -74,6 +87,7 @@ export function CreateRoutingModal({
         setRoutingCode(initialDraft.routingCode)
         setProductId(initialDraft.productId)
         setNotes(initialDraft.notes || '')
+        setEnforceSequence(Boolean(initialDraft.enforceSequence))
         setShowNewWc(false)
         setNewWcName('')
         setRows(
@@ -83,6 +97,7 @@ export function CreateRoutingModal({
                 operationName: op.operationName,
                 workCenterId: op.workCenterId,
                 standardMinutes: String(op.standardMinutes ?? 0),
+                ipqcRequired: Boolean(op.ipqcRequired),
               }))
             : [emptyOpRow(`r-${Date.now()}`)]
         )
@@ -123,9 +138,19 @@ export function CreateRoutingModal({
     if (!name) return
     try {
       setIsAddingWc(true)
-      const created = await manufacturingService.createWorkCenter({ name })
+      const created = await manufacturingService.createWorkCenter({
+        name,
+        hourlyRate: newWcHourlyRate !== '' ? Number(newWcHourlyRate) : 0,
+        overheadRatePerHour: newWcOverheadRate !== '' ? Number(newWcOverheadRate) : 0,
+        shiftsPerDay: newWcShifts !== '' ? Number(newWcShifts) : 1,
+        hoursPerShift: newWcHoursPerShift !== '' ? Number(newWcHoursPerShift) : 8,
+      })
       setWorkCenters((prev) => [...prev, created].sort((a, b) => a.code.localeCompare(b.code)))
       setNewWcName('')
+      setNewWcHourlyRate('')
+      setNewWcOverheadRate('')
+      setNewWcShifts('1')
+      setNewWcHoursPerShift('8')
       setShowNewWc(false)
       toast.success(`Work center ${created.code} created`)
     } catch (err: unknown) {
@@ -159,6 +184,7 @@ export function CreateRoutingModal({
         operationName: name,
         workCenterId: row.workCenterId,
         standardMinutes: mins,
+        ipqcRequired: row.ipqcRequired,
       })
     }
 
@@ -169,6 +195,7 @@ export function CreateRoutingModal({
           productId,
           notes: notes.trim() || undefined,
           saveAndActivate: activate,
+          enforceSequence,
           operations,
         })
         toast.success(activate ? 'Routing saved & activated' : 'Routing draft updated')
@@ -178,6 +205,7 @@ export function CreateRoutingModal({
           productId,
           notes: notes.trim() || undefined,
           saveAndActivate: activate,
+          enforceSequence,
           operations,
         })
         toast.success(activate ? 'Routing created & activated' : 'Routing draft saved')
@@ -245,8 +273,20 @@ export function CreateRoutingModal({
         </div>
 
         <div className="border-t border-hairline/70 pt-5 space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <span className={fieldLabel + ' mb-0'}>Operations</span>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-4">
+              <span className={fieldLabel + ' mb-0'}>Operations</span>
+              <label className="inline-flex items-center gap-1.5 text-[12px] text-ink-subtle cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={enforceSequence}
+                  onChange={(e) => setEnforceSequence(e.target.checked)}
+                  disabled={isSubmitting}
+                  className="h-3.5 w-3.5 accent-primary"
+                />
+                Enforce sequence gating
+              </label>
+            </div>
             <button
               type="button"
               onClick={() => setShowNewWc((prev) => !prev)}
@@ -257,14 +297,59 @@ export function CreateRoutingModal({
           </div>
 
           {showNewWc && (
-            <div className="flex items-center gap-2 rounded-lg bg-surface-2/70 p-2.5">
+            <div className="flex flex-wrap items-center gap-2 rounded-lg bg-surface-2/70 p-2.5">
               <Input
                 dense
                 value={newWcName}
                 onChange={(e) => setNewWcName(e.target.value)}
                 placeholder="Work center name"
                 disabled={isAddingWc || isSubmitting}
-                className="flex-1"
+                className="flex-1 min-w-[160px]"
+              />
+              <Input
+                dense
+                type="number"
+                min="0"
+                step="0.01"
+                value={newWcHourlyRate}
+                onChange={(e) => setNewWcHourlyRate(e.target.value)}
+                placeholder="Labor / hr"
+                disabled={isAddingWc || isSubmitting}
+                className="w-28 [&_input]:tabular-nums"
+              />
+              <Input
+                dense
+                type="number"
+                min="0"
+                step="0.01"
+                value={newWcOverheadRate}
+                onChange={(e) => setNewWcOverheadRate(e.target.value)}
+                placeholder="Overhead / hr"
+                disabled={isAddingWc || isSubmitting}
+                className="w-28 [&_input]:tabular-nums"
+              />
+              <Input
+                dense
+                type="number"
+                min="1"
+                max="4"
+                value={newWcShifts}
+                onChange={(e) => setNewWcShifts(e.target.value)}
+                placeholder="Shifts/d"
+                disabled={isAddingWc || isSubmitting}
+                className="w-20 [&_input]:tabular-nums"
+              />
+              <Input
+                dense
+                type="number"
+                min="1"
+                max="24"
+                step="0.5"
+                value={newWcHoursPerShift}
+                onChange={(e) => setNewWcHoursPerShift(e.target.value)}
+                placeholder="Hrs/shift"
+                disabled={isAddingWc || isSubmitting}
+                className="w-20 [&_input]:tabular-nums"
               />
               <Button
                 type="button"
@@ -279,11 +364,12 @@ export function CreateRoutingModal({
             </div>
           )}
 
-          <div className="grid grid-cols-[20px_1fr_1.15fr_88px_28px] gap-2 text-[11.5px] text-ink-tertiary">
+          <div className="grid grid-cols-[20px_1fr_1.15fr_84px_44px_28px] gap-2 text-[11.5px] text-ink-tertiary">
             <span className="text-center">#</span>
             <span>Operation</span>
             <span>Work center</span>
             <span className="text-right">Duration</span>
+            <span className="text-center">IPQC</span>
             <span />
           </div>
 
@@ -291,7 +377,7 @@ export function CreateRoutingModal({
             {rows.map((row, idx) => (
               <div
                 key={row.rowId}
-                className="grid grid-cols-[20px_1fr_1.15fr_88px_28px] gap-2 items-center"
+                className="grid grid-cols-[20px_1fr_1.15fr_84px_44px_28px] gap-2 items-center"
               >
                 <span className="text-center text-xs tabular-nums text-ink-tertiary">
                   {idx + 1}
@@ -345,6 +431,25 @@ export function CreateRoutingModal({
                   rightElement={<span className="text-[11px] text-ink-tertiary">min</span>}
                 />
 
+                <label
+                  title="Require In-Process QC (IPQC) before completing operation"
+                  className="flex h-8 items-center justify-center cursor-pointer"
+                >
+                  <input
+                    type="checkbox"
+                    checked={row.ipqcRequired}
+                    onChange={(e) =>
+                      setRows((prev) =>
+                        prev.map((r) =>
+                          r.rowId === row.rowId ? { ...r, ipqcRequired: e.target.checked } : r
+                        )
+                      )
+                    }
+                    disabled={isSubmitting}
+                    className="h-3.5 w-3.5 accent-primary"
+                  />
+                </label>
+
                 {rows.length > 1 ? (
                   <button
                     type="button"
@@ -382,6 +487,15 @@ export function CreateRoutingModal({
           onChange={(e) => setNotes(e.target.value)}
           disabled={isSubmitting}
         />
+
+        {initialDraft && (
+          <DocumentAttachmentsPanel
+            entityType="ROUTING"
+            entityId={initialDraft.id}
+            drawingMode
+            title="Process drawings & setups"
+          />
+        )}
 
         <div className="flex items-center justify-end gap-2 pt-2">
           <Button

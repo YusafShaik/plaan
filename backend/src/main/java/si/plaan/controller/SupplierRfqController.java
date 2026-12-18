@@ -1,0 +1,92 @@
+package si.plaan.controller;
+
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.*;
+import si.plaan.dto.request.AwardRfqLinesRequest;
+import si.plaan.dto.request.CreateRfqRequest;
+import si.plaan.dto.request.RecordSupplierQuoteRequest;
+import si.plaan.dto.response.ApiResponse;
+import si.plaan.dto.response.PurchaseOrderResponse;
+import si.plaan.dto.response.RfqComparisonMatrixResponse;
+import si.plaan.dto.response.SupplierRfqResponse;
+import si.plaan.security.CustomUserDetails;
+import si.plaan.service.SupplierRfqService;
+import si.plaan.util.DownloadHeaders;
+
+import java.util.List;
+
+@RestController
+@RequestMapping("/api/v1/procurement/rfqs")
+@RequiredArgsConstructor
+public class SupplierRfqController {
+
+    private final SupplierRfqService rfqService;
+
+    @GetMapping
+    public ResponseEntity<ApiResponse<List<SupplierRfqResponse>>> list(
+            @AuthenticationPrincipal CustomUserDetails userDetails) {
+        return ResponseEntity.ok(ApiResponse.success(rfqService.list(userDetails.getOrganizationId())));
+    }
+
+    @GetMapping("/{id}")
+    public ResponseEntity<ApiResponse<SupplierRfqResponse>> getById(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @PathVariable Long id) {
+        return ResponseEntity.ok(ApiResponse.success(rfqService.getById(userDetails.getOrganizationId(), id)));
+    }
+
+    @PostMapping
+    public ResponseEntity<ApiResponse<SupplierRfqResponse>> createFromRequisition(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @Valid @RequestBody CreateRfqRequest request) {
+        return ResponseEntity.ok(ApiResponse.success(
+                "RFQ generated and sent to suppliers",
+                rfqService.createFromRequisition(userDetails.getOrganizationId(), request)));
+    }
+
+    @PostMapping("/{id}/quotes")
+    public ResponseEntity<ApiResponse<SupplierRfqResponse>> recordQuote(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @PathVariable Long id,
+            @Valid @RequestBody RecordSupplierQuoteRequest request) {
+        return ResponseEntity.ok(ApiResponse.success(
+                "Supplier quote recorded",
+                rfqService.recordQuote(userDetails.getOrganizationId(), id, request)));
+    }
+
+    @GetMapping("/{id}/matrix")
+    public ResponseEntity<ApiResponse<RfqComparisonMatrixResponse>> comparisonMatrix(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @PathVariable Long id) {
+        return ResponseEntity.ok(ApiResponse.success(
+                rfqService.getComparisonMatrix(userDetails.getOrganizationId(), id)));
+    }
+
+    @PostMapping("/{id}/award")
+    public ResponseEntity<ApiResponse<List<PurchaseOrderResponse>>> awardLines(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @PathVariable Long id,
+            @Valid @RequestBody AwardRfqLinesRequest request) {
+        return ResponseEntity.ok(ApiResponse.success(
+                "Draft Purchase Order(s) generated from awarded quote lines",
+                rfqService.awardLines(userDetails.getOrganizationId(), id, request)));
+    }
+
+    @GetMapping("/{id}/suppliers/{supplierId}/pdf")
+    public ResponseEntity<byte[]> downloadVendorRfqPdf(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @PathVariable Long id,
+            @PathVariable Long supplierId) {
+        byte[] pdf = rfqService.generateRfqPdf(userDetails.getOrganizationId(), id, supplierId);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        DownloadHeaders.contentDisposition("rfq-" + id + "-vendor-" + supplierId + ".pdf"))
+                .contentType(MediaType.APPLICATION_PDF)
+                .body(pdf);
+    }
+}

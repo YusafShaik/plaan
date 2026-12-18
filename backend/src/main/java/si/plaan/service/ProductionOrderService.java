@@ -2,7 +2,11 @@ package si.plaan.service;
 
 import org.springframework.data.domain.Pageable;
 import si.plaan.dto.request.CloseProductionOrderRequest;
+import si.plaan.dto.request.CompleteOperationRequest;
+import si.plaan.dto.request.CompleteProductionOrderRequest;
+import si.plaan.dto.request.CreateMtoProductionOrderRequest;
 import si.plaan.dto.request.CreateProductionOrderRequest;
+import si.plaan.dto.request.StartOperationRequest;
 import si.plaan.dto.request.UpdateProductionOrderRequest;
 import si.plaan.dto.response.MaterialRequirementPreviewResponse;
 import si.plaan.dto.response.PageResponse;
@@ -30,6 +34,8 @@ public interface ProductionOrderService {
 
     ProductionOrderResponse createProductionOrder(Long orgId, CreateProductionOrderRequest request);
 
+    ProductionOrderResponse createLinkedMtoProductionOrder(Long orgId, Long salesOrderId, Long salesOrderItemId, CreateMtoProductionOrderRequest request);
+
     ProductionOrderResponse updateProductionOrder(Long orgId, Long id, UpdateProductionOrderRequest request);
 
     ProductionOrderResponse releaseProductionOrder(Long orgId, Long id);
@@ -44,11 +50,19 @@ public interface ProductionOrderService {
 
     ProductionOrderResponse completeProductionOrder(Long orgId, Long id, String userEmail);
 
+    ProductionOrderResponse completeProductionOrder(Long orgId, Long id, CompleteProductionOrderRequest request, String userEmail);
+
     ProductionOrderResponse closeProductionOrder(Long orgId, Long id, CloseProductionOrderRequest request, String userEmail);
 
     ProductionOrderClosureValidationResponse getClosureValidation(Long orgId, Long id);
 
     byte[] generateProductionOrderPdf(Long orgId, Long id);
 
+    ProductionOrderResponse startOperation(Long orgId, Long orderId, Long operationId, StartOperationRequest request, String userEmail);
+
+    ProductionOrderResponse pauseOperation(Long orgId, Long orderId, Long operationId, String userEmail);
+
     ProductionOrderResponse completeOperation(Long orgId, Long orderId, Long operationId, String userEmail);
+
+    ProductionOrderResponse completeOperation(Long orgId, Long orderId, Long operationId, CompleteOperationRequest request, String userEmail);
 }

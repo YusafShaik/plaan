@@ -8,6 +8,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import si.plaan.dto.request.CreatePurchaseInvoiceRequest;
@@ -87,6 +88,7 @@ public class PurchaseInvoiceController {
     }
 
     @PostMapping
+    @PreAuthorize("hasAuthority('INVOICE_CREATE')")
     public ResponseEntity<ApiResponse<PurchaseInvoiceResponse>> createPurchaseInvoice(
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @Valid @RequestBody CreatePurchaseInvoiceRequest request) {
@@ -95,6 +97,7 @@ public class PurchaseInvoiceController {
     }
 
     @PutMapping("/{id}")
+    @PreAuthorize("hasAuthority('INVOICE_CREATE')")
     public ResponseEntity<ApiResponse<PurchaseInvoiceResponse>> updatePurchaseInvoice(
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @PathVariable Long id,
@@ -104,6 +107,7 @@ public class PurchaseInvoiceController {
     }
 
     @PostMapping("/{id}/post")
+    @PreAuthorize("hasAuthority('INVOICE_POST')")
     public ResponseEntity<ApiResponse<PurchaseInvoiceResponse>> postPurchaseInvoice(
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @PathVariable Long id) {
@@ -112,6 +116,7 @@ public class PurchaseInvoiceController {
     }
 
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasAuthority('RECORD_DELETE')")
     public ResponseEntity<ApiResponse<Void>> deletePurchaseInvoice(
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @PathVariable Long id) {

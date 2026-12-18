@@ -33,10 +33,14 @@ import si.plaan.repository.OrganizationRepository;
 import si.plaan.repository.SalesOrderRepository;
 import si.plaan.repository.StockMovementRepository;
 import si.plaan.entity.Customer;
+import si.plaan.entity.StockReservationRefType;
 import si.plaan.entity.Warehouse;
 import si.plaan.service.DispatchOrderService;
+import si.plaan.service.InventoryValuationService;
+import si.plaan.service.SerialGenealogyService;
 import si.plaan.service.StockAvailabilityService;
 import si.plaan.service.StockLockService;
+import si.plaan.service.StockReservationService;
 import si.plaan.util.LinearPdfBuilder;
 
 import java.math.BigDecimal;
@@ -60,6 +64,10 @@ public class DispatchOrderServiceImpl implements DispatchOrderService {
     private final StockMovementRepository stockMovementRepository;
     private final StockAvailabilityService stockAvailabilityService;
     private final StockLockService stockLockService;
+    private final StockReservationService stockReservationService;
+    private final InventoryValuationService inventoryValuationService;
+    private final SerialGenealogyService serialGenealogyService;
+    private final si.plaan.service.WarehouseBinService warehouseBinService;
     private final OrganizationRepository organizationRepository;
 
     private static final String DO_PREFIX = "DO-";
@@ -183,8 +191,8 @@ public class DispatchOrderServiceImpl implements DispatchOrderService {
                 pending = BigDecimal.ZERO;
             }
 
-            BigDecimal onHand = stockAvailabilityService.getAvailable(
-                    orgId, soItem.getItem().getId(), warehouseId
+            BigDecimal onHand = stockAvailabilityService.getAvailableExcludingReference(
+                    orgId, soItem.getItem().getId(), warehouseId, StockReservationRefType.SALES_ORDER, so.getId()
             );
             if (onHand == null) {
                 onHand = BigDecimal.ZERO;
@@ -405,6 +413,11 @@ public class DispatchOrderServiceImpl implements DispatchOrderService {
                     .previouslyDispatchedQuantity(previouslyDispatched)
                     .dispatchQuantity(dispatchQty)
                     .remainingQuantity(remaining)
+                    .serialNumbers(req.serialNumbers() != null ? new ArrayList<>(req.serialNumbers()) : new ArrayList<>())
+                    .bin(warehouseBinService.resolveBin(
+                            dispatch.getOrganization().getId(),
+                            salesOrder.getDispatchWarehouse().getId(),
+                            req.binId()))
                     .build();
 
             dispatch.addItem(line);
@@ -439,7 +452,8 @@ public class DispatchOrderServiceImpl implements DispatchOrderService {
 
             stockLockService.lockItemWarehouse(dispatch.getOrganization(), line.getItem(), salesOrder.getDispatchWarehouse());
 
-            BigDecimal onHand = stockAvailabilityService.getAvailable(orgId, line.getItem().getId(), warehouseId);
+            BigDecimal onHand = stockAvailabilityService.getAvailableExcludingReference(
+                    orgId, line.getItem().getId(), warehouseId, StockReservationRefType.SALES_ORDER, salesOrder.getId());
             if (onHand == null) {
                 onHand = BigDecimal.ZERO;
             }
@@ -455,6 +469,7 @@ public class DispatchOrderServiceImpl implements DispatchOrderService {
                     .salesOrder(salesOrder)
                     .item(line.getItem())
                     .warehouse(salesOrder.getDispatchWarehouse())
+                    .bin(line.getBin())
                     .movementType("SALES_DISPATCH")
                     .quantity(qty)
                     .unitOfMeasure(line.getUnitOfMeasure())
@@ -462,7 +477,10 @@ public class DispatchOrderServiceImpl implements DispatchOrderService {
                     .movementDate(dispatch.getDispatchDate())
                     .build();
 
-            stockMovementRepository.save(movement);
+            inventoryValuationService.recordOutbound(movement);
+            serialGenealogyService.onDispatchPosted(dispatch, line, salesOrder);
+            stockReservationService.consumeReservation(
+                    orgId, StockReservationRefType.SALES_ORDER, salesOrder.getId(), line.getItem().getId(), warehouseId, qty);
 
             // Update SalesOrderItem dispatched quantity
             soItem.setDispatchedQuantity(previouslyDispatched.add(qty));
@@ -533,7 +551,10 @@ public class DispatchOrderServiceImpl implements DispatchOrderService {
                 d.getDispatchDate(),
                 d.getShippingAddress(),
                 d.getTransporterName(),
+                d.getTransporterId(),
                 d.getVehicleNumber(),
+                d.getEwayBillNumber(),
+                d.getEwayBillValidUntil(),
                 d.getTransportReference(),
                 d.getFreightAmount(),
                 d.getNotes(),

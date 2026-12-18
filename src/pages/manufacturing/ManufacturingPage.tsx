@@ -10,14 +10,33 @@ import { BillOfMaterialsPage } from './BillOfMaterialsPage'
 import { ProductionOrdersPage } from './ProductionOrdersPage'
 import { SubcontractOrdersPage } from './SubcontractOrdersPage'
 import { RoutingsPage } from './RoutingsPage'
+import { JobCostingReportPage } from './JobCostingReportPage'
+import { MrpWorkbenchPage } from './MrpWorkbenchPage'
+import { EngineeringChangeOrdersPage } from './EngineeringChangeOrdersPage'
+import { SchedulingGanttPage } from './SchedulingGanttPage'
+import { EngineeringProjectsPage } from './EngineeringProjectsPage'
 
-export type ManufacturingTab = 'production-orders' | 'bom' | 'routings' | 'subcontract'
+export type ManufacturingTab =
+  | 'production-orders'
+  | 'bom'
+  | 'eco'
+  | 'routings'
+  | 'subcontract'
+  | 'job-costing'
+  | 'mrp'
+  | 'scheduler'
+  | 'engineering-projects'
 
 const TABS = [
   { id: 'production-orders', label: 'Production orders' },
+  { id: 'scheduler', label: 'Scheduler' },
   { id: 'bom', label: 'Bill of materials' },
+  { id: 'eco', label: 'Change orders' },
   { id: 'routings', label: 'Routings' },
   { id: 'subcontract', label: 'Subcontract' },
+  { id: 'job-costing', label: 'Job costing' },
+  { id: 'mrp', label: 'MRP planner' },
+  { id: 'engineering-projects', label: 'Engineering projects' },
 ]
 
 const TAB_KEY = 'plaan_tab_manufacturing'
@@ -38,19 +57,39 @@ export function ManufacturingPage({
   const [navOpenId, setNavOpenId] = useState<number | undefined>(() => initialIntent?.openId)
   const [activeTab, setActiveTab] = useState<ManufacturingTab>(() => {
     if (initialIntent?.section === 'bom') return 'bom'
+    if (initialIntent?.section === 'eco') return 'eco'
     if (initialIntent?.section === 'routings') return 'routings'
     if (initialIntent?.section === 'subcontract') return 'subcontract'
+    if (initialIntent?.section === 'job-costing') return 'job-costing'
+    if (initialIntent?.section === 'mrp') return 'mrp'
+    if (initialIntent?.section === 'scheduler') return 'scheduler'
+    if (initialIntent?.section === 'engineering-projects') return 'engineering-projects'
     if (initialIntent?.section === 'production-orders') return 'production-orders'
     if (
       initialSection === 'bom' ||
+      initialSection === 'eco' ||
       initialSection === 'routings' ||
       initialSection === 'production-orders' ||
-      initialSection === 'subcontract'
+      initialSection === 'subcontract' ||
+      initialSection === 'job-costing' ||
+      initialSection === 'mrp' ||
+      initialSection === 'scheduler' ||
+      initialSection === 'engineering-projects'
     ) {
       return initialSection
     }
     const saved = sessionStorage.getItem(TAB_KEY)
-    if (saved === 'bom' || saved === 'routings' || saved === 'subcontract') return saved
+    if (
+      saved === 'bom' ||
+      saved === 'eco' ||
+      saved === 'routings' ||
+      saved === 'subcontract' ||
+      saved === 'job-costing' ||
+      saved === 'mrp' ||
+      saved === 'scheduler' ||
+      saved === 'engineering-projects'
+    )
+      return saved
     return 'production-orders'
   })
   const [isBomModalOpen, setIsBomModalOpen] = useState(
@@ -76,7 +115,10 @@ export function ManufacturingPage({
         detail.section === 'bom' ||
         detail.section === 'routings' ||
         detail.section === 'production-orders' ||
-        detail.section === 'subcontract'
+        detail.section === 'subcontract' ||
+        detail.section === 'job-costing' ||
+        detail.section === 'mrp' ||
+        detail.section === 'engineering-projects'
       ) {
         setActiveTab(detail.section)
       }
@@ -107,7 +149,11 @@ export function ManufacturingPage({
       initialSection !== 'production-orders' &&
       initialSection !== 'bom' &&
       initialSection !== 'routings' &&
-      initialSection !== 'subcontract'
+      initialSection !== 'subcontract' &&
+      initialSection !== 'job-costing' &&
+      initialSection !== 'mrp' &&
+      initialSection !== 'scheduler' &&
+      initialSection !== 'engineering-projects'
     ) {
       return
     }
@@ -122,7 +168,7 @@ export function ManufacturingPage({
     if (activeTab === 'bom') setIsBomModalOpen(true)
     else if (activeTab === 'routings') setIsRoutingModalOpen(true)
     else if (activeTab === 'subcontract') setIsSubcontractModalOpen(true)
-    else setIsOrderModalOpen(true)
+    else if (activeTab !== 'engineering-projects') setIsOrderModalOpen(true)
   })
 
   return (
@@ -147,12 +193,12 @@ export function ManufacturingPage({
                 <Plus className="h-3.5 w-3.5" />
                 New subcontract job
               </Button>
-            ) : (
+            ) : activeTab === 'production-orders' ? (
               <Button variant="primary" size="sm" onClick={() => setIsOrderModalOpen(true)}>
                 <Plus className="h-3.5 w-3.5" />
                 Create production order
               </Button>
-            )
+            ) : undefined
           }
         />
         <UnderlineTabs
@@ -189,6 +235,11 @@ export function ManufacturingPage({
             setIsModalOpen={setIsSubcontractModalOpen}
           />
         )}
+        {activeTab === 'job-costing' && <JobCostingReportPage />}
+        {activeTab === 'eco' && <EngineeringChangeOrdersPage />}
+        {activeTab === 'mrp' && <MrpWorkbenchPage />}
+        {activeTab === 'scheduler' && <SchedulingGanttPage />}
+        {activeTab === 'engineering-projects' && <EngineeringProjectsPage />}
       </div>
     </ContentCanvas>
   )

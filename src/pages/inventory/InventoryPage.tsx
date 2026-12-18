@@ -10,12 +10,28 @@ import { StockOverviewPage } from './StockOverviewPage'
 import { StockLedgerPage } from './StockLedgerPage'
 import { StockTransfersPage } from './StockTransfersPage'
 import { StockAdjustmentsPage } from './StockAdjustmentsPage'
+import { InventoryValuationPage } from './InventoryValuationPage'
+import { TraceabilityPage } from './TraceabilityPage'
+import { CycleCountsPage } from './CycleCountsPage'
+import { LowStockAlertsPage } from './LowStockAlertsPage'
 
-export type InventoryTab = 'overview' | 'ledger' | 'transfers' | 'adjustments'
+export type InventoryTab =
+  | 'overview'
+  | 'ledger'
+  | 'valuation'
+  | 'traceability'
+  | 'cycle-counts'
+  | 'reorder-alerts'
+  | 'transfers'
+  | 'adjustments'
 
 const TABS = [
   { id: 'overview', label: 'Stock overview' },
   { id: 'ledger', label: 'Stock ledger' },
+  { id: 'valuation', label: 'Valuation' },
+  { id: 'traceability', label: 'Recall & Serials' },
+  { id: 'cycle-counts', label: 'Cycle counts' },
+  { id: 'reorder-alerts', label: 'Reorder alerts' },
   { id: 'transfers', label: 'Stock transfers' },
   { id: 'adjustments', label: 'Stock adjustments' },
 ]
@@ -68,6 +84,8 @@ export function InventoryPage() {
     if (
       initialIntent?.section === 'overview' ||
       initialIntent?.section === 'ledger' ||
+      initialIntent?.section === 'valuation' ||
+      initialIntent?.section === 'reorder-alerts' ||
       initialIntent?.section === 'transfers' ||
       initialIntent?.section === 'adjustments'
     ) {
@@ -75,7 +93,12 @@ export function InventoryPage() {
     }
     if (initialFocus) {
       if (initialFocus.tab === 'ledger' || initialFocus.itemId) return 'ledger'
-      if (initialFocus.tab === 'transfers' || initialFocus.tab === 'adjustments') {
+      if (
+        initialFocus.tab === 'transfers' ||
+        initialFocus.tab === 'adjustments' ||
+        initialFocus.tab === 'valuation' ||
+        initialFocus.tab === 'reorder-alerts'
+      ) {
         return initialFocus.tab
       }
       return 'overview'
@@ -84,6 +107,10 @@ export function InventoryPage() {
     if (
       saved === 'overview' ||
       saved === 'ledger' ||
+      saved === 'valuation' ||
+      saved === 'traceability' ||
+      saved === 'cycle-counts' ||
+      saved === 'reorder-alerts' ||
       saved === 'transfers' ||
       saved === 'adjustments'
     ) {
@@ -115,6 +142,8 @@ export function InventoryPage() {
       if (
         detail.section === 'overview' ||
         detail.section === 'ledger' ||
+        detail.section === 'valuation' ||
+        detail.section === 'reorder-alerts' ||
         detail.section === 'transfers' ||
         detail.section === 'adjustments'
       ) {
@@ -215,6 +244,12 @@ export function InventoryPage() {
             initialWarehouseId={ledgerWarehouseId}
           />
         )}
+        {activeTab === 'valuation' && <InventoryValuationPage />}
+
+      {activeTab === 'traceability' && <TraceabilityPage />}
+
+      {activeTab === 'cycle-counts' && <CycleCountsPage />}
+        {activeTab === 'reorder-alerts' && <LowStockAlertsPage />}
         {activeTab === 'transfers' && (
           <StockTransfersPage
             isModalOpen={isTransferOpen}

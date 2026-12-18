@@ -10,5 +10,6 @@ public record RoutingOperationResponse(
     String workCenterCode,
     String workCenterName,
     BigDecimal standardMinutes,
+    boolean ipqcRequired,
     String notes
 ) {}

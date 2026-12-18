@@ -5,6 +5,7 @@ import { Button } from '../../components/ui/Button'
 import { Badge } from '../../components/ui/Badge'
 import { Alert } from '../../components/ui/Alert'
 import { CompleteMaintenanceModal } from './CompleteMaintenanceModal'
+import { MaintenanceSparesPanel } from './MaintenanceSparesPanel'
 import { maintenanceService } from '../../services/maintenanceService'
 import type {
   MaintenanceWorkOrder,
@@ -261,6 +262,12 @@ export function MaintenanceWorkOrderDetailsModal({
               </div>
             )}
           </div>
+
+          <MaintenanceSparesPanel key={current.id} workOrder={current} disabled={isProcessing}
+            onIssued={() => {
+              void refresh().catch(err => setError(err instanceof Error ? err.message : 'Could not refresh work order totals'))
+            }}
+          />
 
           {current.problemDescription && (
             <section className="space-y-1.5">

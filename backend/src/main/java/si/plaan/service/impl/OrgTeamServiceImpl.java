@@ -16,7 +16,10 @@ import si.plaan.exception.ResourceNotFoundException;
 import si.plaan.repository.OrgRoleRepository;
 import si.plaan.repository.OrganizationRepository;
 import si.plaan.repository.UserRepository;
+import si.plaan.security.RbacPermissions;
+import si.plaan.service.AuditLogService;
 import si.plaan.service.OrgTeamService;
+import si.plaan.service.SubscriptionService;
 
 import java.util.List;
 import java.util.Set;
@@ -31,6 +34,8 @@ public class OrgTeamServiceImpl implements OrgTeamService {
     private final OrganizationRepository organizationRepository;
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
+    private final AuditLogService auditLogService;
+    private final SubscriptionService subscriptionService;
 
     @Override
     @Transactional(readOnly = true)
@@ -49,6 +54,9 @@ public class OrgTeamServiceImpl implements OrgTeamService {
         }
         Organization org = organizationRepository.findById(orgId)
                 .orElseThrow(() -> new ResourceNotFoundException("Organization not found with id: " + orgId));
+        if (request.active() == null || request.active()) {
+            subscriptionService.assertUserSeatAvailable(orgId);
+        }
 
         OrgRole role = OrgRole.builder()
                 .organization(org)
@@ -56,10 +64,15 @@ public class OrgTeamServiceImpl implements OrgTeamService {
                 .description(cleanText(request.description()))
                 .color(normalizeColor(request.color()))
                 .allowedModules(normalizeModules(request.allowedModules()))
+                .permissions(RbacPermissions.normalize(request.permissions()))
                 .active(request.active() == null || request.active())
                 .build();
 
-        return mapRole(orgRoleRepository.save(role), 0L);
+        OrgRole saved = orgRoleRepository.save(role);
+        auditLogService.record(orgId, "ADMIN", "ORG_ROLE", saved.getId(), saved.getName(),
+                "CREATE", "Created role " + saved.getName(), null,
+                java.util.Map.of("modules", saved.getAllowedModules(), "permissions", saved.getPermissions()));
+        return mapRole(saved, 0L);
     }
 
     @Override
@@ -73,15 +86,26 @@ public class OrgTeamServiceImpl implements OrgTeamService {
             throw new IllegalArgumentException("A role named '" + trimmedName + "' already exists in this workspace.");
         }
 
+        java.util.Map<String, Object> before = java.util.Map.of(
+                "name", role.getName(),
+                "modules", role.getAllowedModules() != null ? role.getAllowedModules() : List.of(),
+                "permissions", role.getPermissions() != null ? role.getPermissions() : List.of());
+
         role.setName(trimmedName);
         role.setDescription(cleanText(request.description()));
         role.setColor(normalizeColor(request.color()));
         role.setAllowedModules(normalizeModules(request.allowedModules()));
+        if (request.permissions() != null) {
+            role.setPermissions(RbacPermissions.normalize(request.permissions()));
+        }
         if (request.active() != null) {
             role.setActive(request.active());
         }
 
         OrgRole saved = orgRoleRepository.save(role);
+        auditLogService.record(orgId, "ADMIN", "ORG_ROLE", saved.getId(), saved.getName(),
+                "UPDATE", "Updated role " + saved.getName(), before,
+                java.util.Map.of("modules", saved.getAllowedModules(), "permissions", saved.getPermissions()));
         return mapRole(saved, userRepository.countByOrganizationIdAndOrgRoleId(orgId, saved.getId()));
     }
 
@@ -119,6 +143,9 @@ public class OrgTeamServiceImpl implements OrgTeamService {
 
         Organization org = organizationRepository.findById(orgId)
                 .orElseThrow(() -> new ResourceNotFoundException("Organization not found with id: " + orgId));
+        if (request.active() == null || request.active()) {
+            subscriptionService.assertUserSeatAvailable(orgId);
+        }
 
         Role systemRole = sanitizeSystemRole(request.role());
         OrgRole orgRole = resolveOrgRole(orgId, request.orgRoleId());
@@ -211,6 +238,7 @@ public class OrgTeamServiceImpl implements OrgTeamService {
                 role.getDescription(),
                 role.getColor(),
                 role.getAllowedModules() != null ? List.copyOf(role.getAllowedModules()) : List.of(),
+                role.getPermissions() != null ? List.copyOf(role.getPermissions()) : List.of(),
                 role.isActive(),
                 memberCount
         );
@@ -224,6 +252,11 @@ public class OrgTeamServiceImpl implements OrgTeamService {
                 : (customRole != null && customRole.getAllowedModules() != null
                         ? List.copyOf(customRole.getAllowedModules())
                         : null);
+        List<String> permissions = isAdmin
+                ? RbacPermissions.ALL
+                : (customRole != null && customRole.getPermissions() != null
+                        ? List.copyOf(customRole.getPermissions())
+                        : RbacPermissions.defaultsForSystemRole(u.getRole()));
         return new OrgUserResponse(
                 u.getId(),
                 u.getFullName(),
@@ -233,6 +266,7 @@ public class OrgTeamServiceImpl implements OrgTeamService {
                 customRole != null ? customRole.getName() : null,
                 customRole != null ? customRole.getColor() : null,
                 allowedModules,
+                permissions,
                 u.isActive(),
                 u.getCreatedAt()
         );

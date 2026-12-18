@@ -7,6 +7,7 @@ import { DateField } from '../../components/ui/DateField'
 import { Input, Textarea } from '../../components/ui/Input'
 import { Modal, ModalHeader } from '../../components/ui/Modal'
 import { Select } from '../../components/ui/Select'
+import { BinSelect, useWarehouseBins } from '../../components/ui/BinSelect'
 import { fieldLabel } from '../../components/ui/fieldStyles'
 import { cn } from '../../lib/cn'
 import { toast } from '../../lib/feedback'
@@ -34,6 +35,8 @@ interface TransferItemRowState {
   onHand: number | ''
   transferQuantity: number | ''
   unitOfMeasure: string
+  fromBinId: number | null
+  toBinId: number | null
 }
 
 const emptyTransferRow = (id: string): TransferItemRowState => ({
@@ -42,6 +45,8 @@ const emptyTransferRow = (id: string): TransferItemRowState => ({
   onHand: '',
   transferQuantity: '',
   unitOfMeasure: '',
+  fromBinId: null,
+  toBinId: null,
 })
 
 export function CreateStockTransferModal({
@@ -61,6 +66,8 @@ export function CreateStockTransferModal({
   const [warehouses, setWarehouses] = useState<Warehouse[]>([])
   const [items, setItems] = useState<Item[]>([])
   const [warehouseStockMap, setWarehouseStockMap] = useState<Map<number, number>>(new Map())
+  const fromBins = useWarehouseBins(fromWarehouseId, isOpen)
+  const toBins = useWarehouseBins(toWarehouseId, isOpen)
 
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -97,6 +104,8 @@ export function CreateStockTransferModal({
               onHand: '',
               transferQuantity: '',
               unitOfMeasure: '',
+              fromBinId: null,
+              toBinId: null,
             },
           ])
         }
@@ -119,6 +128,8 @@ export function CreateStockTransferModal({
             onHand: it.onHandInSource ?? '',
             transferQuantity: it.transferQuantity,
             unitOfMeasure: it.unitOfMeasure,
+            fromBinId: null,
+            toBinId: null,
           }))
         )
       })
@@ -226,7 +237,13 @@ export function CreateStockTransferModal({
     if (!fromWarehouseId) return 'Please select a source warehouse.'
     if (!toWarehouseId) return 'Please select a destination warehouse.'
     if (fromWarehouseId === toWarehouseId) {
-      return 'Source and destination warehouses must be different.'
+      const validRows = rows.filter((r) => r.itemId !== null)
+      const allDistinctBins =
+        validRows.length > 0 &&
+        validRows.every((r) => r.fromBinId && r.toBinId && r.fromBinId !== r.toBinId)
+      if (!allDistinctBins) {
+        return 'Select different warehouses or specify distinct source and destination bins for bin-to-bin transfer.'
+      }
     }
     if (!transferDate) return 'Please specify the transfer date.'
 
@@ -261,6 +278,8 @@ export function CreateStockTransferModal({
       .map((r) => ({
         itemId: r.itemId as number,
         transferQuantity: Number(r.transferQuantity),
+        fromBinId: r.fromBinId ?? undefined,
+        toBinId: r.toBinId ?? undefined,
       }))
 
     setIsSubmitting(true)
@@ -337,7 +356,7 @@ export function CreateStockTransferModal({
               onChange={(v) => {
                 const nextId = v ? Number(v) : null
                 setFromWarehouseId(nextId)
-                if (nextId && nextId === toWarehouseId) setToWarehouseId(null)
+                setRows((prev) => prev.map((r) => ({ ...r, fromBinId: null })))
               }}
               disabled={isSubmitting}
               placeholder="Select source"
@@ -474,6 +493,35 @@ export function CreateStockTransferModal({
                         {row.unitOfMeasure}
                         {isOverStock ? ' — exceeds available stock' : ''}
                       </p>
+                    )}
+
+                    {(fromBins.length > 0 || toBins.length > 0) && row.itemId && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                        <BinSelect
+                          bins={fromBins}
+                          label="From bin"
+                          placeholder="Any / warehouse"
+                          value={row.fromBinId}
+                          onChange={(fromBinId) =>
+                            setRows((prev) =>
+                              prev.map((r) => (r.id === row.id ? { ...r, fromBinId } : r))
+                            )
+                          }
+                          disabled={isSubmitting}
+                        />
+                        <BinSelect
+                          bins={toBins}
+                          label="To bin"
+                          placeholder="Any / warehouse"
+                          value={row.toBinId}
+                          onChange={(toBinId) =>
+                            setRows((prev) =>
+                              prev.map((r) => (r.id === row.id ? { ...r, toBinId } : r))
+                            )
+                          }
+                          disabled={isSubmitting}
+                        />
+                      </div>
                     )}
                   </div>
                 )

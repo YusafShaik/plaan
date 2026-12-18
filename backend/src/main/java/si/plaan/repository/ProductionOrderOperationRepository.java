@@ -13,4 +13,6 @@ public interface ProductionOrderOperationRepository extends JpaRepository<Produc
     List<ProductionOrderOperation> findByProductionOrderIdOrderBySequenceNoAsc(Long productionOrderId);
 
     Optional<ProductionOrderOperation> findByIdAndProductionOrder_Organization_Id(Long id, Long organizationId);
+
+    List<ProductionOrderOperation> findByProductionOrder_Organization_Id(Long organizationId);
 }

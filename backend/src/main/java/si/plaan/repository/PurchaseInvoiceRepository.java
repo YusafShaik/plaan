@@ -18,9 +18,14 @@ public interface PurchaseInvoiceRepository extends JpaRepository<PurchaseInvoice
 
     Optional<PurchaseInvoice> findByIdAndOrganizationId(Long id, Long organizationId);
 
+    List<PurchaseInvoice> findByOrganizationIdAndAttachmentDataIsNotNull(Long organizationId);
+
     boolean existsByOrganizationIdAndInvoiceNumberIgnoreCase(Long organizationId, String invoiceNumber);
 
     boolean existsByOrganizationIdAndGoodsReceiptIdAndStatus(Long organizationId, Long goodsReceiptId, PurchaseInvoiceStatus status);
+
+    Optional<PurchaseInvoice> findFirstByOrganizationIdAndGoodsReceiptIdAndStatusOrderByIdDesc(
+            Long organizationId, Long goodsReceiptId, PurchaseInvoiceStatus status);
 
     boolean existsByOrganizationIdAndGoodsReceiptIdAndStatusAndIdNot(Long organizationId, Long goodsReceiptId, PurchaseInvoiceStatus status, Long id);
 
@@ -78,4 +83,7 @@ public interface PurchaseInvoiceRepository extends JpaRepository<PurchaseInvoice
             ORDER BY pi.invoiceDate DESC, pi.id DESC
             """)
     List<PurchaseInvoice> findPostedOutstandingByOrganizationId(@Param("orgId") Long orgId);
+
+    List<PurchaseInvoice> findByOrganizationIdAndStatusAndInvoiceDateBetween(
+            Long organizationId, si.plaan.entity.PurchaseInvoiceStatus status, java.time.LocalDate start, java.time.LocalDate end);
 }

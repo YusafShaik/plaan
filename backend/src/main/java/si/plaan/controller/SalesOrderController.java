@@ -9,6 +9,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import si.plaan.util.DownloadHeaders;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -19,16 +20,19 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import si.plaan.dto.request.CreateMtoProductionOrderRequest;
 import si.plaan.dto.request.CreateSalesOrderRequest;
 import si.plaan.dto.request.UpdateSalesOrderRequest;
 import si.plaan.dto.response.ApiResponse;
 import si.plaan.dto.response.NextCodeResponse;
 import si.plaan.dto.response.PageResponse;
+import si.plaan.dto.response.ProductionOrderResponse;
 import si.plaan.dto.response.SalesOrderResponse;
 import si.plaan.dto.response.SalesOrderStockAvailabilityResponse;
 import si.plaan.dto.response.SalesOrderSummaryResponse;
 import si.plaan.entity.SalesOrderStatus;
 import si.plaan.security.CustomUserDetails;
+import si.plaan.service.ProductionOrderService;
 import si.plaan.service.SalesOrderService;
 
 @RestController
@@ -37,6 +41,7 @@ import si.plaan.service.SalesOrderService;
 public class SalesOrderController {
 
     private final SalesOrderService salesOrderService;
+    private final ProductionOrderService productionOrderService;
 
     @GetMapping
     public ResponseEntity<ApiResponse<PageResponse<SalesOrderResponse>>> getSalesOrders(
@@ -111,6 +116,7 @@ public class SalesOrderController {
     }
 
     @PostMapping("/{id}/confirm")
+    @PreAuthorize("hasAuthority('SO_CONFIRM')")
     public ResponseEntity<ApiResponse<SalesOrderResponse>> confirmSalesOrder(
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @PathVariable Long id) {
@@ -119,6 +125,7 @@ public class SalesOrderController {
     }
 
     @PostMapping("/{id}/cancel")
+    @PreAuthorize("hasAuthority('SO_CANCEL')")
     public ResponseEntity<ApiResponse<SalesOrderResponse>> cancelSalesOrder(
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @PathVariable Long id) {
@@ -127,11 +134,24 @@ public class SalesOrderController {
     }
 
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasAuthority('RECORD_DELETE')")
     public ResponseEntity<ApiResponse<Void>> deleteSalesOrder(
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @PathVariable Long id) {
         salesOrderService.deleteSalesOrder(userDetails.getOrganizationId(), id);
         return ResponseEntity.ok(ApiResponse.success("Sales order deleted successfully", null));
+    }
+
+    @PostMapping("/{id}/items/{itemId}/create-production-order")
+    @PreAuthorize("hasAuthority('MO_CREATE')")
+    public ResponseEntity<ApiResponse<ProductionOrderResponse>> createLinkedProductionOrder(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @PathVariable Long id,
+            @PathVariable Long itemId,
+            @RequestBody(required = false) CreateMtoProductionOrderRequest request) {
+        ProductionOrderResponse response = productionOrderService.createLinkedMtoProductionOrder(
+                userDetails.getOrganizationId(), id, itemId, request);
+        return ResponseEntity.ok(ApiResponse.success("Linked MTO production order created", response));
     }
 
     @GetMapping("/{id}/pdf")

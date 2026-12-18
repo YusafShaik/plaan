@@ -60,6 +60,7 @@ const STATUS_BADGE: Record<
 }
 
 export interface SalesOrdersPageProps {
+  showHeader?: boolean
   isModalOpen?: boolean
   setIsModalOpen?: (open: boolean) => void
   initialFilter?: Record<string, string>
@@ -70,6 +71,7 @@ export interface SalesOrdersPageProps {
 }
 
 export function SalesOrdersPage({
+  showHeader = true,
   isModalOpen: controlledModalOpen,
   setIsModalOpen: setControlledModalOpen,
   initialFilter,
@@ -243,28 +245,30 @@ export function SalesOrdersPage({
 
   return (
     <ListPageShell
-      title="Sales"
-      description="Customer demand, fulfillment status, and order value."
+      title={showHeader ? 'Sales' : undefined}
+      description={showHeader ? 'Customer demand, fulfillment status, and order value.' : undefined}
       actions={
-        <div className="flex items-center gap-2">
-          {showQuickSale && onQuickSale && (
-            <Button variant="secondary" size="md" onClick={onQuickSale}>
-              <Zap className="h-3.5 w-3.5" />
-              Quick sale
+        showHeader ? (
+          <div className="flex items-center gap-2">
+            {showQuickSale && onQuickSale && (
+              <Button variant="secondary" size="md" onClick={onQuickSale}>
+                <Zap className="h-3.5 w-3.5" />
+                Quick sale
+              </Button>
+            )}
+            <Button
+              variant="primary"
+              size="md"
+              onClick={() => {
+                setOrderToEdit(null)
+                setIsCreateModalOpen(true)
+              }}
+            >
+              <Plus className="h-3.5 w-3.5" />
+              New sales order
             </Button>
-          )}
-          <Button
-            variant="primary"
-            size="md"
-            onClick={() => {
-              setOrderToEdit(null)
-              setIsCreateModalOpen(true)
-            }}
-          >
-            <Plus className="h-3.5 w-3.5" />
-            New sales order
-          </Button>
-        </div>
+          </div>
+        ) : undefined
       }
       toolbar={
         <>

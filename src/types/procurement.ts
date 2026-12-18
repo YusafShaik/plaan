@@ -132,6 +132,8 @@ export interface GoodsReceiptItemPayload {
   receivedQuantity: number
   lotCode?: string | null
   expiryDate?: string | null
+  serialNumbers?: string[]
+  binId?: number | null
 }
 
 export interface CreateGoodsReceiptPayload {
@@ -202,4 +204,178 @@ export interface PoEligibleForGrn {
   orderDate: string
   expectedDeliveryDate?: string
   items: PoLineItemForGrn[]
+}
+
+// ----------------- PURCHASE REQUISITIONS & RFQ (YUS-24) -----------------
+
+export type PurchaseRequisitionStatus =
+  | 'DRAFT'
+  | 'PENDING_APPROVAL'
+  | 'APPROVED'
+  | 'RFQ_SENT'
+  | 'ORDERED'
+  | 'REJECTED'
+
+export interface PurchaseRequisitionItem {
+  id: number
+  itemId: number
+  itemCode: string
+  itemName: string
+  hsnCode?: string | null
+  quantity: number
+  estimatedUnitPrice: number
+  unitOfMeasure: string
+  notes?: string | null
+}
+
+export interface PurchaseRequisition {
+  id: number
+  prNumber: string
+  requestedBy: string
+  department?: string | null
+  requiredByDate?: string | null
+  receivingWarehouseId: number
+  warehouseCode: string
+  warehouseName: string
+  notes?: string | null
+  status: PurchaseRequisitionStatus
+  approvalState: string
+  estimatedTotal: number
+  items: PurchaseRequisitionItem[]
+  createdAt: string
+  updatedAt: string
+}
+
+export interface CreatePurchaseRequisitionPayload {
+  department?: string
+  requiredByDate?: string
+  receivingWarehouseId: number
+  notes?: string
+  items: Array<{
+    itemId: number
+    quantity: number
+    estimatedUnitPrice?: number
+    notes?: string
+  }>
+}
+
+export type SupplierRfqStatus = 'OPEN' | 'QUOTING' | 'AWARDED' | 'CLOSED'
+
+export interface SupplierRfq {
+  id: number
+  rfqNumber: string
+  requisitionId: number
+  prNumber: string
+  title: string
+  issueDate: string
+  responseDeadline?: string | null
+  notes?: string | null
+  status: SupplierRfqStatus
+  vendors: Array<{
+    supplierId: number
+    supplierCode: string
+    supplierName: string
+    status: string
+    sentAt: string
+  }>
+  quotes: Array<{
+    id: number
+    supplierId: number
+    supplierCode: string
+    supplierName: string
+    quoteNumber?: string | null
+    quoteDate: string
+    validUntil?: string | null
+    paymentTerms?: string | null
+    remarks?: string | null
+    totalLandedCost: number
+    status: string
+    items: Array<{
+      id: number
+      itemId: number
+      itemCode: string
+      itemName: string
+      requisitionItemId?: number | null
+      quantity: number
+      unitPrice: number
+      gstPercent: number
+      freightOrOtherCharges: number
+      lineSubtotal: number
+      lineTaxAmount: number
+      landedTotal: number
+      leadTimeDays: number
+      remarks?: string | null
+      awarded: boolean
+      purchaseOrderId?: number | null
+    }>
+  }>
+  createdAt: string
+  updatedAt: string
+}
+
+export interface CreateRfqPayload {
+  requisitionId: number
+  title: string
+  responseDeadline?: string
+  notes?: string
+  supplierIds: number[]
+}
+
+export interface RecordSupplierQuotePayload {
+  supplierId: number
+  quoteNumber?: string
+  validUntil?: string
+  paymentTerms?: string
+  remarks?: string
+  items: Array<{
+    itemId: number
+    requisitionItemId?: number
+    quantity: number
+    unitPrice: number
+    gstPercent?: number
+    freightOrOtherCharges?: number
+    leadTimeDays?: number
+    remarks?: string
+  }>
+}
+
+export interface RfqComparisonMatrix {
+  rfqId: number
+  rfqNumber: string
+  title: string
+  requisitionId: number
+  prNumber: string
+  suppliers: Array<{
+    supplierId: number
+    supplierCode: string
+    supplierName: string
+    quoteId: number
+    quoteNumber?: string | null
+    totalLandedCost: number
+    paymentTerms?: string | null
+  }>
+  rows: Array<{
+    itemId: number
+    itemCode: string
+    itemName: string
+    unitOfMeasure: string
+    requestedQuantity: number
+    lowestCostQuoteItemId?: number | null
+    fastestLeadQuoteItemId?: number | null
+    cells: Array<{
+      quoteItemId: number
+      supplierId: number
+      supplierName: string
+      unitPrice: number
+      gstPercent: number
+      lineTaxAmount: number
+      freightOrOtherCharges: number
+      landedTotal: number
+      leadTimeDays: number
+      lowestCost: boolean
+      fastestLead: boolean
+      awarded: boolean
+      purchaseOrderId?: number | null
+    }>
+  }>
 }

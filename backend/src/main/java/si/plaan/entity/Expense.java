@@ -72,6 +72,12 @@ public class Expense extends BaseEntity {
     @Builder.Default
     private ApprovalState approvalState = ApprovalState.NOT_REQUIRED;
 
+    @Column(name = "project_id")
+    private Long projectId;
+
+    @Column(name = "wbs_task_id")
+    private Long wbsTaskId;
+
     @Version
     @Column(name = "version")
     private Long version;

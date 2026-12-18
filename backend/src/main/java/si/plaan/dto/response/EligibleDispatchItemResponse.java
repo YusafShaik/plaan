@@ -9,7 +9,10 @@ public record EligibleDispatchItemResponse(
     String itemCode,
     String itemName,
     String unitOfMeasure,
+    String hsnCode,
     BigDecimal quantity,
     BigDecimal unitPrice,
+    BigDecimal discountPercent,
+    BigDecimal gstPercent,
     BigDecimal lineAmount
 ) {}

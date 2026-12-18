@@ -28,6 +28,7 @@ interface ItemRowState {
   id: string
   itemId: number | null
   quantity: number | ''
+  unitCost: number | ''
   unitOfMeasure: string
   lotCode: string
   expiryDate: string
@@ -37,6 +38,7 @@ const emptyRow = (id: string): ItemRowState => ({
   id,
   itemId: null,
   quantity: '',
+  unitCost: '',
   unitOfMeasure: '',
   lotCode: '',
   expiryDate: '',
@@ -202,6 +204,7 @@ export function EnterOpeningStockModal({
         quantity: Number(r.quantity),
         lotCode: r.lotCode.trim() || null,
         expiryDate: r.expiryDate || null,
+        unitCost: r.unitCost !== '' && Number(r.unitCost) >= 0 ? Number(r.unitCost) : null,
       }))
 
     setIsSubmitting(true)
@@ -262,6 +265,7 @@ export function EnterOpeningStockModal({
         unitOfMeasure: it.unitOfMeasure,
         lotCode: it.lotCode || '',
         expiryDate: it.expiryDate || '',
+        unitCost: it.unitCost ?? '',
       }))
     )
     setError(null)
@@ -383,7 +387,7 @@ export function EnterOpeningStockModal({
                               }))}
                             />
                           </div>
-                          <div className="w-32 shrink-0">
+                          <div className="w-28 shrink-0">
                             <Input
                               type="number"
                               min="0.001"
@@ -400,6 +404,28 @@ export function EnterOpeningStockModal({
                                   </span>
                                 ) : undefined
                               }
+                            />
+                          </div>
+                          <div className="w-24 shrink-0">
+                            <Input
+                              type="number"
+                              min="0"
+                              step="0.01"
+                              placeholder="Unit cost"
+                              value={row.unitCost}
+                              onChange={(e) => {
+                                const val = e.target.value
+                                const num = val === '' ? '' : parseFloat(val)
+                                setRows((prev) =>
+                                  prev.map((r) =>
+                                    r.id === row.id
+                                      ? { ...r, unitCost: val === '' || Number.isNaN(num) ? '' : num }
+                                      : r
+                                  )
+                                )
+                              }}
+                              disabled={isSubmitting}
+                              className="[&_input]:tabular-nums"
                             />
                           </div>
                           {rows.length > 1 && (

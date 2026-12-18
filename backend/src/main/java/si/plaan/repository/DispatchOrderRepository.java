@@ -39,4 +39,6 @@ public interface DispatchOrderRepository extends JpaRepository<DispatchOrder, Lo
     String findMaxDispatchNumberByOrganizationId(@Param("orgId") Long orgId);
 
     Page<DispatchOrder> findByOrganizationId(Long organizationId, Pageable pageable);
+
+    List<DispatchOrder> findByOrganizationIdAndCustomerId(Long organizationId, Long customerId);
 }

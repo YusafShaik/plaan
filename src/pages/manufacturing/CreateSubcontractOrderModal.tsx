@@ -39,6 +39,8 @@ export function CreateSubcontractOrderModal({
   const [supplierId, setSupplierId] = useState('')
   const [issueWarehouseId, setIssueWarehouseId] = useState('')
   const [receiveWarehouseId, setReceiveWarehouseId] = useState('')
+  const [serviceChargePerUnit, setServiceChargePerUnit] = useState('')
+  const [issuedLotNumber, setIssuedLotNumber] = useState('')
   const [notes, setNotes] = useState('')
   const [materials, setMaterials] = useState<LineRow[]>([
     { rowId: 'm1', itemId: '', quantity: '' },
@@ -77,6 +79,10 @@ export function CreateSubcontractOrderModal({
         setSupplierId(String(editing.supplierId))
         setIssueWarehouseId(String(editing.issueWarehouseId))
         setReceiveWarehouseId(String(editing.receiveWarehouseId))
+        setServiceChargePerUnit(
+          editing.serviceChargePerUnit ? String(editing.serviceChargePerUnit) : ''
+        )
+        setIssuedLotNumber(editing.issuedLotNumber || '')
         setNotes(editing.notes || '')
         setMaterials(
           editing.materials.map((m, idx) => ({
@@ -162,6 +168,8 @@ export function CreateSubcontractOrderModal({
       jobDate,
       expectedReturnDate: expectedReturnDate || undefined,
       notes: notes.trim() || undefined,
+      serviceChargePerUnit: serviceChargePerUnit !== '' ? Number(serviceChargePerUnit) : undefined,
+      issuedLotNumber: issuedLotNumber.trim() || undefined,
       materials: mat,
       outputs: out,
     }
@@ -176,6 +184,8 @@ export function CreateSubcontractOrderModal({
           jobDate: payload.jobDate,
           expectedReturnDate: payload.expectedReturnDate,
           notes: payload.notes,
+          serviceChargePerUnit: payload.serviceChargePerUnit,
+          issuedLotNumber: payload.issuedLotNumber,
           materials: payload.materials,
           outputs: payload.outputs,
         })
@@ -375,6 +385,26 @@ export function CreateSubcontractOrderModal({
                 label: w.name,
                 meta: w.warehouseCode,
               }))}
+            />
+          </div>
+
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+            <Input
+              label="Processing charge / unit"
+              type="number"
+              min="0"
+              step="0.01"
+              value={serviceChargePerUnit}
+              onChange={(e) => setServiceChargePerUnit(e.target.value)}
+              placeholder="0.00"
+              disabled={isSubmitting}
+            />
+            <Input
+              label="Issued batch / lot #"
+              value={issuedLotNumber}
+              onChange={(e) => setIssuedLotNumber(e.target.value)}
+              placeholder="Optional lot number"
+              disabled={isSubmitting}
             />
           </div>
         </div>

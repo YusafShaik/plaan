@@ -9,6 +9,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import si.plaan.util.DownloadHeaders;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import si.plaan.dto.request.CreateCustomerReceiptRequest;
@@ -92,6 +93,7 @@ public class CustomerReceiptController {
     }
 
     @PostMapping("/{id}/post")
+    @PreAuthorize("hasAuthority('PAYMENT_POST')")
     public ResponseEntity<ApiResponse<CustomerReceiptResponse>> postReceipt(
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @PathVariable Long id) {
@@ -101,6 +103,7 @@ public class CustomerReceiptController {
     }
 
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasAuthority('RECORD_DELETE')")
     public ResponseEntity<ApiResponse<Void>> deleteReceipt(
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @PathVariable Long id) {

@@ -15,9 +15,13 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
 
 @Getter
 @Setter
@@ -74,6 +78,11 @@ public class ProductionReceipt extends BaseEntity {
 
     @Column(name = "expiry_date")
     private LocalDate expiryDate;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "serial_numbers", nullable = false, columnDefinition = "jsonb")
+    @Builder.Default
+    private List<String> serialNumbers = new ArrayList<>();
 
     @Version
     @Column(name = "version")

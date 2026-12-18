@@ -26,4 +26,14 @@ public class OpeningStockItemRequest {
     private String lotCode;
 
     private LocalDate expiryDate;
+
+    private BigDecimal unitCost;
+
+    public OpeningStockItemRequest(Long itemId, BigDecimal quantity, String lotCode, LocalDate expiryDate) {
+        this(itemId, quantity, lotCode, expiryDate, null);
+    }
+
+    public OpeningStockItemRequest(Long itemId, BigDecimal quantity) {
+        this(itemId, quantity, null, null, null);
+    }
 }

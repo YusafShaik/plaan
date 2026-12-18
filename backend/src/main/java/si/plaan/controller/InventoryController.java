@@ -4,15 +4,28 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import si.plaan.dto.response.*;
+import si.plaan.entity.StockReservationRefType;
+import si.plaan.entity.ValuationMethod;
 import si.plaan.security.CustomUserDetails;
 import si.plaan.service.InventoryService;
+import si.plaan.service.InventoryValuationService;
+import si.plaan.service.StockReservationService;
+import si.plaan.util.DownloadHeaders;
+
+import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/v1/inventory")
@@ -20,6 +33,8 @@ import si.plaan.service.InventoryService;
 public class InventoryController {
 
     private final InventoryService inventoryService;
+    private final InventoryValuationService inventoryValuationService;
+    private final StockReservationService stockReservationService;
 
     @GetMapping("/stock-overview")
     public ResponseEntity<ApiResponse<PageResponse<StockOverviewItemResponse>>> getStockOverview(
@@ -70,5 +85,66 @@ public class InventoryController {
         );
 
         return ResponseEntity.ok(ApiResponse.success(response));
+    }
+
+    @GetMapping("/valuation-report")
+    public ResponseEntity<ApiResponse<InventoryValuationReportResponse>> getValuationReport(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @RequestParam(required = false) Long warehouseId,
+            @RequestParam(required = false) Long itemTypeId,
+            @RequestParam(required = false) String search
+    ) {
+        return ResponseEntity.ok(ApiResponse.success(
+                inventoryValuationService.getValuationReport(userDetails.getOrganizationId(), warehouseId, itemTypeId, search)
+        ));
+    }
+
+    @GetMapping("/valuation-report/pdf")
+    public ResponseEntity<byte[]> downloadValuationReportPdf(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @RequestParam(required = false) Long warehouseId,
+            @RequestParam(required = false) Long itemTypeId,
+            @RequestParam(required = false) String search
+    ) {
+        byte[] pdf = inventoryValuationService.generateValuationReportPdf(
+                userDetails.getOrganizationId(), warehouseId, itemTypeId, search);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, DownloadHeaders.contentDisposition("inventory-valuation.pdf"))
+                .contentType(MediaType.APPLICATION_PDF)
+                .contentLength(pdf.length)
+                .body(pdf);
+    }
+
+    @PatchMapping("/valuation-method")
+    @PreAuthorize("hasAnyRole('ROLE_ORG_ADMIN', 'ROLE_ADMIN', 'ROLE_PLATFORM_ADMIN')")
+    public ResponseEntity<ApiResponse<ValuationMethod>> updateValuationMethod(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @RequestBody Map<String, String> body
+    ) {
+        ValuationMethod method = ValuationMethod.valueOf(String.valueOf(body.get("valuationMethod")).trim().toUpperCase());
+        return ResponseEntity.ok(ApiResponse.success(
+                "Valuation method updated",
+                inventoryValuationService.updateOrganizationValuationMethod(userDetails.getOrganizationId(), method)
+        ));
+    }
+
+    @GetMapping("/reservations")
+    public ResponseEntity<ApiResponse<List<StockReservationResponse>>> getActiveReservations(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @RequestParam(required = false) StockReservationRefType referenceType,
+            @RequestParam(required = false) Long referenceId
+    ) {
+        return ResponseEntity.ok(ApiResponse.success(
+                stockReservationService.getActiveReservations(userDetails.getOrganizationId(), referenceType, referenceId)
+        ));
+    }
+
+    @GetMapping("/reorder-alerts")
+    public ResponseEntity<ApiResponse<List<LowStockAlertResponse>>> getReorderAlerts(
+            @AuthenticationPrincipal CustomUserDetails userDetails
+    ) {
+        return ResponseEntity.ok(ApiResponse.success(
+                stockReservationService.getLowStockAlerts(userDetails.getOrganizationId())
+        ));
     }
 }
