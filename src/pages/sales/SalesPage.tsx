@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Plus, Zap } from 'lucide-react'
+import { Plus, Smartphone, Zap } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { UnderlineTabs } from '../../components/ui/Tabs'
@@ -9,6 +9,7 @@ import { useCreateHotkey } from '../../hooks/useWorkspaceHotkeys'
 import { useAuth } from '../../hooks/useAuth'
 import { SalesOrdersPage } from './SalesOrdersPage'
 import { QuotationsPage } from './QuotationsPage'
+import { RetailCheckoutModal } from './RetailCheckoutModal'
 
 export type SalesTab = 'orders' | 'quotations'
 
@@ -38,6 +39,8 @@ export function SalesPage() {
     () => initialIntent?.action === 'create' && initialIntent?.section === 'quotations'
   )
   const [quickSale, setQuickSale] = useState(false)
+  const [isRetailOpen, setIsRetailOpen] = useState(false)
+  const [retailRefreshKey, setRetailRefreshKey] = useState(0)
 
   const showQuickSale =
     orgConfig?.flowPreset === 'RETAIL_GROCERY' ||
@@ -75,7 +78,7 @@ export function SalesPage() {
   })
 
   return (
-    <ContentCanvas className="space-y-5 pt-1">
+    <ContentCanvas className="space-y-5">
       <header className="space-y-4">
         <PageHeader
           title="Sales"
@@ -88,19 +91,26 @@ export function SalesPage() {
               </Button>
             ) : (
               <div className="flex items-center gap-2">
-                {showQuickSale && (
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => {
-                      setQuickSale(true)
-                      setIsOrderModalOpen(true)
-                    }}
-                  >
-                    <Zap className="h-3.5 w-3.5" />
-                    Quick sale
-                  </Button>
-                )}
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    window.history.pushState(null, '', '/pos')
+                    window.location.reload()
+                  }}
+                  title="Open mobile-first scan & checkout view (/pos)"
+                >
+                  <Smartphone className="h-3.5 w-3.5" />
+                  Mobile POS
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setIsRetailOpen(true)}
+                >
+                  <Zap className="h-3.5 w-3.5" />
+                  Retail sale
+                </Button>
                 <Button
                   variant="primary"
                   size="sm"
@@ -127,6 +137,7 @@ export function SalesPage() {
       <div>
         {activeTab === 'orders' ? (
           <SalesOrdersPage
+            key={retailRefreshKey}
             showHeader={false}
             isModalOpen={isOrderModalOpen}
             setIsModalOpen={(open) => {
@@ -153,6 +164,12 @@ export function SalesPage() {
           />
         )}
       </div>
+
+      <RetailCheckoutModal
+        isOpen={isRetailOpen}
+        onClose={() => setIsRetailOpen(false)}
+        onSuccess={() => setRetailRefreshKey((k) => k + 1)}
+      />
     </ContentCanvas>
   )
 }

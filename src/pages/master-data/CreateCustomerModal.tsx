@@ -132,6 +132,11 @@ export function CreateCustomerModal({
       return
     }
 
+    if (!phone.trim()) {
+      setError('Mobile number is required.')
+      return
+    }
+
     if (email.trim()) {
       const emailRegex = /^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/
       if (!emailRegex.test(email.trim())) {
@@ -150,7 +155,7 @@ export function CreateCustomerModal({
         const payload: UpdateCustomerPayload = {
           name: name.trim(),
           contactPerson: contactPerson.trim() || undefined,
-          phone: phone.trim() || undefined,
+          phone: phone.trim(),
           email: email.trim() || undefined,
           billingAddress: billingAddress.trim() || undefined,
           shippingAddress: finalShippingAddress,
@@ -167,7 +172,7 @@ export function CreateCustomerModal({
           customerCode: customerCode.trim().toUpperCase() || undefined,
           name: name.trim(),
           contactPerson: contactPerson.trim() || undefined,
-          phone: phone.trim() || undefined,
+          phone: phone.trim(),
           email: email.trim() || undefined,
           billingAddress: billingAddress.trim() || undefined,
           shippingAddress: finalShippingAddress,
@@ -205,7 +210,7 @@ export function CreateCustomerModal({
           <div className="space-y-3.5">
             <div className="grid grid-cols-1 sm:grid-cols-[1fr_168px] gap-3.5">
               <Input
-                label="Customer name"
+                label="Customer name *"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 disabled={isLoading}
@@ -233,7 +238,7 @@ export function CreateCustomerModal({
                 disabled={isLoading}
               />
               <Input
-                label="Phone"
+                label="Mobile number *"
                 type="tel"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}

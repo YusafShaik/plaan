@@ -5,6 +5,8 @@ import { Input, Textarea } from '../../components/ui/Input'
 import { Select } from '../../components/ui/Select'
 import { DateField } from '../../components/ui/DateField'
 import { Alert } from '../../components/ui/Alert'
+import { BarcodeScannerModal } from '../../components/ui/BarcodeScannerModal'
+import { findItemByBarcode } from '../../lib/barcodeLookup'
 import { CustomFieldsSection } from '../../components/ui/CustomFieldsSection'
 import { masterDataService } from '../../services/masterDataService'
 import { salesService } from '../../services/salesService'
@@ -75,6 +77,7 @@ export function CreateSalesOrderModal({
   ])
   const [barcodeScan, setBarcodeScan] = useState('')
   const [scanBusy, setScanBusy] = useState(false)
+  const [isScannerOpen, setIsScannerOpen] = useState(false)
   const barcodeRef = useRef<HTMLInputElement>(null)
 
   const [isLoading, setIsLoading] = useState(false)
@@ -288,8 +291,16 @@ export function CreateSalesOrderModal({
     field: 'itemId' | 'orderedQuantity' | 'unitPrice',
     val: string
   ) => {
+    const selectedItem =
+      field === 'itemId' ? items.find((it) => String(it.id) === val) : undefined
     setOrderItems((prev) =>
-      prev.map((r) => (r.rowId === rowId ? { ...r, [field]: val } : r))
+      prev.map((r) => {
+        if (r.rowId !== rowId) return r
+        if (field === 'itemId' && selectedItem?.sellingPrice != null) {
+          return { ...r, itemId: val, unitPrice: String(selectedItem.sellingPrice) }
+        }
+        return { ...r, [field]: val }
+      })
     )
 
     if (field === 'itemId' && val) {
@@ -308,56 +319,64 @@ export function CreateSalesOrderModal({
           r.rowId === existing.rowId ? { ...r, orderedQuantity: nextQty } : r
         )
       }
+      const defaultPrice = item.sellingPrice != null ? String(item.sellingPrice) : ''
       const empty = prev.find((r) => !r.itemId)
       if (empty) {
         applyPriceLookup(empty.rowId, idStr)
         return prev.map((r) =>
           r.rowId === empty.rowId
-            ? { ...r, itemId: idStr, orderedQuantity: r.orderedQuantity || '1' }
+            ? {
+                ...r,
+                itemId: idStr,
+                orderedQuantity: r.orderedQuantity || '1',
+                unitPrice: r.unitPrice || defaultPrice,
+              }
             : r
         )
       }
       const rowId = `row-${Date.now()}`
       applyPriceLookup(rowId, idStr)
-      return [...prev, { rowId, itemId: idStr, orderedQuantity: '1', unitPrice: '' }]
+      return [...prev, { rowId, itemId: idStr, orderedQuantity: '1', unitPrice: defaultPrice }]
     })
+  }
+
+  const lookupAndAddBarcode = async (
+    rawCode: string
+  ): Promise<{ ok: boolean; message: string } | undefined> => {
+    const code = rawCode.trim()
+    if (!code || scanBusy) return undefined
+
+    setScanBusy(true)
+    setError(null)
+    try {
+      const match = await findItemByBarcode(code, items, { activeOnly: true })
+      if (!match) {
+        const msg = `No active item found for barcode / code “${code}”.`
+        setError(msg)
+        return { ok: false, message: msg }
+      }
+      if (match.sellable === false) {
+        const msg = `“${match.name}” (${match.itemCode}) is marked as not sellable.`
+        setError(msg)
+        return { ok: false, message: msg }
+      }
+      upsertScannedItem(match)
+      setBarcodeScan('')
+      return { ok: true, message: `Added ${match.name} (${match.itemCode})` }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Barcode lookup failed.'
+      setError(msg)
+      return { ok: false, message: msg }
+    } finally {
+      setScanBusy(false)
+      barcodeRef.current?.focus()
+    }
   }
 
   const handleBarcodeKeyDown = async (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key !== 'Enter') return
     e.preventDefault()
-    const code = barcodeScan.trim()
-    if (!code || scanBusy) return
-
-    setScanBusy(true)
-    setError(null)
-    try {
-      const local =
-        items.find((it) => it.barcode?.toLowerCase() === code.toLowerCase()) ||
-        items.find((it) => it.itemCode.toLowerCase() === code.toLowerCase())
-      if (local) {
-        upsertScannedItem(local)
-        setBarcodeScan('')
-        return
-      }
-
-      const page = await masterDataService.getItems({ search: code, active: true, size: 25 })
-      const match =
-        page.content.find((it) => it.barcode?.toLowerCase() === code.toLowerCase()) ||
-        page.content.find((it) => it.itemCode.toLowerCase() === code.toLowerCase()) ||
-        page.content[0]
-      if (!match) {
-        setError(`No item found for barcode / code “${code}”.`)
-        return
-      }
-      upsertScannedItem(match)
-      setBarcodeScan('')
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Barcode lookup failed.')
-    } finally {
-      setScanBusy(false)
-      barcodeRef.current?.focus()
-    }
+    await lookupAndAddBarcode(barcodeScan)
   }
 
   const parsedNum = (raw: string) => {
@@ -739,13 +758,25 @@ export function CreateSalesOrderModal({
                   <Input
                     ref={barcodeRef}
                     dense
-                    label="Scan barcode"
+                    label="Scan QR / barcode or enter item #"
                     value={barcodeScan}
                     onChange={(e) => setBarcodeScan(e.target.value)}
                     onKeyDown={(e) => void handleBarcodeKeyDown(e)}
-                    placeholder="Scan or type barcode / item code, then Enter"
+                    placeholder="Scan or type item # (e.g. 4), ITM-004, or barcode"
                     disabled={isSubmitting || scanBusy}
                     className="tabular-nums"
+                    rightElement={
+                      <button
+                        type="button"
+                        onClick={() => setIsScannerOpen(true)}
+                        disabled={isSubmitting || scanBusy}
+                        title="Scan barcode with camera"
+                        aria-label="Scan barcode with camera"
+                        className="text-ink-subtle hover:text-ink transition-colors cursor-pointer disabled:opacity-40"
+                      >
+                        <ScanLine className="h-4 w-4" />
+                      </button>
+                    }
                   />
                 </div>
               )}
@@ -944,6 +975,15 @@ export function CreateSalesOrderModal({
         </div>
       </div>
       </div>
+
+      <BarcodeScannerModal
+        isOpen={isScannerOpen}
+        onClose={() => setIsScannerOpen(false)}
+        onScan={(code) => lookupAndAddBarcode(code)}
+        title="Scan item barcode"
+        subtitle="Scan items to add them to this sales order."
+        continuous
+      />
     </div>
   )
 }

@@ -2,6 +2,7 @@ import { type InputHTMLAttributes } from 'react'
 import { cn } from '../../lib/cn'
 import {
   controlInput,
+  controlInputDense,
   fieldChromeError,
   fieldLabel,
 } from './fieldStyles'
@@ -10,6 +11,7 @@ export interface DateFieldProps
   extends Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> {
   label: string
   error?: string
+  dense?: boolean
 }
 
 /**
@@ -19,6 +21,7 @@ export interface DateFieldProps
 export function DateField({
   label,
   error,
+  dense = false,
   className,
   disabled,
   ...props
@@ -34,8 +37,8 @@ export function DateField({
         type="date"
         disabled={disabled}
         className={cn(
-          controlInput,
-          hasValue && 'bg-surface-1',
+          dense ? controlInputDense : controlInput,
+          hasValue ? 'bg-surface-1' : 'bg-surface-2',
           '[color-scheme:light] cursor-pointer',
           error && fieldChromeError,
           disabled && 'opacity-50 cursor-not-allowed'

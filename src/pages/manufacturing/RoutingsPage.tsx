@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { Activity, Ban, Layers, MoreHorizontal, Pencil, RotateCcw, Trash2 } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
+import { Activity, Ban, Layers, Pencil, RotateCcw, Trash2 } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { SearchInput } from '../../components/ui/Input'
 import { FilterToolbar } from '../../components/ui/FilterToolbar'
@@ -11,6 +11,8 @@ import {
   TR,
   TH,
   TD,
+  RowActions,
+  RowActionButton,
   TableEmptyState,
   TablePagination,
 } from '../../components/ui/Table'
@@ -49,7 +51,6 @@ export function RoutingsPage({
   const [pageSize, setPageSize] = useState(10)
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<RoutingStatus | ''>('')
-  const [openMenuId, setOpenMenuId] = useState<number | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [internalModalOpen, setInternalModalOpen] = useState(false)
@@ -60,18 +61,6 @@ export function RoutingsPage({
   const [showLoadReport, setShowLoadReport] = useState(false)
   const [loadRows, setLoadRows] = useState<WorkCenterLoadRow[]>([])
   const [loadLoading, setLoadLoading] = useState(false)
-
-  const menuRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    function onDoc(e: MouseEvent) {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setOpenMenuId(null)
-      }
-    }
-    document.addEventListener('mousedown', onDoc)
-    return () => document.removeEventListener('mousedown', onDoc)
-  }, [])
 
   const load = useCallback(
     (page = 0) => {
@@ -216,8 +205,8 @@ export function RoutingsPage({
             <TH>Code</TH>
             <TH>Product</TH>
             <TH>Operations</TH>
-            <TH>Status</TH>
-            <TH className="w-12" aria-label="Actions" />
+            <TH className="text-right">Status</TH>
+            <TH className="w-[1%] text-right" aria-label="Actions" />
           </tr>
         </THead>
         <TBody>
@@ -253,34 +242,20 @@ export function RoutingsPage({
                   </span>
                 </TD>
                 <TD className="tabular-nums">{r.totalOperations}</TD>
-                <TD>
+                <TD className="whitespace-nowrap text-right">
                   <Badge variant={STATUS_BADGE[r.status].variant} size="sm">
                     {STATUS_BADGE[r.status].label}
                   </Badge>
                 </TD>
-                <TD className="text-right relative">
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      setOpenMenuId(openMenuId === r.id ? null : r.id)
-                    }}
-                    className="p-1 rounded-md text-ink-subtle hover:text-ink hover:bg-surface-2"
-                  >
-                    <MoreHorizontal className="h-4 w-4" />
-                  </button>
-                  {openMenuId === r.id && (
-                    <div
-                      ref={menuRef}
-                      className="absolute right-4 top-10 z-20 w-44 rounded-lg border border-hairline-strong bg-surface-4 p-1 shadow-panel"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      {r.status === 'DRAFT' && (
-                        <button
-                          type="button"
-                          className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-xs font-medium text-ink hover:bg-surface-2"
+
+                <TD className="w-[1%] whitespace-nowrap text-right">
+                  <RowActions>
+                    {r.status === 'DRAFT' && (
+                      <>
+                        <RowActionButton
+                          label="Edit draft"
+                          icon={<Pencil />}
                           onClick={async () => {
-                            setOpenMenuId(null)
                             try {
                               const full = await manufacturingService.getRoutingById(r.id)
                               setEditingDraft(full)
@@ -289,17 +264,12 @@ export function RoutingsPage({
                               toast.error(err instanceof Error ? err.message : 'Failed to load')
                             }
                           }}
-                        >
-                          <Pencil className="h-3.5 w-3.5 text-ink-subtle" />
-                          Edit draft
-                        </button>
-                      )}
-                      {r.status === 'DRAFT' && (
-                        <button
-                          type="button"
-                          className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-xs font-medium text-ink hover:bg-surface-2"
+                        />
+                        <RowActionButton
+                          label="Activate routing"
+                          icon={<RotateCcw />}
+                          tone="primary"
                           onClick={async () => {
-                            setOpenMenuId(null)
                             try {
                               await manufacturingService.activateRouting(r.id)
                               toast.success('Routing activated')
@@ -308,38 +278,12 @@ export function RoutingsPage({
                               toast.error(err instanceof Error ? err.message : 'Activate failed')
                             }
                           }}
-                        >
-                          <RotateCcw className="h-3.5 w-3.5 text-ink-subtle" />
-                          Activate
-                        </button>
-                      )}
-                      {r.status === 'ACTIVE' && (
-                        <button
-                          type="button"
-                          className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-xs font-medium text-ink hover:bg-surface-2"
+                        />
+                        <RowActionButton
+                          label="Delete draft"
+                          icon={<Trash2 />}
+                          tone="destructive"
                           onClick={async () => {
-                            setOpenMenuId(null)
-                            const ok = await confirmAction('Deactivate this routing?')
-                            if (!ok) return
-                            try {
-                              await manufacturingService.deactivateRouting(r.id)
-                              toast.success('Routing deactivated')
-                              refresh()
-                            } catch (err: unknown) {
-                              toast.error(err instanceof Error ? err.message : 'Deactivate failed')
-                            }
-                          }}
-                        >
-                          <Ban className="h-3.5 w-3.5 text-ink-subtle" />
-                          Deactivate
-                        </button>
-                      )}
-                      {r.status === 'DRAFT' && (
-                        <button
-                          type="button"
-                          className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-xs font-medium text-ink hover:bg-surface-2"
-                          onClick={async () => {
-                            setOpenMenuId(null)
                             const ok = await confirmAction('Delete this draft routing?')
                             if (!ok) return
                             try {
@@ -350,13 +294,28 @@ export function RoutingsPage({
                               toast.error(err instanceof Error ? err.message : 'Delete failed')
                             }
                           }}
-                        >
-                          <Trash2 className="h-3.5 w-3.5 text-ink-subtle" />
-                          Delete
-                        </button>
-                      )}
-                    </div>
-                  )}
+                        />
+                      </>
+                    )}
+                    {r.status === 'ACTIVE' && (
+                      <RowActionButton
+                        label="Deactivate routing"
+                        icon={<Ban />}
+                        tone="destructive"
+                        onClick={async () => {
+                          const ok = await confirmAction('Deactivate this routing?')
+                          if (!ok) return
+                          try {
+                            await manufacturingService.deactivateRouting(r.id)
+                            toast.success('Routing deactivated')
+                            refresh()
+                          } catch (err: unknown) {
+                            toast.error(err instanceof Error ? err.message : 'Deactivate failed')
+                          }
+                        }}
+                      />
+                    )}
+                  </RowActions>
                 </TD>
               </TR>
             ))

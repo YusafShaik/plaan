@@ -45,7 +45,7 @@ public class ApprovalSubmissionServiceImpl implements ApprovalSubmissionService 
             ApprovalEntityType entityType,
             BigDecimal amount,
             Map<String, Object> customFields) {
-        return findMatchingRule(orgId, entityType, amount, customFields).isPresent();
+        return !findMatchingRules(orgId, entityType, amount, customFields).isEmpty();
     }
 
     @Override
@@ -58,14 +58,42 @@ public class ApprovalSubmissionServiceImpl implements ApprovalSubmissionService 
             String summary,
             BigDecimal amount,
             Map<String, Object> customFields) {
-        Optional<ApprovalRule> ruleOpt = findMatchingRule(orgId, entityType, amount, customFields);
-        if (ruleOpt.isEmpty()) {
+        List<ApprovalRule> matchedRules = findMatchingRules(orgId, entityType, amount, customFields);
+        if (matchedRules.isEmpty()) {
             return Optional.empty();
         }
-        ApprovalRule rule = ruleOpt.get();
-        if (rule.getSteps() == null || rule.getSteps().isEmpty()) {
+
+        List<ApprovalRule.StepDefinition> combinedSteps = new java.util.ArrayList<>();
+        int stageOffset = 0;
+        for (ApprovalRule rule : matchedRules) {
+            if (rule.getSteps() == null || rule.getSteps().isEmpty()) {
+                continue;
+            }
+            List<ApprovalRule.StepDefinition> ordered = rule.getSteps().stream()
+                    .sorted(Comparator.comparingInt(ApprovalRule.StepDefinition::getStepOrder))
+                    .toList();
+            int maxOrderInRule = 0;
+            for (ApprovalRule.StepDefinition def : ordered) {
+                int effectiveOrder = stageOffset + def.getStepOrder();
+                maxOrderInRule = Math.max(maxOrderInRule, def.getStepOrder());
+                combinedSteps.add(ApprovalRule.StepDefinition.builder()
+                        .stepOrder(effectiveOrder)
+                        .stepName(def.getStepName())
+                        .approverType(def.getApproverType())
+                        .approverRole(def.getApproverRole())
+                        .approverUserId(def.getApproverUserId())
+                        .approverOrgRoleId(def.getApproverOrgRoleId())
+                        .approverOrgRoleName(def.getApproverOrgRoleName())
+                        .build());
+            }
+            stageOffset += Math.max(maxOrderInRule, 1);
+        }
+
+        if (combinedSteps.isEmpty()) {
             return Optional.empty();
         }
+
+        ApprovalRule primaryRule = matchedRules.get(0);
 
         // Cancel any stale pending request for the same entity before opening a fresh one
         List<ApprovalRequest> existingPending = requestRepository
@@ -81,15 +109,11 @@ public class ApprovalSubmissionServiceImpl implements ApprovalSubmissionService 
                 .orElseThrow(() -> new ResourceNotFoundException("Organization not found with id: " + orgId));
         User requester = resolveCurrentUser(orgId);
 
-        List<ApprovalRule.StepDefinition> orderedSteps = rule.getSteps().stream()
-                .sorted(Comparator.comparingInt(ApprovalRule.StepDefinition::getStepOrder))
-                .toList();
-
-        int firstStageOrder = orderedSteps.get(0).getStepOrder();
+        int firstStageOrder = combinedSteps.get(0).getStepOrder();
 
         ApprovalRequest req = ApprovalRequest.builder()
                 .organization(org)
-                .rule(rule)
+                .rule(primaryRule)
                 .entityType(entityType)
                 .entityId(entityId)
                 .entityCode(entityCode)
@@ -100,7 +124,7 @@ public class ApprovalSubmissionServiceImpl implements ApprovalSubmissionService 
                 .requestedBy(requester)
                 .build();
 
-        for (ApprovalRule.StepDefinition def : orderedSteps) {
+        for (ApprovalRule.StepDefinition def : combinedSteps) {
             String type = def.getApproverType() != null ? def.getApproverType() : "ROLE";
             req.addStep(ApprovalStep.builder()
                     .stepOrder(def.getStepOrder())
@@ -119,19 +143,16 @@ public class ApprovalSubmissionServiceImpl implements ApprovalSubmissionService 
         return Optional.of(requestRepository.save(req));
     }
 
-    private Optional<ApprovalRule> findMatchingRule(
+    private List<ApprovalRule> findMatchingRules(
             Long orgId,
             ApprovalEntityType entityType,
             BigDecimal amount,
             Map<String, Object> customFields) {
         List<ApprovalRule> rules = ruleRepository
                 .findByOrganizationIdAndEntityTypeAndActiveTrueOrderByPriorityAscIdAsc(orgId, entityType);
-        for (ApprovalRule rule : rules) {
-            if (matches(rule, amount, customFields)) {
-                return Optional.of(rule);
-            }
-        }
-        return Optional.empty();
+        return rules.stream()
+                .filter(rule -> matches(rule, amount, customFields))
+                .toList();
     }
 
     private boolean matches(ApprovalRule rule, BigDecimal amount, Map<String, Object> customFields) {

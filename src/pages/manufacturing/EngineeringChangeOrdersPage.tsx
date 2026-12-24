@@ -65,11 +65,13 @@ const DIFF_BADGE: Record<BomDiffType, { variant: BadgeVariant; label: string; ro
 export interface EngineeringChangeOrdersPageProps {
   isModalOpen?: boolean
   setIsModalOpen?: (open: boolean) => void
+  showCreateButton?: boolean
 }
 
 export function EngineeringChangeOrdersPage({
   isModalOpen: controlledOpen,
   setIsModalOpen: setControlledOpen,
+  showCreateButton = true,
 }: EngineeringChangeOrdersPageProps = {}) {
   const [ecos, setEcos] = useState<EngineeringChangeOrder[]>([])
   const [statusFilter, setStatusFilter] = useState<EcoStatus | ''>('')
@@ -251,10 +253,12 @@ export function EngineeringChangeOrdersPage({
           value={statusFilter}
           onChange={(id) => setStatusFilter(id as EcoStatus | '')}
         />
-        <Button variant="primary" size="sm" onClick={() => setIsCreateOpen(true)}>
-          <Plus className="h-3.5 w-3.5" />
-          New ECO
-        </Button>
+        {showCreateButton && (
+          <Button variant="primary" size="sm" onClick={() => setIsCreateOpen(true)}>
+            <Plus className="h-3.5 w-3.5" />
+            New ECO
+          </Button>
+        )}
       </div>
 
       {loading && ecos.length === 0 ? (

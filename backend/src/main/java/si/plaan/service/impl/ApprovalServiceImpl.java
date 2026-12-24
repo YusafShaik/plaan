@@ -114,6 +114,7 @@ public class ApprovalServiceImpl implements ApprovalService {
         ensureCanConfigure(orgId, isPlatformAdmin);
         ApprovalRule rule = ruleRepository.findByIdAndOrganizationId(ruleId, orgId)
                 .orElseThrow(() -> new ResourceNotFoundException("Approval rule not found with id: " + ruleId));
+        requestRepository.clearRuleReference(rule.getId());
         ruleRepository.delete(rule);
     }
 
@@ -155,11 +156,14 @@ public class ApprovalServiceImpl implements ApprovalService {
         currentStep.setActedAt(LocalDateTime.now());
         currentStep.setComments(comments != null && !comments.isBlank() ? comments.trim() : null);
 
-        boolean stageHasMorePending = req.getSteps().stream()
-                .anyMatch(s -> s.getStepOrder() == currentStep.getStepOrder()
-                        && s.getStatus() == ApprovalStepStatus.PENDING);
-        if (stageHasMorePending) {
-            return mapRequest(requestRepository.save(req));
+        // Any one approver in the current step satisfies the step (OR within a step).
+        // Sibling PENDING entries in the same step_order are marked SKIPPED, then we
+        // advance to the next mandatory vertical step.
+        for (ApprovalStep s : req.getSteps()) {
+            if (s.getStepOrder() == currentStep.getStepOrder()
+                    && s.getStatus() == ApprovalStepStatus.PENDING) {
+                s.setStatus(ApprovalStepStatus.SKIPPED);
+            }
         }
 
         int nextStageOrder = req.getSteps().stream()
@@ -415,6 +419,11 @@ public class ApprovalServiceImpl implements ApprovalService {
     }
 
     private ApprovalRequestResponse mapRequest(ApprovalRequest req) {
+        Long orgId = req.getOrganization() != null ? req.getOrganization().getId() : null;
+        List<User> activeUsers = orgId != null
+                ? userRepository.findByOrganizationIdAndActiveTrueOrderByFullNameAsc(orgId)
+                : List.of();
+
         List<ApprovalStepResponse> stepResponses = req.getSteps().stream()
                 .map(s -> new ApprovalStepResponse(
                         s.getId(),
@@ -429,7 +438,8 @@ public class ApprovalServiceImpl implements ApprovalService {
                         s.getActedBy() != null ? s.getActedBy().getId() : null,
                         s.getActedBy() != null ? s.getActedBy().getFullName() : null,
                         s.getActedAt(),
-                        s.getComments()
+                        s.getComments(),
+                        resolveStepApprovers(s, activeUsers)
                 ))
                 .toList();
 
@@ -448,5 +458,39 @@ public class ApprovalServiceImpl implements ApprovalService {
                 req.getCreatedAt(),
                 stepResponses
         );
+    }
+
+    private List<ApprovalStepResponse.ApproverPerson> resolveStepApprovers(
+            ApprovalStep step, List<User> activeUsers) {
+        if (activeUsers == null || activeUsers.isEmpty()) {
+            return List.of();
+        }
+        return activeUsers.stream()
+                .filter(u -> matchesApproverTarget(step, u))
+                .map(u -> new ApprovalStepResponse.ApproverPerson(
+                        u.getId(),
+                        u.getFullName(),
+                        u.getEmail()))
+                .toList();
+    }
+
+    private boolean matchesApproverTarget(ApprovalStep step, User u) {
+        String type = step.getApproverType();
+        if ("USER".equals(type)) {
+            return step.getApproverUserId() != null && step.getApproverUserId().equals(u.getId());
+        }
+        if ("ORG_ROLE".equals(type)) {
+            return step.getApproverOrgRoleId() != null
+                    && u.getOrgRole() != null
+                    && step.getApproverOrgRoleId().equals(u.getOrgRole().getId());
+        }
+        Role targetRole = step.getApproverRole();
+        if (targetRole == null) {
+            return false;
+        }
+        if (targetRole == Role.ROLE_ADMIN) {
+            return u.getRole() == Role.ROLE_ADMIN || u.getRole() == Role.ROLE_ORG_ADMIN;
+        }
+        return u.getRole() == targetRole;
     }
 }

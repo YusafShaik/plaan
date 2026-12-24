@@ -30,6 +30,7 @@ public record IncomingInspectionResponse(
     LocalDate inspectionDate,
     BigDecimal acceptedQuantity,
     BigDecimal rejectedQuantity,
+    BigDecimal rtvReturnedQuantity,
     String remarks,
     Long inspectedById,
     String inspectedByName,

@@ -77,7 +77,7 @@ export function TR({
   return (
     <tr
       className={cn(
-        'transition-colors hover:bg-surface-2/65',
+        'group relative transition-colors hover:z-30 hover:bg-surface-2/65 focus-within:z-30',
         selected && 'bg-primary-soft hover:bg-primary-soft',
         clickable && 'cursor-pointer',
         className
@@ -227,6 +227,145 @@ export function RefLink({
   return <span className={cn('text-ref-link', className)} {...props} />
 }
 
+/**
+ * Mercury floating row action overlay — keeps rows calm at rest (no `•••` menus
+ * or repeated pill buttons), and reveals crisp icon actions on row hover/focus.
+ * Use inside the last `<TD className="relative">` of a `<TR>`.
+ */
+export function RowHoverActions({
+  children,
+  className,
+}: {
+  children: ReactNode
+  className?: string
+}) {
+  return (
+    <div
+      onClick={(e) => e.stopPropagation()}
+      className={cn(
+        'pointer-events-none absolute right-2 top-1.5 bottom-1.5 my-auto max-h-[46px] z-20 translate-x-1 opacity-0',
+        'inline-flex items-stretch gap-1 rounded-[10px] border border-hairline bg-surface-1/95 p-1 shadow-[0_6px_20px_-4px_rgba(15,23,42,0.12),0_2px_6px_-2px_rgba(15,23,42,0.06)] backdrop-blur-sm',
+        'transition-[opacity,transform] duration-150 ease-[cubic-bezier(0.2,0.8,0.2,1)]',
+        'group-hover:pointer-events-auto group-hover:translate-x-0 group-hover:opacity-100',
+        'group-focus-within:pointer-events-auto group-focus-within:translate-x-0 group-focus-within:opacity-100',
+        className
+      )}
+    >
+      {children}
+    </div>
+  )
+}
+
+/**
+ * Mercury trailing inline row actions — placed in a dedicated rightmost `<TD>` column
+ * so crisp icon actions sit cleanly at the end of the row without overlapping cell text.
+ */
+export function RowActions({
+  children,
+  className,
+}: {
+  children: ReactNode
+  className?: string
+}) {
+  return (
+    <div
+      onClick={(e) => e.stopPropagation()}
+      className={cn(
+        'inline-flex items-center justify-end gap-0.5 text-ink-tertiary',
+        className
+      )}
+    >
+      {children}
+    </div>
+  )
+}
+
+/**
+ * Mercury floating white tooltip pill — shared by table row hover actions and Studio controls.
+ * Place inside a `relative group/btn` button (no native `title` attribute).
+ */
+export function ActionTooltip({
+  label,
+  tone = 'default',
+  align = 'right',
+}: {
+  label: string
+  tone?: 'default' | 'destructive'
+  align?: 'center' | 'right'
+}) {
+  const isDestructive = tone === 'destructive'
+  const isCenter = align === 'center'
+  return (
+    <span
+      role="tooltip"
+      className={cn(
+        'pointer-events-none absolute bottom-[calc(100%+9px)] z-50 scale-[0.95] translate-y-1 opacity-0',
+        isCenter
+          ? 'left-1/2 -translate-x-1/2 origin-bottom'
+          : 'right-0 origin-bottom-right',
+        'inline-flex items-center gap-1.5 rounded-[9px] border border-hairline bg-surface-1/98 px-2.5 py-1.5 text-[12px] font-medium leading-none tracking-[-0.005em] whitespace-nowrap backdrop-blur-sm',
+        'shadow-[0_8px_24px_-4px_rgba(15,23,42,0.12),0_2px_6px_-1px_rgba(15,23,42,0.06)]',
+        'transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] will-change-[opacity,transform]',
+        'group-hover/btn:delay-75 group-hover/btn:scale-100 group-hover/btn:translate-y-0 group-hover/btn:opacity-100',
+        'group-focus-visible/btn:delay-0 group-focus-visible/btn:scale-100 group-focus-visible/btn:translate-y-0 group-focus-visible/btn:opacity-100',
+        isDestructive ? 'text-destructive/90' : 'text-ink'
+      )}
+    >
+      {isDestructive && (
+        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-destructive/75" aria-hidden />
+      )}
+      <span>{label}</span>
+      <span
+        aria-hidden
+        className={cn(
+          'absolute -bottom-[4.5px] h-2 w-2 rotate-45 border-r border-b border-hairline bg-surface-1',
+          isCenter ? 'left-1/2 -translate-x-1/2' : 'right-3'
+        )}
+      />
+    </span>
+  )
+}
+
+export function RowActionButton({
+  label,
+  icon,
+  onClick,
+  disabled,
+  tone = 'default',
+}: {
+  label: string
+  icon: ReactNode
+  onClick: () => void
+  disabled?: boolean
+  tone?: 'default' | 'primary' | 'success' | 'destructive'
+}) {
+  const isDestructive = tone === 'destructive'
+  const toneClass =
+    isDestructive
+      ? 'text-ink-muted hover:bg-destructive-soft hover:text-destructive focus-visible:bg-destructive-soft focus-visible:text-destructive'
+      : tone === 'success'
+        ? 'text-ink-muted hover:bg-success-soft hover:text-success focus-visible:bg-success-soft focus-visible:text-success'
+        : tone === 'primary'
+          ? 'text-ink-muted hover:bg-primary-soft hover:text-primary focus-visible:bg-primary-soft focus-visible:text-primary'
+          : 'text-ink-muted hover:bg-surface-2 hover:text-ink focus-visible:bg-surface-2 focus-visible:text-ink'
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      aria-label={label}
+      className={cn(
+        'group/btn relative inline-flex h-full min-h-[34px] min-w-[36px] items-center justify-center rounded-[7px] px-2 transition-colors duration-150 cursor-pointer focus-visible:outline-none disabled:opacity-40 disabled:pointer-events-none [&>svg]:h-[17px] [&>svg]:w-[17px] [&>svg]:stroke-[1.75]',
+        toneClass
+      )}
+    >
+      {icon}
+      <ActionTooltip label={label} tone={isDestructive ? 'destructive' : 'default'} />
+    </button>
+  )
+}
+
 export function TableEmptyState({
   icon,
   title,
@@ -276,6 +415,14 @@ export function TablePagination({
 }) {
   if (totalElements === 0 && totalPages <= 1) return null
   const safeTotalPages = Math.max(1, totalPages)
+  const resolvedLabel =
+    totalElements === 1
+      ? itemLabel.endsWith('ches') || itemLabel.endsWith('shes')
+        ? itemLabel.slice(0, -2)
+        : itemLabel.endsWith('s') && !itemLabel.endsWith('ss')
+          ? itemLabel.slice(0, -1)
+          : itemLabel
+      : itemLabel
   return (
     <div
       className={cn(
@@ -285,7 +432,7 @@ export function TablePagination({
     >
       <div className="flex items-center gap-3">
         <span className="tabular-nums">
-          {totalElements} {itemLabel}
+          {totalElements} {resolvedLabel}
         </span>
         <div className="flex items-center gap-1">
           <button

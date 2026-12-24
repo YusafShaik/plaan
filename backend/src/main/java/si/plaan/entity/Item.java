@@ -109,6 +109,13 @@ public class Item extends BaseEntity {
     @Column(nullable = false)
     private boolean active = true;
 
+    @Column(name = "selling_price", precision = 15, scale = 2)
+    private BigDecimal sellingPrice;
+
+    @Builder.Default
+    @Column(nullable = false, columnDefinition = "boolean default true")
+    private boolean sellable = true;
+
     @jakarta.persistence.Enumerated(jakarta.persistence.EnumType.STRING)
     @Column(name = "approval_state", length = 30)
     @Builder.Default

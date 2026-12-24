@@ -5,7 +5,7 @@ import { Input, Textarea } from '../../components/ui/Input'
 import { Select } from '../../components/ui/Select'
 import { DateField } from '../../components/ui/DateField'
 import { Alert } from '../../components/ui/Alert'
-import { cn } from '../../lib/cn'
+import { Checkbox } from '../../components/ui/Checkbox'
 import { maintenanceService } from '../../services/maintenanceService'
 import type {
   CreateEquipmentPayload,
@@ -18,7 +18,7 @@ import type {
 export interface CreateEquipmentModalProps {
   isOpen: boolean
   onClose: () => void
-  onSuccess: () => void
+  onSuccess: (created?: Equipment) => void
   equipmentToEdit?: Equipment | null
 }
 
@@ -139,7 +139,10 @@ export function CreateEquipmentModal({
           operationalStatus,
           recordStatus,
         }
-        await maintenanceService.createEquipment(payload)
+        const created = await maintenanceService.createEquipment(payload)
+        onSuccess(created)
+        onClose()
+        return
       }
       onSuccess()
       onClose()
@@ -226,33 +229,12 @@ export function CreateEquipmentModal({
           disabled={isLoading || isSubmitting}
         />
 
-        <div>
-          <p className="text-xs font-medium text-ink-subtle mb-2">Record Status</p>
-          <div className="flex items-center gap-2">
-            {([
-              { value: 'ACTIVE', label: 'Active' },
-              { value: 'INACTIVE', label: 'Inactive' },
-            ] as const).map((opt) => {
-              const selected = recordStatus === opt.value
-              return (
-                <button
-                  key={opt.value}
-                  type="button"
-                  disabled={isLoading || isSubmitting}
-                  onClick={() => setRecordStatus(opt.value)}
-                  className={cn(
-                    'px-3.5 py-1.5 text-xs font-semibold rounded-md border transition-colors cursor-pointer disabled:opacity-60',
-                    selected
-                      ? 'bg-surface-3 text-ink border-hairline-strong'
-                      : 'bg-surface-1 text-ink-subtle border-hairline hover:text-ink hover:bg-surface-2'
-                  )}
-                >
-                  {opt.label}
-                </button>
-              )
-            })}
-          </div>
-        </div>
+        <Checkbox
+          label="Active"
+          checked={recordStatus === 'ACTIVE'}
+          onChange={(e) => setRecordStatus(e.target.checked ? 'ACTIVE' : 'INACTIVE')}
+          disabled={isLoading || isSubmitting}
+        />
 
         <ModalFooter>
           <Button type="button" variant="secondary" onClick={onClose} disabled={isSubmitting}>

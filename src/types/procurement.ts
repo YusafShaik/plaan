@@ -120,6 +120,7 @@ export interface GoodsReceipt {
   deliveryNoteNumber?: string
   notes?: string
   status: GoodsReceiptStatus
+  approvalState?: 'NOT_REQUIRED' | 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED'
   itemsCount: number
   items: GoodsReceiptItem[]
   createdAt: string
@@ -215,6 +216,7 @@ export type PurchaseRequisitionStatus =
   | 'RFQ_SENT'
   | 'ORDERED'
   | 'REJECTED'
+  | 'CANCELLED'
 
 export interface PurchaseRequisitionItem {
   id: number

@@ -4,7 +4,7 @@ import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { FilterToolbar } from '../../components/ui/FilterToolbar'
 import { SearchInput } from '../../components/ui/Input'
-import { Panel, PanelError, PanelLoading } from '../../components/ui/Panel'
+import { PanelError, PanelLoading } from '../../components/ui/Panel'
 import { Select } from '../../components/ui/Select'
 import { SummaryStrip } from '../../components/ui/SummaryStrip'
 import { Table, TBody, TD, TH, THead, TR, TableEmptyState } from '../../components/ui/Table'
@@ -261,21 +261,19 @@ export function MrpWorkbenchPage() {
       ) : error ? (
         <PanelError message={error} onRetry={() => void loadInitial()} />
       ) : !activeRun ? (
-        <Panel>
-          <TableEmptyState
-            icon={<Layers className="h-5 w-5" />}
-            title="No MRP runs yet"
-            description="Run MRP to net open Sales Orders, Production Orders, and Safety Stock against inventory and open POs."
-            action={
-              <Button variant="primary" size="sm" onClick={() => void handleRunMrp()}>
-                <Play className="h-3.5 w-3.5" />
-                Run MRP now
-              </Button>
-            }
-          />
-        </Panel>
+        <TableEmptyState
+          icon={<Layers className="h-5 w-5" />}
+          title="No MRP runs yet"
+          description="Run MRP to net open Sales Orders, Production Orders, and Safety Stock against inventory and open POs."
+          action={
+            <Button variant="primary" size="sm" onClick={() => void handleRunMrp()}>
+              <Play className="h-3.5 w-3.5" />
+              Run MRP now
+            </Button>
+          }
+        />
       ) : (
-        <Panel>
+        <div className="overflow-x-auto">
           <Table variant="list" bare>
             <THead>
               <tr>
@@ -438,7 +436,7 @@ export function MrpWorkbenchPage() {
               )}
             </TBody>
           </Table>
-        </Panel>
+        </div>
       )}
     </div>
   )

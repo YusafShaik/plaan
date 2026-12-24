@@ -1,15 +1,26 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Edit, Plus, RefreshCw, Trash2 } from 'lucide-react'
+import { Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { SearchInput } from '../../components/ui/Input'
 import { Badge } from '../../components/ui/Badge'
-import { Table, THead, TBody, TR, TH, TD, TableEmptyState, TablePagination } from '../../components/ui/Table'
+import {
+  Table,
+  THead,
+  TBody,
+  TR,
+  TH,
+  TD,
+  RowActions,
+  RowActionButton,
+  TableEmptyState,
+  TablePagination,
+} from '../../components/ui/Table'
 import { Alert } from '../../components/ui/Alert'
 import { CreatePriceListModal } from './CreatePriceListModal'
+import { PriceListDetailsDrawer } from './PriceListDetailsDrawer'
 import { masterDataService } from '../../services/masterDataService'
 import { confirmAction, toast } from '../../lib/feedback'
-import type { PriceList } from '../../types/masterData'
-import type { PageResponse } from '../../types/masterData'
+import type { PriceList, PageResponse } from '../../types/masterData'
 
 export function PriceListsPage({
   isModalOpen,
@@ -26,6 +37,8 @@ export function PriceListsPage({
   const [error, setError] = useState<string | null>(null)
   const [internalOpen, setInternalOpen] = useState(false)
   const [editTarget, setEditTarget] = useState<PriceList | null>(null)
+  const [selectedPriceList, setSelectedPriceList] = useState<PriceList | null>(null)
+  const [detailRefreshKey, setDetailRefreshKey] = useState(0)
 
   const createOpen = isModalOpen !== undefined ? isModalOpen : internalOpen
   const setCreateOpen = setIsModalOpen || setInternalOpen
@@ -36,6 +49,9 @@ export function PriceListsPage({
       .getPriceLists({ search: search.trim() || undefined, page: p, size: 10 })
       .then((res) => {
         setRows(res.content)
+        setSelectedPriceList((current) =>
+          current ? res.content.find((r) => r.id === current.id) ?? current : null
+        )
         setPageData(res)
         setPage(p)
         setError(null)
@@ -51,6 +67,11 @@ export function PriceListsPage({
     return () => window.clearTimeout(t)
   }, [search]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  const handleOpenEdit = (list: PriceList) => {
+    setEditTarget(list)
+    setCreateOpen(true)
+  }
+
   const handleDelete = async (list: PriceList) => {
     const ok = await confirmAction({
       title: `Delete ${list.code}?`,
@@ -61,6 +82,7 @@ export function PriceListsPage({
     if (!ok) return
     try {
       await masterDataService.deletePriceList(list.id)
+      setSelectedPriceList((current) => (current?.id === list.id ? null : current))
       toast.success('Price list deleted')
       load(page)
     } catch (err: unknown) {
@@ -103,14 +125,14 @@ export function PriceListsPage({
 
       {error && <Alert variant="destructive">{error}</Alert>}
 
-      <Table variant="list" bare>
+      <Table variant="list" bare tableClassName="table-fixed">
         <THead>
           <tr>
-            <TH>Code</TH>
+            <TH className="w-[110px] whitespace-nowrap">Code</TH>
             <TH>Name</TH>
-            <TH className="text-right">Items</TH>
-            <TH>Status</TH>
-            <TH className="w-[96px] text-right" aria-label="Actions" />
+            <TH className="w-[80px] text-right">Items</TH>
+            <TH className="w-[84px] text-right">Status</TH>
+            <TH className="w-[108px] text-right" aria-label="Actions" />
           </tr>
         </THead>
         <TBody>
@@ -134,44 +156,33 @@ export function PriceListsPage({
               <TR
                 key={row.id}
                 clickable
-                onClick={() => {
-                  setEditTarget(row)
-                  setCreateOpen(true)
-                }}
+                className="group"
+                onClick={() => setSelectedPriceList(row)}
               >
-                <TD>
+                <TD className="whitespace-nowrap">
                   <span className="text-ref-link">{row.code}</span>
                 </TD>
-                <TD className="font-medium text-ink">{row.name}</TD>
+                <TD className="font-medium text-ink truncate">{row.name}</TD>
                 <TD className="text-right tabular-nums">{row.itemsCount}</TD>
-                <TD>
+                <TD className="whitespace-nowrap text-right">
                   <Badge variant={row.active ? 'success' : 'neutral'} size="sm">
                     {row.active ? 'Active' : 'Inactive'}
                   </Badge>
                 </TD>
-                <TD className="text-right" onClick={(e) => e.stopPropagation()}>
-                  <div className="inline-flex gap-1">
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => {
-                        setEditTarget(row)
-                        setCreateOpen(true)
-                      }}
-                    >
-                      <Edit className="h-3.5 w-3.5" />
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      className="text-destructive"
+                <TD className="w-[1%] whitespace-nowrap text-right">
+                  <RowActions>
+                    <RowActionButton
+                      label="Edit price list"
+                      icon={<Pencil />}
+                      onClick={() => handleOpenEdit(row)}
+                    />
+                    <RowActionButton
+                      label="Delete price list"
+                      icon={<Trash2 />}
+                      tone="destructive"
                       onClick={() => void handleDelete(row)}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
-                  </div>
+                    />
+                  </RowActions>
                 </TD>
               </TR>
             ))
@@ -189,13 +200,24 @@ export function PriceListsPage({
         />
       )}
 
+      <PriceListDetailsDrawer
+        priceList={selectedPriceList}
+        refreshKey={detailRefreshKey}
+        onClose={() => setSelectedPriceList(null)}
+        onEdit={handleOpenEdit}
+        onDelete={(list) => void handleDelete(list)}
+      />
+
       <CreatePriceListModal
         isOpen={createOpen}
         onClose={() => {
           setCreateOpen(false)
           setEditTarget(null)
         }}
-        onSuccess={() => load(page)}
+        onSuccess={() => {
+          load(page)
+          setDetailRefreshKey((k) => k + 1)
+        }}
         priceListToEdit={editTarget}
       />
     </div>

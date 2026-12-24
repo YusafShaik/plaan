@@ -87,6 +87,7 @@ public class MaintenanceSpareService {
             throw new IllegalArgumentException("Only serial-tracked items accept serial numbers.");
         }
         if ((item.getTrackingMode() == ItemTrackingMode.LOT
+                || item.getTrackingMode() == ItemTrackingMode.LOT_EXPIRY
                 || LotTrackingSupport.isRequired(organizationConfig.getFlowPolicies(orgId))) && lot == null) {
             throw new IllegalArgumentException("Select a lot or batch for this spare.");
         }

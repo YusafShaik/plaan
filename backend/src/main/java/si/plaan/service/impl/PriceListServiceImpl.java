@@ -121,6 +121,7 @@ public class PriceListServiceImpl implements PriceListService {
             list.setActive(request.active());
         }
         list.clearItems();
+        priceListRepository.saveAndFlush(list);
         applyItems(orgId, list, request.items());
         return mapDetail(priceListRepository.save(list));
     }

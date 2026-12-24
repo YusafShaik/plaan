@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { PageHeader } from '../../components/ui/PageHeader'
-import { UnderlineTabs } from '../../components/ui/Tabs'
 import { ContentCanvas } from '../../components/layout/ContentCanvas'
+import { getSidebarSubItem } from '../../components/layout/navConfig'
 import { consumeNavIntent, onNavIntent } from '../../lib/navigate'
 import { useCreateHotkey } from '../../hooks/useWorkspaceHotkeys'
 import { BillOfMaterialsPage } from './BillOfMaterialsPage'
@@ -27,28 +27,30 @@ export type ManufacturingTab =
   | 'scheduler'
   | 'engineering-projects'
 
-const TABS = [
-  { id: 'production-orders', label: 'Production orders' },
-  { id: 'scheduler', label: 'Scheduler' },
-  { id: 'bom', label: 'Bill of materials' },
-  { id: 'eco', label: 'Change orders' },
-  { id: 'routings', label: 'Routings' },
-  { id: 'subcontract', label: 'Subcontract' },
-  { id: 'job-costing', label: 'Job costing' },
-  { id: 'mrp', label: 'MRP planner' },
-  { id: 'engineering-projects', label: 'Engineering projects' },
-]
+const MANUFACTURING_SECTIONS = new Set<ManufacturingTab>([
+  'production-orders',
+  'scheduler',
+  'bom',
+  'eco',
+  'routings',
+  'subcontract',
+  'job-costing',
+  'mrp',
+  'engineering-projects',
+])
 
 const TAB_KEY = 'plaan_tab_manufacturing'
 
 export interface ManufacturingPageProps {
   initialSection?: string | null
   onInitialSectionConsumed?: () => void
+  onActiveSectionChange?: (section: string) => void
 }
 
 export function ManufacturingPage({
   initialSection = null,
   onInitialSectionConsumed,
+  onActiveSectionChange,
 }: ManufacturingPageProps = {}) {
   const [initialIntent] = useState(() => consumeNavIntent('manufacturing'))
   const [navFilter, setNavFilter] = useState<Record<string, string> | undefined>(
@@ -108,6 +110,7 @@ export function ManufacturingPage({
   const [isSubcontractModalOpen, setIsSubcontractModalOpen] = useState(
     () => initialIntent?.action === 'create' && initialIntent?.section === 'subcontract'
   )
+  const [isEcoModalOpen, setIsEcoModalOpen] = useState(false)
 
   useEffect(() => {
     return onNavIntent('manufacturing', (detail) => {
@@ -142,23 +145,15 @@ export function ManufacturingPage({
 
   useEffect(() => {
     sessionStorage.setItem(TAB_KEY, activeTab)
-  }, [activeTab])
+    onActiveSectionChange?.(activeTab)
+  }, [activeTab, onActiveSectionChange])
 
   useEffect(() => {
-    if (
-      initialSection !== 'production-orders' &&
-      initialSection !== 'bom' &&
-      initialSection !== 'routings' &&
-      initialSection !== 'subcontract' &&
-      initialSection !== 'job-costing' &&
-      initialSection !== 'mrp' &&
-      initialSection !== 'scheduler' &&
-      initialSection !== 'engineering-projects'
-    ) {
+    if (!initialSection || !MANUFACTURING_SECTIONS.has(initialSection as ManufacturingTab)) {
       return
     }
     const timer = setTimeout(() => {
-      setActiveTab(initialSection)
+      setActiveTab(initialSection as ManufacturingTab)
       onInitialSectionConsumed?.()
     }, 0)
     return () => clearTimeout(timer)
@@ -168,15 +163,19 @@ export function ManufacturingPage({
     if (activeTab === 'bom') setIsBomModalOpen(true)
     else if (activeTab === 'routings') setIsRoutingModalOpen(true)
     else if (activeTab === 'subcontract') setIsSubcontractModalOpen(true)
-    else if (activeTab !== 'engineering-projects') setIsOrderModalOpen(true)
+    else if (activeTab === 'eco') setIsEcoModalOpen(true)
+    else if (activeTab === 'production-orders') setIsOrderModalOpen(true)
   })
 
+  const meta = getSidebarSubItem('manufacturing', activeTab)
+  const isWide = activeTab === 'scheduler'
+
   return (
-    <ContentCanvas className="space-y-5 pt-1">
-      <header className="space-y-4">
+    <ContentCanvas wide={isWide} className="space-y-6">
+      {activeTab !== 'engineering-projects' && (
         <PageHeader
-          title="Manufacturing"
-          description="Production orders, BOMs, routings, and subcontract jobs."
+          title={meta?.label ?? 'Manufacturing'}
+          description={meta?.description ?? 'Production orders, BOMs, routings, and subcontract jobs.'}
           actions={
             activeTab === 'bom' ? (
               <Button variant="primary" size="sm" onClick={() => setIsBomModalOpen(true)}>
@@ -193,6 +192,11 @@ export function ManufacturingPage({
                 <Plus className="h-3.5 w-3.5" />
                 New subcontract job
               </Button>
+            ) : activeTab === 'eco' ? (
+              <Button variant="primary" size="sm" onClick={() => setIsEcoModalOpen(true)}>
+                <Plus className="h-3.5 w-3.5" />
+                New ECO
+              </Button>
             ) : activeTab === 'production-orders' ? (
               <Button variant="primary" size="sm" onClick={() => setIsOrderModalOpen(true)}>
                 <Plus className="h-3.5 w-3.5" />
@@ -201,12 +205,7 @@ export function ManufacturingPage({
             ) : undefined
           }
         />
-        <UnderlineTabs
-          items={TABS}
-          value={activeTab}
-          onChange={(id) => setActiveTab(id as ManufacturingTab)}
-        />
-      </header>
+      )}
 
       <div>
         {activeTab === 'production-orders' && (
@@ -236,7 +235,13 @@ export function ManufacturingPage({
           />
         )}
         {activeTab === 'job-costing' && <JobCostingReportPage />}
-        {activeTab === 'eco' && <EngineeringChangeOrdersPage />}
+        {activeTab === 'eco' && (
+          <EngineeringChangeOrdersPage
+            isModalOpen={isEcoModalOpen}
+            setIsModalOpen={setIsEcoModalOpen}
+            showCreateButton={false}
+          />
+        )}
         {activeTab === 'mrp' && <MrpWorkbenchPage />}
         {activeTab === 'scheduler' && <SchedulingGanttPage />}
         {activeTab === 'engineering-projects' && <EngineeringProjectsPage />}

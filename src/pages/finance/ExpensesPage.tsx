@@ -1,13 +1,9 @@
 import { useState, useEffect, useCallback } from 'react'
 import {
   CheckCircle2,
-  Edit,
-  Eye,
-  MoreHorizontal,
   Receipt,
   RefreshCw,
   RotateCcw,
-  Trash2,
 } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { SearchInput } from '../../components/ui/Input'
@@ -21,6 +17,8 @@ import {
   TR,
   TH,
   TD,
+  RowActions,
+  RowActionButton,
   TableEmptyState,
   TablePagination,
 } from '../../components/ui/Table'
@@ -31,7 +29,7 @@ import { ManageExpenseCategoriesModal } from './ManageExpenseCategoriesModal'
 import { financeService } from '../../services/financeService'
 import { useAuth } from '../../hooks/useAuth'
 import { formatMoney, formatShortDate } from '../../lib/format'
-import { confirmAction, toast } from '../../lib/feedback'
+import { toast } from '../../lib/feedback'
 import { PAYMENT_METHOD_LABELS, POST_STATUS_FILTERS } from './financeHelpers'
 import type {
   Expense,
@@ -80,7 +78,6 @@ export function ExpensesPage({
   const [toDate, setToDate] = useState(defaults.to)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [openMenuId, setOpenMenuId] = useState<number | null>(null)
   const [processingId, setProcessingId] = useState<number | null>(null)
 
   const [internalCreateOpen, setInternalCreateOpen] = useState(false)
@@ -145,20 +142,12 @@ export function ExpensesPage({
     return () => clearTimeout(timer)
   }, [loadExpenses, loadOverview])
 
-  useEffect(() => {
-    if (openMenuId === null) return
-    const handleOutside = () => setOpenMenuId(null)
-    window.addEventListener('click', handleOutside)
-    return () => window.removeEventListener('click', handleOutside)
-  }, [openMenuId])
-
   const handleRefresh = () => {
     loadExpenses(currentPage)
     loadOverview()
   }
 
   const handlePost = async (expense: Expense) => {
-    setOpenMenuId(null)
     setProcessingId(expense.id)
     try {
       await financeService.postExpense(expense.id)
@@ -171,29 +160,7 @@ export function ExpensesPage({
     }
   }
 
-  const handleDelete = async (expense: Expense) => {
-    setOpenMenuId(null)
-    const ok = await confirmAction({
-      title: `Delete draft expense ${expense.expenseNumber}?`,
-      description: 'This draft expense will be permanently deleted.',
-      confirmLabel: 'Delete draft',
-      variant: 'destructive',
-    })
-    if (!ok) return
-    setProcessingId(expense.id)
-    try {
-      await financeService.deleteExpense(expense.id)
-      toast.success(`Draft expense ${expense.expenseNumber} deleted`)
-      handleRefresh()
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Failed to delete expense.')
-    } finally {
-      setProcessingId(null)
-    }
-  }
-
   const handleOpenDetails = (expense: Expense) => {
-    setOpenMenuId(null)
     setSelectedExpense(expense)
     setIsDetailsOpen(true)
   }
@@ -324,16 +291,16 @@ export function ExpensesPage({
         ]}
       />
 
-      <Table variant="list" bare className="overflow-visible">
+      <Table variant="list" bare>
         <THead>
           <tr>
             <TH className="w-[13%]">Reference</TH>
-            <TH className="w-[29%]">Category &amp; description</TH>
-            <TH className="w-[10%]">Date</TH>
-            <TH className="w-[12%]">Method</TH>
-            <TH className="w-[12%] text-right">Amount</TH>
-            <TH className="w-[10%]">Status</TH>
-            <TH className="w-[12%] text-right" aria-label="Actions" />
+            <TH className="w-[33%]">Category &amp; description</TH>
+            <TH className="w-[12%]">Date</TH>
+            <TH className="w-[14%]">Method</TH>
+            <TH className="w-[14%] text-right">Amount</TH>
+            <TH className="w-[14%] text-right">Status</TH>
+            <TH className="w-[1%] text-right" aria-label="Actions" />
           </tr>
         </THead>
         <TBody>
@@ -395,96 +362,26 @@ export function ExpensesPage({
                     <TD className="text-right tabular-nums font-medium text-ink">
                       {formatMoney(expense.amount, currency, 2)}
                     </TD>
-                    <TD>
+                    <TD className="whitespace-nowrap text-right">
                       {isPosted ? (
                         <Badge variant="success" size="sm">Posted</Badge>
                       ) : (
                         <Badge variant="neutral" size="sm">Draft</Badge>
                       )}
                     </TD>
-                    <TD className="px-3 text-right">
-                      <div
-                        className="relative inline-flex items-center justify-end gap-1.5"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        {!isPosted ? (
-                          <Button
-                            type="button"
-                            variant="secondary"
-                            size="sm"
+
+                    <TD className="w-[1%] whitespace-nowrap text-right">
+                      <RowActions>
+                        {!isPosted && (
+                          <RowActionButton
+                            label="Post expense"
+                            icon={<CheckCircle2 />}
+                            tone="primary"
                             disabled={isBusy}
                             onClick={() => void handlePost(expense)}
-                          >
-                            {isBusy ? '...' : 'Post'}
-                          </Button>
-                        ) : (
-                          <Button
-                            type="button"
-                            variant="secondary"
-                            size="sm"
-                            onClick={() => handleOpenDetails(expense)}
-                          >
-                            View
-                          </Button>
+                          />
                         )}
-
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setOpenMenuId(openMenuId === expense.id ? null : expense.id)
-                          }
-                          aria-label="Expense actions"
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-transparent text-ink-subtle hover:border-hairline hover:bg-surface-2 hover:text-ink transition-colors cursor-pointer"
-                        >
-                          <MoreHorizontal className="h-4 w-4" />
-                        </button>
-
-                        {openMenuId === expense.id && (
-                          <div className="absolute right-0 top-9 z-40 w-44 rounded-lg border border-hairline-strong bg-surface-4 shadow-panel py-1 text-left">
-                            <button
-                              type="button"
-                              onClick={() => handleOpenDetails(expense)}
-                              className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer"
-                            >
-                              <Eye className="h-3.5 w-3.5 text-ink-subtle" />
-                              View details
-                            </button>
-
-                            {!isPosted && (
-                              <>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setOpenMenuId(null)
-                                    setExpenseToEdit(expense)
-                                    setIsCreateOpen(true)
-                                  }}
-                                  className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer"
-                                >
-                                  <Edit className="h-3.5 w-3.5 text-ink-subtle" />
-                                  Edit draft
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => void handlePost(expense)}
-                                  className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer"
-                                >
-                                  <CheckCircle2 className="h-3.5 w-3.5 text-ink-subtle" />
-                                  Post expense
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => void handleDelete(expense)}
-                                  className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-destructive hover:bg-destructive-soft cursor-pointer"
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                  Delete draft
-                                </button>
-                              </>
-                            )}
-                          </div>
-                        )}
-                      </div>
+                      </RowActions>
                     </TD>
                   </TR>
                 )

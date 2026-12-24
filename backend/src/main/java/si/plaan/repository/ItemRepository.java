@@ -12,6 +12,12 @@ public interface ItemRepository extends JpaRepository<Item, Long>, JpaSpecificat
 
     Optional<Item> findByIdAndOrganizationId(Long id, Long organizationId);
 
+    Optional<Item> findFirstByOrganizationIdAndBarcodeIgnoreCase(Long organizationId, String barcode);
+
+    Optional<Item> findFirstByOrganizationIdAndItemCodeIgnoreCase(Long organizationId, String itemCode);
+
+    java.util.List<Item> findTop20ByOrganizationIdAndItemCodeIgnoreCaseEndingWithOrderByIdAsc(Long organizationId, String suffix);
+
     boolean existsByOrganizationIdAndItemCodeIgnoreCase(Long organizationId, String itemCode);
 
     long countByOrganizationId(Long organizationId);

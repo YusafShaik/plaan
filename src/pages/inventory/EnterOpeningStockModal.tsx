@@ -7,9 +7,9 @@ import { DateField } from '../../components/ui/DateField'
 import { Input, Textarea } from '../../components/ui/Input'
 import { Modal, ModalHeader } from '../../components/ui/Modal'
 import { Select } from '../../components/ui/Select'
+import { resolveItemLotPolicy } from '../../components/ui/SerialNumbersInput'
 import { fieldLabel } from '../../components/ui/fieldStyles'
 import { Table, THead, TBody, TR, TH, TD } from '../../components/ui/Table'
-import { useAuth } from '../../hooks/useAuth'
 import { confirmAction, toast } from '../../lib/feedback'
 import { formatShortDate } from '../../lib/format'
 import { inventoryService } from '../../services/inventoryService'
@@ -49,10 +49,6 @@ export function EnterOpeningStockModal({
   onClose,
   onSuccess,
 }: EnterOpeningStockModalProps) {
-  const { orgConfig } = useAuth()
-  const lotMode = orgConfig?.flowPolicies?.lotTracking ?? 'NONE'
-  const lotEnabled = lotMode !== 'NONE'
-  const lotRequired = lotMode === 'REQUIRED'
   const [viewMode, setViewMode] = useState<'form' | 'history'>('form')
 
   const [openingStockNumber, setOpeningStockNumber] = useState('OS-...')
@@ -181,9 +177,13 @@ export function EnterOpeningStockModal({
         const itemObj = items.find((i) => i.id === r.itemId)
         return `Quantity for ${itemObj?.name || 'item'} must be greater than zero.`
       }
-      if (lotRequired && (!r.lotCode.trim() || !r.expiryDate)) {
-        const itemObj = items.find((i) => i.id === r.itemId)
-        return `Lot / batch and expiry are required for ${itemObj?.name || 'item'}.`
+      const itemObj = items.find((i) => i.id === r.itemId)
+      const itemPolicy = resolveItemLotPolicy(itemObj?.trackingMode)
+      if (itemPolicy.requireLot && !r.lotCode.trim()) {
+        return `Lot / batch is required for ${itemObj?.name || 'item'}.`
+      }
+      if (itemPolicy.requireExpiry && !r.expiryDate) {
+        return `Expiry date is required for ${itemObj?.name || 'item'}.`
       }
     }
     return null
@@ -441,30 +441,39 @@ export function EnterOpeningStockModal({
                           )}
                         </div>
 
-                        {lotEnabled && (
-                          <div className="grid grid-cols-2 gap-2">
-                            <Input
-                              dense
-                              type="text"
-                              placeholder={`Lot / batch${lotRequired ? ' *' : ''}`}
-                              value={row.lotCode}
-                              onChange={(e) =>
-                                handleLotChange(row.id, 'lotCode', e.target.value)
-                              }
-                              disabled={isSubmitting}
-                            />
-                            <Input
-                              dense
-                              type="date"
-                              value={row.expiryDate}
-                              onChange={(e) =>
-                                handleLotChange(row.id, 'expiryDate', e.target.value)
-                              }
-                              disabled={isSubmitting}
-                              aria-label="Expiry date"
-                            />
-                          </div>
-                        )}
+                        {(() => {
+                          const rowItem = items.find((i) => i.id === row.itemId)
+                          const itemPolicy = resolveItemLotPolicy(rowItem?.trackingMode)
+                          if (!itemPolicy.showLot && !itemPolicy.showExpiry) return null
+                          return (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-end">
+                              {itemPolicy.showLot && (
+                                <Input
+                                  dense
+                                  type="text"
+                                  label={itemPolicy.requireLot ? 'Lot / batch *' : 'Lot / batch (optional)'}
+                                  placeholder="LOT-…"
+                                  value={row.lotCode}
+                                  onChange={(e) =>
+                                    handleLotChange(row.id, 'lotCode', e.target.value)
+                                  }
+                                  disabled={isSubmitting}
+                                />
+                              )}
+                              {itemPolicy.showExpiry && (
+                                <DateField
+                                  dense
+                                  label={itemPolicy.requireExpiry ? 'Expiry *' : 'Expiry (optional)'}
+                                  value={row.expiryDate}
+                                  onChange={(e) =>
+                                    handleLotChange(row.id, 'expiryDate', e.target.value)
+                                  }
+                                  disabled={isSubmitting}
+                                />
+                              )}
+                            </div>
+                          )
+                        })()}
                       </div>
                     )
                   })}

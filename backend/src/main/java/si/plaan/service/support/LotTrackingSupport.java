@@ -1,5 +1,6 @@
 package si.plaan.service.support;
 
+import si.plaan.entity.ItemTrackingMode;
 import si.plaan.entity.OrganizationConfig;
 
 import java.time.LocalDate;
@@ -31,6 +32,45 @@ public final class LotTrackingSupport {
         return lotCode.trim().toUpperCase(Locale.ROOT);
     }
 
+    public static void requireForItem(
+            ItemTrackingMode itemMode,
+            OrganizationConfig.FlowPolicies policies,
+            String lotCode,
+            LocalDate expiryDate,
+            String contextLabel) {
+        if (itemMode == null) {
+            requireLotIfNeeded(policies, lotCode, expiryDate, contextLabel);
+            return;
+        }
+        switch (itemMode) {
+            case LOT -> {
+                if (normalizeLotCode(lotCode) == null) {
+                    throw new IllegalArgumentException(
+                            "Lot / batch code is required for " + contextLabel + ".");
+                }
+            }
+            case EXPIRY -> {
+                if (expiryDate == null) {
+                    throw new IllegalArgumentException(
+                            "Expiry date is required for " + contextLabel + ".");
+                }
+            }
+            case LOT_EXPIRY -> {
+                if (normalizeLotCode(lotCode) == null) {
+                    throw new IllegalArgumentException(
+                            "Lot / batch code is required for " + contextLabel + ".");
+                }
+                if (expiryDate == null) {
+                    throw new IllegalArgumentException(
+                            "Expiry date is required for " + contextLabel + ".");
+                }
+            }
+            case NONE, OPTIONAL, SERIAL -> {
+                // No mandatory lot/expiry requirement
+            }
+        }
+    }
+
     public static void requireLotIfNeeded(
             OrganizationConfig.FlowPolicies policies,
             String lotCode,
@@ -42,10 +82,6 @@ public final class LotTrackingSupport {
         if (normalizeLotCode(lotCode) == null) {
             throw new IllegalArgumentException(
                     "Lot / batch code is required for " + contextLabel + " (lot tracking is REQUIRED).");
-        }
-        if (expiryDate == null) {
-            throw new IllegalArgumentException(
-                    "Expiry date is required for " + contextLabel + " (lot tracking is REQUIRED).");
         }
     }
 }

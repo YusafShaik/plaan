@@ -307,7 +307,8 @@ public class OpeningStockServiceImpl implements OpeningStockService {
             }
 
             String lotCode = si.plaan.service.support.LotTrackingSupport.normalizeLotCode(itemReq.getLotCode());
-            si.plaan.service.support.LotTrackingSupport.requireLotIfNeeded(
+            si.plaan.service.support.LotTrackingSupport.requireForItem(
+                    item.getTrackingMode(),
                     organizationConfigService.getFlowPolicies(orgId),
                     lotCode,
                     itemReq.getExpiryDate(),

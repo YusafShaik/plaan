@@ -7,6 +7,8 @@ import { DateField } from '../../components/ui/DateField'
 import { Alert } from '../../components/ui/Alert'
 import { cn } from '../../lib/cn'
 import { maintenanceService } from '../../services/maintenanceService'
+import { orgConfigService } from '../../services/orgConfigService'
+import type { OrgUser } from '../../types/config'
 import type {
   CreateMaintenanceWorkOrderPayload,
   Equipment,
@@ -51,7 +53,9 @@ export function CreateMaintenanceWorkOrderModal({
   const [equipmentId, setEquipmentId] = useState<number | ''>('')
   const [planId, setPlanId] = useState<number | ''>('')
   const [priority, setPriority] = useState<MaintenanceWorkOrderPriority>('MEDIUM')
+  const [assigneeType, setAssigneeType] = useState<'EMPLOYEE' | 'EXTERNAL'>('EMPLOYEE')
   const [assignedTo, setAssignedTo] = useState('')
+  const [employeeOptions, setEmployeeOptions] = useState<OrgUser[]>([])
   const [breakdownDate, setBreakdownDate] = useState('')
   const [breakdownTime, setBreakdownTime] = useState('10:00')
   const [problemDescription, setProblemDescription] = useState('')
@@ -73,6 +77,7 @@ export function CreateMaintenanceWorkOrderModal({
       setMaintenanceType(defaultPlan ? 'PREVENTIVE' : defaultType)
       setWorkOrderDate(todayIso())
       setPriority('MEDIUM')
+      setAssigneeType('EMPLOYEE')
       setAssignedTo('')
       setBreakdownDate(todayIso())
       setBreakdownTime('10:00')
@@ -84,13 +89,15 @@ export function CreateMaintenanceWorkOrderModal({
       const loadEquipment = maintenanceService.getEquipment({ recordStatus: 'ACTIVE', size: 200 })
       const loadPlans = maintenanceService.getMaintenancePlans({ status: 'ACTIVE', size: 200 })
       const loadNext = maintenanceService.getNextWorkOrderNumber()
+      const loadUsers = orgConfigService.getOrgUsers().catch(() => [] as OrgUser[])
 
-      Promise.all([loadEquipment, loadPlans, loadNext])
-        .then(([equipPage, planPage, next]) => {
+      Promise.all([loadEquipment, loadPlans, loadNext, loadUsers])
+        .then(([equipPage, planPage, next, users]) => {
           if (!mounted) return
           setEquipmentOptions(equipPage.content)
           setPlanOptions(planPage.content)
           setWorkOrderNumber(next.nextCode)
+          setEmployeeOptions(users.filter((u) => u.active))
           if (defaultPlan) {
             setPlanId(defaultPlan.id)
             setEquipmentId(defaultPlan.equipmentId)
@@ -275,12 +282,58 @@ export function CreateMaintenanceWorkOrderModal({
               { value: 'HIGH', label: 'High' },
             ]}
           />
-          <Input
-            label="Assigned To"
-            value={assignedTo}
-            onChange={(e) => setAssignedTo(e.target.value)}
-            disabled={isLoading || isSubmitting}
-          />
+          <div>
+            <div className="flex items-center justify-between mb-1.5">
+              <span className="text-[12.5px] font-medium text-ink-subtle">Assigned To</span>
+              <div className="flex items-center gap-1">
+                {([
+                  { value: 'EMPLOYEE', label: 'Employee' },
+                  { value: 'EXTERNAL', label: 'Outside' },
+                ] as const).map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    disabled={isLoading || isSubmitting}
+                    onClick={() => {
+                      if (assigneeType !== opt.value) {
+                        setAssigneeType(opt.value)
+                        setAssignedTo('')
+                      }
+                    }}
+                    className={cn(
+                      'px-2 py-0.5 text-[11px] font-medium rounded border transition-colors cursor-pointer disabled:opacity-60',
+                      assigneeType === opt.value
+                        ? 'bg-surface-3 text-ink border-hairline-strong'
+                        : 'bg-surface-1 text-ink-subtle border-hairline hover:text-ink'
+                    )}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {assigneeType === 'EMPLOYEE' ? (
+              <Select
+                searchable
+                value={assignedTo}
+                onChange={setAssignedTo}
+                disabled={isLoading || isSubmitting}
+                placeholder="Select employee..."
+                options={employeeOptions.map((u) => ({
+                  value: u.fullName,
+                  label: u.fullName,
+                  meta: u.orgRoleName || u.role,
+                }))}
+              />
+            ) : (
+              <Input
+                placeholder="External technician or vendor"
+                value={assignedTo}
+                onChange={(e) => setAssignedTo(e.target.value)}
+                disabled={isLoading || isSubmitting}
+              />
+            )}
+          </div>
         </div>
 
         {maintenanceType === 'BREAKDOWN' && (

@@ -113,9 +113,7 @@ public class CustomerServiceImpl implements CustomerService {
             throw new AccessDeniedException("Organization context required");
         }
 
-        if (request.name() == null || request.name().trim().isBlank()) {
-            throw new IllegalArgumentException("Customer name is required");
-        }
+        validateRequiredFields(request.name(), request.phone());
 
         String finalCode;
         if (request.customerCode() != null && !request.customerCode().trim().isBlank()) {
@@ -168,9 +166,7 @@ public class CustomerServiceImpl implements CustomerService {
             throw new AccessDeniedException("Organization context required");
         }
 
-        if (request.name() == null || request.name().trim().isBlank()) {
-            throw new IllegalArgumentException("Customer name is required");
-        }
+        validateRequiredFields(request.name(), request.phone());
 
         Customer customer = customerRepository.findByIdAndOrganizationId(id, orgId)
                 .orElseThrow(() -> new ResourceNotFoundException("Customer not found with id: " + id));
@@ -248,6 +244,15 @@ public class CustomerServiceImpl implements CustomerService {
 
         customerRepository.delete(customer);
         log.info("Customer deleted: id={}, code={}, orgId={}", customer.getId(), customer.getCustomerCode(), orgId);
+    }
+
+    private void validateRequiredFields(String name, String phone) {
+        if (name == null || name.trim().isBlank()) {
+            throw new IllegalArgumentException("Customer name is required");
+        }
+        if (phone == null || phone.trim().isBlank()) {
+            throw new IllegalArgumentException("Mobile number is required");
+        }
     }
 
     private void validateEmail(String email) {

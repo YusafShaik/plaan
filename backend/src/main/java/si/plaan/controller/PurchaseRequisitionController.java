@@ -46,6 +46,16 @@ public class PurchaseRequisitionController {
                 requisitionService.create(userDetails.getOrganizationId(), request, userDetails.getUsername())));
     }
 
+    @PutMapping("/{id}")
+    public ResponseEntity<ApiResponse<PurchaseRequisitionResponse>> update(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @PathVariable Long id,
+            @Valid @RequestBody CreatePurchaseRequisitionRequest request) {
+        return ResponseEntity.ok(ApiResponse.success(
+                "Purchase requisition updated",
+                requisitionService.update(userDetails.getOrganizationId(), id, request)));
+    }
+
     @PostMapping("/{id}/submit")
     public ResponseEntity<ApiResponse<PurchaseRequisitionResponse>> submit(
             @AuthenticationPrincipal CustomUserDetails userDetails,
@@ -62,5 +72,14 @@ public class PurchaseRequisitionController {
         return ResponseEntity.ok(ApiResponse.success(
                 "Purchase requisition rejected",
                 requisitionService.rejectDirect(userDetails.getOrganizationId(), id)));
+    }
+
+    @PostMapping("/{id}/cancel")
+    public ResponseEntity<ApiResponse<PurchaseRequisitionResponse>> cancel(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @PathVariable Long id) {
+        return ResponseEntity.ok(ApiResponse.success(
+                "Purchase requisition cancelled",
+                requisitionService.cancel(userDetails.getOrganizationId(), id)));
     }
 }

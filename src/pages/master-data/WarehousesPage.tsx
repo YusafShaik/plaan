@@ -1,10 +1,11 @@
-import { useEffect, useState, useCallback, useRef } from 'react'
+import { useEffect, useState, useCallback } from 'react'
 import {
+  Archive,
+  ArchiveRestore,
   Download,
   Layers,
-  MoreHorizontal,
+  Pencil,
   Plus,
-  Power,
   RotateCcw,
   Warehouse as WarehouseIcon,
 } from 'lucide-react'
@@ -21,10 +22,13 @@ import {
   TR,
   TH,
   TD,
+  RowActions,
+  RowActionButton,
   TableEmptyState,
   TablePagination,
 } from '../../components/ui/Table'
 import { CreateWarehouseModal } from './CreateWarehouseModal'
+import { WarehouseDetailsDrawer } from './WarehouseDetailsDrawer'
 import { WarehouseBinsModal } from './WarehouseBinsModal'
 import { masterDataService } from '../../services/masterDataService'
 import { downloadCsv, fetchAllForExport } from '../../lib/export'
@@ -56,26 +60,14 @@ export function WarehousesPage({
   const [search, setSearch] = useState('')
   const [selectedStatusFilter, setSelectedStatusFilter] = useState<string>('all')
   const [internalModalOpen, setInternalModalOpen] = useState(false)
+  const [warehouseToEdit, setWarehouseToEdit] = useState<Warehouse | null>(null)
+  const [selectedWarehouse, setSelectedWarehouse] = useState<Warehouse | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [activeMenuId, setActiveMenuId] = useState<number | null>(null)
   const [binsWarehouse, setBinsWarehouse] = useState<Warehouse | null>(null)
 
   const isModalOpen = controlledModalOpen !== undefined ? controlledModalOpen : internalModalOpen
   const setIsModalOpen = setControlledModalOpen || setInternalModalOpen
-
-  const actionMenuRef = useRef<HTMLDivElement>(null)
-
-  // Close menus on outside click
-  useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (actionMenuRef.current && !actionMenuRef.current.contains(event.target as Node)) {
-        setActiveMenuId(null)
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside)
-    return () => document.removeEventListener('mousedown', handleClickOutside)
-  }, [])
 
   const loadSummary = useCallback(() => {
     masterDataService
@@ -128,21 +120,38 @@ export function WarehousesPage({
     return () => clearTimeout(timer)
   }, [loadWarehouses])
 
-  const handleCreateWarehouse = async (payload: CreateWarehousePayload) => {
+  const handleSubmitWarehouse = async (payload: CreateWarehousePayload) => {
+    if (warehouseToEdit) {
+      const updated = await masterDataService.updateWarehouse(warehouseToEdit.id, payload)
+      setWarehouses((prev) => prev.map((w) => (w.id === updated.id ? updated : w)))
+      setSelectedWarehouse((current) => (current?.id === updated.id ? updated : current))
+      toast.success(`Updated ${updated.warehouseCode}`)
+      loadSummary()
+      return
+    }
     await masterDataService.createWarehouse(payload)
     loadSummary()
     loadWarehouses(0)
+  }
+
+  const handleOpenAdd = () => {
+    setWarehouseToEdit(null)
+    setIsModalOpen(true)
+  }
+
+  const handleOpenEdit = (warehouse: Warehouse) => {
+    setWarehouseToEdit(warehouse)
+    setIsModalOpen(true)
   }
 
   const handleToggleStatus = async (warehouse: Warehouse) => {
     try {
       const updated = await masterDataService.toggleWarehouseStatus(warehouse.id)
       setWarehouses((prev) => prev.map((w) => (w.id === warehouse.id ? updated : w)))
+      setSelectedWarehouse((current) => (current?.id === updated.id ? updated : current))
       loadSummary()
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'Failed to update warehouse status')
-    } finally {
-      setActiveMenuId(null)
     }
   }
 
@@ -200,7 +209,7 @@ export function WarehousesPage({
           title="Warehouses"
           description="Manage storage facilities, depots, and inventory locations."
           actions={
-            <Button variant="primary" size="sm" onClick={() => setIsModalOpen(true)}>
+            <Button variant="primary" size="sm" onClick={handleOpenAdd}>
               <Plus className="h-3.5 w-3.5" />
               Add warehouse
             </Button>
@@ -303,7 +312,7 @@ export function WarehousesPage({
                   Reset filters
                 </Button>
               ) : (
-                <Button variant="primary" size="sm" onClick={() => setIsModalOpen(true)}>
+                <Button variant="primary" size="sm" onClick={handleOpenAdd}>
                   <Plus className="h-3.5 w-3.5" />
                   Add warehouse
                 </Button>
@@ -315,12 +324,12 @@ export function WarehousesPage({
             <Table variant="list" bare tableClassName="table-fixed">
               <THead>
                 <tr>
-                  <TH className="w-[15%]">Code</TH>
-                  <TH className="w-[23%]">Warehouse name</TH>
-                  <TH className="w-[25%]">Address / Location</TH>
-                  <TH className="w-[21%]">Description</TH>
-                  <TH className="w-[10%]">Status</TH>
-                  <TH className="w-[6%] text-right" aria-label="Actions" />
+                  <TH className="w-[92px] whitespace-nowrap">Code</TH>
+                  <TH>Warehouse name</TH>
+                  <TH>Address / Location</TH>
+                  <TH>Description</TH>
+                  <TH className="w-[84px] text-right">Status</TH>
+                  <TH className="w-[144px] text-right" aria-label="Actions" />
                 </tr>
               </THead>
               <TBody>
@@ -329,9 +338,10 @@ export function WarehousesPage({
                     key={w.id}
                     clickable
                     className="group"
+                    onClick={() => setSelectedWarehouse(w)}
                   >
-                    <TD className="text-ref text-ink">
-                      {w.warehouseCode}
+                    <TD className="whitespace-nowrap">
+                      <span className="text-ref-link">{w.warehouseCode}</span>
                     </TD>
 
                     <TD className="font-medium text-ink truncate">
@@ -346,48 +356,31 @@ export function WarehousesPage({
                       {w.description || '—'}
                     </TD>
 
-                    <TD>
+                    <TD className="whitespace-nowrap text-right">
                       <Badge variant={w.active ? 'success' : 'neutral'} size="sm">
                         {w.active ? 'Active' : 'Inactive'}
                       </Badge>
                     </TD>
 
-                    <TD className="text-right relative">
-                      <button
-                        type="button"
-                        onClick={() => setActiveMenuId(activeMenuId === w.id ? null : w.id)}
-                        className="p-1.5 rounded-md text-ink-subtle hover:text-ink hover:bg-surface-2 cursor-pointer transition-colors"
-                        title="Actions"
-                      >
-                        <MoreHorizontal className="h-4 w-4" />
-                      </button>
-
-                      {activeMenuId === w.id && (
-                        <div
-                          ref={actionMenuRef}
-                          className="absolute right-4 top-10 z-50 w-44 rounded-lg border border-hairline-strong bg-surface-4 p-1 shadow-panel animate-in fade-in-50 zoom-in-95 duration-100 text-left"
-                        >
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setActiveMenuId(null)
-                              setBinsWarehouse(w)
-                            }}
-                            className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-xs text-ink hover:bg-surface-2 cursor-pointer transition-colors"
-                          >
-                            <Layers className="h-3.5 w-3.5 text-ink-subtle" />
-                            <span>Manage bins</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleToggleStatus(w)}
-                            className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-xs text-ink hover:bg-surface-2 cursor-pointer transition-colors"
-                          >
-                            <Power className="h-3.5 w-3.5 text-ink-subtle" />
-                            <span>Mark as {w.active ? 'Inactive' : 'Active'}</span>
-                          </button>
-                        </div>
-                      )}
+                    <TD className="w-[1%] whitespace-nowrap text-right">
+                      <RowActions>
+                        <RowActionButton
+                          label="Edit warehouse"
+                          icon={<Pencil />}
+                          onClick={() => handleOpenEdit(w)}
+                        />
+                        <RowActionButton
+                          label="Manage bins"
+                          icon={<Layers />}
+                          onClick={() => setBinsWarehouse(w)}
+                        />
+                        <RowActionButton
+                          label={w.active ? 'Deactivate warehouse' : 'Activate warehouse'}
+                          icon={w.active ? <Archive /> : <ArchiveRestore />}
+                          tone={w.active ? 'destructive' : 'success'}
+                          onClick={() => handleToggleStatus(w)}
+                        />
+                      </RowActions>
                     </TD>
                   </TR>
                 ))}
@@ -413,11 +406,22 @@ export function WarehousesPage({
         )}
       </div>
 
-      {/* Modal Dialog */}
+      <WarehouseDetailsDrawer
+        warehouse={selectedWarehouse}
+        onClose={() => setSelectedWarehouse(null)}
+        onEdit={handleOpenEdit}
+        onManageBins={(w) => setBinsWarehouse(w)}
+        onToggleStatus={handleToggleStatus}
+      />
+
       <CreateWarehouseModal
         isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        onSubmit={handleCreateWarehouse}
+        onClose={() => {
+          setIsModalOpen(false)
+          setWarehouseToEdit(null)
+        }}
+        onSubmit={handleSubmitWarehouse}
+        warehouseToEdit={warehouseToEdit}
       />
       <WarehouseBinsModal
         isOpen={Boolean(binsWarehouse)}

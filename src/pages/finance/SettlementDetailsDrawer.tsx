@@ -1,13 +1,11 @@
 import { useEffect, useState } from 'react'
 import { CheckCircle2, Download, Edit, Trash2 } from 'lucide-react'
 import { Drawer, DrawerCloseButton } from '../../components/ui/Drawer'
-import { DocumentPreviewModal } from '../../components/ui/DocumentPreviewModal'
 import { Button } from '../../components/ui/Button'
 import { Badge } from '../../components/ui/Badge'
 import { Alert } from '../../components/ui/Alert'
 import { RefCode } from '../../components/ui/Table'
 import { useAuth } from '../../hooks/useAuth'
-import { toSettlementPreview } from '../../lib/documentPreviews'
 import { confirmAction, toast } from '../../lib/feedback'
 import { formatMoney, formatShortDate } from '../../lib/format'
 import { PAYMENT_METHOD_LABELS } from './financeHelpers'
@@ -49,7 +47,6 @@ export interface SettlementDetailsDrawerProps {
 export function SettlementDetailsDrawer({
   isOpen,
   record,
-  kind,
   dateLabel,
   invoiceLabel,
   amountLabel,
@@ -66,7 +63,6 @@ export function SettlementDetailsDrawer({
   const { organization } = useAuth()
   const currency = organization?.baseCurrency
   const [isProcessing, setIsProcessing] = useState(false)
-  const [isPreviewOpen, setIsPreviewOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -176,8 +172,8 @@ export function SettlementDetailsDrawer({
                 variant="secondary"
                 size="sm"
                 disabled={isProcessing}
-                title="Preview Document & Download PDF"
-                onClick={() => setIsPreviewOpen(true)}
+                title="Download PDF"
+                onClick={() => void onDownloadPdf(record.id, record.number)}
               >
                 <Download className="h-3.5 w-3.5 text-ink-subtle" />
                 PDF
@@ -238,25 +234,6 @@ export function SettlementDetailsDrawer({
           </div>
         )}
       </div>
-
-      <DocumentPreviewModal
-        isOpen={isPreviewOpen}
-        document={
-          isPreviewOpen && onDownloadPdf && (kind === 'receipt' || kind === 'payment')
-            ? toSettlementPreview({
-                ...record,
-                kind,
-                paymentMethodLabel: record.paymentMethod
-                  ? PAYMENT_METHOD_LABELS[record.paymentMethod]
-                  : '—',
-                orgName: organization?.name || 'Plaan',
-                currency,
-                onDownloadPdf: () => onDownloadPdf(record.id, record.number),
-              })
-            : null
-        }
-        onClose={() => setIsPreviewOpen(false)}
-      />
     </Drawer>
   )
 }

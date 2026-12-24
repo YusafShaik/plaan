@@ -9,13 +9,11 @@ import {
 } from 'lucide-react'
 import { Drawer, DrawerCloseButton } from '../../components/ui/Drawer'
 import { DocumentAttachmentsPanel } from '../../components/ui/DocumentAttachmentsPanel'
-import { DocumentPreviewModal } from '../../components/ui/DocumentPreviewModal'
 import { SummaryStrip } from '../../components/ui/SummaryStrip'
 import { Button } from '../../components/ui/Button'
 import { Badge } from '../../components/ui/Badge'
 import { Table, THead, TBody, TR, TH, TD, RefCode } from '../../components/ui/Table'
 import { financeService } from '../../services/financeService'
-import { toPurchaseInvoicePreview } from '../../lib/documentPreviews'
 import { useAuth } from '../../hooks/useAuth'
 import { formatMoney, formatQuantity, formatShortDate } from '../../lib/format'
 import { confirmAction } from '../../lib/feedback'
@@ -46,7 +44,6 @@ export function PurchaseInvoiceDetailsModal({
   const currency = organization?.baseCurrency
   const orgGstin = orgConfig?.workspaceSettings?.gstin ?? null
   const [isProcessing, setIsProcessing] = useState(false)
-  const [isPreviewOpen, setIsPreviewOpen] = useState(false)
 
   if (!isOpen || !invoice) return null
 
@@ -60,8 +57,8 @@ export function PurchaseInvoiceDetailsModal({
   const canRecordPayment = isPosted && invoice.outstandingAmount > 0
   const gstBreakdown = resolveGstBreakdown(invoice.taxAmount, orgGstin, invoice.supplierTaxId)
 
-  const handleDownloadPdf = () => {
-    setIsPreviewOpen(true)
+  const handleDownloadPdf = async () => {
+    await financeService.downloadPdf(invoice.id, invoice.invoiceNumber)
   }
 
   const handlePost = async () => {
@@ -344,21 +341,6 @@ export function PurchaseInvoiceDetailsModal({
           title="Stored documents"
         />
       </div>
-
-      <DocumentPreviewModal
-        isOpen={isPreviewOpen}
-        document={
-          isPreviewOpen
-            ? toPurchaseInvoicePreview(
-                invoice,
-                organization?.name || 'Plaan',
-                currency,
-                orgGstin
-              )
-            : null
-        }
-        onClose={() => setIsPreviewOpen(false)}
-      />
     </Drawer>
   )
 }

@@ -1,8 +1,5 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import {
-  Ban,
-  Eye,
-  MoreHorizontal,
   PackageCheck,
   Pencil,
   RotateCcw,
@@ -21,6 +18,8 @@ import {
   TR,
   TH,
   TD,
+  RowActions,
+  RowActionButton,
   TableEmptyState,
   TablePagination,
 } from '../../components/ui/Table'
@@ -62,7 +61,6 @@ export function StockAdjustmentsPage({
   const [pageSize, setPageSize] = useState(10)
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<StockAdjustmentStatus | ''>('')
-  const [openMenuId, setOpenMenuId] = useState<number | null>(null)
 
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -74,21 +72,6 @@ export function StockAdjustmentsPage({
   const [editingDraft, setEditingDraft] = useState<StockAdjustment | null>(null)
   const [selectedAdjustment, setSelectedAdjustment] = useState<StockAdjustment | null>(null)
   const [isDetailsModalOpen, setIsDetailsModalOpen] = useState(false)
-
-  const menuContainerRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (
-        menuContainerRef.current &&
-        !menuContainerRef.current.contains(event.target as Node)
-      ) {
-        setOpenMenuId(null)
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside)
-    return () => document.removeEventListener('mousedown', handleClickOutside)
-  }, [])
 
   const loadAdjustments = useCallback(
     (page = 0) => {
@@ -185,7 +168,7 @@ export function StockAdjustmentsPage({
         )}
       </div>
 
-      <div className="w-full" ref={menuContainerRef}>
+      <div className="w-full">
         {isLoading && adjustments.length === 0 ? (
           <PanelLoading message="Loading stock adjustments..." />
         ) : error ? (
@@ -235,13 +218,13 @@ export function StockAdjustmentsPage({
             <Table variant="list" bare>
               <THead>
                 <tr>
-                  <TH className="w-[14%]">Reference</TH>
-                  <TH className="w-[21%]">Warehouse</TH>
-                  <TH className="w-[21%]">Reason</TH>
-                  <TH className="w-[12%]">Date</TH>
+                  <TH className="w-[15%]">Reference</TH>
+                  <TH className="w-[23%]">Warehouse</TH>
+                  <TH className="w-[23%]">Reason</TH>
+                  <TH className="w-[13%]">Date</TH>
                   <TH className="w-[11%] text-right">Items</TH>
-                  <TH className="w-[11%] pl-6">Status</TH>
-                  <TH className="w-[10%] text-right" aria-label="Actions" />
+                  <TH className="w-[15%] text-right">Status</TH>
+                  <TH className="w-[1%] text-right" aria-label="Actions" />
                 </tr>
               </THead>
               <TBody>
@@ -279,7 +262,6 @@ export function StockAdjustmentsPage({
                         key={a.id}
                         clickable
                         onClick={() => {
-                          setOpenMenuId(null)
                           if (a.status === 'DRAFT') {
                             setEditingDraft(a)
                             setIsCreateModalOpen(true)
@@ -315,83 +297,31 @@ export function StockAdjustmentsPage({
                           </span>
                         </TD>
 
-                        <TD className="pl-6">
+                        <TD className="whitespace-nowrap text-right">
                           <Badge variant={badge.variant} size="sm">{badge.label}</Badge>
                         </TD>
 
-                        <TD className="text-right whitespace-nowrap">
-                          <div
-                            className="relative inline-flex items-center justify-end gap-1"
-                            onClick={(e) => e.stopPropagation()}
-                          >
+                        <TD className="w-[1%] whitespace-nowrap text-right">
+                          <RowActions>
                             {a.status === 'DRAFT' && (
-                              <Button
-                                size="sm"
-                                variant="secondary"
-                                onClick={() => handlePostAdjustment(a.id)}
-                                title="Post adjustment"
-                              >
-                                <PackageCheck className="h-3.5 w-3.5 text-ink-subtle" />
-                                Post
-                              </Button>
-                            )}
-
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setOpenMenuId((prev) => (prev === a.id ? null : a.id))
-                              }
-                              className="inline-flex h-7 w-7 items-center justify-center rounded-md text-ink-subtle hover:bg-surface-2 hover:text-ink cursor-pointer transition-colors"
-                              aria-label="More adjustment actions"
-                              aria-expanded={openMenuId === a.id}
-                            >
-                              <MoreHorizontal className="h-4 w-4" />
-                            </button>
-
-                            {openMenuId === a.id && (
-                              <div className="absolute right-0 top-full z-40 mt-1 w-40 rounded-lg border border-hairline-strong bg-surface-4 py-1 shadow-panel text-left">
-                                <button
-                                  type="button"
+                              <>
+                                <RowActionButton
+                                  label="Post adjustment"
+                                  icon={<PackageCheck />}
+                                  tone="primary"
+                                  onClick={() => handlePostAdjustment(a.id)}
+                                />
+                                <RowActionButton
+                                  label="Edit draft"
+                                  icon={<Pencil />}
                                   onClick={() => {
-                                    setOpenMenuId(null)
-                                    setSelectedAdjustment(a)
-                                    setIsDetailsModalOpen(true)
+                                    setEditingDraft(a)
+                                    setIsCreateModalOpen(true)
                                   }}
-                                  className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer"
-                                >
-                                  <Eye className="h-3.5 w-3.5 text-ink-subtle" />
-                                  View details
-                                </button>
-                                {a.status === 'DRAFT' && (
-                                  <>
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setOpenMenuId(null)
-                                        setEditingDraft(a)
-                                        setIsCreateModalOpen(true)
-                                      }}
-                                      className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer"
-                                    >
-                                      <Pencil className="h-3.5 w-3.5 text-ink-subtle" />
-                                      Edit draft
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setOpenMenuId(null)
-                                        handleCancelAdjustment(a.id)
-                                      }}
-                                      className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-destructive hover:bg-destructive-soft cursor-pointer"
-                                    >
-                                      <Ban className="h-3.5 w-3.5" />
-                                      Cancel draft
-                                    </button>
-                                  </>
-                                )}
-                              </div>
+                                />
+                              </>
                             )}
-                          </div>
+                          </RowActions>
                         </TD>
                       </TR>
                     )

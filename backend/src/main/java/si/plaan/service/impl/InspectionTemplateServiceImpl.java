@@ -173,9 +173,6 @@ public class InspectionTemplateServiceImpl implements InspectionTemplateService 
         if (template.getStatus() == InspectionTemplateStatus.ACTIVE) {
             throw new IllegalStateException("Template " + template.getTemplateCode() + " is already active");
         }
-        if (template.getStatus() == InspectionTemplateStatus.INACTIVE) {
-            throw new IllegalStateException("Inactive templates cannot be reactivated. Create a new draft instead.");
-        }
 
         List<InspectionTemplateParameterRequest> params = template.getParameters().stream()
                 .map(p -> new InspectionTemplateParameterRequest(p.getParameterName(), p.getAcceptanceCriteria()))

@@ -1,14 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
+  Archive,
   CheckCircle2,
   ClipboardList,
   Edit,
-  Eye,
-  MoreHorizontal,
-  Power,
   RefreshCw,
   RotateCcw,
-  Trash2,
 } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { SearchInput } from '../../components/ui/Input'
@@ -25,6 +22,8 @@ import {
   TD,
   TableEmptyState,
   TablePagination,
+  RowActions,
+  RowActionButton,
 } from '../../components/ui/Table'
 import { Alert } from '../../components/ui/Alert'
 import { CreateInspectionTemplateModal } from './CreateInspectionTemplateModal'
@@ -76,7 +75,6 @@ export function InspectionTemplatesPage({
   const [templateToEdit, setTemplateToEdit] = useState<InspectionTemplate | null>(null)
   const [selected, setSelected] = useState<InspectionTemplate | null>(null)
   const [isDetailsOpen, setIsDetailsOpen] = useState(false)
-  const [openMenuId, setOpenMenuId] = useState<number | null>(null)
   const [processingId, setProcessingId] = useState<number | null>(null)
 
   const load = useCallback(
@@ -109,15 +107,7 @@ export function InspectionTemplatesPage({
     return () => clearTimeout(timer)
   }, [load])
 
-  useEffect(() => {
-    if (openMenuId === null) return
-    const handleOutside = () => setOpenMenuId(null)
-    window.addEventListener('click', handleOutside)
-    return () => window.removeEventListener('click', handleOutside)
-  }, [openMenuId])
-
   const handleActivate = async (template: InspectionTemplate) => {
-    setOpenMenuId(null)
     setProcessingId(template.id)
     try {
       await qualityService.activateTemplate(template.id)
@@ -131,7 +121,6 @@ export function InspectionTemplatesPage({
   }
 
   const handleDeactivate = async (template: InspectionTemplate) => {
-    setOpenMenuId(null)
     const ok = await confirmAction({
       title: 'Deactivate template?',
       description: `${template.templateCode} will no longer be used for new inspections.`,
@@ -151,29 +140,7 @@ export function InspectionTemplatesPage({
     }
   }
 
-  const handleDelete = async (template: InspectionTemplate) => {
-    setOpenMenuId(null)
-    const ok = await confirmAction({
-      title: 'Delete draft template?',
-      description: `Draft template ${template.templateCode} will be permanently deleted.`,
-      confirmLabel: 'Delete draft',
-      variant: 'destructive',
-    })
-    if (!ok) return
-    setProcessingId(template.id)
-    try {
-      await qualityService.deleteDraftTemplate(template.id)
-      toast.success(`Draft template ${template.templateCode} deleted`)
-      load(currentPage)
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Failed to delete template.')
-    } finally {
-      setProcessingId(null)
-    }
-  }
-
   const openDetails = (template: InspectionTemplate) => {
-    setOpenMenuId(null)
     setSelected(template)
     setIsDetailsOpen(true)
   }
@@ -264,15 +231,15 @@ export function InspectionTemplatesPage({
           </div>
         )}
 
-        <Table variant="list" bare className="overflow-visible" tableClassName="table-fixed">
+        <Table variant="list" bare className="overflow-visible">
         <THead>
           <tr>
-            <TH className="w-[13%]">Code</TH>
-            <TH className="w-[34%]">Item &amp; template</TH>
-            <TH className="w-[15%]">Type</TH>
-            <TH className="w-[11%] text-right">Parameters</TH>
-            <TH className="w-[12%] pl-6">Status</TH>
-            <TH className="w-[15%] text-right" aria-label="Actions" />
+            <TH className="w-[14%]">Code</TH>
+            <TH className="w-[39%]">Item &amp; template</TH>
+            <TH className="w-[16%]">Type</TH>
+            <TH className="w-[13%] text-right">Parameters</TH>
+            <TH className="w-[18%] text-right">Status</TH>
+            <TH className="w-[1%] text-right" aria-label="Actions" />
           </tr>
         </THead>
         <TBody>
@@ -331,7 +298,7 @@ export function InspectionTemplatesPage({
                     </TD>
                     <TD className="text-ink">{TYPE_LABEL[template.inspectionType]}</TD>
                     <TD className="text-right tabular-nums font-medium">{paramCount}</TD>
-                    <TD className="pl-6">
+                    <TD className="whitespace-nowrap text-right">
                       {template.status === 'ACTIVE' ? (
                         <Badge variant="success" size="sm">Active</Badge>
                       ) : template.status === 'DRAFT' ? (
@@ -340,88 +307,37 @@ export function InspectionTemplatesPage({
                         <Badge variant="neutral" size="sm">Inactive</Badge>
                       )}
                     </TD>
-                    <TD className="px-3 text-right">
-                      <div
-                        className="relative inline-flex items-center justify-end gap-1.5"
-                        onClick={(e) => e.stopPropagation()}
-                      >
+                    <TD className="w-[1%] whitespace-nowrap text-right">
+                      <RowActions>
                         {template.status === 'DRAFT' && (
-                          <Button
-                            type="button"
-                            variant="secondary"
-                            size="sm"
+                          <RowActionButton
+                            label="Edit draft"
+                            icon={<Edit />}
+                            onClick={() => {
+                              setTemplateToEdit(template)
+                              setIsCreateOpen(true)
+                            }}
+                          />
+                        )}
+                        {(template.status === 'DRAFT' || template.status === 'INACTIVE') && (
+                          <RowActionButton
+                            label="Activate template"
+                            icon={<CheckCircle2 />}
+                            tone="primary"
                             disabled={isBusy}
                             onClick={() => void handleActivate(template)}
-                          >
-                            {isBusy ? '...' : 'Activate'}
-                          </Button>
+                          />
                         )}
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setOpenMenuId(openMenuId === template.id ? null : template.id)
-                          }
-                          aria-label="Template actions"
-                          className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-transparent text-ink-subtle hover:border-hairline hover:bg-surface-2 hover:text-ink transition-colors cursor-pointer"
-                        >
-                          <MoreHorizontal className="h-4 w-4" />
-                        </button>
-
-                        {openMenuId === template.id && (
-                          <div className="absolute right-0 top-9 z-40 w-44 rounded-lg border border-hairline-strong bg-surface-4 shadow-panel py-1 text-left">
-                            <button
-                              type="button"
-                              onClick={() => openDetails(template)}
-                              className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer"
-                            >
-                              <Eye className="h-3.5 w-3.5 text-ink-subtle" />
-                              View details
-                            </button>
-                            {template.status === 'DRAFT' && (
-                              <>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setOpenMenuId(null)
-                                    setTemplateToEdit(template)
-                                    setIsCreateOpen(true)
-                                  }}
-                                  className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer"
-                                >
-                                  <Edit className="h-3.5 w-3.5 text-ink-subtle" />
-                                  Edit draft
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => void handleActivate(template)}
-                                  className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer"
-                                >
-                                  <CheckCircle2 className="h-3.5 w-3.5 text-ink-subtle" />
-                                  Activate
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => void handleDelete(template)}
-                                  className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-destructive hover:bg-destructive-soft cursor-pointer"
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                  Delete draft
-                                </button>
-                              </>
-                            )}
-                            {template.status === 'ACTIVE' && (
-                              <button
-                                type="button"
-                                onClick={() => void handleDeactivate(template)}
-                                className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-destructive hover:bg-destructive-soft cursor-pointer"
-                              >
-                                <Power className="h-3.5 w-3.5" />
-                                Deactivate
-                              </button>
-                            )}
-                          </div>
+                        {template.status === 'ACTIVE' && (
+                          <RowActionButton
+                            label="Deactivate template"
+                            icon={<Archive />}
+                            tone="destructive"
+                            disabled={isBusy}
+                            onClick={() => void handleDeactivate(template)}
+                          />
                         )}
-                      </div>
+                      </RowActions>
                     </TD>
                   </TR>
                 )

@@ -5,19 +5,22 @@ import { Input } from '../../components/ui/Input'
 import { Modal, ModalHeader } from '../../components/ui/Modal'
 import { Select } from '../../components/ui/Select'
 import { masterDataService } from '../../services/masterDataService'
-import type { CreateSupplierPayload } from '../../types/masterData'
+import type { CreateSupplierPayload, Supplier } from '../../types/masterData'
 
 export interface CreateSupplierModalProps {
   isOpen: boolean
   onClose: () => void
   onSubmit: (payload: CreateSupplierPayload) => Promise<void>
+  supplierToEdit?: Supplier | null
 }
 
 export function CreateSupplierModal({
   isOpen,
   onClose,
   onSubmit,
+  supplierToEdit = null,
 }: CreateSupplierModalProps) {
+  const isEdit = supplierToEdit !== null
   const [supplierCode, setSupplierCode] = useState('SUP-...')
   const [name, setName] = useState('')
   const [contactPerson, setContactPerson] = useState('')
@@ -30,8 +33,21 @@ export function CreateSupplierModal({
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
+    if (!isOpen) return
     let isMounted = true
-    if (isOpen) {
+    Promise.resolve().then(() => {
+      if (!isMounted) return
+      setError(null)
+      setSupplierCode(supplierToEdit?.supplierCode ?? 'SUP-...')
+      setName(supplierToEdit?.name ?? '')
+      setContactPerson(supplierToEdit?.contactPerson ?? '')
+      setPhone(supplierToEdit?.phone ?? '')
+      setEmail(supplierToEdit?.email ?? '')
+      setAddress(supplierToEdit?.address ?? '')
+      setTaxId(supplierToEdit?.taxId ?? '')
+      setActive(supplierToEdit?.active ?? true)
+    })
+    if (!supplierToEdit) {
       masterDataService
         .getNextSupplierCode()
         .then((res) => {
@@ -46,7 +62,7 @@ export function CreateSupplierModal({
     return () => {
       isMounted = false
     }
-  }, [isOpen])
+  }, [isOpen, supplierToEdit])
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
@@ -71,17 +87,11 @@ export function CreateSupplierModal({
       }
 
       await onSubmit(payload)
-
-      setName('')
-      setContactPerson('')
-      setPhone('')
-      setEmail('')
-      setAddress('')
-      setTaxId('')
-      setActive(true)
       onClose()
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to create supplier.')
+      setError(
+        err instanceof Error ? err.message : isEdit ? 'Failed to update supplier.' : 'Failed to create supplier.'
+      )
     } finally {
       setIsLoading(false)
     }
@@ -91,8 +101,12 @@ export function CreateSupplierModal({
     <Modal isOpen={isOpen} onClose={onClose} className="!max-w-[580px] p-6 sm:p-7">
       <div className="space-y-4">
         <ModalHeader
-          title="Add supplier"
-          subtitle="Register a vendor or procurement supplier in your directory."
+          title={isEdit ? 'Edit supplier' : 'Add supplier'}
+          subtitle={
+            isEdit
+              ? 'Update contact, tax, and status details for this supplier.'
+              : 'Register a vendor or procurement supplier in your directory.'
+          }
           onClose={onClose}
           disabled={isLoading}
         />
@@ -113,9 +127,11 @@ export function CreateSupplierModal({
               label="Supplier code"
               value={supplierCode}
               onChange={(e) => setSupplierCode(e.target.value.toUpperCase())}
-              disabled={isLoading}
+              disabled={isLoading || isEdit}
               className="[&_input]:tabular-nums"
-              rightElement={<span className="text-[11.5px] text-ink-tertiary">Auto</span>}
+              rightElement={
+                isEdit ? undefined : <span className="text-[11.5px] text-ink-tertiary">Auto</span>
+              }
             />
           </div>
 
@@ -178,7 +194,7 @@ export function CreateSupplierModal({
               Cancel
             </Button>
             <Button type="submit" variant="primary" isLoading={isLoading}>
-              Save supplier
+              {isEdit ? 'Save changes' : 'Save supplier'}
             </Button>
           </div>
         </form>

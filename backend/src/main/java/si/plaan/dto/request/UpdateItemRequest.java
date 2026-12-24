@@ -41,8 +41,24 @@ public record UpdateItemRequest(
 
     Map<String, Object> customFields,
 
-    ItemTrackingMode trackingMode
+    ItemTrackingMode trackingMode,
+
+    BigDecimal sellingPrice,
+
+    Boolean sellable
 ) {
+    public UpdateItemRequest(
+            String name, Long itemTypeId, String newItemTypeName, String unitOfMeasure,
+            String alternateUnitOfMeasure, BigDecimal unitsPerAlternate,
+            String hsnCode, BigDecimal defaultGstPercent, String barcode,
+            String description, BigDecimal reorderLevel, BigDecimal safetyStock,
+            BigDecimal maxStockLevel, Integer leadTimeDays,
+            Boolean active, Map<String, Object> customFields, ItemTrackingMode trackingMode) {
+        this(name, itemTypeId, newItemTypeName, unitOfMeasure,
+                alternateUnitOfMeasure, unitsPerAlternate, hsnCode, defaultGstPercent, barcode,
+                description, reorderLevel, safetyStock, maxStockLevel, leadTimeDays,
+                active, customFields, trackingMode, null, null);
+    }
     public UpdateItemRequest(
             String name, Long itemTypeId, String newItemTypeName, String unitOfMeasure,
             String alternateUnitOfMeasure, BigDecimal unitsPerAlternate,

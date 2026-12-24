@@ -9,13 +9,16 @@ import si.plaan.dto.request.CreatePurchaseRequisitionRequest;
 import si.plaan.dto.response.PurchaseRequisitionResponse;
 import si.plaan.entity.*;
 import si.plaan.exception.ResourceNotFoundException;
+import si.plaan.repository.ApprovalRequestRepository;
 import si.plaan.repository.ItemRepository;
 import si.plaan.repository.OrganizationRepository;
 import si.plaan.repository.PurchaseRequisitionRepository;
+import si.plaan.repository.SupplierRfqRepository;
 import si.plaan.repository.WarehouseRepository;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -33,6 +36,8 @@ public class PurchaseRequisitionService {
     private final ItemRepository itemRepository;
     private final ApprovalSubmissionService approvalSubmissionService;
     private final InventoryValuationService inventoryValuationService;
+    private final SupplierRfqRepository rfqRepository;
+    private final ApprovalRequestRepository approvalRequestRepository;
 
     @Transactional(readOnly = true)
     public List<PurchaseRequisitionResponse> list(Long orgId, PurchaseRequisitionStatus status) {
@@ -71,8 +76,43 @@ public class PurchaseRequisitionService {
                 .approvalState(ApprovalState.NOT_REQUIRED)
                 .build();
 
+        applyItems(orgId, pr, wh, request.items());
+
+        PurchaseRequisition saved = requisitionRepository.save(pr);
+        log.info("Created PR {} for org {}", saved.getPrNumber(), orgId);
+        return map(saved);
+    }
+
+    @Transactional
+    public PurchaseRequisitionResponse update(Long orgId, Long id, CreatePurchaseRequisitionRequest request) {
+        requireOrg(orgId);
+        PurchaseRequisition pr = find(orgId, id);
+        if (pr.getStatus() != PurchaseRequisitionStatus.DRAFT && pr.getStatus() != PurchaseRequisitionStatus.REJECTED) {
+            throw new IllegalStateException("Only DRAFT or REJECTED requisitions can be edited.");
+        }
+        Warehouse wh = warehouseRepository.findByIdAndOrganizationId(request.receivingWarehouseId(), orgId)
+                .orElseThrow(() -> new ResourceNotFoundException("Warehouse not found with id: " + request.receivingWarehouseId()));
+
+        pr.setDepartment(trimOrNull(request.department()));
+        pr.setRequiredByDate(request.requiredByDate());
+        pr.setReceivingWarehouse(wh);
+        pr.setNotes(trimOrNull(request.notes()));
+        pr.getItems().clear();
+        requisitionRepository.saveAndFlush(pr);
+        applyItems(orgId, pr, wh, request.items());
+
+        PurchaseRequisition saved = requisitionRepository.save(pr);
+        log.info("Updated PR {} for org {}", saved.getPrNumber(), orgId);
+        return map(saved);
+    }
+
+    private void applyItems(
+            Long orgId,
+            PurchaseRequisition pr,
+            Warehouse wh,
+            List<CreatePurchaseRequisitionRequest.PurchaseRequisitionItemRequest> lines) {
         BigDecimal estTotal = BigDecimal.ZERO;
-        for (CreatePurchaseRequisitionRequest.PurchaseRequisitionItemRequest line : request.items()) {
+        for (CreatePurchaseRequisitionRequest.PurchaseRequisitionItemRequest line : lines) {
             Item item = itemRepository.findByIdAndOrganizationId(line.itemId(), orgId)
                     .orElseThrow(() -> new ResourceNotFoundException("Item not found with id: " + line.itemId()));
             BigDecimal price = line.estimatedUnitPrice() != null
@@ -91,10 +131,6 @@ public class PurchaseRequisitionService {
                     .build());
         }
         pr.setEstimatedTotal(estTotal.setScale(2, RoundingMode.HALF_UP));
-
-        PurchaseRequisition saved = requisitionRepository.save(pr);
-        log.info("Created PR {} for org {}", saved.getPrNumber(), orgId);
-        return map(saved);
     }
 
     @Transactional
@@ -134,6 +170,42 @@ public class PurchaseRequisitionService {
         }
         pr.setStatus(PurchaseRequisitionStatus.REJECTED);
         pr.setApprovalState(ApprovalState.REJECTED);
+        return map(requisitionRepository.save(pr));
+    }
+
+    @Transactional
+    public PurchaseRequisitionResponse cancel(Long orgId, Long id) {
+        requireOrg(orgId);
+        PurchaseRequisition pr = find(orgId, id);
+        if (pr.getStatus() == PurchaseRequisitionStatus.ORDERED) {
+            throw new IllegalStateException("Ordered requisition cannot be cancelled; cancel the Purchase Order instead.");
+        }
+        if (pr.getStatus() == PurchaseRequisitionStatus.CANCELLED) {
+            return map(pr);
+        }
+
+        // Close any open/quoting RFQs linked to this PR so nothing remains active.
+        for (SupplierRfq rfq : rfqRepository.findByOrganizationIdAndRequisitionId(orgId, pr.getId())) {
+            if (rfq.getStatus() == SupplierRfqStatus.OPEN || rfq.getStatus() == SupplierRfqStatus.QUOTING) {
+                rfq.setStatus(SupplierRfqStatus.CLOSED);
+                rfqRepository.save(rfq);
+            }
+        }
+
+        // Cancel any pending approval request so it clears from the Approvals inbox.
+        for (ApprovalRequest req : approvalRequestRepository
+                .findByOrganizationIdAndEntityTypeAndEntityIdAndStatus(
+                        orgId, ApprovalEntityType.PURCHASE_REQUISITION, pr.getId(), ApprovalRequestStatus.PENDING)) {
+            req.setStatus(ApprovalRequestStatus.CANCELLED);
+            req.setResolvedAt(LocalDateTime.now());
+            approvalRequestRepository.save(req);
+        }
+
+        pr.setStatus(PurchaseRequisitionStatus.CANCELLED);
+        if (pr.getApprovalState() == ApprovalState.PENDING_APPROVAL) {
+            pr.setApprovalState(ApprovalState.NOT_REQUIRED);
+        }
+        log.info("Cancelled PR {} for org {}", pr.getPrNumber(), orgId);
         return map(requisitionRepository.save(pr));
     }
 

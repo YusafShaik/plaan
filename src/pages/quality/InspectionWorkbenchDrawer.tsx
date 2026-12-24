@@ -2,13 +2,11 @@ import { useEffect, useMemo, useState } from 'react'
 import { Check, CheckCheck, Download, X } from 'lucide-react'
 import { Drawer, DrawerCloseButton } from '../../components/ui/Drawer'
 import { DocumentAttachmentsPanel } from '../../components/ui/DocumentAttachmentsPanel'
-import { DocumentPreviewModal, type DocumentPreviewData } from '../../components/ui/DocumentPreviewModal'
 import { Button } from '../../components/ui/Button'
 import { Badge } from '../../components/ui/Badge'
 import { DateField } from '../../components/ui/DateField'
 import { Input, Textarea } from '../../components/ui/Input'
 import { Alert } from '../../components/ui/Alert'
-import { useAuth } from '../../hooks/useAuth'
 import { cn } from '../../lib/cn'
 import { toast } from '../../lib/feedback'
 import { formatQuantity, formatShortDate } from '../../lib/format'
@@ -62,7 +60,6 @@ export interface InspectionWorkbenchDrawerProps<T extends InspectionWorkbenchRec
   completeInspection: (id: number, payload: InspectionSavePayload) => Promise<T>
   getMetaItems: (record: T) => InspectionMetaItem[]
   onDownloadPdf?: (id: number, inspectionNumber: string) => Promise<void>
-  buildPreview?: (record: T, orgName: string) => DocumentPreviewData
   onClose: () => void
   onCompleted: () => void
 }
@@ -86,11 +83,9 @@ export function InspectionWorkbenchDrawer<T extends InspectionWorkbenchRecord>({
   completeInspection,
   getMetaItems,
   onDownloadPdf,
-  buildPreview,
   onClose,
   onCompleted,
 }: InspectionWorkbenchDrawerProps<T>) {
-  const { organization } = useAuth()
   const [inspection, setInspection] = useState<T | null>(null)
   const [inspectionDate, setInspectionDate] = useState(todayIso())
   const [acceptedQty, setAcceptedQty] = useState('')
@@ -98,7 +93,6 @@ export function InspectionWorkbenchDrawer<T extends InspectionWorkbenchRecord>({
   const [results, setResults] = useState<Record<number, InspectionParameterResult | null>>({})
   const [isLoading, setIsLoading] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
-  const [isPreviewOpen, setIsPreviewOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -235,23 +229,19 @@ export function InspectionWorkbenchDrawer<T extends InspectionWorkbenchRecord>({
               {statusBadge(inspection.status)}
             </div>
 
-            {(buildPreview || onDownloadPdf) && (
+            {onDownloadPdf && (
               <div className="flex items-center gap-2 pt-1">
                 <Button
                   type="button"
                   variant="secondary"
                   size="sm"
                   disabled={isSaving}
-                  title="Preview Inspection Report & Download PDF"
+                  title="Download PDF"
                   onClick={() => {
-                    if (buildPreview) {
-                      setIsPreviewOpen(true)
-                    } else if (onDownloadPdf) {
-                      void onDownloadPdf(inspection.id, inspection.inspectionNumber).catch(
-                        (err: unknown) =>
-                          toast.error(err instanceof Error ? err.message : 'Failed to download PDF.')
-                      )
-                    }
+                    void onDownloadPdf(inspection.id, inspection.inspectionNumber).catch(
+                      (err: unknown) =>
+                        toast.error(err instanceof Error ? err.message : 'Failed to download PDF.')
+                    )
                   }}
                 >
                   <Download className="h-3.5 w-3.5 text-ink-subtle" />
@@ -494,16 +484,6 @@ export function InspectionWorkbenchDrawer<T extends InspectionWorkbenchRecord>({
           />
         </div>
       )}
-
-      <DocumentPreviewModal
-        isOpen={isPreviewOpen && !!inspection && !!buildPreview}
-        document={
-          isPreviewOpen && inspection && buildPreview
-            ? buildPreview(inspection, organization?.name || 'Plaan')
-            : null
-        }
-        onClose={() => setIsPreviewOpen(false)}
-      />
     </Drawer>
   )
 }

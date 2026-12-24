@@ -6,5 +6,6 @@ public enum PurchaseRequisitionStatus {
     APPROVED,
     RFQ_SENT,
     ORDERED,
-    REJECTED
+    REJECTED,
+    CANCELLED
 }

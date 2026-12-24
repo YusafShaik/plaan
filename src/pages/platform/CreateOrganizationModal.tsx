@@ -1,13 +1,10 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { Modal, ModalFooter, ModalHeader } from '../../components/ui/Modal'
 import { Button } from '../../components/ui/Button'
 import { Input } from '../../components/ui/Input'
 import { Select } from '../../components/ui/Select'
 import { Alert } from '../../components/ui/Alert'
 import { Checkbox } from '../../components/ui/Checkbox'
-import { IndustryPackPicker } from './IndustryPackPicker'
-import { orgConfigService } from '../../services/orgConfigService'
-import type { IndustryPackSummary } from '../../types/config'
 import type { CreateOrganizationPayload } from '../../types/platform'
 
 export interface CreateOrganizationModalProps {
@@ -63,19 +60,9 @@ export function CreateOrganizationModal({
   const [adminFullName, setAdminFullName] = useState('')
   const [adminEmail, setAdminEmail] = useState('')
   const [flowPreset, setFlowPreset] = useState('FULL_MANUFACTURING')
-  const [industryPack, setIndustryPack] = useState('')
-  const [packs, setPacks] = useState<IndustryPackSummary[]>([])
   const [allowOrgAdminCustomization, setAllowOrgAdminCustomization] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
-
-  useEffect(() => {
-    if (!isOpen || packs.length > 0) return
-    orgConfigService
-      .listIndustryPacks()
-      .then(setPacks)
-      .catch(() => {})
-  }, [isOpen, packs.length])
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
@@ -97,13 +84,11 @@ export function CreateOrganizationModal({
         adminEmail: adminEmail.trim(),
         flowPreset,
         allowOrgAdminCustomization,
-        industryPack: industryPack || undefined,
       })
       // Reset form on success
       setName('')
       setAdminFullName('')
       setAdminEmail('')
-      setIndustryPack('')
       onClose()
     } catch (err: unknown) {
       if (err instanceof Error) {
@@ -120,7 +105,7 @@ export function CreateOrganizationModal({
     <Modal isOpen={isOpen} onClose={onClose} className="!max-w-[660px] max-h-[90vh] overflow-y-auto">
       <form onSubmit={handleSubmit} className="space-y-4">
         <ModalHeader
-          title="Create Organization"
+          title="Create organization"
           subtitle="Set up a new customer workspace and its administrator."
           onClose={onClose}
           disabled={isLoading}
@@ -136,7 +121,7 @@ export function CreateOrganizationModal({
           disabled={isLoading}
         />
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-end">
           <Select
             label="Country"
             value={country}
@@ -153,7 +138,7 @@ export function CreateOrganizationModal({
           />
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-end">
           <Select
             label="Time zone"
             value={timeZone}
@@ -170,24 +155,9 @@ export function CreateOrganizationModal({
               { value: 'RETAIL_GROCERY', label: 'Lean Stock, Sales & Finance' },
             ]}
             onChange={setFlowPreset}
-            disabled={isLoading || Boolean(industryPack)}
+            disabled={isLoading}
           />
         </div>
-
-        {packs.length > 0 && (
-          <div className="space-y-1.5 pt-1">
-            <label className="block text-[12px] font-medium text-ink">
-              Industry pack starter (optional — seeds custom fields, KPIs &amp; QC rules)
-            </label>
-            <IndustryPackPicker
-              packs={packs}
-              value={industryPack}
-              onChange={setIndustryPack}
-              allowNone
-              disabled={isLoading}
-            />
-          </div>
-        )}
 
         <div className="border-t border-hairline pt-4 space-y-3">
           <div>
@@ -230,7 +200,7 @@ export function CreateOrganizationModal({
           />
         </div>
 
-        <ModalFooter>
+        <ModalFooter className="border-t border-hairline/60 pt-4">
           <Button
             type="button"
             variant="secondary"
@@ -244,7 +214,7 @@ export function CreateOrganizationModal({
             variant="primary"
             isLoading={isLoading}
           >
-            Create Organization
+            Create organization
           </Button>
         </ModalFooter>
       </form>

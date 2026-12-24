@@ -4,24 +4,6 @@ export type FlowPreset =
   | 'RETAIL_GROCERY'
   | 'CUSTOM'
 
-export type IndustryPackId =
-  | 'RETAIL_GROCERY'
-  | 'AGRI_PESTICIDE'
-  | 'DISCRETE_MANUFACTURING'
-  | 'PROCESS_FOOD'
-  | 'BUILDING_MATERIALS'
-  | 'ENGINEERING_ETO'
-  | 'PRECISION_JOB_SHOP'
-
-export interface IndustryPackSummary {
-  id: IndustryPackId | string
-  label: string
-  description: string
-  flowPreset: string
-  fieldCount: number
-  metricCount: number
-}
-
 export type ModuleKey =
   | 'DASHBOARD'
   | 'MASTER_DATA'
@@ -44,12 +26,31 @@ export interface FlowPolicies {
   lotTracking?: 'NONE' | 'OPTIONAL' | 'REQUIRED'
 }
 
+export type PdfStylePreset = 'MERCURY' | 'COMPACT' | 'CLASSIC'
+export type PdfPageSize = 'A4' | 'LETTER'
+export type PdfDensity = 'COMFORTABLE' | 'COMPACT'
+
+export interface PdfTemplateConfig {
+  stylePreset: PdfStylePreset
+  accentColor: string
+  pageSize: PdfPageSize
+  density: PdfDensity
+  customTitle?: string | null
+  footerNote?: string | null
+  showStatus: boolean
+  showOrgMeta: boolean
+  showHeroCallout: boolean
+  showNotes: boolean
+  showSignatures: boolean
+}
+
 export interface WorkspaceSettings {
   supplierCodePrefix: string
   warehouseCodePrefix: string
   taxEnabled: boolean
   gstin?: string | null
   defaultGstPercent?: number | null
+  pdfTemplates?: Record<string, PdfTemplateConfig>
 }
 
 export interface OrgConfig {
@@ -61,17 +62,6 @@ export interface OrgConfig {
   flowPolicies: FlowPolicies
   flowGraph: Record<string, unknown>
   workspaceSettings?: WorkspaceSettings
-}
-
-export interface ApplyIndustryPackResult {
-  packId: string
-  packLabel: string
-  flowPreset: string
-  fieldsCreated: number
-  fieldsSkipped: number
-  metricsCreated: number
-  metricsSkipped: number
-  config: OrgConfig
 }
 
 export interface UpdateOrgConfigPayload {
@@ -133,6 +123,12 @@ export interface SaveApprovalRulePayload {
   }>
 }
 
+export interface ApproverPerson {
+  id: number
+  fullName: string
+  email?: string | null
+}
+
 export interface ApprovalStep {
   id: number
   stepOrder: number
@@ -142,11 +138,12 @@ export interface ApprovalStep {
   approverUserId?: number
   approverOrgRoleId?: number
   approverOrgRoleName?: string
-  status: 'WAITING' | 'PENDING' | 'APPROVED' | 'REJECTED'
+  status: 'WAITING' | 'PENDING' | 'APPROVED' | 'REJECTED' | 'SKIPPED'
   actedById?: number
   actedByName?: string
   actedAt?: string
   comments?: string
+  approvers?: ApproverPerson[]
 }
 
 export interface OrgRole {

@@ -5,19 +5,22 @@ import { Input } from '../../components/ui/Input'
 import { Modal, ModalHeader } from '../../components/ui/Modal'
 import { Select } from '../../components/ui/Select'
 import { masterDataService } from '../../services/masterDataService'
-import type { CreateWarehousePayload } from '../../types/masterData'
+import type { CreateWarehousePayload, Warehouse } from '../../types/masterData'
 
 export interface CreateWarehouseModalProps {
   isOpen: boolean
   onClose: () => void
   onSubmit: (payload: CreateWarehousePayload) => Promise<void>
+  warehouseToEdit?: Warehouse | null
 }
 
 export function CreateWarehouseModal({
   isOpen,
   onClose,
   onSubmit,
+  warehouseToEdit = null,
 }: CreateWarehouseModalProps) {
+  const isEdit = warehouseToEdit !== null
   const [warehouseCode, setWarehouseCode] = useState('WH-...')
   const [name, setName] = useState('')
   const [address, setAddress] = useState('')
@@ -27,8 +30,18 @@ export function CreateWarehouseModal({
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
+    if (!isOpen) return
     let isMounted = true
-    if (isOpen) {
+    Promise.resolve().then(() => {
+      if (!isMounted) return
+      setError(null)
+      setWarehouseCode(warehouseToEdit?.warehouseCode ?? 'WH-...')
+      setName(warehouseToEdit?.name ?? '')
+      setAddress(warehouseToEdit?.address ?? '')
+      setDescription(warehouseToEdit?.description ?? '')
+      setActive(warehouseToEdit?.active ?? true)
+    })
+    if (!warehouseToEdit) {
       masterDataService
         .getNextWarehouseCode()
         .then((res) => {
@@ -43,7 +56,7 @@ export function CreateWarehouseModal({
     return () => {
       isMounted = false
     }
-  }, [isOpen])
+  }, [isOpen, warehouseToEdit])
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
@@ -65,14 +78,11 @@ export function CreateWarehouseModal({
       }
 
       await onSubmit(payload)
-
-      setName('')
-      setAddress('')
-      setDescription('')
-      setActive(true)
       onClose()
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to create warehouse.')
+      setError(
+        err instanceof Error ? err.message : isEdit ? 'Failed to update warehouse.' : 'Failed to create warehouse.'
+      )
     } finally {
       setIsLoading(false)
     }
@@ -82,8 +92,12 @@ export function CreateWarehouseModal({
     <Modal isOpen={isOpen} onClose={onClose} className="!max-w-[540px] p-6 sm:p-7">
       <div className="space-y-4">
         <ModalHeader
-          title="Add warehouse"
-          subtitle="Register a storage facility or depot in your directory."
+          title={isEdit ? 'Edit warehouse' : 'Add warehouse'}
+          subtitle={
+            isEdit
+              ? 'Update location, description, and status details for this warehouse.'
+              : 'Register a storage facility or depot in your directory.'
+          }
           onClose={onClose}
           disabled={isLoading}
         />
@@ -104,9 +118,11 @@ export function CreateWarehouseModal({
               label="Warehouse code"
               value={warehouseCode}
               onChange={(e) => setWarehouseCode(e.target.value.toUpperCase())}
-              disabled={isLoading}
+              disabled={isLoading || isEdit}
               className="[&_input]:tabular-nums"
-              rightElement={<span className="text-[11.5px] text-ink-tertiary">Auto</span>}
+              rightElement={
+                isEdit ? undefined : <span className="text-[11.5px] text-ink-tertiary">Auto</span>
+              }
             />
           </div>
 
@@ -141,7 +157,7 @@ export function CreateWarehouseModal({
               Cancel
             </Button>
             <Button type="submit" variant="primary" isLoading={isLoading}>
-              Save warehouse
+              {isEdit ? 'Save changes' : 'Save warehouse'}
             </Button>
           </div>
         </form>

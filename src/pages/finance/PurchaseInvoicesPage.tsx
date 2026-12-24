@@ -2,14 +2,10 @@ import { useState, useEffect, useCallback } from 'react'
 import {
   CheckCircle2,
   Download,
-  Edit,
-  Eye,
-  MoreHorizontal,
   Plus,
   Receipt,
   RefreshCw,
   RotateCcw,
-  Trash2,
   Wallet,
 } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
@@ -24,6 +20,8 @@ import {
   TR,
   TH,
   TD,
+  RowActions,
+  RowActionButton,
   InlineProgress,
   TableEmptyState,
   TablePagination,
@@ -61,7 +59,6 @@ export function PurchaseInvoicesPage({
 
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [openMenuId, setOpenMenuId] = useState<number | null>(null)
   const [processingId, setProcessingId] = useState<number | null>(null)
 
   const [internalModalOpen, setInternalModalOpen] = useState(false)
@@ -103,27 +100,17 @@ export function PurchaseInvoicesPage({
     return () => clearTimeout(timer)
   }, [loadInvoices])
 
-  useEffect(() => {
-    if (openMenuId === null) return
-    const handleOutside = () => setOpenMenuId(null)
-    window.addEventListener('click', handleOutside)
-    return () => window.removeEventListener('click', handleOutside)
-  }, [openMenuId])
-
   const handleOpenEdit = (inv: PurchaseInvoice) => {
-    setOpenMenuId(null)
     setInvoiceToEdit(inv)
     setIsCreateModalOpen(true)
   }
 
   const handleOpenDetails = (inv: PurchaseInvoice) => {
-    setOpenMenuId(null)
     setSelectedInvoice(inv)
     setIsDetailsModalOpen(true)
   }
 
   const handlePostInvoice = async (invoiceId: number) => {
-    setOpenMenuId(null)
     setProcessingId(invoiceId)
     try {
       const updated = await financeService.postPurchaseInvoice(invoiceId)
@@ -138,7 +125,6 @@ export function PurchaseInvoicesPage({
   }
 
   const handleDeleteInvoice = async (inv: PurchaseInvoice) => {
-    setOpenMenuId(null)
     const ok = await confirmAction({
       title: `Delete draft invoice ${inv.invoiceNumber}?`,
       description: 'This draft purchase invoice will be permanently deleted.',
@@ -230,17 +216,17 @@ export function PurchaseInvoicesPage({
         ]}
       />
 
-      <Table variant="list" bare className="overflow-visible">
+      <Table variant="list" bare>
         <THead>
           <tr>
-            <TH className="w-[13%]">Invoice no.</TH>
-            <TH className="w-[24%]">Supplier &amp; bill #</TH>
-            <TH className="w-[10%]">Date</TH>
-            <TH className="w-[12%] text-right">Amount</TH>
-            <TH className="w-[12%] text-right">Outstanding</TH>
+            <TH className="w-[14%]">Invoice no.</TH>
+            <TH className="w-[26%]">Supplier &amp; bill #</TH>
+            <TH className="w-[11%]">Date</TH>
+            <TH className="w-[13%] text-right">Amount</TH>
+            <TH className="w-[13%] text-right">Outstanding</TH>
             <TH className="w-[11%]">Settled</TH>
-            <TH className="w-[9%]">Status</TH>
-            <TH className="w-[11%] text-right" aria-label="Actions" />
+            <TH className="w-[12%] text-right">Status</TH>
+            <TH className="w-[1%] text-right" aria-label="Actions" />
           </tr>
         </THead>
         <TBody>
@@ -337,7 +323,7 @@ export function PurchaseInvoicesPage({
                       />
                     </TD>
 
-                    <TD>
+                    <TD className="whitespace-nowrap text-right">
                       {isPosted ? (
                         <Badge variant="success" size="sm">Posted</Badge>
                       ) : (
@@ -345,123 +331,34 @@ export function PurchaseInvoicesPage({
                       )}
                     </TD>
 
-                    <TD className="px-3 text-right">
-                      <div
-                        className="relative inline-flex items-center justify-end gap-1.5"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        {!isPosted ? (
-                          <Button
-                            type="button"
-                            variant="secondary"
-                            size="sm"
-                            disabled={isBusy}
-                            onClick={() => void handlePostInvoice(inv.id)}
-                          >
-                            {isBusy ? '...' : 'Post'}
-                          </Button>
-                        ) : hasBalance ? (
-                          <Button
-                            type="button"
-                            variant="secondary"
-                            size="sm"
+                    <TD className="w-[1%] whitespace-nowrap text-right">
+                      <RowActions>
+                        {hasBalance && (
+                          <RowActionButton
+                            label="Record payment"
+                            icon={<Wallet />}
+                            tone="primary"
                             onClick={() => {
-                              setOpenMenuId(null)
                               setPaymentInvoiceId(inv.id)
                               setIsPaymentModalOpen(true)
                             }}
-                          >
-                            Pay
-                          </Button>
-                        ) : (
-                          <Button
-                            type="button"
-                            variant="secondary"
-                            size="sm"
-                            onClick={() => handleOpenDetails(inv)}
-                          >
-                            View
-                          </Button>
+                          />
                         )}
-
-                        <button
-                          type="button"
-                          onClick={() => setOpenMenuId(openMenuId === inv.id ? null : inv.id)}
-                          aria-label="Invoice actions"
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-transparent text-ink-subtle hover:border-hairline hover:bg-surface-2 hover:text-ink transition-colors cursor-pointer"
-                        >
-                          <MoreHorizontal className="h-4 w-4" />
-                        </button>
-
-                        {openMenuId === inv.id && (
-                          <div className="absolute right-0 top-9 z-40 w-44 rounded-lg border border-hairline-strong bg-surface-4 shadow-panel py-1 text-left">
-                            <button
-                              type="button"
-                              onClick={() => handleOpenDetails(inv)}
-                              className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer"
-                            >
-                              <Eye className="h-3.5 w-3.5 text-ink-subtle" />
-                              View details
-                            </button>
-
-                            {hasBalance && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setOpenMenuId(null)
-                                  setPaymentInvoiceId(inv.id)
-                                  setIsPaymentModalOpen(true)
-                                }}
-                                className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer"
-                              >
-                                <Wallet className="h-3.5 w-3.5 text-ink-subtle" />
-                                Record payment
-                              </button>
-                            )}
-
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setOpenMenuId(null)
-                                void financeService.downloadPdf(inv.id, inv.invoiceNumber)
-                              }}
-                              className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer"
-                            >
-                              <Download className="h-3.5 w-3.5 text-ink-subtle" />
-                              Download PDF
-                            </button>
-
-                            {!isPosted && (
-                              <>
-                                <button
-                                  type="button"
-                                  onClick={() => handleOpenEdit(inv)}
-                                  className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer"
-                                >
-                                  <Edit className="h-3.5 w-3.5 text-ink-subtle" />
-                                  Edit draft
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => void handlePostInvoice(inv.id)}
-                                  className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer"
-                                >
-                                  <CheckCircle2 className="h-3.5 w-3.5 text-ink-subtle" />
-                                  Post invoice
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => void handleDeleteInvoice(inv)}
-                                  className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-destructive hover:bg-destructive-soft cursor-pointer"
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                  Delete draft
-                                </button>
-                              </>
-                            )}
-                          </div>
+                        <RowActionButton
+                          label="Download PDF"
+                          icon={<Download />}
+                          onClick={() => void financeService.downloadPdf(inv.id, inv.invoiceNumber)}
+                        />
+                        {!isPosted && (
+                          <RowActionButton
+                            label="Post invoice"
+                            icon={<CheckCircle2 />}
+                            tone="primary"
+                            disabled={isBusy}
+                            onClick={() => void handlePostInvoice(inv.id)}
+                          />
                         )}
-                      </div>
+                      </RowActions>
                     </TD>
                   </TR>
                 )

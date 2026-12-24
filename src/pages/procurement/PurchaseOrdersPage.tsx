@@ -1,24 +1,20 @@
-import { useEffect, useState, useCallback, useRef } from 'react'
+import { useEffect, useState, useCallback } from 'react'
 import {
   ShoppingCart,
   Download,
   RotateCcw,
   Plus,
   Send,
-  Ban,
-  Eye,
-  MoreHorizontal,
   PackageCheck,
   Pencil,
-  Copy,
 } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { SearchInput } from '../../components/ui/Input'
 import { SummaryStrip } from '../../components/ui/SummaryStrip'
-import { Badge, type BadgeVariant } from '../../components/ui/Badge'
+import { Badge } from '../../components/ui/Badge'
 import { FilterToolbar } from '../../components/ui/FilterToolbar'
 import { ListPageShell } from '../../components/ui/ListPageShell'
-import { ActionMenu, PanelError, PanelLoading } from '../../components/ui/Panel'
+import { PanelError, PanelLoading } from '../../components/ui/Panel'
 import {
   Table,
   THead,
@@ -26,12 +22,19 @@ import {
   TR,
   TH,
   TD,
+  RowActions,
+  RowActionButton,
   TableEmptyState,
   TablePagination,
 } from '../../components/ui/Table'
 import { CreatePurchaseOrderModal } from './CreatePurchaseOrderModal'
-import { PurchaseOrderDetailsModal } from './PurchaseOrderDetailsModal'
+import {
+  PurchaseOrderDetailsModal,
+  formatApprovalTarget,
+  resolvePoBadge,
+} from './PurchaseOrderDetailsModal'
 import { procurementService } from '../../services/procurementService'
+import { orgConfigService } from '../../services/orgConfigService'
 import { useAuth } from '../../hooks/useAuth'
 import { useTableCursor } from '../../hooks/useWorkspaceHotkeys'
 import { confirmAction, toast } from '../../lib/feedback'
@@ -39,6 +42,7 @@ import { downloadCsv, fetchAllForExport } from '../../lib/export'
 import { formatMoney, formatShortDate } from '../../lib/format'
 import { cn } from '../../lib/cn'
 import type { PageResponse } from '../../types/masterData'
+import type { ApprovalRequest, OrgUser } from '../../types/config'
 import type {
   PurchaseOrder,
   PurchaseOrderSummary,
@@ -53,14 +57,6 @@ const STATUS_FILTERS: Array<{ id: string; label: string }> = [
   { id: 'COMPLETED', label: 'Completed' },
   { id: 'CANCELLED', label: 'Cancelled' },
 ]
-
-const STATUS_BADGE: Record<PurchaseOrderStatus, { variant: BadgeVariant; label: string }> = {
-  DRAFT: { variant: 'neutral', label: 'Draft' },
-  ISSUED: { variant: 'info', label: 'Issued' },
-  PARTIALLY_RECEIVED: { variant: 'warning', label: 'Partially received' },
-  COMPLETED: { variant: 'success', label: 'Completed' },
-  CANCELLED: { variant: 'destructive', label: 'Cancelled' },
-}
 
 export interface PurchaseOrdersPageProps {
   showHeader?: boolean
@@ -93,9 +89,10 @@ export function PurchaseOrdersPage({
   const [downloadingPoId, setDownloadingPoId] = useState<number | null>(null)
   const [isExporting, setIsExporting] = useState(false)
   const [selectedOrder, setSelectedOrder] = useState<PurchaseOrder | null>(null)
-  const [openMenuPoId, setOpenMenuPoId] = useState<number | null>(null)
 
   const [orders, setOrders] = useState<PurchaseOrder[]>([])
+  const [pendingApprovals, setPendingApprovals] = useState<Record<number, ApprovalRequest>>({})
+  const [orgUsers, setOrgUsers] = useState<OrgUser[]>([])
   const [summary, setSummary] = useState<PurchaseOrderSummary | null>(null)
   const [pageData, setPageData] = useState<PageResponse<PurchaseOrder> | null>(null)
   const [currentPage, setCurrentPage] = useState(0)
@@ -106,8 +103,6 @@ export function PurchaseOrdersPage({
   )
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-
-  const menuContainerRef = useRef<HTMLDivElement>(null)
 
   const { cursorIndex } = useTableCursor(
     orders,
@@ -129,19 +124,6 @@ export function PurchaseOrdersPage({
       .catch(() => {})
   }, [initialOpenId])
 
-  useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (
-        menuContainerRef.current &&
-        !menuContainerRef.current.contains(event.target as Node)
-      ) {
-        setOpenMenuPoId(null)
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside)
-    return () => document.removeEventListener('mousedown', handleClickOutside)
-  }, [])
-
   const loadSummary = useCallback(() => {
     procurementService
       .getSummary()
@@ -159,17 +141,28 @@ export function PurchaseOrdersPage({
           ? undefined
           : (selectedStatusFilter as PurchaseOrderStatus)
 
-      procurementService
-        .getPurchaseOrders({
+      Promise.all([
+        procurementService.getPurchaseOrders({
           search: search.trim() || undefined,
           status,
           page,
           size: pageSize,
-        })
-        .then((res) => {
+        }),
+        orgConfigService
+          .getApprovalRequests({ status: 'PENDING', entityType: 'PURCHASE_ORDER' })
+          .catch(() => []),
+        orgConfigService.getOrgUsers().catch(() => []),
+      ])
+        .then(([res, approvalList, usersList]) => {
           setOrders(res.content)
           setPageData(res)
           setCurrentPage(res.page)
+          const byPo: Record<number, ApprovalRequest> = {}
+          for (const req of approvalList) {
+            if (!byPo[req.entityId]) byPo[req.entityId] = req
+          }
+          setPendingApprovals(byPo)
+          setOrgUsers(usersList)
           setIsLoading(false)
         })
         .catch((err: unknown) => {
@@ -397,24 +390,24 @@ export function PurchaseOrdersPage({
         ) : null
       }
     >
-      <div className="w-full" ref={menuContainerRef}>
+      <div className="w-full">
         {isLoading && orders.length === 0 ? (
           <PanelLoading message="Loading purchase orders..." />
         ) : error ? (
           <PanelError message={error} onRetry={() => loadOrders(0)} />
         ) : (
           <>
-              <Table variant="list" bare className="overflow-visible" tableClassName="table-fixed">
+              <Table variant="list" bare>
               <THead>
                 <tr>
-                  <TH className="w-[12%]">PO number</TH>
-                  <TH className="w-[25%]">Supplier</TH>
+                  <TH className="w-[11%]">PO number</TH>
+                  <TH className="w-[23%]">Supplier</TH>
                   <TH className="w-[15%]">Warehouse</TH>
-                  <TH className="w-[12%]">Order date</TH>
-                  <TH className="w-[7%] text-right">Items</TH>
-                  <TH className="w-[12%] text-right">Total</TH>
-                  <TH className="w-[10%]">Status</TH>
-                  <TH className="w-[7%] text-right" aria-label="Actions" />
+                  <TH className="w-[11%]">Order date</TH>
+                  <TH className="w-[6%] text-right">Items</TH>
+                  <TH className="w-[11%] text-right">Total</TH>
+                  <TH className="w-[15%] text-right">Status</TH>
+                  <TH className="w-[8%] text-right" aria-label="Actions" />
                 </tr>
               </THead>
               <TBody>
@@ -455,10 +448,19 @@ export function PurchaseOrdersPage({
                   </TR>
                 ) : (
                   orders.map((po, idx) => {
-                    const badge = STATUS_BADGE[po.status] ?? {
-                      variant: 'neutral',
-                      label: po.status,
-                    }
+                    const badge = resolvePoBadge(po)
+                    const isPendingApproval =
+                      po.status === 'DRAFT' && po.approvalState === 'PENDING_APPROVAL'
+                    const pendingReq = pendingApprovals[po.id]
+                    const approverNames = pendingReq
+                      ? pendingReq.steps
+                          .filter(
+                            (s) =>
+                              s.stepOrder === pendingReq.currentStepOrder &&
+                              s.status === 'PENDING'
+                          )
+                          .map((s) => formatApprovalTarget(s, orgUsers))
+                      : []
                     const canReceive =
                       (po.status === 'ISSUED' || po.status === 'PARTIALLY_RECEIVED') &&
                       !!onReceiveGoods
@@ -467,7 +469,6 @@ export function PurchaseOrdersPage({
                       <TR
                         key={po.id}
                         onClick={() => {
-                          setOpenMenuPoId(null)
                           setSelectedOrder(po)
                         }}
                         clickable
@@ -505,130 +506,54 @@ export function PurchaseOrdersPage({
                           {formatMoney(po.totalAmount, currency)}
                         </TD>
 
-                        <TD>
+                        <TD className="whitespace-nowrap text-right">
                           <Badge variant={badge.variant} size="sm">{badge.label}</Badge>
+                          {isPendingApproval && approverNames.length > 0 && (
+                            <p className="mt-0.5 text-[11px] text-ink-tertiary truncate max-w-[160px] ml-auto">
+                              Awaiting {approverNames.join(' / ')}
+                            </p>
+                          )}
                         </TD>
-
-                        <TD className="px-3 text-right whitespace-nowrap">
-                          <div
-                            className="relative inline-flex items-center justify-end gap-1"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            {po.status === 'DRAFT' && (
-                              <Button
-                                type="button"
-                                variant="secondary"
-                                size="sm"
+                        <TD className="w-[1%] whitespace-nowrap text-right">
+                          <RowActions>
+                            {po.status === 'DRAFT' && !isPendingApproval ? (
+                              <RowActionButton
+                                label="Issue order"
+                                icon={<Send />}
+                                tone="primary"
                                 onClick={() => handleStatusTransition(po.id, 'ISSUED')}
-                                title="Issue purchase order"
-                              >
-                                <Send className="h-3 w-3" />
-                                Issue
-                              </Button>
-                            )}
-
-                            {canReceive && (
-                              <Button
-                                type="button"
-                                variant="secondary"
-                                size="sm"
+                              />
+                            ) : po.status === 'DRAFT' && isPendingApproval ? (
+                              <RowActionButton
+                                label="Edit draft"
+                                icon={<Pencil />}
+                                onClick={() => {
+                                  setDuplicateFrom(null)
+                                  setOrderToEdit(po)
+                                  setCreateOpen(true)
+                                }}
+                              />
+                            ) : canReceive ? (
+                              <RowActionButton
+                                label="Receive goods"
+                                icon={<PackageCheck />}
+                                tone="primary"
                                 onClick={() => onReceiveGoods!(po.id)}
-                                title="Create goods receipt for this order"
-                              >
-                                <PackageCheck className="h-3 w-3" />
-                                Receive
-                              </Button>
-                            )}
-
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setOpenMenuPoId((prev) => (prev === po.id ? null : po.id))
+                              />
+                            ) : null}
+                            <RowActionButton
+                              label="Download PDF"
+                              icon={
+                                downloadingPoId === po.id ? (
+                                  <span className="h-3 w-3 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+                                ) : (
+                                  <Download />
+                                )
                               }
-                              className="inline-flex h-7 w-7 items-center justify-center rounded-md text-ink-subtle hover:bg-surface-3 hover:text-ink cursor-pointer transition-colors"
-                              aria-label="More order actions"
-                              aria-expanded={openMenuPoId === po.id}
-                            >
-                              {downloadingPoId === po.id ? (
-                                <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-                              ) : (
-                                <MoreHorizontal className="h-4 w-4" />
-                              )}
-                            </button>
-
-                            {openMenuPoId === po.id && (
-                              <ActionMenu>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setOpenMenuPoId(null)
-                                    setSelectedOrder(po)
-                                  }}
-                                  className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-3 cursor-pointer"
-                                >
-                                  <Eye className="h-3.5 w-3.5 text-ink-subtle" />
-                                  View details
-                                </button>
-                                {po.status === 'DRAFT' && (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setOpenMenuPoId(null)
-                                      setDuplicateFrom(null)
-                                      setOrderToEdit(po)
-                                      setCreateOpen(true)
-                                    }}
-                                    className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-3 cursor-pointer"
-                                  >
-                                    <Pencil className="h-3.5 w-3.5 text-ink-subtle" />
-                                    Edit draft
-                                  </button>
-                                )}
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setOpenMenuPoId(null)
-                                    setOrderToEdit(null)
-                                    setDuplicateFrom(po)
-                                    setCreateOpen(true)
-                                  }}
-                                  className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-3 cursor-pointer"
-                                >
-                                  <Copy className="h-3.5 w-3.5 text-ink-subtle" />
-                                  Duplicate PO
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setOpenMenuPoId(null)
-                                    handleDownloadPdf(po.id, po.poNumber)
-                                  }}
-                                  className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-3 cursor-pointer"
-                                >
-                                  <Download className="h-3.5 w-3.5 text-ink-subtle" />
-                                  Download PDF
-                                </button>
-                                {po.status !== 'CANCELLED' && po.status !== 'COMPLETED' && (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setOpenMenuPoId(null)
-                                      handleStatusTransition(
-                                        po.id,
-                                        'CANCELLED',
-                                        true,
-                                        po.poNumber
-                                      )
-                                    }}
-                                    className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-destructive hover:bg-destructive-soft cursor-pointer"
-                                  >
-                                    <Ban className="h-3.5 w-3.5" />
-                                    Cancel order
-                                  </button>
-                                )}
-                              </ActionMenu>
-                            )}
-                          </div>
+                              disabled={downloadingPoId === po.id}
+                              onClick={() => handleDownloadPdf(po.id, po.poNumber)}
+                            />
+                          </RowActions>
                         </TD>
                       </TR>
                     )
@@ -677,6 +602,8 @@ export function PurchaseOrdersPage({
       <PurchaseOrderDetailsModal
         isOpen={!!selectedOrder}
         order={selectedOrder}
+        approvalRequest={selectedOrder ? pendingApprovals[selectedOrder.id] ?? null : null}
+        orgUsers={orgUsers}
         onClose={() => setSelectedOrder(null)}
         onDownloadPdf={handleDownloadPdf}
         onReceiveGoods={onReceiveGoods}

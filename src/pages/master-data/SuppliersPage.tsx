@@ -1,10 +1,11 @@
-import { useEffect, useState, useCallback, useRef } from 'react'
+import { useEffect, useState, useCallback } from 'react'
 import {
+  Archive,
+  ArchiveRestore,
   Building2,
   Download,
-  MoreHorizontal,
+  Pencil,
   Plus,
-  Power,
   RotateCcw,
 } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
@@ -20,10 +21,13 @@ import {
   TR,
   TH,
   TD,
+  RowActions,
+  RowActionButton,
   TableEmptyState,
   TablePagination,
 } from '../../components/ui/Table'
 import { CreateSupplierModal } from './CreateSupplierModal'
+import { SupplierDetailsDrawer } from './SupplierDetailsDrawer'
 import { masterDataService } from '../../services/masterDataService'
 import { downloadCsv, fetchAllForExport } from '../../lib/export'
 import { toast } from '../../lib/feedback'
@@ -54,25 +58,13 @@ export function SuppliersPage({
   const [search, setSearch] = useState('')
   const [selectedStatusFilter, setSelectedStatusFilter] = useState<string>('all')
   const [internalModalOpen, setInternalModalOpen] = useState(false)
+  const [supplierToEdit, setSupplierToEdit] = useState<Supplier | null>(null)
+  const [selectedSupplier, setSelectedSupplier] = useState<Supplier | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [activeMenuId, setActiveMenuId] = useState<number | null>(null)
 
   const isModalOpen = controlledModalOpen !== undefined ? controlledModalOpen : internalModalOpen
   const setIsModalOpen = setControlledModalOpen || setInternalModalOpen
-
-  const actionMenuRef = useRef<HTMLDivElement>(null)
-
-  // Close menus on outside click
-  useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (actionMenuRef.current && !actionMenuRef.current.contains(event.target as Node)) {
-        setActiveMenuId(null)
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside)
-    return () => document.removeEventListener('mousedown', handleClickOutside)
-  }, [])
 
   const loadSummary = useCallback(() => {
     masterDataService
@@ -125,21 +117,38 @@ export function SuppliersPage({
     return () => clearTimeout(timer)
   }, [loadSuppliers])
 
-  const handleCreateSupplier = async (payload: CreateSupplierPayload) => {
+  const handleSubmitSupplier = async (payload: CreateSupplierPayload) => {
+    if (supplierToEdit) {
+      const updated = await masterDataService.updateSupplier(supplierToEdit.id, payload)
+      setSuppliers((prev) => prev.map((s) => (s.id === updated.id ? updated : s)))
+      setSelectedSupplier((current) => (current?.id === updated.id ? updated : current))
+      toast.success(`Updated ${updated.supplierCode}`)
+      loadSummary()
+      return
+    }
     await masterDataService.createSupplier(payload)
     loadSummary()
     loadSuppliers(0)
+  }
+
+  const handleOpenAdd = () => {
+    setSupplierToEdit(null)
+    setIsModalOpen(true)
+  }
+
+  const handleOpenEdit = (supplier: Supplier) => {
+    setSupplierToEdit(supplier)
+    setIsModalOpen(true)
   }
 
   const handleToggleStatus = async (supplier: Supplier) => {
     try {
       const updated = await masterDataService.toggleSupplierStatus(supplier.id)
       setSuppliers((prev) => prev.map((s) => (s.id === supplier.id ? updated : s)))
+      setSelectedSupplier((current) => (current?.id === updated.id ? updated : current))
       loadSummary()
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'Failed to update supplier status')
-    } finally {
-      setActiveMenuId(null)
     }
   }
 
@@ -198,7 +207,7 @@ export function SuppliersPage({
           title="Suppliers"
           description="Manage procurement vendors, trade partners, and raw material suppliers."
           actions={
-            <Button variant="primary" size="sm" onClick={() => setIsModalOpen(true)}>
+            <Button variant="primary" size="sm" onClick={handleOpenAdd}>
               <Plus className="h-3.5 w-3.5" />
               Add supplier
             </Button>
@@ -268,13 +277,13 @@ export function SuppliersPage({
       <Table variant="list" bare tableClassName="table-fixed">
         <THead>
           <tr>
-            <TH className="w-[14%]">Code</TH>
-            <TH className="w-[23%]">Supplier name</TH>
-            <TH className="w-[15%]">Contact person</TH>
-            <TH className="w-[21%]">Contact info</TH>
-            <TH className="w-[12%]">Tax ID</TH>
-            <TH className="w-[9%]">Status</TH>
-            <TH className="w-[6%] text-right" aria-label="Actions" />
+            <TH className="w-[92px] whitespace-nowrap">Code</TH>
+            <TH>Supplier name</TH>
+            <TH>Contact person</TH>
+            <TH>Contact info</TH>
+            <TH>Tax ID</TH>
+            <TH className="w-[84px] text-right">Status</TH>
+            <TH className="w-[108px] text-right" aria-label="Actions" />
           </tr>
         </THead>
         <TBody>
@@ -308,7 +317,7 @@ export function SuppliersPage({
                         Reset filters
                       </Button>
                     ) : (
-                      <Button variant="primary" size="sm" onClick={() => setIsModalOpen(true)}>
+                      <Button variant="primary" size="sm" onClick={handleOpenAdd}>
                         <Plus className="h-3.5 w-3.5" />
                         Add supplier
                       </Button>
@@ -323,9 +332,10 @@ export function SuppliersPage({
                 key={supplier.id}
                 clickable
                 className="group"
+                onClick={() => setSelectedSupplier(supplier)}
               >
-                <TD className="text-ref text-ink">
-                  {supplier.supplierCode}
+                <TD className="whitespace-nowrap">
+                  <span className="text-ref-link">{supplier.supplierCode}</span>
                 </TD>
 
                   <TD className="font-medium text-ink truncate">
@@ -346,41 +356,26 @@ export function SuppliersPage({
                     {supplier.taxId || '—'}
                   </TD>
 
-                  <TD>
+                  <TD className="whitespace-nowrap text-right">
                     <Badge variant={supplier.active ? 'success' : 'neutral'} size="sm">
                       {supplier.active ? 'Active' : 'Inactive'}
                     </Badge>
                   </TD>
 
-                  <TD className="text-right relative">
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        setActiveMenuId(activeMenuId === supplier.id ? null : supplier.id)
-                      }}
-                      className="p-1 rounded-md text-ink-subtle hover:text-ink hover:bg-surface-2 cursor-pointer transition-colors"
-                      title="More actions"
-                    >
-                      <MoreHorizontal className="h-4 w-4" />
-                    </button>
-
-                    {activeMenuId === supplier.id && (
-                      <div
-                        ref={actionMenuRef}
-                        className="absolute right-4 top-10 z-20 w-44 rounded-lg border border-hairline-strong bg-surface-4 p-1 shadow-panel animate-in fade-in-50 zoom-in-95 duration-100"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => handleToggleStatus(supplier)}
-                          className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer transition-colors"
-                        >
-                          <Power className="h-3.5 w-3.5 text-ink-subtle" />
-                          <span>{supplier.active ? 'Deactivate supplier' : 'Activate supplier'}</span>
-                        </button>
-                      </div>
-                    )}
+                  <TD className="w-[1%] whitespace-nowrap text-right">
+                    <RowActions>
+                      <RowActionButton
+                        label="Edit supplier"
+                        icon={<Pencil />}
+                        onClick={() => handleOpenEdit(supplier)}
+                      />
+                      <RowActionButton
+                        label={supplier.active ? 'Deactivate supplier' : 'Activate supplier'}
+                        icon={supplier.active ? <Archive /> : <ArchiveRestore />}
+                        tone={supplier.active ? 'destructive' : 'success'}
+                        onClick={() => handleToggleStatus(supplier)}
+                      />
+                    </RowActions>
                   </TD>
                 </TR>
               ))
@@ -404,11 +399,21 @@ export function SuppliersPage({
         />
       )}
 
-      {/* 6. Modal for Adding New Supplier */}
+      <SupplierDetailsDrawer
+        supplier={selectedSupplier}
+        onClose={() => setSelectedSupplier(null)}
+        onEdit={handleOpenEdit}
+        onToggleStatus={handleToggleStatus}
+      />
+
       <CreateSupplierModal
         isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        onSubmit={handleCreateSupplier}
+        onClose={() => {
+          setIsModalOpen(false)
+          setSupplierToEdit(null)
+        }}
+        onSubmit={handleSubmitSupplier}
+        supplierToEdit={supplierToEdit}
       />
     </div>
   )

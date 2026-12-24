@@ -4,6 +4,7 @@ import si.plaan.entity.ApprovalStepStatus;
 import si.plaan.entity.Role;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 public record ApprovalStepResponse(
     Long id,
@@ -18,5 +19,12 @@ public record ApprovalStepResponse(
     Long actedById,
     String actedByName,
     LocalDateTime actedAt,
-    String comments
-) {}
+    String comments,
+    List<ApproverPerson> approvers
+) {
+    public record ApproverPerson(
+        Long id,
+        String fullName,
+        String email
+    ) {}
+}

@@ -1,9 +1,6 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import {
   ArrowRight,
-  Ban,
-  Eye,
-  MoreHorizontal,
   PackageCheck,
   Pencil,
   RotateCcw,
@@ -21,6 +18,8 @@ import {
   TR,
   TH,
   TD,
+  RowActions,
+  RowActionButton,
   TableEmptyState,
   TablePagination,
 } from '../../components/ui/Table'
@@ -62,7 +61,6 @@ export function StockTransfersPage({
   const [pageSize, setPageSize] = useState(10)
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<StockTransferStatus | ''>('')
-  const [openMenuId, setOpenMenuId] = useState<number | null>(null)
 
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -74,21 +72,6 @@ export function StockTransfersPage({
   const [editingDraft, setEditingDraft] = useState<StockTransfer | null>(null)
   const [selectedTransfer, setSelectedTransfer] = useState<StockTransfer | null>(null)
   const [isDetailsModalOpen, setIsDetailsModalOpen] = useState(false)
-
-  const menuContainerRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (
-        menuContainerRef.current &&
-        !menuContainerRef.current.contains(event.target as Node)
-      ) {
-        setOpenMenuId(null)
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside)
-    return () => document.removeEventListener('mousedown', handleClickOutside)
-  }, [])
 
   const loadTransfers = useCallback(
     (page = 0) => {
@@ -183,7 +166,7 @@ export function StockTransfersPage({
         )}
       </div>
 
-      <div className="w-full" ref={menuContainerRef}>
+      <div className="w-full">
         {isLoading && transfers.length === 0 ? (
           <PanelLoading message="Loading stock transfers..." />
         ) : error ? (
@@ -226,13 +209,13 @@ export function StockTransfersPage({
             <Table variant="list" bare>
               <THead>
                 <tr>
-                  <TH className="w-[14%]">Reference</TH>
-                  <TH className="w-[21%]">From</TH>
-                  <TH className="w-[21%]">To</TH>
-                  <TH className="w-[12%]">Date</TH>
+                  <TH className="w-[15%]">Reference</TH>
+                  <TH className="w-[23%]">From</TH>
+                  <TH className="w-[23%]">To</TH>
+                  <TH className="w-[13%]">Date</TH>
                   <TH className="w-[11%] text-right">Items</TH>
-                  <TH className="w-[11%] pl-6">Status</TH>
-                  <TH className="w-[10%] text-right" aria-label="Actions" />
+                  <TH className="w-[15%] text-right">Status</TH>
+                  <TH className="w-[1%] text-right" aria-label="Actions" />
                 </tr>
               </THead>
               <TBody>
@@ -270,7 +253,6 @@ export function StockTransfersPage({
                         key={t.id}
                         clickable
                         onClick={() => {
-                          setOpenMenuId(null)
                           if (t.status === 'DRAFT') {
                             setEditingDraft(t)
                             setIsCreateModalOpen(true)
@@ -313,83 +295,31 @@ export function StockTransfersPage({
                           </span>
                         </TD>
 
-                        <TD className="pl-6">
+                        <TD className="whitespace-nowrap text-right">
                           <Badge variant={badge.variant} size="sm">{badge.label}</Badge>
                         </TD>
 
-                        <TD className="text-right whitespace-nowrap">
-                          <div
-                            className="relative inline-flex items-center justify-end gap-1"
-                            onClick={(e) => e.stopPropagation()}
-                          >
+                        <TD className="w-[1%] whitespace-nowrap text-right">
+                          <RowActions>
                             {t.status === 'DRAFT' && (
-                              <Button
-                                size="sm"
-                                variant="secondary"
-                                onClick={() => handlePostTransfer(t.id)}
-                                title="Post transfer"
-                              >
-                                <PackageCheck className="h-3.5 w-3.5 text-ink-subtle" />
-                                Post
-                              </Button>
-                            )}
-
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setOpenMenuId((prev) => (prev === t.id ? null : t.id))
-                              }
-                              className="inline-flex h-7 w-7 items-center justify-center rounded-md text-ink-subtle hover:bg-surface-2 hover:text-ink cursor-pointer transition-colors"
-                              aria-label="More transfer actions"
-                              aria-expanded={openMenuId === t.id}
-                            >
-                              <MoreHorizontal className="h-4 w-4" />
-                            </button>
-
-                            {openMenuId === t.id && (
-                              <div className="absolute right-0 top-full z-40 mt-1 w-40 rounded-lg border border-hairline-strong bg-surface-4 py-1 shadow-panel text-left">
-                                <button
-                                  type="button"
+                              <>
+                                <RowActionButton
+                                  label="Post transfer"
+                                  icon={<PackageCheck />}
+                                  tone="primary"
+                                  onClick={() => handlePostTransfer(t.id)}
+                                />
+                                <RowActionButton
+                                  label="Edit draft"
+                                  icon={<Pencil />}
                                   onClick={() => {
-                                    setOpenMenuId(null)
-                                    setSelectedTransfer(t)
-                                    setIsDetailsModalOpen(true)
+                                    setEditingDraft(t)
+                                    setIsCreateModalOpen(true)
                                   }}
-                                  className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer"
-                                >
-                                  <Eye className="h-3.5 w-3.5 text-ink-subtle" />
-                                  View details
-                                </button>
-                                {t.status === 'DRAFT' && (
-                                  <>
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setOpenMenuId(null)
-                                        setEditingDraft(t)
-                                        setIsCreateModalOpen(true)
-                                      }}
-                                      className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer"
-                                    >
-                                      <Pencil className="h-3.5 w-3.5 text-ink-subtle" />
-                                      Edit draft
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setOpenMenuId(null)
-                                        handleCancelTransfer(t.id)
-                                      }}
-                                      className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-destructive hover:bg-destructive-soft cursor-pointer"
-                                    >
-                                      <Ban className="h-3.5 w-3.5" />
-                                      Cancel draft
-                                    </button>
-                                  </>
-                                )}
-                              </div>
+                                />
+                              </>
                             )}
-                          </div>
+                          </RowActions>
                         </TD>
                       </TR>
                     )

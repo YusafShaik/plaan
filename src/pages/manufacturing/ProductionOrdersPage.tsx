@@ -1,13 +1,10 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import {
   Layers,
   Download,
-  Eye,
-  MoreHorizontal,
   PackageCheck,
   Pencil,
   Ban,
-  Trash2,
   RotateCcw,
   Plus,
 } from 'lucide-react'
@@ -25,6 +22,8 @@ import {
   TR,
   TH,
   TD,
+  RowActions,
+  RowActionButton,
   InlineProgress,
   TableEmptyState,
   TablePagination,
@@ -83,7 +82,6 @@ export function ProductionOrdersPage({
   const [shortageOnly, setShortageOnly] = useState(
     () => initialFilter?.shortage === 'true' || initialFilter?.readiness === 'SHORTAGE'
   )
-  const [openMenuId, setOpenMenuId] = useState<number | null>(null)
 
   useEffect(() => {
     if (!initialFilter) return
@@ -109,21 +107,6 @@ export function ProductionOrdersPage({
   const [editingDraft, setEditingDraft] = useState<ProductionOrder | null>(null)
   const [selectedOrder, setSelectedOrder] = useState<ProductionOrder | null>(null)
   const [isDetailsModalOpen, setIsDetailsModalOpen] = useState(false)
-
-  const menuContainerRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (
-        menuContainerRef.current &&
-        !menuContainerRef.current.contains(event.target as Node)
-      ) {
-        setOpenMenuId(null)
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside)
-    return () => document.removeEventListener('mousedown', handleClickOutside)
-  }, [])
 
   const loadOrders = useCallback(
     (page = 0) => {
@@ -365,7 +348,7 @@ export function ProductionOrdersPage({
         ) : null
       }
     >
-      <div className="w-full" ref={menuContainerRef}>
+      <div className="w-full">
         {isLoading && orders.length === 0 ? (
           <PanelLoading message="Loading production orders..." />
         ) : error ? (
@@ -378,18 +361,18 @@ export function ProductionOrdersPage({
           />
         ) : (
           <>
-              <Table variant="list" bare className="overflow-visible">
+              <Table variant="list" bare>
               <THead>
                 <tr>
-                  <TH className="w-[11%]">Order no.</TH>
+                  <TH className="w-[12%]">Order no.</TH>
                   <TH className="w-[24%]">Product &amp; BOM</TH>
-                  <TH className="w-[10%] text-right">Qty</TH>
+                  <TH className="w-[9%] text-right">Qty</TH>
                   <TH className="w-[10%]">Due</TH>
                   <TH className="w-[11%]">Materials</TH>
                   <TH className="w-[12%]">Progress</TH>
                   <TH className="w-[10%]">Route</TH>
-                  <TH className="w-[10%]">Status</TH>
-                  <TH className="w-[8%] text-right" aria-label="Actions" />
+                  <TH className="w-[12%] text-right">Status</TH>
+                  <TH className="w-[1%] text-right" aria-label="Actions" />
                 </tr>
               </THead>
               <TBody>
@@ -439,7 +422,6 @@ export function ProductionOrdersPage({
                         key={o.id}
                         clickable
                         onClick={() => {
-                          setOpenMenuId(null)
                           handleOpenDetails(o)
                         }}
                         className={cn(
@@ -503,113 +485,53 @@ export function ProductionOrdersPage({
                           </span>
                         </TD>
 
-                        <TD>
+                        <TD className="whitespace-nowrap text-right">
                           <Badge variant={badge.variant} size="sm">{badge.label}</Badge>
                         </TD>
 
-                        <TD className="px-3 text-right whitespace-nowrap">
-                          <div
-                            className="relative inline-flex items-center justify-end gap-1"
-                            onClick={(e) => e.stopPropagation()}
-                          >
+                        <TD className="w-[1%] whitespace-nowrap text-right">
+                          <RowActions>
                             {o.status === 'DRAFT' && (
-                              <Button
-                                size="sm"
-                                variant="secondary"
-                                onClick={() => handleReleaseOrder(o.id)}
-                                title="Release production order"
-                              >
-                                <PackageCheck className="h-3.5 w-3.5 text-ink-subtle" />
-                                Release
-                              </Button>
+                              <>
+                                <RowActionButton
+                                  label="Release order"
+                                  icon={<PackageCheck />}
+                                  tone="primary"
+                                  onClick={() => handleReleaseOrder(o.id)}
+                                />
+                                <RowActionButton
+                                  label="Edit draft"
+                                  icon={<Pencil />}
+                                  onClick={() => handleOpenEdit(o)}
+                                />
+                              </>
                             )}
-
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setOpenMenuId((prev) => (prev === o.id ? null : o.id))
-                              }
-                              className="inline-flex h-7 w-7 items-center justify-center rounded-md text-ink-subtle hover:bg-surface-2 hover:text-ink cursor-pointer transition-colors"
-                              aria-label="More order actions"
-                              aria-expanded={openMenuId === o.id}
-                            >
-                              <MoreHorizontal className="h-4 w-4" />
-                            </button>
-
-                            {openMenuId === o.id && (
-                              <div className="absolute right-0 top-full z-40 mt-1 w-40 rounded-lg border border-hairline-strong bg-surface-4 py-1 shadow-panel text-left">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setOpenMenuId(null)
-                                    handleOpenDetails(o)
-                                  }}
-                                  className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer"
-                                >
-                                  <Eye className="h-3.5 w-3.5 text-ink-subtle" />
-                                  View details
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setOpenMenuId(null)
-                                    void manufacturingService
-                                      .downloadProductionOrderPdf(o.id, o.orderNumber)
-                                      .catch((err: unknown) =>
-                                        toast.error(
-                                          err instanceof Error
-                                            ? err.message
-                                            : 'Failed to download job traveler PDF.'
-                                        )
+                            {o.status !== 'DRAFT' && (
+                              <RowActionButton
+                                label="Job traveler PDF"
+                                icon={<Download />}
+                                onClick={() => {
+                                  void manufacturingService
+                                    .downloadProductionOrderPdf(o.id, o.orderNumber)
+                                    .catch((err: unknown) =>
+                                      toast.error(
+                                        err instanceof Error
+                                          ? err.message
+                                          : 'Failed to download job traveler PDF.'
                                       )
-                                  }}
-                                  className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer"
-                                >
-                                  <Download className="h-3.5 w-3.5 text-ink-subtle" />
-                                  Job Traveler PDF
-                                </button>
-                                {o.status === 'DRAFT' && (
-                                  <>
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setOpenMenuId(null)
-                                        handleOpenEdit(o)
-                                      }}
-                                      className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer"
-                                    >
-                                      <Pencil className="h-3.5 w-3.5 text-ink-subtle" />
-                                      Edit draft
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setOpenMenuId(null)
-                                        handleDeleteDraftOrder(o.id)
-                                      }}
-                                      className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-destructive hover:bg-destructive-soft cursor-pointer"
-                                    >
-                                      <Trash2 className="h-3.5 w-3.5" />
-                                      Delete draft
-                                    </button>
-                                  </>
-                                )}
-                                {o.status === 'RELEASED' && (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setOpenMenuId(null)
-                                      handleCancelOrder(o.id)
-                                    }}
-                                    className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-destructive hover:bg-destructive-soft cursor-pointer"
-                                  >
-                                    <Ban className="h-3.5 w-3.5" />
-                                    Cancel order
-                                  </button>
-                                )}
-                              </div>
+                                    )
+                                }}
+                              />
                             )}
-                          </div>
+                            {o.status === 'RELEASED' && (
+                              <RowActionButton
+                                label="Cancel order"
+                                icon={<Ban />}
+                                tone="destructive"
+                                onClick={() => handleCancelOrder(o.id)}
+                              />
+                            )}
+                          </RowActions>
                         </TD>
                       </TR>
                     )

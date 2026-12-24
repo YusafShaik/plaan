@@ -60,6 +60,14 @@ export const masterDataService = {
     return apiClient<PageResponse<Item>>(`/master-data/items${queryString}`)
   },
 
+  lookupItemByCode: async (code: string, activeOnly = false): Promise<Item | null> => {
+    const query = new URLSearchParams({
+      code: code.trim(),
+      activeOnly: String(activeOnly),
+    })
+    return apiClient<Item | null>(`/master-data/items/lookup?${query.toString()}`)
+  },
+
   createItem: async (payload: CreateItemPayload): Promise<Item> => {
     return apiClient<Item>('/master-data/items', {
       method: 'POST',

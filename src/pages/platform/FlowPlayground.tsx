@@ -1,24 +1,18 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { useMemo, useState } from 'react'
 import {
-  ArrowRight,
-  Check,
   CheckCircle2,
-  Copy,
-  GitBranch,
-  MoreHorizontal,
   Plus,
   Save,
-  Shield,
-  Sparkles,
   Trash2,
   User as UserIcon,
+  X,
   Zap,
 } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { Badge } from '../../components/ui/Badge'
 import { Input } from '../../components/ui/Input'
 import { Select } from '../../components/ui/Select'
+import { ActionTooltip } from '../../components/ui/Table'
 import { orgConfigService } from '../../services/orgConfigService'
 import { ROLE_COLOR_STYLES } from '../../lib/moduleAccess'
 import { toast } from '../../lib/feedback'
@@ -31,14 +25,28 @@ import type {
   SaveApprovalRulePayload,
 } from '../../types/config'
 
-const ENTITY_OPTIONS: Array<{ value: ApprovalEntityType; label: string; finishLabel: string }> = [
-  { value: 'PURCHASE_ORDER', label: 'Purchase Order', finishLabel: 'Issue Purchase Order' },
-  { value: 'SALES_ORDER', label: 'Sales Order', finishLabel: 'Confirm Sales Order' },
-  { value: 'GOODS_RECEIPT', label: 'Goods Receipt (GRN)', finishLabel: 'Post Stock Receipt' },
-  { value: 'EXPENSE', label: 'Expense Claim', finishLabel: 'Post Expense' },
-  { value: 'ITEM', label: 'Catalog Item', finishLabel: 'Activate Item' },
-  { value: 'LEAD', label: 'CRM Lead', finishLabel: 'Mark Lead Approved' },
+const ENTITY_OPTIONS: Array<{
+  value: ApprovalEntityType
+  label: string
+  shortLabel: string
+  finishLabel: string
+}> = [
+  { value: 'PURCHASE_ORDER', label: 'Purchase Order', shortLabel: 'PO', finishLabel: 'Issue PO' },
+  { value: 'PURCHASE_REQUISITION', label: 'Purchase Requisition', shortLabel: 'PR', finishLabel: 'Approve PR' },
+  { value: 'SALES_ORDER', label: 'Sales Order', shortLabel: 'SO', finishLabel: 'Confirm SO' },
+  { value: 'GOODS_RECEIPT', label: 'Goods Receipt (GRN)', shortLabel: 'GRN', finishLabel: 'Post Stock' },
+  { value: 'EXPENSE', label: 'Expense Claim', shortLabel: 'Expense', finishLabel: 'Post Expense' },
+  { value: 'ITEM', label: 'Catalog Item', shortLabel: 'Item', finishLabel: 'Activate Item' },
+  { value: 'LEAD', label: 'CRM Lead', shortLabel: 'Lead', finishLabel: 'Approve Lead' },
 ]
+
+const OPERATOR_LABELS: Record<string, string> = {
+  ALWAYS: 'Every submission',
+  GT: 'Amount >',
+  GTE: 'Amount ≥',
+  LT: 'Amount <',
+  EQ: 'Equals',
+}
 
 interface DraftNode {
   uid: string
@@ -55,122 +63,38 @@ function makeUid() {
   return `n_${Math.random().toString(36).slice(2, 9)}`
 }
 
-function buildInitialDraft(rules: ApprovalRule[], roles: OrgRole[]): {
-  ruleId: number | 'new'
-  flowName: string
-  entityType: ApprovalEntityType
-  conditionOperator: string
-  conditionField: string
-  conditionValue: string
-  active: boolean
-  priority: number
-  nodes: DraftNode[]
-} {
-  if (rules.length > 0) {
-    const r = rules[0]
-    return {
-      ruleId: r.id,
-      flowName: r.name,
-      entityType: r.entityType,
-      conditionOperator: r.conditionOperator || 'ALWAYS',
-      conditionField: r.conditionField || 'totalAmount',
-      conditionValue: r.conditionValue || '',
-      active: r.active,
-      priority: r.priority,
-      nodes: (r.steps || []).map((st, idx) => ({
-        uid: `${r.id}_${idx}_${makeUid()}`,
-        stepOrder: st.stepOrder || idx + 1,
-        stepName: st.stepName,
-        approverType:
-          st.approverType === 'ORG_ROLE' || st.approverType === 'USER'
-            ? st.approverType
-            : 'ROLE',
-        approverOrgRoleId: st.approverOrgRoleId ?? null,
-        approverOrgRoleName: st.approverOrgRoleName ?? null,
-        approverUserId: st.approverUserId ?? null,
-        approverRole: st.approverRole ?? 'ROLE_ORG_ADMIN',
-      })),
-    }
-  }
-  const defaultRole = roles[0]
-  return {
-    ruleId: 'new',
-    flowName: 'Purchase Order Flow',
-    entityType: 'PURCHASE_ORDER',
-    conditionOperator: 'ALWAYS',
-    conditionField: 'totalAmount',
-    conditionValue: '',
-    active: true,
-    priority: 10,
-    nodes: [
-      defaultRole
-        ? {
-            uid: makeUid(),
-            stepOrder: 1,
-            stepName: `${defaultRole.name} sign-off`,
-            approverType: 'ORG_ROLE',
-            approverOrgRoleId: defaultRole.id,
-            approverOrgRoleName: defaultRole.name,
-          }
-        : {
-            uid: makeUid(),
-            stepOrder: 1,
-            stepName: 'Manager review',
-            approverType: 'ROLE',
-            approverRole: 'ROLE_ORG_ADMIN',
-          },
-    ],
-  }
+function getEntityMeta(entityType: ApprovalEntityType) {
+  return ENTITY_OPTIONS.find((e) => e.value === entityType) || ENTITY_OPTIONS[0]
 }
 
-function ParallelBranchConnector({
-  side,
-  index,
-  total,
-}: {
-  side: 'left' | 'right'
-  index: number
-  total: number
-}) {
-  if (total <= 1) {
-    return <div className="h-[2px] w-4 shrink-0 bg-brand/70" />
-  }
-  const isFirst = index === 0
-  const isLast = index === total - 1
-  const borderEdge = side === 'left' ? 'border-l-2' : 'border-r-2'
-  const radiusCorner =
-    side === 'left'
-      ? isFirst
-        ? 'rounded-tl-lg border-t-2'
-        : isLast
-          ? 'rounded-bl-lg border-b-2'
-          : ''
-      : isFirst
-        ? 'rounded-tr-lg border-t-2'
-        : isLast
-          ? 'rounded-br-lg border-b-2'
-          : ''
+function makeNode(
+  stepOrder: number,
+  stepName: string,
+  roles: OrgRole[],
+  existing?: DraftNode[]
+): DraftNode {
+  const role =
+    roles.find(
+      (r) => !existing?.some((n) => n.stepOrder === stepOrder && n.approverOrgRoleId === r.id)
+    ) || roles[0]
 
-  return (
-    <div className="relative w-5 self-stretch shrink-0">
-      {/* Vertical rail (seamless across py-1.5 row padding) */}
-      <div
-        className={cn(
-          'absolute border-brand/70',
-          side === 'left' ? 'left-0 right-0' : 'left-0 right-0',
-          borderEdge,
-          radiusCorner,
-          isFirst && 'top-1/2 bottom-0',
-          isLast && 'top-0 bottom-1/2',
-          !isFirst && !isLast && 'top-0 bottom-0'
-        )}
-      />
-      {/* Middle horizontal tap */}
-      {!isFirst && !isLast && (
-        <div className="absolute left-0 right-0 top-1/2 h-[2px] -translate-y-1/2 bg-brand/70" />
-      )}
-    </div>
-  )
+  if (role) {
+    return {
+      uid: makeUid(),
+      stepOrder,
+      stepName,
+      approverType: 'ORG_ROLE',
+      approverOrgRoleId: role.id,
+      approverOrgRoleName: role.name,
+    }
+  }
+  return {
+    uid: makeUid(),
+    stepOrder,
+    stepName,
+    approverType: 'ROLE',
+    approverRole: 'ROLE_ORG_ADMIN',
+  }
 }
 
 export interface FlowPlaygroundProps {
@@ -192,42 +116,52 @@ export function FlowPlayground({
   onSaved,
   onOpenTeamTab,
 }: FlowPlaygroundProps) {
-  const [initial] = useState(() => buildInitialDraft(rules, roles))
-  const [selectedRuleId, setSelectedRuleId] = useState<number | 'new'>(initial.ruleId)
-  const [flowName, setFlowName] = useState(initial.flowName)
-  const [entityType, setEntityType] = useState<ApprovalEntityType>(initial.entityType)
-  const [conditionOperator, setConditionOperator] = useState<string>(initial.conditionOperator)
-  const [conditionField, setConditionField] = useState<string>(initial.conditionField)
-  const [conditionValue, setConditionValue] = useState<string>(initial.conditionValue)
-  const [active, setActive] = useState<boolean>(initial.active)
-  const [priority, setPriority] = useState<number>(initial.priority)
-  const [nodes, setNodes] = useState<DraftNode[]>(initial.nodes)
-  const [selectedNodeUid, setSelectedNodeUid] = useState<string | null>(
-    initial.nodes[0]?.uid ?? null
+  const [selectedRuleId, setSelectedRuleId] = useState<number | 'new'>(() =>
+    rules.length > 0 ? rules[0].id : 'new'
   )
-  const [openMenu, setOpenMenu] = useState<{ uid: string; top: number; left: number } | null>(null)
-  const menuRef = useRef<HTMLDivElement>(null)
+  const [flowName, setFlowName] = useState<string>(() =>
+    rules.length > 0 ? rules[0].name : ''
+  )
+  const [entityType, setEntityType] = useState<ApprovalEntityType>(() =>
+    rules.length > 0 ? rules[0].entityType : 'PURCHASE_ORDER'
+  )
+  const [conditionOperator, setConditionOperator] = useState<string>(() =>
+    rules.length > 0 ? rules[0].conditionOperator || 'ALWAYS' : 'ALWAYS'
+  )
+  const [conditionField, setConditionField] = useState<string>(() =>
+    rules.length > 0 ? rules[0].conditionField || 'totalAmount' : 'totalAmount'
+  )
+  const [conditionValue, setConditionValue] = useState<string>(() =>
+    rules.length > 0 ? rules[0].conditionValue || '' : ''
+  )
+  const [active, setActive] = useState<boolean>(() =>
+    rules.length > 0 ? rules[0].active : true
+  )
+  const [priority, setPriority] = useState<number>(() =>
+    rules.length > 0 ? rules[0].priority : 10
+  )
+  const [nodes, setNodes] = useState<DraftNode[]>(() => {
+    if (rules.length > 0) {
+      return (rules[0].steps || []).map((st, idx) => ({
+        uid: `${rules[0].id}_${idx}_${makeUid()}`,
+        stepOrder: st.stepOrder || idx + 1,
+        stepName: st.stepName,
+        approverType:
+          st.approverType === 'ORG_ROLE' || st.approverType === 'USER'
+            ? st.approverType
+            : 'ROLE',
+        approverOrgRoleId: st.approverOrgRoleId ?? null,
+        approverOrgRoleName: st.approverOrgRoleName ?? null,
+        approverUserId: st.approverUserId ?? null,
+        approverRole: st.approverRole ?? 'ROLE_ORG_ADMIN',
+      }))
+    }
+    return [makeNode(1, 'Approval step 1', roles)]
+  })
+  const [selection, setSelection] = useState<'trigger' | string>('trigger')
   const [isSaving, setIsSaving] = useState(false)
 
-  useEffect(() => {
-    if (!openMenu) return
-    const closeOnOutside = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setOpenMenu(null)
-      }
-    }
-    const closeOnKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpenMenu(null)
-    }
-    document.addEventListener('mousedown', closeOnOutside)
-    window.addEventListener('keydown', closeOnKey)
-    return () => {
-      document.removeEventListener('mousedown', closeOnOutside)
-      window.removeEventListener('keydown', closeOnKey)
-    }
-  }, [openMenu])
-
-  const loadRuleIntoDraft = (rule: ApprovalRule) => {
+  const loadRule = (rule: ApprovalRule) => {
     setSelectedRuleId(rule.id)
     setFlowName(rule.name)
     setEntityType(rule.entityType)
@@ -249,48 +183,31 @@ export function FlowPlayground({
       approverUserId: st.approverUserId ?? null,
       approverRole: st.approverRole ?? 'ROLE_ORG_ADMIN',
     }))
-    setNodes(mapped)
-    setSelectedNodeUid(mapped[0]?.uid ?? null)
+    const nextNodes = mapped.length > 0 ? mapped : [makeNode(1, 'Approval step 1', roles)]
+    setNodes(nextNodes)
+    setSelection(nextNodes[0].uid)
   }
 
-  const startNewFlow = (docType: ApprovalEntityType = 'PURCHASE_ORDER') => {
-    const defaultRole = roles[0]
-    const firstNode: DraftNode = defaultRole
-      ? {
-          uid: makeUid(),
-          stepOrder: 1,
-          stepName: `${defaultRole.name} sign-off`,
-          approverType: 'ORG_ROLE',
-          approverOrgRoleId: defaultRole.id,
-          approverOrgRoleName: defaultRole.name,
-        }
-      : {
-          uid: makeUid(),
-          stepOrder: 1,
-          stepName: 'Manager review',
-          approverType: 'ROLE',
-          approverRole: 'ROLE_ORG_ADMIN',
-        }
+  const startNewFlow = () => {
+    const first = makeNode(1, 'Approval step 1', roles)
     setSelectedRuleId('new')
-    setEntityType(docType)
-    const docLabel = ENTITY_OPTIONS.find((e) => e.value === docType)?.label || 'Custom'
-    setFlowName(`${docLabel} Approval Flow`)
+    setFlowName('')
+    setEntityType('PURCHASE_ORDER')
     setConditionOperator('ALWAYS')
     setConditionField('totalAmount')
     setConditionValue('')
     setActive(true)
     setPriority(10)
-    setNodes([firstNode])
-    setSelectedNodeUid(firstNode.uid)
+    setNodes([first])
+    setSelection('trigger')
   }
 
-  // Group nodes into ordered stages (nodes with equal stepOrder run in parallel)
   const stages = useMemo(() => {
     const map = new Map<number, DraftNode[]>()
-    for (const node of nodes) {
-      const list = map.get(node.stepOrder) || []
-      list.push(node)
-      map.set(node.stepOrder, list)
+    for (const n of nodes) {
+      const list = map.get(n.stepOrder) || []
+      list.push(n)
+      map.set(n.stepOrder, list)
     }
     return Array.from(map.entries())
       .sort((a, b) => a[0] - b[0])
@@ -298,69 +215,32 @@ export function FlowPlayground({
   }, [nodes])
 
   const selectedNode = useMemo(
-    () => nodes.find((n) => n.uid === selectedNodeUid) || null,
-    [nodes, selectedNodeUid]
+    () => (selection === 'trigger' ? null : nodes.find((n) => n.uid === selection) || null),
+    [nodes, selection]
   )
 
-  const addParallelBranch = (stageOrder: number) => {
+  const addCoApprover = (stageOrder: number) => {
     if (!canEdit) return
-    const nextRole =
-      roles.find((r) => !nodes.some((n) => n.stepOrder === stageOrder && n.approverOrgRoleId === r.id)) ||
-      roles[0]
-    const created: DraftNode = nextRole
-      ? {
-          uid: makeUid(),
-          stepOrder: stageOrder,
-          stepName: `${nextRole.name} sign-off`,
-          approverType: 'ORG_ROLE',
-          approverOrgRoleId: nextRole.id,
-          approverOrgRoleName: nextRole.name,
-        }
-      : {
-          uid: makeUid(),
-          stepOrder: stageOrder,
-          stepName: 'Parallel sign-off',
-          approverType: 'ROLE',
-          approverRole: 'ROLE_ORG_ADMIN',
-        }
+    const existingCount = nodes.filter((n) => n.stepOrder === stageOrder).length
+    const created = makeNode(stageOrder, `Approver ${existingCount + 1}`, roles, nodes)
     setNodes((prev) => [...prev, created])
-    setSelectedNodeUid(created.uid)
+    setSelection(created.uid)
   }
 
-  const addStageAfter = (afterStageOrder: number) => {
+  const addStepAfter = (afterStageOrder: number) => {
     if (!canEdit) return
     const newOrder = afterStageOrder + 1
-    const defaultRole = roles[0]
-    const created: DraftNode = defaultRole
-      ? {
-          uid: makeUid(),
-          stepOrder: newOrder,
-          stepName: `${defaultRole.name} approval`,
-          approverType: 'ORG_ROLE',
-          approverOrgRoleId: defaultRole.id,
-          approverOrgRoleName: defaultRole.name,
-        }
-      : {
-          uid: makeUid(),
-          stepOrder: newOrder,
-          stepName: `Stage ${newOrder} approval`,
-          approverType: 'ROLE',
-          approverRole: 'ROLE_ORG_ADMIN',
-        }
+    const created = makeNode(newOrder, `Approval step ${newOrder}`, roles)
     setNodes((prev) => [
-      ...prev.map((n) =>
-        n.stepOrder > afterStageOrder ? { ...n, stepOrder: n.stepOrder + 1 } : n
-      ),
+      ...prev.map((n) => (n.stepOrder > afterStageOrder ? { ...n, stepOrder: n.stepOrder + 1 } : n)),
       created,
     ])
-    setSelectedNodeUid(created.uid)
+    setSelection(created.uid)
   }
 
   const updateSelectedNode = (patch: Partial<DraftNode>) => {
     if (!selectedNode) return
-    setNodes((prev) =>
-      prev.map((n) => (n.uid === selectedNode.uid ? { ...n, ...patch } : n))
-    )
+    setNodes((prev) => prev.map((n) => (n.uid === selectedNode.uid ? { ...n, ...patch } : n)))
   }
 
   const removeNode = (uid: string) => {
@@ -370,57 +250,80 @@ export function FlowPlayground({
     }
     setNodes((prev) => {
       const remaining = prev.filter((n) => n.uid !== uid)
-      const distinctOrders = Array.from(new Set(remaining.map((n) => n.stepOrder))).sort(
-        (a, b) => a - b
-      )
-      const orderMap = new Map(distinctOrders.map((o, i) => [o, i + 1]))
-      return remaining.map((n) => ({ ...n, stepOrder: orderMap.get(n.stepOrder) || 1 }))
+      const distinct = Array.from(new Set(remaining.map((n) => n.stepOrder))).sort((a, b) => a - b)
+      const map = new Map(distinct.map((o, i) => [o, i + 1]))
+      return remaining.map((n) => ({ ...n, stepOrder: map.get(n.stepOrder) || 1 }))
     })
-    if (selectedNodeUid === uid) setSelectedNodeUid(null)
-    setOpenMenu(null)
+    if (selection === uid) setSelection('trigger')
   }
 
-  const duplicateNode = (node: DraftNode) => {
-    if (!canEdit) return
-    const copy: DraftNode = {
-      ...node,
-      uid: makeUid(),
-      stepName: `${node.stepName} (Copy)`,
-    }
-    setNodes((prev) => [...prev, copy])
-    setSelectedNodeUid(copy.uid)
-    setOpenMenu(null)
-  }
-
-  const moveNodeToNewNextStage = (node: DraftNode) => {
-    if (!canEdit) return
-    const nextOrder = Math.max(...nodes.map((n) => n.stepOrder), 0) + 1
-    setNodes((prev) => prev.map((n) => (n.uid === node.uid ? { ...n, stepOrder: nextOrder } : n)))
-    setSelectedNodeUid(node.uid)
-    setOpenMenu(null)
-  }
-
-  const handleSaveFlow = async () => {
-    if (!canEdit) return
-    if (!flowName.trim()) {
-      toast.error('Give your flow a name before saving.')
+  const removeStage = (stageOrder: number) => {
+    if (!canEdit || stages.length <= 1) {
+      toast.info('A flow must keep at least one step.')
       return
     }
-    if (nodes.length === 0) {
-      toast.error('Add at least one approval step to the canvas.')
+    const removedUids = new Set(nodes.filter((n) => n.stepOrder === stageOrder).map((n) => n.uid))
+    setNodes((prev) => {
+      const remaining = prev.filter((n) => n.stepOrder !== stageOrder)
+      const distinct = Array.from(new Set(remaining.map((n) => n.stepOrder))).sort((a, b) => a - b)
+      const map = new Map(distinct.map((o, i) => [o, i + 1]))
+      return remaining.map((n) => ({ ...n, stepOrder: map.get(n.stepOrder) || 1 }))
+    })
+    if (selection !== 'trigger' && removedUids.has(selection)) {
+      setSelection('trigger')
+    }
+  }
+
+  const resolveVisuals = (node: DraftNode) => {
+    if (node.approverType === 'ORG_ROLE') {
+      const role = roles.find((r) => r.id === node.approverOrgRoleId)
+      const label = role?.name || node.approverOrgRoleName || 'Select role'
+      const style = ROLE_COLOR_STYLES[role?.color || 'brand'] || ROLE_COLOR_STYLES.brand
+      return { badge: label.slice(0, 1).toUpperCase(), label, iconClass: style.iconBg }
+    }
+    if (node.approverType === 'USER') {
+      const usr = users.find((u) => u.id === node.approverUserId)
+      return {
+        badge: usr ? usr.fullName.slice(0, 1).toUpperCase() : 'U',
+        label: usr ? usr.fullName : 'Select person',
+        iconClass: ROLE_COLOR_STYLES.sky.iconBg,
+      }
+    }
+    const sys =
+      node.approverRole === 'ROLE_ORG_ADMIN'
+        ? 'Org Admin'
+        : node.approverRole === 'ROLE_ADMIN'
+          ? 'Admin'
+          : 'Any team member'
+    return { badge: 'A', label: sys, iconClass: ROLE_COLOR_STYLES.emerald.iconBg }
+  }
+
+  const handleSave = async () => {
+    if (!canEdit) return
+    if (!flowName.trim()) {
+      toast.error('Enter a flow name before saving.')
+      setSelection('trigger')
+      return
+    }
+    if (conditionOperator !== 'ALWAYS' && !conditionValue.trim()) {
+      toast.error('Enter a threshold value or switch to Every submission.')
+      setSelection('trigger')
       return
     }
     for (const node of nodes) {
       if (!node.stepName.trim()) {
-        toast.error('Every card on the canvas needs a step name.')
+        toast.error('Every step needs a name.')
+        setSelection(node.uid)
         return
       }
       if (node.approverType === 'ORG_ROLE' && !node.approverOrgRoleId) {
-        toast.error(`Select a company role for "${node.stepName}".`)
+        toast.error(`Select a role for "${node.stepName}".`)
+        setSelection(node.uid)
         return
       }
       if (node.approverType === 'USER' && !node.approverUserId) {
-        toast.error(`Select a team member for "${node.stepName}".`)
+        toast.error(`Select a person for "${node.stepName}".`)
+        setSelection(node.uid)
         return
       }
     }
@@ -452,16 +355,13 @@ export function FlowPlayground({
 
     setIsSaving(true)
     try {
-      let saved: ApprovalRule
-      if (typeof selectedRuleId === 'number') {
-        saved = await orgConfigService.updateApprovalRule(selectedRuleId, payload, organizationId)
-        toast.success(`Saved "${saved.name}"`)
-      } else {
-        saved = await orgConfigService.createApprovalRule(payload, organizationId)
-        toast.success(`Created "${saved.name}"`)
-      }
+      const saved =
+        typeof selectedRuleId === 'number'
+          ? await orgConfigService.updateApprovalRule(selectedRuleId, payload, organizationId)
+          : await orgConfigService.createApprovalRule(payload, organizationId)
+      toast.success(typeof selectedRuleId === 'number' ? `Saved "${saved.name}"` : `Created "${saved.name}"`)
       await onSaved()
-      loadRuleIntoDraft(saved)
+      loadRule(saved)
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'Failed to save flow.')
     } finally {
@@ -469,515 +369,503 @@ export function FlowPlayground({
     }
   }
 
-  const handleDeleteFlow = async () => {
+  const handleDelete = async () => {
     if (typeof selectedRuleId !== 'number' || !canEdit) return
     try {
       await orgConfigService.deleteApprovalRule(selectedRuleId, organizationId)
       toast.success('Flow deleted')
       await onSaved()
-      startNewFlow(entityType)
+      startNewFlow()
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'Failed to delete flow.')
     }
   }
 
-  const docMeta = ENTITY_OPTIONS.find((e) => e.value === entityType) || ENTITY_OPTIONS[0]
-
-  const resolveNodeVisuals = (node: DraftNode) => {
-    if (node.approverType === 'ORG_ROLE') {
-      const role = roles.find((r) => r.id === node.approverOrgRoleId)
-      const label = role?.name || node.approverOrgRoleName || 'Select role'
-      const colorKey = role?.color || 'brand'
-      const style = ROLE_COLOR_STYLES[colorKey] || ROLE_COLOR_STYLES.brand
-      return {
-        badgeText: label.slice(0, 1).toUpperCase(),
-        targetText: `Role · ${label}`,
-        iconClass: style.iconBg,
-      }
-    }
-    if (node.approverType === 'USER') {
-      const usr = users.find((u) => u.id === node.approverUserId)
-      return {
-        badgeText: usr ? usr.fullName.slice(0, 1).toUpperCase() : 'U',
-        targetText: usr ? `User · ${usr.fullName}` : 'Select user',
-        iconClass: ROLE_COLOR_STYLES.sky.iconBg,
-      }
-    }
-    const sysLabel =
-      node.approverRole === 'ROLE_ORG_ADMIN'
-        ? 'Org Admin'
-        : node.approverRole === 'ROLE_ADMIN'
-          ? 'Admin'
-          : 'Any Team Member'
-    return {
-      badgeText: 'A',
-      targetText: `System · ${sysLabel}`,
-      iconClass: ROLE_COLOR_STYLES.emerald.iconBg,
-    }
-  }
+  const docMeta = getEntityMeta(entityType)
+  const triggerSubtitle =
+    conditionOperator === 'ALWAYS'
+      ? 'Every submission'
+      : `${OPERATOR_LABELS[conditionOperator] || conditionOperator} ${conditionValue || '…'}`
 
   return (
     <div className="space-y-5">
-      {/* Saved Custom Flows Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline/70 pb-3.5">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-[11px] font-medium uppercase tracking-wider text-ink-subtle mr-1.5">
-            Saved Flows
-          </span>
-          {rules.map((r) => {
-            const isSelected = selectedRuleId === r.id
-            return (
-              <button
-                key={r.id}
-                type="button"
-                onClick={() => loadRuleIntoDraft(r)}
-                className={cn(
-                  'inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer',
-                  isSelected
-                    ? 'border-brand bg-brand-soft text-ink'
-                    : 'border-hairline bg-surface-2 text-ink-subtle hover:border-hairline-strong hover:text-ink'
-                )}
-              >
-                <span
-                  className={cn(
-                    'h-1.5 w-1.5 rounded-full',
-                    r.active ? 'bg-success' : 'bg-ink-tertiary'
-                  )}
-                />
-                <span>{r.name}</span>
-                <span className="text-[10px] text-ink-subtle">
-                  ({ENTITY_OPTIONS.find((e) => e.value === r.entityType)?.label.split(' ')[0]})
-                </span>
-              </button>
-            )
-          })}
+      {/* Header */}
+      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-hairline/70 pb-4">
+        <div className="min-w-0">
+          <h2 className="text-[17px] font-medium tracking-[-0.015em] text-ink">
+            Approval rules
+          </h2>
+          <p className="mt-1 text-[13px] text-ink-subtle">
+            Select a card in the flow to configure its condition or approver.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            disabled={!canEdit}
+            onClick={() => setActive((v) => !v)}
+            className="inline-flex h-8 items-center gap-2 rounded-md border border-hairline bg-surface-1 px-2.5 text-[12.5px] font-normal text-ink hover:border-hairline-strong transition-colors cursor-pointer disabled:opacity-50"
+          >
+            <span
+              className={cn(
+                'h-1.5 w-1.5 rounded-full',
+                active ? 'bg-success' : 'bg-ink-tertiary'
+              )}
+            />
+            <span>{active ? 'Active' : 'Paused'}</span>
+          </button>
+
+          {typeof selectedRuleId === 'number' && canEdit && (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="text-destructive"
+              onClick={() => void handleDelete()}
+            >
+              Delete
+            </Button>
+          )}
+
           {canEdit && (
             <Button
               type="button"
               size="sm"
-              variant={selectedRuleId === 'new' ? 'primary' : 'secondary'}
-              onClick={() => startNewFlow(entityType)}
+              variant="primary"
+              onClick={() => void handleSave()}
+              isLoading={isSaving}
             >
-              <Plus className="h-3.5 w-3.5" />
-              New Custom Flow
-            </Button>
-          )}
-        </div>
-
-        <div className="flex items-center gap-2">
-          {typeof selectedRuleId === 'number' && canEdit && (
-            <Button type="button" size="sm" variant="ghost" className="text-destructive" onClick={handleDeleteFlow}>
-              <Trash2 className="h-3.5 w-3.5" />
-              Delete
-            </Button>
-          )}
-          {canEdit && (
-            <Button type="button" size="sm" variant="primary" onClick={handleSaveFlow} isLoading={isSaving}>
               <Save className="h-3.5 w-3.5" />
-              {typeof selectedRuleId === 'number' ? 'Save Flow' : 'Create Flow'}
+              {typeof selectedRuleId === 'number' ? 'Save flow' : 'Create flow'}
             </Button>
           )}
         </div>
       </div>
 
-      {/* Flow Identity & Trigger Bar */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3.5 border-b border-hairline/70 pb-4">
-        <div className="lg:col-span-4">
-          <Input
-            dense
-            label="Flow name *"
-            placeholder="e.g. Standard PO Approval, High Value Purchase"
-            value={flowName}
-            onChange={(e) => setFlowName(e.target.value)}
-            disabled={!canEdit}
-          />
-        </div>
-        <div className="lg:col-span-3">
-          <Select
-            dense
-            label="Applies to document"
-            value={entityType}
-            searchable={false}
-            options={ENTITY_OPTIONS.map((opt) => ({ value: opt.value, label: opt.label }))}
-            onChange={(val) => setEntityType(val as ApprovalEntityType)}
-            disabled={!canEdit}
-          />
-        </div>
-        <div className="lg:col-span-3">
-          <Select
-            dense
-            label="When to run"
-            value={conditionOperator}
-            searchable={false}
-            options={[
-              { value: 'ALWAYS', label: 'Every record' },
-              { value: 'GT', label: 'Amount greater than (>)' },
-              { value: 'GTE', label: 'Amount at least (>=)' },
-              { value: 'LT', label: 'Amount less than (<)' },
-              { value: 'EQ', label: 'Field equals (=)' },
-            ]}
-            onChange={setConditionOperator}
-            disabled={!canEdit}
-          />
-        </div>
-        <div className="lg:col-span-2">
-          {conditionOperator !== 'ALWAYS' ? (
-            <Input
-              dense
-              label="Threshold value"
-              placeholder="e.g. 50000"
-              value={conditionValue}
-              onChange={(e) => setConditionValue(e.target.value)}
-              disabled={!canEdit}
-            />
-          ) : (
-            <div className="w-full">
-              <span className="mb-1 block text-xs font-medium text-ink-subtle">
-                Flow status
+      {/* Saved Flows Switcher */}
+      <div className="flex flex-wrap items-center gap-1.5">
+        {rules.map((r) => {
+          const isSelected = selectedRuleId === r.id
+          return (
+            <button
+              key={r.id}
+              type="button"
+              onClick={() => loadRule(r)}
+              className={cn(
+                'inline-flex h-8 items-center gap-2 rounded-md border px-3 text-[12.5px] transition-colors cursor-pointer',
+                isSelected
+                  ? 'border-hairline-strong bg-surface-2 font-medium text-ink'
+                  : 'border-hairline bg-surface-1 font-normal text-ink-subtle hover:border-hairline-strong hover:text-ink'
+              )}
+            >
+              <span
+                className={cn(
+                  'h-1.5 w-1.5 rounded-full',
+                  r.active ? 'bg-success' : 'bg-ink-tertiary'
+                )}
+              />
+              <span>{r.name}</span>
+              <span className="text-[11px] text-ink-tertiary">
+                {getEntityMeta(r.entityType).shortLabel}
               </span>
-              <button
-                type="button"
-                disabled={!canEdit}
-                onClick={() => setActive((v) => !v)}
-                className="flex h-9 w-full items-center justify-between rounded-md border border-hairline bg-surface-2 px-3 text-xs font-medium cursor-pointer hover:border-hairline-strong transition-colors"
-              >
-                <span className="text-ink-subtle">Enabled</span>
-                <Badge variant={active ? 'success' : 'neutral'}>
-                  {active ? 'Active' : 'Paused'}
-                </Badge>
-              </button>
-            </div>
-          )}
-        </div>
+            </button>
+          )
+        })}
+        {canEdit && (
+          <Button type="button" size="sm" variant="ghost" onClick={startNewFlow}>
+            <Plus className="h-3.5 w-3.5" />
+            New flow
+          </Button>
+        )}
       </div>
 
-      {/* Full-Width Dotted Playground Canvas (header & footer pinned outside scroll area) */}
-      <div
-        className="w-full rounded-xl border border-hairline bg-canvas overflow-hidden"
-        style={{
-          backgroundImage:
-            'radial-gradient(color-mix(in srgb, var(--hairline-strong) 85%, transparent) 1px, transparent 1px)',
-          backgroundSize: '18px 18px',
-        }}
-      >
-        {/* Pinned Canvas Header */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline/70 bg-canvas/75 backdrop-blur-xs px-5 py-3">
-          <div className="flex items-center gap-2 min-w-0">
-            <GitBranch className="h-3.5 w-3.5 shrink-0 text-brand" />
-            <span className="truncate text-xs font-medium text-ink">
-              {flowName || 'Untitled Flow'}
-            </span>
-            <span className="text-[11px] text-ink-subtle whitespace-nowrap">
-              · {stages.length} stage{stages.length === 1 ? '' : 's'} · {nodes.length} sign-off
-              {nodes.length === 1 ? '' : 's'}
-            </span>
-          </div>
-          <span className="text-[11px] text-ink-subtle">
-            Nodes stacked vertically in the same stage run in parallel
-          </span>
-        </div>
-
-        {/* Dedicated Horizontal Diagram Viewport */}
-        <div className="w-full overflow-x-auto py-10">
-          <div className="mx-auto flex items-center w-max min-w-full justify-center px-6">
-            {/* Start Trigger Pill */}
-            <div className="w-40 shrink-0 rounded-xl border border-hairline-strong bg-surface-1 px-3 py-2.5 shadow-card">
-              <div className="flex items-center gap-2.5">
-                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-brand-soft text-brand">
-                  <Zap className="h-3.5 w-3.5" />
-                </div>
-                <div className="min-w-0">
-                  <p className="truncate text-xs font-medium text-ink">{docMeta.label}</p>
-                  <p className="truncate text-[11px] text-ink-subtle">
-                    {conditionOperator === 'ALWAYS'
-                      ? 'Submitted'
-                      : `${conditionField} ${conditionOperator} ${conditionValue || '...'}`}
-                  </p>
-                </div>
+      {/* Mercury Split Studio: Hugs content naturally, becomes scrollable only as steps/approvers grow */}
+      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_308px] gap-0 items-stretch rounded-lg border border-hairline bg-surface-1 overflow-hidden min-w-0">
+        {/* LEFT: Vertical Flow Canvas (vertical = steps, horizontal = co-approvers) */}
+        <div
+          className="min-w-0 max-h-[calc(100vh-250px)] overflow-auto py-8 px-5 bg-[#fbfcfd] flex flex-col"
+          style={{
+            backgroundImage:
+              'radial-gradient(color-mix(in srgb, var(--hairline-strong) 42%, transparent) 1px, transparent 1px)',
+            backgroundSize: '18px 18px',
+          }}
+        >
+          <div className="mx-auto my-auto flex w-max min-w-full flex-col items-center px-8">
+          {/* Start Trigger Card */}
+          <button
+            type="button"
+            onClick={() => setSelection('trigger')}
+            className={cn(
+              'w-[320px] shrink-0 rounded-xl border bg-surface-1 px-4 py-3 text-left transition-all cursor-pointer',
+              selection === 'trigger'
+                ? 'border-primary ring-2 ring-primary/15'
+                : 'border-hairline hover:border-hairline-strong'
+            )}
+          >
+            <div className="flex items-center gap-3">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-sm bg-primary-soft text-primary">
+                <Zap className="h-4 w-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="truncate text-[13.5px] font-medium text-ink">
+                  {docMeta.label} submitted
+                </p>
+                <p className="truncate text-[12px] text-ink-tertiary mt-0.5">
+                  {triggerSubtitle}
+                </p>
               </div>
             </div>
+          </button>
 
-            {/* Stages */}
-            {stages.map((stage, stageIdx) => {
-              const isParallel = stage.items.length > 1
-              return (
-                <div key={stage.stageOrder} className="flex items-center shrink-0">
-                  {/* Connector into stage */}
-                  <div className="relative flex items-center">
-                    <div className="h-[2px] w-7 bg-brand/75" />
-                    {stageIdx === 0 && canEdit && (
+          {/* Stages (Vertical = Sequential Steps, Horizontal = Co-approvers) */}
+          {stages.map((stage, stageIdx) => {
+            const isParallel = stage.items.length > 1
+            return (
+              <div key={stage.stageOrder} className="flex flex-col items-center">
+                {/* Vertical connector + Insert step */}
+                <div className="relative flex flex-col items-center h-8 justify-center hover:z-30 focus-within:z-30">
+                  <div className="h-full w-px bg-hairline-strong" />
+                  {canEdit && stageIdx === 0 && (
+                    <button
+                      type="button"
+                      aria-label="Insert step before Step 1"
+                      onClick={() => addStepAfter(0)}
+                      className="group/btn absolute flex h-5 w-5 items-center justify-center rounded-full border border-hairline-strong bg-surface-1 text-ink-tertiary hover:border-primary hover:text-primary transition-colors cursor-pointer"
+                    >
+                      <Plus className="h-3 w-3" />
+                      <ActionTooltip label="Insert step before Step 1" align="center" />
+                    </button>
+                  )}
+                </div>
+
+                {/* Stage Group */}
+                <div className="group/stage relative flex flex-col items-center hover:z-30 focus-within:z-30">
+                  {/* Centered Stage Bar — label + inline Add approver + Delete step (never clipped) */}
+                  <div className="mb-2 inline-flex items-center gap-1.5 rounded-full border border-hairline/80 bg-surface-1 px-2.5 py-1 text-[11px] whitespace-nowrap shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+                    <span className="font-medium text-ink">Step {stageIdx + 1}</span>
+                    {isParallel && (
+                      <span className="text-ink-tertiary">
+                        · Any 1 of {stage.items.length}
+                      </span>
+                    )}
+                    {canEdit && (
+                      <>
+                        <span className="mx-0.5 h-3 w-px bg-hairline" aria-hidden />
+                        <button
+                          type="button"
+                          onClick={() => addCoApprover(stage.stageOrder)}
+                          aria-label={`Add approver to Step ${stageIdx + 1}`}
+                          className="group/btn relative inline-flex items-center gap-0.5 rounded-sm px-1 py-0.5 text-ink-subtle hover:bg-surface-2 hover:text-primary transition-colors cursor-pointer"
+                        >
+                          <Plus className="h-3 w-3" />
+                          <span>Add approver</span>
+                          <ActionTooltip label="Any one approver in this step can approve" align="center" />
+                        </button>
+                      </>
+                    )}
+                    {canEdit && stages.length > 1 && (
                       <button
                         type="button"
-                        title="Insert stage before Stage 1"
-                        onClick={() => addStageAfter(0)}
-                        className="absolute left-1/2 -translate-x-1/2 flex h-5 w-5 items-center justify-center rounded-full border border-brand/45 bg-surface-1 text-brand hover:bg-brand hover:text-primary-foreground transition-colors shadow-xs cursor-pointer"
+                        onClick={() => removeStage(stage.stageOrder)}
+                        aria-label={`Delete Step ${stageIdx + 1}`}
+                        className="group/btn relative inline-flex h-5 w-5 items-center justify-center rounded-sm text-ink-tertiary hover:bg-destructive-soft hover:text-destructive transition-colors cursor-pointer"
                       >
-                        <Plus className="h-3 w-3" />
+                        <Trash2 className="h-3 w-3" />
+                        <ActionTooltip label={`Delete Step ${stageIdx + 1}`} tone="destructive" align="center" />
                       </button>
                     )}
                   </div>
 
-                  {/* Stage Column */}
-                  <div className="flex flex-col items-center">
-                    <span className="mb-2 text-[10px] font-medium uppercase tracking-wider text-ink-subtle">
-                      Stage {stageIdx + 1}
-                      {isParallel ? ' · Parallel' : ''}
-                    </span>
-
-                    <div className="flex flex-col">
-                      {stage.items.map((node, nodeIdx) => {
-                        const selected = node.uid === selectedNodeUid
-                        const vis = resolveNodeVisuals(node)
-                        return (
-                          <div key={node.uid} className="flex items-center py-1.5">
-                            {isParallel && (
-                              <ParallelBranchConnector
-                                side="left"
-                                index={nodeIdx}
-                                total={stage.items.length}
+                  {/* Horizontal approvers row — strictly centered on spine */}
+                  <div className="flex items-stretch justify-center gap-3">
+                    {stage.items.map((node, nodeIdx) => {
+                      const selected = selection === node.uid
+                      const vis = resolveVisuals(node)
+                      const isFirst = nodeIdx === 0
+                      const isLast = nodeIdx === stage.items.length - 1
+                      return (
+                        <div key={node.uid} className="group/card relative flex flex-col items-center">
+                          {/* Top horizontal fork rail for co-approvers */}
+                          {isParallel && (
+                            <div className="relative w-full h-3">
+                              <div className="absolute left-1/2 top-0 bottom-0 w-px -translate-x-1/2 bg-hairline-strong" />
+                              <div
+                                className={cn(
+                                  'absolute top-0 h-px bg-hairline-strong',
+                                  isFirst && 'left-1/2 -right-3',
+                                  isLast && '-left-3 right-1/2',
+                                  !isFirst && !isLast && '-left-3 -right-3'
+                                )}
                               />
-                            )}
-                            <div
-                              role="button"
-                              tabIndex={0}
-                              onClick={() => setSelectedNodeUid(node.uid)}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter' || e.key === ' ') {
-                                  e.preventDefault()
-                                  setSelectedNodeUid(node.uid)
-                                }
-                              }}
+                            </div>
+                          )}
+
+                          <div className="relative">
+                            <button
+                              type="button"
+                              onClick={() => setSelection(node.uid)}
                               className={cn(
-                                'group w-52 rounded-xl border bg-surface-1 px-3 py-2.5 text-left transition-all cursor-pointer shadow-card',
+                                'w-[300px] shrink-0 rounded-xl border bg-surface-1 px-3.5 py-3 text-left transition-all cursor-pointer',
+                                canEdit && nodes.length > 1 && 'pr-8',
                                 selected
-                                  ? 'border-brand ring-2 ring-brand/25'
-                                  : 'border-brand/55 hover:border-brand'
+                                  ? 'border-primary ring-2 ring-primary/15'
+                                  : 'border-hairline hover:border-hairline-strong'
                               )}
                             >
-                              <div className="flex items-center justify-between gap-2">
-                                <div className="flex items-center gap-2.5 min-w-0">
-                                  <div
-                                    className={cn(
-                                      'flex h-7 w-7 shrink-0 items-center justify-center rounded-md border text-xs font-semibold',
-                                      vis.iconClass
-                                    )}
-                                  >
-                                    {node.approverType === 'USER' ? (
-                                      <UserIcon className="h-3.5 w-3.5" />
-                                    ) : (
-                                      vis.badgeText
-                                    )}
-                                  </div>
-                                  <div className="min-w-0">
-                                    <p className="truncate text-[13px] font-medium text-ink leading-tight">
-                                      {node.stepName}
-                                    </p>
-                                    <p className="truncate text-[11px] text-ink-subtle mt-0.5">
-                                      {vis.targetText}
-                                    </p>
-                                  </div>
-                                </div>
-                                <button
-                                  type="button"
-                                  aria-label={`Step actions for ${node.stepName}`}
-                                  onClick={(e) => {
-                                    e.stopPropagation()
-                                    setSelectedNodeUid(node.uid)
-                                    const rect = e.currentTarget.getBoundingClientRect()
-                                    setOpenMenu((prev) =>
-                                      prev?.uid === node.uid
-                                        ? null
-                                        : {
-                                            uid: node.uid,
-                                            top: rect.bottom + 6,
-                                            left: Math.min(rect.left, window.innerWidth - 220),
-                                          }
-                                    )
-                                  }}
-                                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-sm text-ink-tertiary hover:bg-surface-2 hover:text-ink transition-colors cursor-pointer"
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <div
+                                  className={cn(
+                                    'flex h-7 w-7 shrink-0 items-center justify-center rounded-sm text-[11.5px] font-medium',
+                                    vis.iconClass
+                                  )}
                                 >
-                                  <MoreHorizontal className="h-4 w-4" />
-                                </button>
+                                  {node.approverType === 'USER' ? (
+                                    <UserIcon className="h-3.5 w-3.5" />
+                                  ) : (
+                                    vis.badge
+                                  )}
+                                </div>
+                                <div className="min-w-0">
+                                  <p className="truncate text-[13px] font-medium text-ink leading-tight">
+                                    {node.stepName || 'Untitled step'}
+                                  </p>
+                                  <p className="truncate text-[11.5px] text-ink-tertiary mt-0.5">
+                                    {vis.label}
+                                  </p>
+                                </div>
                               </div>
-                            </div>
-                            {isParallel && (
-                              <ParallelBranchConnector
-                                side="right"
-                                index={nodeIdx}
-                                total={stage.items.length}
-                              />
+                            </button>
+
+                            {canEdit && nodes.length > 1 && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  removeNode(node.uid)
+                                }}
+                                aria-label={`Remove ${node.stepName || 'approver'}`}
+                                className="group/btn absolute right-2 top-1/2 -translate-y-1/2 inline-flex h-6 w-6 items-center justify-center rounded-sm text-ink-tertiary opacity-0 group-hover/card:opacity-100 focus-visible:opacity-100 hover:bg-destructive-soft hover:text-destructive transition-all cursor-pointer"
+                              >
+                                <X className="h-3.5 w-3.5" />
+                                <ActionTooltip label="Remove approver" tone="destructive" />
+                              </button>
                             )}
                           </div>
-                        )
-                      })}
-                    </div>
 
-                    {canEdit && (
-                      <button
-                        type="button"
-                        onClick={() => addParallelBranch(stage.stageOrder)}
-                        className="mt-2 inline-flex items-center gap-1 rounded-full border border-dashed border-hairline-strong bg-surface-1/90 px-2.5 py-0.5 text-[11px] text-ink-subtle hover:border-brand hover:text-brand transition-colors cursor-pointer"
-                      >
-                        <Plus className="h-3 w-3" />
-                        Add parallel sign-off
-                      </button>
-                    )}
-                  </div>
-
-                  {/* Connector after stage with + Add Stage */}
-                  <div className="relative flex items-center">
-                    <div className="h-[2px] w-10 bg-brand/75" />
-                    {canEdit && (
-                      <button
-                        type="button"
-                        title="Add next sequential stage"
-                        onClick={() => addStageAfter(stage.stageOrder)}
-                        className="absolute left-1/2 -translate-x-1/2 flex h-5 w-5 items-center justify-center rounded-full border border-brand/45 bg-surface-1 text-brand hover:bg-brand hover:text-primary-foreground transition-colors shadow-xs cursor-pointer"
-                      >
-                        <Plus className="h-3 w-3" />
-                      </button>
-                    )}
+                          {/* Bottom horizontal join rail for co-approvers */}
+                          {isParallel && (
+                            <div className="relative w-full h-3">
+                              <div className="absolute left-1/2 top-0 bottom-0 w-px -translate-x-1/2 bg-hairline-strong" />
+                              <div
+                                className={cn(
+                                  'absolute bottom-0 h-px bg-hairline-strong',
+                                  isFirst && 'left-1/2 -right-3',
+                                  isLast && '-left-3 right-1/2',
+                                  !isFirst && !isLast && '-left-3 -right-3'
+                                )}
+                              />
+                            </div>
+                          )}
+                        </div>
+                      )
+                    })}
                   </div>
                 </div>
-              )
-            })}
 
-            {/* Final Completion Node */}
-            <div className="flex items-center shrink-0">
-              <div className="h-[2px] w-5 bg-gradient-to-r from-brand/75 to-success/75" />
-              <div className="w-40 rounded-xl border border-success/40 bg-surface-1 px-3 py-2.5 shadow-card">
-                <div className="flex items-center gap-2.5">
-                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-success-soft text-success">
-                    <CheckCircle2 className="h-3.5 w-3.5" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="truncate text-xs font-medium text-ink">Approved</p>
-                    <p className="truncate text-[11px] text-ink-subtle">{docMeta.finishLabel}</p>
-                  </div>
+                {/* Vertical connector after stage + Add next step */}
+                <div className="relative flex flex-col items-center h-9 justify-center hover:z-30 focus-within:z-30">
+                  <div className="h-full w-px bg-hairline-strong" />
+                  {canEdit && (
+                    <button
+                      type="button"
+                      aria-label="Add next step"
+                      onClick={() => addStepAfter(stage.stageOrder)}
+                      className="group/btn absolute flex h-5 w-5 items-center justify-center rounded-full border border-hairline-strong bg-surface-1 text-ink-tertiary hover:border-primary hover:text-primary transition-colors cursor-pointer"
+                    >
+                      <Plus className="h-3 w-3" />
+                      <ActionTooltip label="Add next step" align="center" />
+                    </button>
+                  )}
                 </div>
+              </div>
+            )
+          })}
+
+          {/* Completion Card */}
+          <div className="w-[320px] shrink-0 rounded-xl border border-hairline bg-surface-1 px-4 py-3">
+            <div className="flex items-center gap-3">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-sm bg-success-soft text-success">
+                <CheckCircle2 className="h-4 w-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="truncate text-[13.5px] font-medium text-ink">Approved</p>
+                <p className="truncate text-[12px] text-ink-tertiary mt-0.5">
+                  {docMeta.finishLabel}
+                </p>
               </div>
             </div>
           </div>
+          </div>
         </div>
 
-        {/* Pinned Canvas Footer */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline/70 bg-canvas/75 backdrop-blur-xs px-5 py-2.5 text-[11px] text-ink-subtle">
-          <span>Click any step card above to configure who approves it.</span>
-          {roles.length === 0 && onOpenTeamTab && (
-            <button
-              type="button"
-              onClick={onOpenTeamTab}
-              className="text-primary hover:underline inline-flex items-center gap-1 cursor-pointer"
-            >
-              <Shield className="h-3 w-3" />
-              Create company roles (Manager, Sales Team) first →
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Horizontal Step Configuration Strip Below Canvas */}
-      <div className="rounded-xl border border-hairline bg-surface-1 p-4 space-y-4">
-        {selectedNode ? (
-          <>
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-3">
-              <div className="flex items-center gap-2.5">
-                <span className="text-sm font-semibold text-ink">Step Configuration</span>
-                <Badge variant="brand">
-                  Stage {stages.findIndex((s) => s.stageOrder === selectedNode.stepOrder) + 1}
-                  {(stages.find((s) => s.stageOrder === selectedNode.stepOrder)?.items.length || 0) > 1
-                    ? ' · Parallel'
-                    : ' · Sequential'}
-                </Badge>
+        {/* RIGHT: Clean Mercury Inspector — hugs height initially, scrolls if needed */}
+        <aside className="xl:border-l border-t xl:border-t-0 border-hairline bg-surface-1 p-5 space-y-5 xl:max-h-[calc(100vh-250px)] overflow-y-auto min-w-0">
+          {selection === 'trigger' ? (
+            <>
+              <div className="border-b border-hairline/70 pb-4">
+                <p className="text-[11.5px] font-normal text-ink-tertiary">Start rule</p>
+                <h3 className="mt-0.5 text-[15px] font-medium text-ink">
+                  Trigger condition
+                </h3>
               </div>
-              {canEdit && nodes.length > 1 && (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  className="text-destructive"
-                  onClick={() => removeNode(selectedNode.uid)}
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  Remove step
-                </Button>
-              )}
-            </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3.5 items-start">
-              <div className="lg:col-span-3">
+              <div className="space-y-4">
                 <Input
-                  dense
-                  label="Step label on diagram *"
-                  placeholder="e.g. Sales team approval"
+                  label="Flow name"
+                  placeholder="e.g. Purchase Order approval"
+                  value={flowName}
+                  onChange={(e) => setFlowName(e.target.value)}
+                  disabled={!canEdit}
+                />
+
+                <Select
+                  label="Document"
+                  value={entityType}
+                  searchable={false}
+                  options={ENTITY_OPTIONS.map((opt) => ({ value: opt.value, label: opt.label }))}
+                  onChange={(val) => setEntityType(val as ApprovalEntityType)}
+                  disabled={!canEdit}
+                />
+
+                <Select
+                  label="When to run"
+                  value={conditionOperator}
+                  searchable={false}
+                  options={[
+                    { value: 'ALWAYS', label: 'Every submission' },
+                    { value: 'GT', label: 'Amount greater than (>)' },
+                    { value: 'GTE', label: 'Amount at least (≥)' },
+                    { value: 'LT', label: 'Amount less than (<)' },
+                    { value: 'EQ', label: 'Field equals (=)' },
+                  ]}
+                  onChange={setConditionOperator}
+                  disabled={!canEdit}
+                />
+
+                {conditionOperator !== 'ALWAYS' && (
+                  <div className="grid grid-cols-2 gap-3">
+                    <Input
+                      label="Field"
+                      value={conditionField}
+                      placeholder="totalAmount"
+                      onChange={(e) => setConditionField(e.target.value)}
+                      disabled={!canEdit}
+                    />
+                    <Input
+                      label="Threshold"
+                      value={conditionValue}
+                      placeholder="50000"
+                      onChange={(e) => setConditionValue(e.target.value)}
+                      disabled={!canEdit}
+                    />
+                  </div>
+                )}
+              </div>
+            </>
+          ) : selectedNode ? (
+            <>
+              <div className="flex items-start justify-between gap-2 border-b border-hairline/70 pb-4">
+                <div className="min-w-0">
+                  <p className="text-[11.5px] font-normal text-ink-tertiary">
+                    Step {stages.findIndex((s) => s.stageOrder === selectedNode.stepOrder) + 1}
+                  </p>
+                  <h3 className="mt-0.5 truncate text-[15px] font-medium text-ink">
+                    {selectedNode.stepName || 'Untitled step'}
+                  </h3>
+                </div>
+                {canEdit && nodes.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => removeNode(selectedNode.uid)}
+                    aria-label="Remove approver"
+                    className="group/btn relative inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-ink-tertiary hover:bg-destructive-soft hover:text-destructive transition-colors cursor-pointer"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                    <ActionTooltip label="Remove approver" tone="destructive" />
+                  </button>
+                )}
+              </div>
+
+              <div className="space-y-4">
+                <Input
+                  label="Step name"
+                  placeholder="e.g. Manager review"
                   value={selectedNode.stepName}
                   onChange={(e) => updateSelectedNode({ stepName: e.target.value })}
                   disabled={!canEdit}
                 />
-              </div>
 
-              <div className="lg:col-span-3">
-                <span className="mb-1 block text-xs font-medium text-ink-subtle">
-                  Approver source
-                </span>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {(
-                    [
-                      { id: 'ORG_ROLE', label: 'Role' },
-                      { id: 'USER', label: 'User' },
-                      { id: 'ROLE', label: 'Admin' },
-                    ] as const
-                  ).map((mode) => {
-                    const activeMode = selectedNode.approverType === mode.id
-                    return (
-                      <button
-                        key={mode.id}
-                        type="button"
-                        disabled={!canEdit}
-                        onClick={() => {
-                          if (mode.id === 'ORG_ROLE') {
-                            const r = roles[0]
-                            updateSelectedNode({
-                              approverType: 'ORG_ROLE',
-                              approverOrgRoleId: r?.id ?? null,
-                              approverOrgRoleName: r?.name ?? null,
-                            })
-                          } else if (mode.id === 'USER') {
-                            const u = users[0]
-                            updateSelectedNode({
-                              approverType: 'USER',
-                              approverUserId: u?.id ?? null,
-                            })
-                          } else {
-                            updateSelectedNode({
-                              approverType: 'ROLE',
-                              approverRole: 'ROLE_ORG_ADMIN',
-                            })
-                          }
-                        }}
-                        className={cn(
-                          'h-9 rounded-md border px-2 text-xs font-medium transition-colors cursor-pointer',
-                          activeMode
-                            ? 'border-brand bg-brand-soft text-ink'
-                            : 'border-hairline bg-surface-2 text-ink-subtle hover:text-ink'
-                        )}
-                      >
-                        {mode.label}
-                      </button>
-                    )
-                  })}
+                <div>
+                  <span className="mb-1.5 block text-[12px] font-normal leading-none text-ink-subtle">
+                    Approver type
+                  </span>
+                  <div className="grid grid-cols-3 rounded-md bg-surface-2/80 p-[3px] gap-0.5">
+                    {(
+                      [
+                        { id: 'ORG_ROLE', label: 'Role' },
+                        { id: 'USER', label: 'Person' },
+                        { id: 'ROLE', label: 'Admin' },
+                      ] as const
+                    ).map((mode) => {
+                      const activeMode = selectedNode.approverType === mode.id
+                      return (
+                        <button
+                          key={mode.id}
+                          type="button"
+                          disabled={!canEdit}
+                          onClick={() => {
+                            if (mode.id === 'ORG_ROLE') {
+                              const r = roles[0]
+                              updateSelectedNode({
+                                approverType: 'ORG_ROLE',
+                                approverOrgRoleId: r?.id ?? null,
+                                approverOrgRoleName: r?.name ?? null,
+                              })
+                            } else if (mode.id === 'USER') {
+                              const u = users[0]
+                              updateSelectedNode({
+                                approverType: 'USER',
+                                approverUserId: u?.id ?? null,
+                              })
+                            } else {
+                              updateSelectedNode({
+                                approverType: 'ROLE',
+                                approverRole: 'ROLE_ORG_ADMIN',
+                              })
+                            }
+                          }}
+                          className={cn(
+                            'h-8 rounded-sm px-2 text-[12.5px] transition-all cursor-pointer',
+                            activeMode
+                              ? 'bg-surface-1 font-medium text-ink shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
+                              : 'font-normal text-ink-subtle hover:text-ink'
+                          )}
+                        >
+                          {mode.label}
+                        </button>
+                      )
+                    })}
+                  </div>
                 </div>
-              </div>
 
-              <div className="lg:col-span-3">
                 {selectedNode.approverType === 'ORG_ROLE' && (
                   <Select
-                    dense
                     label="Company role"
-                    placeholder="Choose a role..."
+                    placeholder="Select role..."
                     value={selectedNode.approverOrgRoleId ? String(selectedNode.approverOrgRoleId) : ''}
                     options={[
-                      { value: '', label: 'Choose a role...' },
+                      { value: '', label: 'Select role...' },
                       ...roles.map((r) => ({
                         value: String(r.id),
                         label: r.name,
@@ -998,12 +886,11 @@ export function FlowPlayground({
 
                 {selectedNode.approverType === 'USER' && (
                   <Select
-                    dense
                     label="Team member"
-                    placeholder="Choose a user..."
+                    placeholder="Select person..."
                     value={selectedNode.approverUserId ? String(selectedNode.approverUserId) : ''}
                     options={[
-                      { value: '', label: 'Choose a user...' },
+                      { value: '', label: 'Select person...' },
                       ...users.map((u) => ({
                         value: String(u.id),
                         label: u.fullName,
@@ -1011,9 +898,7 @@ export function FlowPlayground({
                       })),
                     ]}
                     onChange={(val) =>
-                      updateSelectedNode({
-                        approverUserId: val ? Number(val) : null,
-                      })
+                      updateSelectedNode({ approverUserId: val ? Number(val) : null })
                     }
                     disabled={!canEdit}
                   />
@@ -1021,135 +906,66 @@ export function FlowPlayground({
 
                 {selectedNode.approverType === 'ROLE' && (
                   <Select
-                    dense
-                    label="System privilege"
+                    label="System role"
                     searchable={false}
                     value={selectedNode.approverRole || 'ROLE_ORG_ADMIN'}
                     options={[
                       { value: 'ROLE_ORG_ADMIN', label: 'Org Admin' },
-                      { value: 'ROLE_USER', label: 'Any Workspace User' },
+                      { value: 'ROLE_USER', label: 'Any team member' },
                     ]}
                     onChange={(val) => updateSelectedNode({ approverRole: val })}
                     disabled={!canEdit}
                   />
                 )}
-              </div>
 
-              <div className="lg:col-span-3">
                 <Select
-                  dense
-                  label="Execution stage (parallel if shared)"
+                  label="Order"
                   searchable={false}
                   value={String(selectedNode.stepOrder)}
                   options={[
                     ...stages.map((st, idx) => ({
                       value: String(st.stageOrder),
-                      label: `Stage ${idx + 1} (${st.items.length} node${st.items.length === 1 ? '' : 's'})`,
+                      label:
+                        st.items.length > 1
+                          ? `Step ${idx + 1} (any 1 of ${st.items.length})`
+                          : `Step ${idx + 1}`,
                     })),
                     {
                       value: String((stages[stages.length - 1]?.stageOrder || 0) + 1),
-                      label: `New Stage ${stages.length + 1} (Sequential)`,
+                      label: `New step ${stages.length + 1}`,
                     },
                   ]}
                   onChange={(val) => updateSelectedNode({ stepOrder: Number(val) })}
                   disabled={!canEdit}
                 />
-              </div>
-            </div>
 
-            {selectedNode.approverType === 'ORG_ROLE' && roles.length === 0 && (
-              <p className="text-[11px] text-warning">
-                No custom company roles exist yet.{' '}
-                {onOpenTeamTab && (
-                  <button
-                    type="button"
-                    onClick={onOpenTeamTab}
-                    className="underline font-medium cursor-pointer"
-                  >
-                    Create roles in Team &amp; Roles first
-                  </button>
-                )}
-              </p>
-            )}
-
-            <div className="flex items-center gap-2 rounded-md border border-hairline bg-surface-2 px-3 py-2 text-[11px] text-ink-subtle">
-              <Check className="h-3.5 w-3.5 shrink-0 text-success" />
-              <span>
-                When a <strong>{docMeta.label}</strong> matches, stages execute left-to-right. Every branch inside the same stage runs simultaneously before advancing.
-              </span>
-            </div>
-          </>
-        ) : (
-          <div className="flex items-center justify-center gap-2 py-4 text-xs text-ink-subtle">
-            <Sparkles className="h-4 w-4 text-brand" />
-            <span>Click any step card on the dotted playground canvas above to configure it.</span>
-          </div>
-        )}
-      </div>
-
-      {openMenu &&
-        (() => {
-          const target = nodes.find((n) => n.uid === openMenu.uid)
-          if (!target) return null
-          return createPortal(
-            <div
-              ref={menuRef}
-              role="menu"
-              style={{ position: 'fixed', top: openMenu.top, left: openMenu.left }}
-              className="z-[400] w-52 rounded-lg border border-hairline-strong bg-surface-1 p-1 shadow-panel text-ink"
-            >
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setSelectedNodeUid(target.uid)
-                  setOpenMenu(null)
-                }}
-                className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs text-ink hover:bg-surface-2 transition-colors cursor-pointer"
-              >
-                <Sparkles className="h-3.5 w-3.5 text-brand" />
-                Configure step
-              </button>
-              {canEdit && (
-                <>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => duplicateNode(target)}
-                    className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs text-ink hover:bg-surface-2 transition-colors cursor-pointer"
-                  >
-                    <Copy className="h-3.5 w-3.5 text-ink-subtle" />
-                    Duplicate in parallel
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => moveNodeToNewNextStage(target)}
-                    className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs text-ink hover:bg-surface-2 transition-colors cursor-pointer"
-                  >
-                    <ArrowRight className="h-3.5 w-3.5 text-ink-subtle" />
-                    Move to new stage
-                  </button>
-                  {nodes.length > 1 && (
-                    <div className="my-1 border-t border-hairline" />
-                  )}
-                  {nodes.length > 1 && (
+                {selectedNode.approverType === 'ORG_ROLE' && roles.length === 0 && onOpenTeamTab && (
+                  <p className="text-[12px] text-ink-subtle">
+                    No roles configured yet.{' '}
                     <button
                       type="button"
-                      role="menuitem"
-                      onClick={() => removeNode(target.uid)}
-                      className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs text-destructive hover:bg-destructive-soft transition-colors cursor-pointer"
+                      onClick={onOpenTeamTab}
+                      className="text-primary hover:underline font-medium cursor-pointer"
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
-                      Remove step
+                      Create roles
                     </button>
-                  )}
-                </>
-              )}
-            </div>,
-            document.body
-          )
-        })()}
+                  </p>
+                )}
+              </div>
+            </>
+          ) : null}
+
+          <div className="border-t border-hairline/70 pt-4 flex items-center justify-between text-[12px] text-ink-tertiary">
+            <span>
+              {stages.length} step{stages.length === 1 ? '' : 's'} · {nodes.length} approver
+              {nodes.length === 1 ? '' : 's'}
+            </span>
+            {typeof selectedRuleId !== 'number' && (
+              <Badge variant="neutral" size="sm">Unsaved</Badge>
+            )}
+          </div>
+        </aside>
+      </div>
     </div>
   )
 }

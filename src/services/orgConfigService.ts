@@ -3,14 +3,12 @@ import type {
   ApprovalEntityType,
   ApprovalRequest,
   ApprovalRule,
-  ApplyIndustryPackResult,
   AuditEventRecord,
   CustomerCreditSummary,
   CustomerInterestCharge,
   CustomFieldDefinition,
   CustomMetricDefinition,
   CustomMetricValue,
-  IndustryPackSummary,
   OrgConfig,
   OrgRole,
   OrgUser,
@@ -49,20 +47,6 @@ export const orgConfigService = {
       method: 'PUT',
       body: JSON.stringify(payload),
     })
-  },
-
-  listIndustryPacks: async (): Promise<IndustryPackSummary[]> => {
-    return apiClient<IndustryPackSummary[]>('/platform/organizations/industry-packs')
-  },
-
-  applyIndustryPack: async (
-    orgId: number,
-    packId: string
-  ): Promise<ApplyIndustryPackResult> => {
-    return apiClient<ApplyIndustryPackResult>(
-      `/platform/organizations/${orgId}/industry-packs/${encodeURIComponent(packId)}/apply`,
-      { method: 'POST' }
-    )
   },
 
   getApprovalRules: async (orgId?: number): Promise<ApprovalRule[]> => {

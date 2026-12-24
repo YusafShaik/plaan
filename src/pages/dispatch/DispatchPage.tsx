@@ -2,13 +2,9 @@ import { useState, useEffect, useCallback } from 'react'
 import {
   CheckCircle2,
   Download,
-  Eye,
-  MoreHorizontal,
-  Pencil,
   Plus,
   RefreshCw,
   RotateCcw,
-  Trash2,
   Truck,
 } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
@@ -24,6 +20,8 @@ import {
   TR,
   TH,
   TD,
+  RowActions,
+  RowActionButton,
   TableEmptyState,
   TablePagination,
 } from '../../components/ui/Table'
@@ -34,7 +32,7 @@ import { useCreateHotkey, useTableCursor } from '../../hooks/useWorkspaceHotkeys
 import { dispatchService } from '../../services/dispatchService'
 import { CreateDispatchModal } from './CreateDispatchModal'
 import { DispatchDetailsModal } from './DispatchDetailsModal'
-import { confirmAction, toast } from '../../lib/feedback'
+import { toast } from '../../lib/feedback'
 import { formatQuantity, formatShortDate } from '../../lib/format'
 import type { DispatchOrder, DispatchOrderStatus } from '../../types/dispatch'
 
@@ -57,7 +55,6 @@ export function DispatchPage() {
   const [totalPages, setTotalPages] = useState(0)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [openMenuId, setOpenMenuId] = useState<number | null>(null)
   const [processingId, setProcessingId] = useState<number | null>(null)
 
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(
@@ -74,13 +71,6 @@ export function DispatchPage() {
     }, 200)
     return () => clearTimeout(timer)
   }, [search])
-
-  useEffect(() => {
-    if (openMenuId === null) return
-    const handleOutside = () => setOpenMenuId(null)
-    window.addEventListener('click', handleOutside)
-    return () => window.removeEventListener('click', handleOutside)
-  }, [openMenuId])
 
   const fetchDispatches = useCallback(async () => {
     setError(null)
@@ -110,19 +100,16 @@ export function DispatchPage() {
   }, [fetchDispatches])
 
   const handleRowClick = (d: DispatchOrder) => {
-    setOpenMenuId(null)
     setSelectedDispatch(d)
     setIsDetailsModalOpen(true)
   }
 
   const handleEditDispatch = (d: DispatchOrder) => {
-    setOpenMenuId(null)
     setEditingDispatch(d)
     setIsCreateModalOpen(true)
   }
 
   const handlePostDispatch = async (d: DispatchOrder) => {
-    setOpenMenuId(null)
     setProcessingId(d.id)
     try {
       await dispatchService.postDispatchOrder(d.id)
@@ -130,27 +117,6 @@ export function DispatchPage() {
       fetchDispatches()
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'Failed to post dispatch.')
-    } finally {
-      setProcessingId(null)
-    }
-  }
-
-  const handleDeleteDispatch = async (d: DispatchOrder) => {
-    setOpenMenuId(null)
-    const ok = await confirmAction({
-      title: `Delete draft dispatch ${d.dispatchNumber}?`,
-      description: 'This draft dispatch order will be permanently deleted.',
-      confirmLabel: 'Delete draft',
-      variant: 'destructive',
-    })
-    if (!ok) return
-    setProcessingId(d.id)
-    try {
-      await dispatchService.deleteDispatchOrder(d.id)
-      toast.success(`Draft dispatch ${d.dispatchNumber} deleted`)
-      fetchDispatches()
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Failed to delete draft dispatch.')
     } finally {
       setProcessingId(null)
     }
@@ -177,7 +143,7 @@ export function DispatchPage() {
   }
 
   return (
-    <ContentCanvas className="pt-1">
+    <ContentCanvas>
       <ListPageShell
         title="Dispatch"
         description="Outbound shipments against sales orders."
@@ -258,17 +224,17 @@ export function DispatchPage() {
       >
         {error && <Alert variant="destructive">{error}</Alert>}
 
-        <Table variant="list" bare className="overflow-visible">
+        <Table variant="list" bare>
           <THead>
             <tr>
               <TH className="w-[14%]">Dispatch no.</TH>
               <TH className="w-[13%]">Sales order</TH>
-              <TH className="w-[24%]">Customer &amp; store</TH>
-              <TH className="w-[16%]">Carrier / vehicle</TH>
+              <TH className="w-[26%]">Customer &amp; store</TH>
+              <TH className="w-[17%]">Carrier / vehicle</TH>
               <TH className="w-[11%]">Date</TH>
-              <TH className="w-[9%] text-right">Qty</TH>
-              <TH className="w-[9%]">Status</TH>
-              <TH className="w-[10%] text-right" aria-label="Actions" />
+              <TH className="w-[8%] text-right">Qty</TH>
+              <TH className="w-[11%] text-right">Status</TH>
+              <TH className="w-[1%] text-right" aria-label="Actions" />
             </tr>
           </THead>
           <TBody>
@@ -358,7 +324,7 @@ export function DispatchPage() {
                       {formatQuantity(d.totalQuantityDispatched)}
                     </TD>
 
-                    <TD>
+                    <TD className="whitespace-nowrap text-right">
                       {d.status === 'POSTED' ? (
                         <Badge variant="success" size="sm">Posted</Badge>
                       ) : (
@@ -366,100 +332,31 @@ export function DispatchPage() {
                       )}
                     </TD>
 
-                    <TD className="px-3 text-right">
-                      <div
-                        className="relative inline-flex items-center justify-end gap-1.5"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        {d.status === 'DRAFT' ? (
-                          <Button
-                            type="button"
-                            variant="secondary"
-                            size="sm"
+                    <TD className="w-[1%] whitespace-nowrap text-right">
+                      <RowActions>
+                        {d.status === 'DRAFT' && (
+                          <RowActionButton
+                            label="Post dispatch"
+                            icon={<CheckCircle2 />}
+                            tone="primary"
                             disabled={isBusy}
                             onClick={() => void handlePostDispatch(d)}
-                          >
-                            {isBusy ? '...' : 'Post'}
-                          </Button>
-                        ) : (
-                          <Button
-                            type="button"
-                            variant="secondary"
-                            size="sm"
-                            onClick={() => handleRowClick(d)}
-                          >
-                            View
-                          </Button>
+                          />
                         )}
-
-                        <button
-                          type="button"
-                          onClick={() => setOpenMenuId(openMenuId === d.id ? null : d.id)}
-                          aria-label="Dispatch actions"
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-transparent text-ink-subtle hover:border-hairline hover:bg-surface-2 hover:text-ink transition-colors cursor-pointer"
-                        >
-                          <MoreHorizontal className="h-4 w-4" />
-                        </button>
-
-                        {openMenuId === d.id && (
-                          <div className="absolute right-0 top-9 z-40 w-44 rounded-lg border border-hairline-strong bg-surface-4 shadow-panel py-1 text-left">
-                            <button
-                              type="button"
-                              onClick={() => handleRowClick(d)}
-                              className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer"
-                            >
-                              <Eye className="h-3.5 w-3.5 text-ink-subtle" />
-                              View details
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setOpenMenuId(null)
-                                void dispatchService
-                                  .downloadDispatchOrderPdf(d.id, d.dispatchNumber)
-                                  .catch((err: unknown) =>
-                                    toast.error(
-                                      err instanceof Error ? err.message : 'Failed to download PDF.'
-                                    )
-                                  )
-                              }}
-                              className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer"
-                            >
-                              <Download className="h-3.5 w-3.5 text-ink-subtle" />
-                              Download Challan PDF
-                            </button>
-
-                            {d.status === 'DRAFT' && (
-                              <>
-                                <button
-                                  type="button"
-                                  onClick={() => handleEditDispatch(d)}
-                                  className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer"
-                                >
-                                  <Pencil className="h-3.5 w-3.5 text-ink-subtle" />
-                                  Edit draft
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => void handlePostDispatch(d)}
-                                  className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer"
-                                >
-                                  <CheckCircle2 className="h-3.5 w-3.5 text-ink-subtle" />
-                                  Post dispatch
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => void handleDeleteDispatch(d)}
-                                  className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-destructive hover:bg-destructive-soft cursor-pointer"
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                  Delete draft
-                                </button>
-                              </>
-                            )}
-                          </div>
-                        )}
-                      </div>
+                        <RowActionButton
+                          label="Download challan PDF"
+                          icon={<Download />}
+                          onClick={() => {
+                            void dispatchService
+                              .downloadDispatchOrderPdf(d.id, d.dispatchNumber)
+                              .catch((err: unknown) =>
+                                toast.error(
+                                  err instanceof Error ? err.message : 'Failed to download PDF.'
+                                )
+                              )
+                          }}
+                        />
+                      </RowActions>
                     </TD>
                   </TR>
                 )

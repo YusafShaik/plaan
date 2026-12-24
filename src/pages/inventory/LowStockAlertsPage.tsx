@@ -4,7 +4,7 @@ import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { SearchInput } from '../../components/ui/Input'
 import { FilterToolbar } from '../../components/ui/FilterToolbar'
-import { Panel, PanelError, PanelLoading } from '../../components/ui/Panel'
+import { PanelError, PanelLoading } from '../../components/ui/Panel'
 import { SummaryStrip } from '../../components/ui/SummaryStrip'
 import { Table, TBody, TD, TH, THead, TR, TableEmptyState } from '../../components/ui/Table'
 import { inventoryService } from '../../services/inventoryService'
@@ -132,8 +132,7 @@ export function LowStockAlertsPage() {
       ) : error ? (
         <PanelError message={error} onRetry={() => void loadAlerts()} />
       ) : (
-        <Panel>
-          <Table variant="list" bare>
+        <Table variant="list" bare>
             <THead>
               <tr>
                 <TH>Item</TH>
@@ -223,7 +222,6 @@ export function LowStockAlertsPage() {
               )}
             </TBody>
           </Table>
-        </Panel>
       )}
     </div>
   )

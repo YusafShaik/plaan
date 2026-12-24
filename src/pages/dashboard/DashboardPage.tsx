@@ -29,7 +29,6 @@ import {
 } from 'lucide-react'
 import { Alert } from '../../components/ui/Alert'
 import { Button } from '../../components/ui/Button'
-import { SummaryStrip } from '../../components/ui/SummaryStrip'
 import { AiCopilotDrawer } from '../../components/copilot/AiCopilotDrawer'
 import { ContentCanvas } from '../../components/layout/ContentCanvas'
 import { navigatePlaan } from '../../lib/navigate'
@@ -696,16 +695,51 @@ export function DashboardPage() {
           })()}
 
           {customMetrics.length > 0 && (
-            <SummaryStrip
-              items={customMetrics.map((m) => ({
-                label: m.name,
-                hint: `${m.entityType.replace('_', ' ')} · ${m.aggregation}`,
-                value:
-                  m.format === 'CURRENCY'
-                    ? formatMoney(m.value, currency)
-                    : Number(m.value ?? 0).toLocaleString('en-IN'),
-              }))}
-            />
+            <section className="space-y-3 pt-1">
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="text-[17px] font-normal tracking-[-0.01em] text-ink">
+                  Custom metrics
+                </h2>
+                <span className="text-[12.5px] text-ink-tertiary tabular-nums">
+                  {customMetrics.length} shown
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                {customMetrics.map((m) => {
+                  const formatted =
+                    m.format === 'CURRENCY'
+                      ? formatMoney(m.value, currency)
+                      : Number(m.value ?? 0).toLocaleString('en-IN')
+                  const entityLabel = m.entityType
+                    .toLowerCase()
+                    .split('_')
+                    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+                    .join(' ')
+                  const aggLabel =
+                    m.aggregation === 'COUNT'
+                      ? 'Count'
+                      : m.aggregation === 'SUM'
+                        ? 'Sum'
+                        : 'Average'
+                  return (
+                    <div
+                      key={m.id}
+                      className="rounded-lg border border-hairline bg-surface-1 px-4 py-3.5 transition-colors hover:border-hairline-strong min-w-0 flex flex-col justify-between"
+                    >
+                      <p className="text-[12.5px] font-medium text-ink-subtle leading-snug truncate" title={m.name}>
+                        {m.name}
+                      </p>
+                      <p className="mt-2.5 text-[24px] leading-none font-medium tabular-nums tracking-[-0.025em] text-ink">
+                        {formatted}
+                      </p>
+                      <p className="mt-2 text-[11.5px] text-ink-tertiary truncate">
+                        {entityLabel} · {aggLabel}
+                      </p>
+                    </div>
+                  )
+                })}
+              </div>
+            </section>
           )}
 
           {/* Below-fold: Mercury money-movement language (Mobbin 77963885) */}

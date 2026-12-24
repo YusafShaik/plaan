@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { PageHeader } from '../../components/ui/PageHeader'
-import { UnderlineTabs } from '../../components/ui/Tabs'
 import { ContentCanvas } from '../../components/layout/ContentCanvas'
+import { getSidebarSubItem } from '../../components/layout/navConfig'
 import { consumeNavIntent } from '../../lib/navigate'
 import { useCreateHotkey } from '../../hooks/useWorkspaceHotkeys'
 import { InspectionTemplatesPage } from './InspectionTemplatesPage'
@@ -18,37 +18,38 @@ export type QualityTab =
   | 'ncr-capa'
   | 'inspection-templates'
 
-const TABS = [
-  { id: 'incoming-inspections', label: 'Incoming inspections' },
-  { id: 'in-process-qc', label: 'In-process QC' },
-  { id: 'finished-goods-inspections', label: 'Finished goods' },
-  { id: 'ncr-capa', label: 'NCR & CAPA' },
-  { id: 'inspection-templates', label: 'Inspection templates' },
-]
+const QUALITY_SECTIONS = new Set<QualityTab>([
+  'incoming-inspections',
+  'in-process-qc',
+  'finished-goods-inspections',
+  'ncr-capa',
+  'inspection-templates',
+])
 
 const TAB_KEY = 'plaan_tab_quality'
 
-export function QualityPage() {
+export interface QualityPageProps {
+  initialSection?: string | null
+  onInitialSectionConsumed?: () => void
+  onActiveSectionChange?: (section: string) => void
+}
+
+export function QualityPage({
+  initialSection = null,
+  onInitialSectionConsumed,
+  onActiveSectionChange,
+}: QualityPageProps = {}) {
   const [intent] = useState(() => consumeNavIntent('quality'))
   const [activeTab, setActiveTab] = useState<QualityTab>(() => {
-    if (
-      intent?.section === 'incoming-inspections' ||
-      intent?.section === 'in-process-qc' ||
-      intent?.section === 'finished-goods-inspections' ||
-      intent?.section === 'ncr-capa' ||
-      intent?.section === 'inspection-templates'
-    ) {
-      return intent.section
+    if (intent?.section && QUALITY_SECTIONS.has(intent.section as QualityTab)) {
+      return intent.section as QualityTab
+    }
+    if (initialSection && QUALITY_SECTIONS.has(initialSection as QualityTab)) {
+      return initialSection as QualityTab
     }
     const saved = sessionStorage.getItem(TAB_KEY)
-    if (
-      saved === 'incoming-inspections' ||
-      saved === 'in-process-qc' ||
-      saved === 'finished-goods-inspections' ||
-      saved === 'ncr-capa' ||
-      saved === 'inspection-templates'
-    ) {
-      return saved
+    if (saved && QUALITY_SECTIONS.has(saved as QualityTab)) {
+      return saved as QualityTab
     }
     return 'incoming-inspections'
   })
@@ -60,49 +61,52 @@ export function QualityPage() {
   )
 
   useEffect(() => {
+    if (!initialSection || !QUALITY_SECTIONS.has(initialSection as QualityTab)) return
+    Promise.resolve().then(() => {
+      setActiveTab(initialSection as QualityTab)
+      onInitialSectionConsumed?.()
+    })
+  }, [initialSection, onInitialSectionConsumed])
+
+  useEffect(() => {
     sessionStorage.setItem(TAB_KEY, activeTab)
-  }, [activeTab])
+    onActiveSectionChange?.(activeTab)
+  }, [activeTab, onActiveSectionChange])
 
   useCreateHotkey(() => {
     if (activeTab === 'inspection-templates') setIsTemplateModalOpen(true)
     if (activeTab === 'ncr-capa') setIsNcrModalOpen(true)
   })
 
-  return (
-    <ContentCanvas className="space-y-5 pt-1">
-      <header className="space-y-4">
-        <PageHeader
-          title="Quality"
-          description="Incoming queues, finished goods checks, and templates."
-          actions={
-            activeTab === 'inspection-templates' ? (
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={() => setIsTemplateModalOpen(true)}
-              >
-                <Plus className="h-3.5 w-3.5" />
-                New template
-              </Button>
-            ) : activeTab === 'ncr-capa' ? (
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={() => setIsNcrModalOpen(true)}
-              >
-                <Plus className="h-3.5 w-3.5" />
-                New NCR
-              </Button>
-            ) : undefined
-          }
-        />
+  const meta = getSidebarSubItem('quality', activeTab)
 
-        <UnderlineTabs
-          items={TABS}
-          value={activeTab}
-          onChange={(id) => setActiveTab(id as QualityTab)}
-        />
-      </header>
+  return (
+    <ContentCanvas className="space-y-6">
+      <PageHeader
+        title={meta?.label ?? 'Quality'}
+        description={meta?.description ?? 'Incoming queues, finished goods checks, and templates.'}
+        actions={
+          activeTab === 'inspection-templates' ? (
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => setIsTemplateModalOpen(true)}
+            >
+              <Plus className="h-3.5 w-3.5" />
+              New template
+            </Button>
+          ) : activeTab === 'ncr-capa' ? (
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => setIsNcrModalOpen(true)}
+            >
+              <Plus className="h-3.5 w-3.5" />
+              New NCR
+            </Button>
+          ) : undefined
+        }
+      />
 
       <div>
         {activeTab === 'incoming-inspections' && <IncomingInspectionsPage />}

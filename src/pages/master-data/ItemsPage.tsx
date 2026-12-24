@@ -1,14 +1,19 @@
-import { useEffect, useState, useCallback, useRef } from 'react'
+import { useEffect, useState, useCallback } from 'react'
 import {
+  Archive,
+  ArchiveRestore,
   Download,
   Layers,
-  MoreHorizontal,
   Package,
   Pencil,
   Plus,
-  Power,
+  QrCode,
   RotateCcw,
+  ScanLine,
 } from 'lucide-react'
+import { BarcodeLabelModal } from '../../components/ui/BarcodeLabelModal'
+import { BarcodeScannerModal } from '../../components/ui/BarcodeScannerModal'
+import { findItemByBarcode } from '../../lib/barcodeLookup'
 import { Button } from '../../components/ui/Button'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { FilterToolbar } from '../../components/ui/FilterToolbar'
@@ -22,12 +27,17 @@ import {
   TR,
   TH,
   TD,
+  RowActions,
+  RowActionButton,
   TableEmptyState,
   TablePagination,
 } from '../../components/ui/Table'
 import { useTableCursor } from '../../hooks/useWorkspaceHotkeys'
+import { useAuth } from '../../hooks/useAuth'
+import { formatMoney } from '../../lib/format'
 import { CreateItemModal } from './CreateItemModal'
 import { CreateVariantsModal } from './CreateVariantsModal'
+import { ItemDetailsDrawer } from './ItemDetailsDrawer'
 import { masterDataService } from '../../services/masterDataService'
 import { downloadCsv, fetchAllForExport } from '../../lib/export'
 import { toast } from '../../lib/feedback'
@@ -52,6 +62,8 @@ export function ItemsPage({
   setIsModalOpen: setControlledModalOpen,
   showHeader = true,
 }: ItemsPageProps = {}) {
+  const { organization } = useAuth()
+  const currency = organization?.baseCurrency || 'INR'
   const [items, setItems] = useState<Item[]>([])
   const [itemTypes, setItemTypes] = useState<ItemType[]>([])
   const [summary, setSummary] = useState<ItemSummary | null>(null)
@@ -65,25 +77,15 @@ export function ItemsPage({
   const [internalModalOpen, setInternalModalOpen] = useState(false)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [activeMenuId, setActiveMenuId] = useState<number | null>(null)
   const [variantsParent, setVariantsParent] = useState<Item | null>(null)
   const [itemToEdit, setItemToEdit] = useState<Item | null>(null)
+  const [selectedItem, setSelectedItem] = useState<Item | null>(null)
+  const [isScannerOpen, setIsScannerOpen] = useState(false)
+  const [scannedBarcodeForNew, setScannedBarcodeForNew] = useState('')
+  const [labelItem, setLabelItem] = useState<Item | null>(null)
 
   const isModalOpen = controlledModalOpen !== undefined ? controlledModalOpen : internalModalOpen
   const setIsModalOpen = setControlledModalOpen || setInternalModalOpen
-
-  const actionMenuRef = useRef<HTMLDivElement>(null)
-
-  // Close menus on outside click
-  useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (actionMenuRef.current && !actionMenuRef.current.contains(event.target as Node)) {
-        setActiveMenuId(null)
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside)
-    return () => document.removeEventListener('mousedown', handleClickOutside)
-  }, [])
 
   const loadItemTypes = useCallback(() => {
     masterDataService
@@ -156,23 +158,43 @@ export function ItemsPage({
   const handleUpdateItem = async (id: number, payload: UpdateItemPayload) => {
     const updated = await masterDataService.updateItem(id, payload)
     setItems((prev) => prev.map((i) => (i.id === id ? updated : i)))
+    setSelectedItem((current) => (current?.id === id ? updated : current))
     loadItemTypes()
     loadSummary()
+  }
+
+  const handleBarcodeScan = async (code: string) => {
+    try {
+      const match = await findItemByBarcode(code, items)
+      if (match) {
+        setSearch(code)
+        setItemToEdit(match)
+      } else {
+        toast.info(`No item with barcode “${code}” — add it now.`)
+        setScannedBarcodeForNew(code)
+        setIsModalOpen(true)
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Barcode lookup failed.')
+    }
   }
 
   const handleToggleStatus = async (item: Item) => {
     try {
       const updated = await masterDataService.toggleStatus(item.id)
       setItems((prev) => prev.map((i) => (i.id === item.id ? updated : i)))
+      setSelectedItem((current) => (current?.id === updated.id ? updated : current))
       loadSummary()
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'Failed to update item status')
-    } finally {
-      setActiveMenuId(null)
     }
   }
 
-  const { cursorIndex } = useTableCursor(items, undefined, isModalOpen)
+  const { cursorIndex } = useTableCursor(
+    items,
+    (item) => setSelectedItem(item),
+    isModalOpen || Boolean(itemToEdit) || Boolean(selectedItem)
+  )
 
   const handleExport = async () => {
     if (items.length === 0 || isExporting) return
@@ -263,6 +285,15 @@ export function ItemsPage({
             placeholder="Search name, code, barcode, HSN..."
             className="w-64 sm:w-72"
           />
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => setIsScannerOpen(true)}
+            title="Scan barcode with camera or scanner"
+          >
+            <ScanLine className="h-3.5 w-3.5" />
+            Scan
+          </Button>
 
           <FilterToolbar
             label="Type"
@@ -309,30 +340,31 @@ export function ItemsPage({
       <Table variant="list" bare tableClassName="table-fixed">
         <THead>
           <tr>
-            <TH className="w-[18%]">Item code</TH>
-            <TH className="w-[35%]">Item name</TH>
-            <TH className="w-[19%]">Type</TH>
-            <TH className="w-[10%]">UOM</TH>
-            <TH className="w-[11%]">Status</TH>
-            <TH className="w-[7%] text-right" aria-label="Actions" />
+            <TH className="w-[112px] whitespace-nowrap">Item code</TH>
+            <TH>Item name</TH>
+            <TH>Type</TH>
+            <TH className="w-[96px]">UOM</TH>
+            <TH className="w-[116px] text-right whitespace-nowrap">Price</TH>
+            <TH className="w-[96px] text-right">Status</TH>
+            <TH className="w-[164px] text-right" aria-label="Actions" />
           </tr>
         </THead>
         <TBody>
           {isLoading ? (
             <TR>
-              <TD colSpan={6} className="py-16 text-center text-ink-subtle font-normal">
+              <TD colSpan={7} className="py-16 text-center text-ink-subtle font-normal">
                 Loading items...
               </TD>
             </TR>
           ) : error ? (
             <TR>
-              <TD colSpan={6} className="py-16 text-center text-destructive font-normal">
+              <TD colSpan={7} className="py-16 text-center text-destructive font-normal">
                 {error}
               </TD>
             </TR>
           ) : items.length === 0 ? (
             <TR>
-              <TD colSpan={6} className="p-0">
+              <TD colSpan={7} className="p-0">
                 <TableEmptyState
                   icon={<Package className="h-5 w-5" />}
                   title="No items found"
@@ -369,113 +401,70 @@ export function ItemsPage({
               <TR
                 key={item.id}
                 clickable
+                onClick={() => setSelectedItem(item)}
                 className={cn(
                   'group',
                   cursorIndex === idx && 'bg-surface-2 ring-1 ring-inset ring-primary/40'
                 )}
               >
-                <TD className="text-ref text-ink">
-                    {item.itemCode}
-                  </TD>
+                <TD className="whitespace-nowrap">
+                  <span className="text-ref-link">{item.itemCode}</span>
+                </TD>
 
-                  <TD>
+                  <TD className="min-w-0">
                     <p className="font-medium text-ink truncate">{item.name}</p>
-                    {item.parentItemCode && (
-                      <span className="block text-xs text-ref text-ink-subtle tabular-nums">
-                        Variant of {item.parentItemCode}
-                      </span>
-                    )}
-                    {!item.parentItemId && (item.variantCount ?? 0) > 0 && (
-                      <span className="block text-xs text-ink-subtle tabular-nums">
-                        {item.variantCount} variant{item.variantCount === 1 ? '' : 's'}
-                      </span>
-                    )}
                   </TD>
 
                   <TD className="font-normal truncate">
                     {item.itemType.name}
                   </TD>
 
-                  <TD className="font-normal">
-                    <span className="text-ink">{item.unitOfMeasure}</span>
-                    {item.alternateUnitOfMeasure && item.unitsPerAlternate != null && (
-                      <span className="block text-xs text-ink-subtle tabular-nums">
-                        1 {item.alternateUnitOfMeasure} = {item.unitsPerAlternate}{' '}
-                        {item.unitOfMeasure}
+                  <TD className="font-normal whitespace-nowrap text-ink">
+                    {item.unitOfMeasure}
+                  </TD>
+
+                  <TD className="text-right tabular-nums whitespace-nowrap">
+                    {item.sellingPrice != null ? (
+                      <span className="font-medium text-ink">
+                        {formatMoney(item.sellingPrice, currency)}
                       </span>
-                    )}
-                    {(item.hsnCode || item.barcode || item.reorderLevel != null) && (
-                      <span className="block text-xs text-ref text-ink-subtle tabular-nums">
-                        {[
-                          item.reorderLevel != null ? `Reorder <= ${item.reorderLevel}` : null,
-                          item.hsnCode ? `HSN ${item.hsnCode}` : null,
-                          item.barcode ? `BC ${item.barcode}` : null,
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </span>
+                    ) : (
+                      <span className="text-ink-tertiary">—</span>
                     )}
                   </TD>
 
-                  <TD>
+                  <TD className="whitespace-nowrap text-right">
                     <Badge variant={item.active ? 'success' : 'neutral'} size="sm">
                       {item.active ? 'Active' : 'Inactive'}
                     </Badge>
                   </TD>
 
-                  <TD className="text-right relative">
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        setActiveMenuId(activeMenuId === item.id ? null : item.id)
-                      }}
-                      className="p-1 rounded-md text-ink-subtle hover:text-ink hover:bg-surface-2 cursor-pointer transition-colors"
-                      title="More actions"
-                    >
-                      <MoreHorizontal className="h-4 w-4" />
-                    </button>
-
-                    {activeMenuId === item.id && (
-                      <div
-                        ref={actionMenuRef}
-                        className="absolute right-4 top-10 z-20 w-44 rounded-lg border border-hairline-strong bg-surface-4 p-1 shadow-panel animate-in fade-in-50 zoom-in-95 duration-100"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setActiveMenuId(null)
-                            setItemToEdit(item)
-                          }}
-                          className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer transition-colors"
-                        >
-                          <Pencil className="h-3.5 w-3.5 text-ink-subtle" />
-                          <span>Edit details</span>
-                        </button>
-                        {!item.parentItemId && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setActiveMenuId(null)
-                              setVariantsParent(item)
-                            }}
-                            className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer transition-colors"
-                          >
-                            <Layers className="h-3.5 w-3.5 text-ink-subtle" />
-                            <span>Generate variants</span>
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => handleToggleStatus(item)}
-                          className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer transition-colors"
-                        >
-                          <Power className="h-3.5 w-3.5 text-ink-subtle" />
-                          <span>{item.active ? 'Deactivate' : 'Activate'}</span>
-                        </button>
-                      </div>
-                    )}
+                  <TD className="w-[1%] whitespace-nowrap text-right">
+                    <RowActions>
+                      <RowActionButton
+                        label="Show QR / Barcode"
+                        icon={<QrCode />}
+                        onClick={() => setLabelItem(item)}
+                      />
+                      <RowActionButton
+                        label="Edit details"
+                        icon={<Pencil />}
+                        onClick={() => setItemToEdit(item)}
+                      />
+                      {!item.parentItemId && (
+                        <RowActionButton
+                          label="Generate variants"
+                          icon={<Layers />}
+                          onClick={() => setVariantsParent(item)}
+                        />
+                      )}
+                      <RowActionButton
+                        label={item.active ? 'Deactivate item' : 'Activate item'}
+                        icon={item.active ? <Archive /> : <ArchiveRestore />}
+                        tone={item.active ? 'destructive' : 'success'}
+                        onClick={() => handleToggleStatus(item)}
+                      />
+                    </RowActions>
                   </TD>
                 </TR>
               ))
@@ -499,18 +488,47 @@ export function ItemsPage({
         />
       )}
 
+      <ItemDetailsDrawer
+        item={selectedItem}
+        onClose={() => setSelectedItem(null)}
+        onEdit={(item) => setItemToEdit(item)}
+        onShowLabel={(item) => setLabelItem(item)}
+        onManageVariants={(item) => setVariantsParent(item)}
+        onToggleStatus={handleToggleStatus}
+      />
+
       {/* 6. Modal for Adding New Item */}
       <CreateItemModal
         isOpen={isModalOpen || itemToEdit != null}
         onClose={() => {
           setIsModalOpen(false)
           setItemToEdit(null)
+          setScannedBarcodeForNew('')
         }}
         itemTypes={itemTypes}
         itemToEdit={itemToEdit}
+        initialBarcode={scannedBarcodeForNew}
         onSubmit={handleCreateItem}
         onUpdate={handleUpdateItem}
       />
+
+      <BarcodeScannerModal
+        isOpen={isScannerOpen}
+        onClose={() => setIsScannerOpen(false)}
+        onScan={(code) => void handleBarcodeScan(code)}
+        title="Scan item barcode"
+        subtitle="Find an existing item or register a new one from its barcode."
+      />
+
+      {labelItem && (
+        <BarcodeLabelModal
+          isOpen
+          onClose={() => setLabelItem(null)}
+          code={labelItem.barcode || labelItem.itemCode}
+          itemName={labelItem.name}
+          itemCode={labelItem.itemCode}
+        />
+      )}
 
       <CreateVariantsModal
         isOpen={variantsParent != null}

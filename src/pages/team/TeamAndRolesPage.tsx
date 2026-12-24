@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
-import { Edit2, History, MoreHorizontal, Plus, Power, Shield, Trash2, UserPlus, Users } from 'lucide-react'
+import { Edit2, History, Plus, Shield, Trash2, UserCheck, UserPlus, UserX, Users } from 'lucide-react'
 import { ContentCanvas } from '../../components/layout/ContentCanvas'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { UnderlineTabs } from '../../components/ui/Tabs'
 import { SummaryStrip } from '../../components/ui/SummaryStrip'
 import { FilterToolbar } from '../../components/ui/FilterToolbar'
-import { ActionMenu } from '../../components/ui/Panel'
 import { Button } from '../../components/ui/Button'
 import { Badge } from '../../components/ui/Badge'
 import { Alert } from '../../components/ui/Alert'
@@ -13,7 +12,17 @@ import { Input, SearchInput } from '../../components/ui/Input'
 import { Select } from '../../components/ui/Select'
 import { Checkbox } from '../../components/ui/Checkbox'
 import { Modal, ModalHeader, ModalFooter } from '../../components/ui/Modal'
-import { Table, THead, TBody, TR, TH, TD, TableEmptyState } from '../../components/ui/Table'
+import {
+  Table,
+  THead,
+  TBody,
+  TR,
+  TH,
+  TD,
+  TableEmptyState,
+  RowActions,
+  RowActionButton,
+} from '../../components/ui/Table'
 import { orgConfigService } from '../../services/orgConfigService'
 import { authService } from '../../services/authService'
 import { useAuth } from '../../hooks/useAuth'
@@ -180,11 +189,10 @@ export function TeamAndRolesPage({
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
-  // Filters & row menu
+  // Filters
   const [searchQuery, setSearchQuery] = useState('')
   const [roleFilter, setRoleFilter] = useState('ALL')
   const [statusFilter, setStatusFilter] = useState('ALL')
-  const [openMenuKey, setOpenMenuKey] = useState<string | null>(null)
 
   // User modal state
   const [userModalOpen, setUserModalOpen] = useState(false)
@@ -274,20 +282,6 @@ export function TeamAndRolesPage({
   useEffect(() => {
     void loadAuditLogs()
   }, [loadAuditLogs])
-
-  useEffect(() => {
-    if (!openMenuKey) return
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpenMenuKey(null)
-    }
-    const onMouseDown = () => setOpenMenuKey(null)
-    window.addEventListener('keydown', onKeyDown)
-    window.addEventListener('mousedown', onMouseDown)
-    return () => {
-      window.removeEventListener('keydown', onKeyDown)
-      window.removeEventListener('mousedown', onMouseDown)
-    }
-  }, [openMenuKey])
 
   const openCreateUser = () => {
     setEditingUser(null)
@@ -511,10 +505,12 @@ export function TeamAndRolesPage({
           actions={primaryAction}
         />
       ) : (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-sm font-medium text-ink">Team &amp; custom roles</h2>
-            <p className="text-xs text-ink-subtle">
+        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-hairline/70 pb-4">
+          <div className="min-w-0">
+            <h2 className="text-[17px] font-medium tracking-[-0.015em] text-ink">
+              Team &amp; roles
+            </h2>
+            <p className="mt-1 text-[13px] text-ink-subtle">
               Create company roles and assign members so approval flows can target them.
             </p>
           </div>
@@ -541,8 +537,9 @@ export function TeamAndRolesPage({
           ...(subscription
             ? [
                 {
-                  label: `Plan · ${subscription.planName}`,
-                  value: `${subscription.usedUsers}/${subscription.maxUsers} seats · ${subscription.usedWarehouses}/${subscription.maxWarehouses} WH`,
+                  label: subscription.planName,
+                  value: `${subscription.usedUsers}/${subscription.maxUsers} seats`,
+                  info: `${subscription.usedUsers} of ${subscription.maxUsers} user seats · ${subscription.usedWarehouses} of ${subscription.maxWarehouses} warehouses used`,
                 },
               ]
             : []),
@@ -583,14 +580,13 @@ export function TeamAndRolesPage({
         value={tab}
         onChange={(id) => {
           setTab(id as 'users' | 'roles' | 'audit')
-          setOpenMenuKey(null)
         }}
       />
 
       {tab === 'audit' ? (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
               <FilterToolbar
                 label="Module"
                 options={[
@@ -605,31 +601,34 @@ export function TeamAndRolesPage({
                 value={auditModuleFilter}
                 onChange={setAuditModuleFilter}
               />
-              <Input
-                dense
-                placeholder="Entity (e.g. SALES_INVOICE)"
-                value={auditEntityFilter}
-                onChange={(e) => setAuditEntityFilter(e.target.value)}
-                className="w-44"
-              />
-              <Input
-                dense
-                type="date"
-                aria-label="From date"
-                value={auditFromDate}
-                onChange={(e) => setAuditFromDate(e.target.value)}
-                className="w-36"
-              />
-              <Input
-                dense
-                type="date"
-                aria-label="To date"
-                value={auditToDate}
-                onChange={(e) => setAuditToDate(e.target.value)}
-                className="w-36"
-              />
+              <div className="w-52 shrink-0">
+                <Input
+                  dense
+                  placeholder="Entity (e.g. SALES_INVOICE)"
+                  value={auditEntityFilter}
+                  onChange={(e) => setAuditEntityFilter(e.target.value)}
+                />
+              </div>
+              <div className="w-[152px] shrink-0">
+                <Input
+                  dense
+                  type="date"
+                  aria-label="From date"
+                  value={auditFromDate}
+                  onChange={(e) => setAuditFromDate(e.target.value)}
+                />
+              </div>
+              <div className="w-[152px] shrink-0">
+                <Input
+                  dense
+                  type="date"
+                  aria-label="To date"
+                  value={auditToDate}
+                  onChange={(e) => setAuditToDate(e.target.value)}
+                />
+              </div>
             </div>
-            <span className="text-xs text-ink-tertiary tabular-nums">
+            <span className="shrink-0 text-xs text-ink-tertiary tabular-nums">
               {auditTotal} event{auditTotal === 1 ? '' : 's'}
             </span>
           </div>
@@ -745,8 +744,8 @@ export function TeamAndRolesPage({
               <TH>Member</TH>
               <TH>Role</TH>
               <TH>Module access</TH>
-              <TH>Status</TH>
-              <TH className="w-[48px] text-right" aria-label="Actions" />
+              <TH className="text-right">Status</TH>
+              <TH className="w-[1%] text-right" aria-label="Actions" />
             </tr>
           </THead>
           <TBody>
@@ -773,10 +772,8 @@ export function TeamAndRolesPage({
                 </TD>
               </TR>
             ) : (
-              filteredUsers.map((u, index) => {
+              filteredUsers.map((u) => {
                 const isAdmin = u.role === 'ROLE_ORG_ADMIN' || u.role === 'ROLE_ADMIN'
-                const menuKey = `user-${u.id}`
-                const openUp = index >= filteredUsers.length - 2 && filteredUsers.length > 3
                 const accessSummary = isAdmin
                   ? { summary: 'All workspace modules', full: 'Full access to all enabled modules' }
                   : u.allowedModules && u.allowedModules.length > 0
@@ -832,55 +829,25 @@ export function TeamAndRolesPage({
                         {accessSummary.summary}
                       </span>
                     </TD>
-                    <TD>
+                    <TD className="whitespace-nowrap text-right">
                       <Badge variant={u.active ? 'success' : 'neutral'}>
                         {u.active ? 'Active' : 'Disabled'}
                       </Badge>
                     </TD>
-                    <TD className="text-right">
-                      <div
-                        className="relative inline-flex justify-end"
-                        onClick={(e) => e.stopPropagation()}
-                        onMouseDown={(e) => e.stopPropagation()}
-                      >
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setOpenMenuKey((prev) => (prev === menuKey ? null : menuKey))
-                          }
-                          aria-label={`Actions for ${u.fullName}`}
-                          aria-expanded={openMenuKey === menuKey}
-                          className="inline-flex h-7 w-7 items-center justify-center rounded-md text-ink-subtle hover:bg-surface-3 hover:text-ink transition-colors cursor-pointer"
-                        >
-                          <MoreHorizontal className="h-4 w-4" />
-                        </button>
-                        {openMenuKey === menuKey && (
-                          <ActionMenu className={openUp ? 'top-auto bottom-full mt-0 mb-1' : ''}>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setOpenMenuKey(null)
-                                openEditUser(u)
-                              }}
-                              className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-3 cursor-pointer"
-                            >
-                              <Edit2 className="h-3.5 w-3.5 text-ink-subtle" />
-                              Edit member
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setOpenMenuKey(null)
-                                void handleToggleUserStatus(u)
-                              }}
-                              className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-3 cursor-pointer"
-                            >
-                              <Power className="h-3.5 w-3.5 text-ink-subtle" />
-                              {u.active ? 'Disable account' : 'Activate account'}
-                            </button>
-                          </ActionMenu>
-                        )}
-                      </div>
+                    <TD className="w-[1%] whitespace-nowrap text-right">
+                      <RowActions>
+                        <RowActionButton
+                          label="Edit member"
+                          icon={<Edit2 />}
+                          onClick={() => openEditUser(u)}
+                        />
+                        <RowActionButton
+                          label={u.active ? 'Disable account' : 'Activate account'}
+                          icon={u.active ? <UserX /> : <UserCheck />}
+                          tone={u.active ? 'destructive' : 'success'}
+                          onClick={() => void handleToggleUserStatus(u)}
+                        />
+                      </RowActions>
                     </TD>
                   </TR>
                 )
@@ -895,7 +862,7 @@ export function TeamAndRolesPage({
               <TH>Role</TH>
               <TH>Members</TH>
               <TH>Module access</TH>
-              <TH className="w-[48px] text-right" aria-label="Actions" />
+              <TH className="w-[1%] text-right" aria-label="Actions" />
             </tr>
           </THead>
           <TBody>
@@ -922,10 +889,8 @@ export function TeamAndRolesPage({
                 </TD>
               </TR>
             ) : (
-              filteredRoles.map((r, index) => {
+              filteredRoles.map((r) => {
                 const colorStyle = ROLE_COLOR_STYLES[r.color] || ROLE_COLOR_STYLES.brand
-                const menuKey = `role-${r.id}`
-                const openUp = index >= filteredRoles.length - 2 && filteredRoles.length > 3
                 const { summary, full } = summarizeModules(r.allowedModules, 3)
 
                 return (
@@ -968,50 +933,20 @@ export function TeamAndRolesPage({
                         <div className="truncate text-xs text-ink-subtle">{summary}</div>
                       </div>
                     </TD>
-                    <TD className="text-right">
-                      <div
-                        className="relative inline-flex justify-end"
-                        onClick={(e) => e.stopPropagation()}
-                        onMouseDown={(e) => e.stopPropagation()}
-                      >
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setOpenMenuKey((prev) => (prev === menuKey ? null : menuKey))
-                          }
-                          aria-label={`Actions for ${r.name}`}
-                          aria-expanded={openMenuKey === menuKey}
-                          className="inline-flex h-7 w-7 items-center justify-center rounded-md text-ink-subtle hover:bg-surface-3 hover:text-ink transition-colors cursor-pointer"
-                        >
-                          <MoreHorizontal className="h-4 w-4" />
-                        </button>
-                        {openMenuKey === menuKey && (
-                          <ActionMenu className={openUp ? 'top-auto bottom-full mt-0 mb-1' : ''}>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setOpenMenuKey(null)
-                                openEditRole(r)
-                              }}
-                              className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-3 cursor-pointer"
-                            >
-                              <Edit2 className="h-3.5 w-3.5 text-ink-subtle" />
-                              Edit role
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setOpenMenuKey(null)
-                                void handleDeleteRole(r)
-                              }}
-                              className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-destructive hover:bg-surface-3 cursor-pointer"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                              Delete role
-                            </button>
-                          </ActionMenu>
-                        )}
-                      </div>
+                    <TD className="w-[1%] whitespace-nowrap text-right">
+                      <RowActions>
+                        <RowActionButton
+                          label="Edit role"
+                          icon={<Edit2 />}
+                          onClick={() => openEditRole(r)}
+                        />
+                        <RowActionButton
+                          label="Delete role"
+                          icon={<Trash2 />}
+                          tone="destructive"
+                          onClick={() => void handleDeleteRole(r)}
+                        />
+                      </RowActions>
                     </TD>
                   </TR>
                 )

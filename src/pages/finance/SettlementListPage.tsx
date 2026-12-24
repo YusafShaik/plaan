@@ -1,12 +1,8 @@
 import { useState, useEffect, useCallback, type ReactNode } from 'react'
 import {
   CheckCircle2,
-  Edit,
-  Eye,
-  MoreHorizontal,
   RefreshCw,
   RotateCcw,
-  Trash2,
   Wallet,
 } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
@@ -21,13 +17,15 @@ import {
   TR,
   TH,
   TD,
+  RowActions,
+  RowActionButton,
   TableEmptyState,
   TablePagination,
 } from '../../components/ui/Table'
 import { Alert } from '../../components/ui/Alert'
 import { useAuth } from '../../hooks/useAuth'
 import { formatMoney, formatShortDate } from '../../lib/format'
-import { confirmAction, toast } from '../../lib/feedback'
+import { toast } from '../../lib/feedback'
 import { PAYMENT_METHOD_LABELS, POST_STATUS_FILTERS } from './financeHelpers'
 import type { PaymentMethod } from '../../types/finance'
 import type { PageResponse } from '../../types/masterData'
@@ -92,13 +90,13 @@ export function SettlementListPage<T>({
   itemLabel,
   emptyTitle,
   emptyDescription,
-  deleteTitle,
-  deleteDescription,
+  deleteTitle: _deleteTitle,
+  deleteDescription: _deleteDescription,
   postVerb,
   showPaymentColumn = true,
   fetchList,
   postItem,
-  deleteItem,
+  deleteItem: _deleteItem,
   toRow,
   renderModals,
 }: SettlementListPageProps<T>) {
@@ -113,7 +111,6 @@ export function SettlementListPage<T>({
   const [statusFilter, setStatusFilter] = useState<'' | 'DRAFT' | 'POSTED'>('')
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [openMenuId, setOpenMenuId] = useState<number | null>(null)
   const [processingId, setProcessingId] = useState<number | null>(null)
 
   const [internalModalOpen, setInternalModalOpen] = useState(false)
@@ -163,28 +160,18 @@ export function SettlementListPage<T>({
     })
   }, [initialInvoiceId, onConsumedInitialInvoice, setIsCreateOpen])
 
-  useEffect(() => {
-    if (openMenuId === null) return
-    const handleOutside = () => setOpenMenuId(null)
-    window.addEventListener('click', handleOutside)
-    return () => window.removeEventListener('click', handleOutside)
-  }, [openMenuId])
-
   const openDetails = (raw: T) => {
-    setOpenMenuId(null)
     setSelectedItem(raw)
     setIsDetailsOpen(true)
   }
 
   const openEdit = (raw: T) => {
-    setOpenMenuId(null)
     setItemToEdit(raw)
     setPreselectedInvoiceId(null)
     setIsCreateOpen(true)
   }
 
   const handlePost = async (row: SettlementRecord) => {
-    setOpenMenuId(null)
     setProcessingId(row.id)
     try {
       await postItem(row.id)
@@ -192,27 +179,6 @@ export function SettlementListPage<T>({
       loadRows(currentPage)
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : `Failed to ${postVerb.toLowerCase()}.`)
-    } finally {
-      setProcessingId(null)
-    }
-  }
-
-  const handleDelete = async (row: SettlementRecord) => {
-    setOpenMenuId(null)
-    const ok = await confirmAction({
-      title: deleteTitle,
-      description: deleteDescription,
-      confirmLabel: 'Delete draft',
-      variant: 'destructive',
-    })
-    if (!ok) return
-    setProcessingId(row.id)
-    try {
-      await deleteItem(row.id)
-      toast.success(`Draft ${row.number} deleted`)
-      loadRows(currentPage)
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Failed to delete draft.')
     } finally {
       setProcessingId(null)
     }
@@ -285,17 +251,17 @@ export function SettlementListPage<T>({
         ]}
       />
 
-      <Table variant="list" bare className="overflow-visible">
+      <Table variant="list" bare>
         <THead>
           <tr>
-            <TH className="w-[13%]">{numberHeader}</TH>
-            <TH className="w-[13%]">Invoice</TH>
-            <TH className="w-[22%]">{partyHeader}</TH>
+            <TH className="w-[14%]">{numberHeader}</TH>
+            <TH className="w-[14%]">Invoice</TH>
+            <TH className="w-[24%]">{partyHeader}</TH>
             <TH className="w-[11%]">Date</TH>
-            {showPaymentColumn && <TH className="w-[11%]">Method</TH>}
-            <TH className="w-[12%] text-right">Amount</TH>
-            <TH className="w-[10%]">Status</TH>
-            <TH className="w-[11%] text-right" aria-label="Actions" />
+            {showPaymentColumn && <TH className="w-[12%]">Method</TH>}
+            <TH className="w-[13%] text-right">Amount</TH>
+            <TH className="w-[12%] text-right">Status</TH>
+            <TH className="w-[1%] text-right" aria-label="Actions" />
           </tr>
         </THead>
         <TBody>
@@ -358,90 +324,26 @@ export function SettlementListPage<T>({
                     <TD className="text-right tabular-nums font-medium">
                       {formatMoney(row.amount, currency, 2)}
                     </TD>
-                    <TD>
+                    <TD className="whitespace-nowrap text-right">
                       {isPosted ? (
                         <Badge variant="success" size="sm">Posted</Badge>
                       ) : (
                         <Badge variant="neutral" size="sm">Draft</Badge>
                       )}
                     </TD>
-                    <TD className="px-3 text-right">
-                      <div
-                        className="relative inline-flex items-center justify-end gap-1.5"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        {!isPosted ? (
-                          <Button
-                            type="button"
-                            variant="secondary"
-                            size="sm"
+
+                    <TD className="w-[1%] whitespace-nowrap text-right">
+                      <RowActions>
+                        {!isPosted && (
+                          <RowActionButton
+                            label={postVerb}
+                            icon={<CheckCircle2 />}
+                            tone="primary"
                             disabled={isBusy}
                             onClick={() => void handlePost(row)}
-                          >
-                            {isBusy ? '...' : 'Post'}
-                          </Button>
-                        ) : (
-                          <Button
-                            type="button"
-                            variant="secondary"
-                            size="sm"
-                            onClick={() => openDetails(raw)}
-                          >
-                            View
-                          </Button>
+                          />
                         )}
-
-                        <button
-                          type="button"
-                          onClick={() => setOpenMenuId(openMenuId === row.id ? null : row.id)}
-                          aria-label="Row actions"
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-transparent text-ink-subtle hover:border-hairline hover:bg-surface-2 hover:text-ink transition-colors cursor-pointer"
-                        >
-                          <MoreHorizontal className="h-4 w-4" />
-                        </button>
-
-                        {openMenuId === row.id && (
-                          <div className="absolute right-0 top-9 z-40 w-44 rounded-lg border border-hairline-strong bg-surface-4 shadow-panel py-1 text-left">
-                            <button
-                              type="button"
-                              onClick={() => openDetails(raw)}
-                              className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer"
-                            >
-                              <Eye className="h-3.5 w-3.5 text-ink-subtle" />
-                              View details
-                            </button>
-
-                            {!isPosted && (
-                              <>
-                                <button
-                                  type="button"
-                                  onClick={() => openEdit(raw)}
-                                  className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer"
-                                >
-                                  <Edit className="h-3.5 w-3.5 text-ink-subtle" />
-                                  Edit draft
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => void handlePost(row)}
-                                  className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer"
-                                >
-                                  <CheckCircle2 className="h-3.5 w-3.5 text-ink-subtle" />
-                                  {postVerb}
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => void handleDelete(row)}
-                                  className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-destructive hover:bg-destructive-soft cursor-pointer"
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                  Delete draft
-                                </button>
-                              </>
-                            )}
-                          </div>
-                        )}
-                      </div>
+                      </RowActions>
                     </TD>
                   </TR>
                 )

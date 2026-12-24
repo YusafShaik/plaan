@@ -1,9 +1,9 @@
 import { useEffect, useState, useCallback } from 'react'
 import {
+  Archive,
+  ArchiveRestore,
   Pencil,
-  Phone,
   Plus,
-  Power,
   RotateCcw,
   Trash2,
   Users,
@@ -22,8 +22,11 @@ import {
   TD,
   TableEmptyState,
   TablePagination,
+  RowActions,
+  RowActionButton,
 } from '../../components/ui/Table'
 import { CreateCustomerModal } from './CreateCustomerModal'
+import { CustomerDetailsDrawer } from './CustomerDetailsDrawer'
 import { masterDataService } from '../../services/masterDataService'
 import { confirmAction, toast } from '../../lib/feedback'
 import type { Customer, PageResponse } from '../../types/masterData'
@@ -48,6 +51,7 @@ export function CustomersPage({
 
   const [internalModalOpen, setInternalModalOpen] = useState(false)
   const [customerToEdit, setCustomerToEdit] = useState<Customer | null>(null)
+  const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -75,6 +79,9 @@ export function CustomersPage({
         })
         .then((res) => {
           setCustomers(res.content)
+          setSelectedCustomer((current) =>
+            current ? res.content.find((c) => c.id === current.id) ?? current : null
+          )
           setPageData(res)
           setCurrentPage(res.page)
           setIsLoading(false)
@@ -106,7 +113,8 @@ export function CustomersPage({
 
   const handleToggleStatus = async (customer: Customer) => {
     try {
-      await masterDataService.toggleCustomerStatus(customer.id)
+      const updated = await masterDataService.toggleCustomerStatus(customer.id)
+      setSelectedCustomer((current) => (current?.id === updated.id ? updated : current))
       loadCustomers(currentPage)
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'Failed to update customer status.')
@@ -123,6 +131,7 @@ export function CustomersPage({
 
     try {
       await masterDataService.deleteCustomer(customer.id)
+      setSelectedCustomer((current) => (current?.id === customer.id ? null : current))
       loadCustomers(currentPage)
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'Failed to delete customer.')
@@ -244,12 +253,13 @@ export function CustomersPage({
             <Table variant="list" bare tableClassName="table-fixed">
               <THead>
                 <tr>
-                  <TH className="w-[15%]">Code</TH>
-                  <TH className="w-[29%]">Customer name</TH>
-                  <TH className="w-[15%]">Tax ID</TH>
-                  <TH className="w-[21%]">Contact &amp; phone</TH>
-                  <TH className="w-[10%]">Status</TH>
-                  <TH className="w-[10%] text-right" aria-label="Actions" />
+                  <TH className="w-[92px] whitespace-nowrap">Code</TH>
+                  <TH>Customer name</TH>
+                  <TH>Tax ID</TH>
+                  <TH>Contact</TH>
+                  <TH>Phone</TH>
+                  <TH className="w-[84px] text-right">Status</TH>
+                  <TH className="w-[144px] text-right" aria-label="Actions" />
                 </tr>
               </THead>
               <TBody>
@@ -258,9 +268,9 @@ export function CustomersPage({
                     key={c.id}
                     clickable
                     className="group"
-                    onClick={() => handleOpenEdit(c)}
+                    onClick={() => setSelectedCustomer(c)}
                   >
-                    <TD>
+                    <TD className="whitespace-nowrap">
                       <span className="text-ref-link">
                         {c.customerCode}
                       </span>
@@ -281,58 +291,40 @@ export function CustomersPage({
                       {c.taxId || '—'}
                     </TD>
 
-                    <TD className="text-ink-subtle font-normal">
-                      <p className="truncate">
-                        <span className="text-ink">{c.contactPerson || '—'}</span>
-                        {c.phone && (
-                          <span className="ml-1.5 inline-flex items-center gap-1 text-xs text-ink-subtle tabular-nums">
-                            <Phone className="h-3 w-3 inline" />
-                            {c.phone}
-                          </span>
-                        )}
-                      </p>
+                    <TD className="font-normal text-ink truncate">
+                      {c.contactPerson || '—'}
                     </TD>
 
-                    <TD>
+                    <TD className="font-normal text-ink-subtle tabular-nums truncate">
+                      {c.phone || '—'}
+                    </TD>
+
+                    <TD className="whitespace-nowrap text-right">
                       <Badge variant={c.active ? 'success' : 'neutral'} size="sm">
                         {c.active ? 'Active' : 'Inactive'}
                       </Badge>
                     </TD>
 
-                    <TD
-                      className="text-right space-x-1 whitespace-nowrap"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => handleOpenEdit(c)}
-                        className="rounded-md p-1.5 text-ink-subtle hover:bg-surface-2 hover:text-ink transition-colors cursor-pointer"
-                        title="Edit Customer"
-                      >
-                        <Pencil className="h-3.5 w-3.5" />
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => handleToggleStatus(c)}
-                        className={`rounded-md p-1.5 transition-colors cursor-pointer ${
-                          c.active
-                            ? 'text-ink-subtle hover:bg-surface-2 hover:text-warning'
-                            : 'text-ink-subtle hover:bg-surface-2 hover:text-success'
-                        }`}
-                        title={c.active ? 'Deactivate Customer' : 'Activate Customer'}
-                      >
-                        <Power className="h-3.5 w-3.5" />
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => handleDelete(c)}
-                        className="rounded-md p-1.5 text-ink-subtle hover:bg-destructive-soft hover:text-destructive transition-colors cursor-pointer"
-                        title="Delete Customer"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
+                    <TD className="w-[1%] whitespace-nowrap text-right">
+                      <RowActions>
+                        <RowActionButton
+                          label="Edit customer"
+                          icon={<Pencil />}
+                          onClick={() => handleOpenEdit(c)}
+                        />
+                        <RowActionButton
+                          label={c.active ? 'Deactivate customer' : 'Activate customer'}
+                          icon={c.active ? <Archive /> : <ArchiveRestore />}
+                          tone={c.active ? 'destructive' : 'success'}
+                          onClick={() => handleToggleStatus(c)}
+                        />
+                        <RowActionButton
+                          label="Delete customer"
+                          icon={<Trash2 />}
+                          tone="destructive"
+                          onClick={() => handleDelete(c)}
+                        />
+                      </RowActions>
                     </TD>
                   </TR>
                 ))}
@@ -357,6 +349,13 @@ export function CustomersPage({
           </div>
         )}
       </div>
+
+      <CustomerDetailsDrawer
+        customer={selectedCustomer}
+        onClose={() => setSelectedCustomer(null)}
+        onEdit={handleOpenEdit}
+        onToggleStatus={handleToggleStatus}
+      />
 
       {/* Create / Edit Customer Modal */}
       <CreateCustomerModal

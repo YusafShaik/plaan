@@ -16,11 +16,8 @@ import si.plaan.dto.request.CreateOrganizationRequest;
 import si.plaan.dto.request.UpdateOrganizationConfigRequest;
 import si.plaan.dto.request.UpdateOrganizationStatusRequest;
 import si.plaan.dto.response.ApiResponse;
-import si.plaan.dto.response.ApplyIndustryPackResponse;
-import si.plaan.dto.response.IndustryPackSummaryResponse;
 import si.plaan.dto.response.OrganizationConfigResponse;
 import si.plaan.dto.response.OrganizationResponse;
-import si.plaan.service.IndustryPackService;
 import si.plaan.service.OrganizationConfigService;
 import si.plaan.service.PlatformOrganizationService;
 
@@ -33,7 +30,6 @@ public class PlatformOrganizationController {
 
     private final PlatformOrganizationService platformOrganizationService;
     private final OrganizationConfigService organizationConfigService;
-    private final IndustryPackService industryPackService;
 
     @GetMapping
     @PreAuthorize("hasRole('ROLE_PLATFORM_ADMIN')")
@@ -73,23 +69,6 @@ public class PlatformOrganizationController {
         return ResponseEntity.ok(ApiResponse.success(
                 "Organization configuration updated successfully",
                 organizationConfigService.updateConfig(id, request, true)
-        ));
-    }
-
-    @GetMapping("/industry-packs")
-    @PreAuthorize("hasRole('ROLE_PLATFORM_ADMIN')")
-    public ResponseEntity<ApiResponse<List<IndustryPackSummaryResponse>>> listIndustryPacks() {
-        return ResponseEntity.ok(ApiResponse.success(industryPackService.listPacks()));
-    }
-
-    @PostMapping("/{id}/industry-packs/{packId}/apply")
-    @PreAuthorize("hasRole('ROLE_PLATFORM_ADMIN')")
-    public ResponseEntity<ApiResponse<ApplyIndustryPackResponse>> applyIndustryPack(
-            @PathVariable Long id,
-            @PathVariable String packId) {
-        return ResponseEntity.ok(ApiResponse.success(
-                "Industry pack applied successfully",
-                industryPackService.applyPack(id, packId)
         ));
     }
 }

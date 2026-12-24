@@ -8,6 +8,7 @@ import { Button } from '../../components/ui/Button'
 import { Badge, type BadgeProps } from '../../components/ui/Badge'
 import { Textarea } from '../../components/ui/Input'
 import { Select } from '../../components/ui/Select'
+import { Drawer, DrawerCloseButton } from '../../components/ui/Drawer'
 import { Modal, ModalHeader, ModalFooter } from '../../components/ui/Modal'
 import {
   Table,
@@ -16,14 +17,22 @@ import {
   TR,
   TH,
   TD,
+  RowActions,
+  RowActionButton,
   TableEmptyState,
 } from '../../components/ui/Table'
 import { orgConfigService } from '../../services/orgConfigService'
+import { procurementService } from '../../services/procurementService'
+import {
+  ApprovalTimelineCard,
+  formatApprovalTarget,
+} from '../procurement/PurchaseOrderDetailsModal'
 import { useAuth } from '../../hooks/useAuth'
 import { isOrgAdminUser } from '../../lib/moduleAccess'
 import { toast } from '../../lib/feedback'
-import { formatMoney, formatShortDate } from '../../lib/format'
-import type { ApprovalRequest, ApprovalStep } from '../../types/config'
+import { formatMoney, formatQuantity, formatShortDate } from '../../lib/format'
+import type { ApprovalRequest, ApprovalStep, OrgUser } from '../../types/config'
+import type { PurchaseOrder, PurchaseRequisition } from '../../types/procurement'
 
 const STATUS_BADGE: Record<string, NonNullable<BadgeProps['variant']>> = {
   PENDING: 'warning',
@@ -61,7 +70,16 @@ export function ApprovalsPage() {
   const [tab, setTab] = useState<'inbox' | 'all'>('inbox')
   const [inbox, setInbox] = useState<ApprovalRequest[]>([])
   const [allRequests, setAllRequests] = useState<ApprovalRequest[]>([])
+  const [orgUsers, setOrgUsers] = useState<OrgUser[]>([])
   const [isLoading, setIsLoading] = useState(true)
+
+  const [selectedRequest, setSelectedRequest] = useState<ApprovalRequest | null>(null)
+  const [entityDetail, setEntityDetail] = useState<{
+    requestId: number
+    po?: PurchaseOrder | null
+    pr?: PurchaseRequisition | null
+  } | null>(null)
+  const [loadingEntity, setLoadingEntity] = useState(false)
 
   const [decisionTarget, setDecisionTarget] = useState<{
     req: ApprovalRequest
@@ -96,10 +114,15 @@ export function ApprovalsPage() {
     Promise.all([
       orgConfigService.getApprovalInbox(),
       orgConfigService.getApprovalRequests(),
+      orgConfigService.getOrgUsers().catch(() => []),
     ])
-      .then(([inboxRes, allRes]) => {
+      .then(([inboxRes, allRes, usersRes]) => {
         setInbox(inboxRes)
         setAllRequests(allRes)
+        setOrgUsers(usersRes)
+        setSelectedRequest((curr) =>
+          curr ? allRes.find((r) => r.id === curr.id) ?? null : null
+        )
       })
       .catch(() => {})
       .finally(() => setIsLoading(false))
@@ -109,6 +132,50 @@ export function ApprovalsPage() {
     const t = window.setTimeout(load, 0)
     return () => window.clearTimeout(t)
   }, [load])
+
+  useEffect(() => {
+    if (!selectedRequest) return
+    const req = selectedRequest
+    if (req.entityType !== 'PURCHASE_ORDER' && req.entityType !== 'PURCHASE_REQUISITION') {
+      return
+    }
+    let cancelled = false
+    Promise.resolve().then(() => setLoadingEntity(true))
+    const promise =
+      req.entityType === 'PURCHASE_ORDER'
+        ? procurementService
+            .getPurchaseOrderById(req.entityId)
+            .then((po) => ({ requestId: req.id, po }))
+        : procurementService
+            .listRequisitions()
+            .then((list) => ({
+              requestId: req.id,
+              pr: list.find((item) => item.id === req.entityId) ?? null,
+            }))
+    promise
+      .then((res) => {
+        if (!cancelled) setEntityDetail(res)
+      })
+      .catch(() => {
+        if (!cancelled) setEntityDetail({ requestId: req.id })
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingEntity(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [selectedRequest])
+
+  const openDecision = (
+    req: ApprovalRequest,
+    action: 'approve' | 'reject',
+    actionableSteps: ApprovalStep[]
+  ) => {
+    setComments('')
+    setSelectedStepId(actionableSteps[0] ? String(actionableSteps[0].id) : '')
+    setDecisionTarget({ req, action, actionableSteps })
+  }
 
   const rows = tab === 'inbox' ? inbox : allRequests
 
@@ -152,10 +219,6 @@ export function ApprovalsPage() {
     { id: 'inbox', label: 'My Inbox', count: inbox.length },
     { id: 'all', label: 'All Requests', count: allRequests.length },
   ]
-
-  const hasActionableRows = rows.some(
-    (r) => r.status === 'PENDING' && inbox.some((i) => i.id === r.id)
-  )
 
   return (
     <ContentCanvas className="space-y-6 pt-1">
@@ -216,19 +279,19 @@ export function ApprovalsPage() {
         <Table variant="list" bare>
           <THead>
             <tr>
-              <TH className="w-[13%]">Requested</TH>
-              <TH className="w-[35%]">Request</TH>
-              <TH className="w-[19%]">Step</TH>
+              <TH className="w-[12%]">Requested</TH>
+              <TH className="w-[31%]">Request</TH>
+              <TH className="w-[21%]">Step</TH>
               <TH className="w-[11%]">Status</TH>
               <TH className="w-[10%]">By</TH>
-              <TH className="w-[12%] text-right">Amount</TH>
-              {hasActionableRows && <TH className="text-right" aria-label="Actions" />}
+              <TH className="w-[11%] text-right">Amount</TH>
+              <TH className="w-[4%] text-right" aria-label="Actions" />
             </tr>
           </THead>
           <TBody>
             {rows.length === 0 ? (
               <TR>
-                <TD colSpan={hasActionableRows ? 7 : 6} className="p-0">
+                <TD colSpan={7} className="p-0">
                   <TableEmptyState
                     icon={<ClipboardCheck className="h-5 w-5" />}
                     title={tab === 'inbox' ? 'No pending approvals' : 'No approval history'}
@@ -245,16 +308,12 @@ export function ApprovalsPage() {
                     (s) => s.stepOrder === req.currentStepOrder && s.status === 'PENDING'
                   ) ?? req.steps[req.steps.length - 1]
                 const stepLabel = currentStep
-                  ? `${currentStep.stepName}${
-                      currentStep.approverOrgRoleName
-                        ? ` · ${currentStep.approverOrgRoleName}`
-                        : ''
-                    }`
+                  ? `${currentStep.stepName} · ${formatApprovalTarget(currentStep, orgUsers)}`
                   : '—'
                 const detail = cleanRequestDetail(req)
 
                 return (
-                  <TR key={req.id}>
+                  <TR key={req.id} clickable onClick={() => setSelectedRequest(req)}>
                     <TD className="whitespace-nowrap text-[13px] text-ink-subtle tabular-nums">
                       {formatShortDate(req.createdAt)}
                     </TD>
@@ -270,7 +329,10 @@ export function ApprovalsPage() {
                       </div>
                     </TD>
                     <TD>
-                      <span className="text-[13px] text-ink-subtle truncate block max-w-[200px]">
+                      <span
+                        className="text-[13px] text-ink-subtle truncate block max-w-[240px]"
+                        title={stepLabel}
+                      >
                         {stepLabel}
                       </span>
                     </TD>
@@ -288,50 +350,24 @@ export function ApprovalsPage() {
                     <TD className="text-right tabular-nums text-[13.5px] font-normal text-ink whitespace-nowrap">
                       {req.amount != null ? formatMoney(req.amount, baseCurrency) : '—'}
                     </TD>
-                    {hasActionableRows && (
-                      <TD className="text-right whitespace-nowrap">
-                        {req.status === 'PENDING' && isActionable ? (
-                          <div className="inline-flex items-center gap-1.5">
-                            <Button
-                              size="sm"
-                              variant="primary"
-                              onClick={() => {
-                                setComments('')
-                                setSelectedStepId(
-                                  actionableSteps[0] ? String(actionableSteps[0].id) : ''
-                                )
-                                setDecisionTarget({
-                                  req,
-                                  action: 'approve',
-                                  actionableSteps,
-                                })
-                              }}
-                            >
-                              <CheckCircle2 className="h-3.5 w-3.5" />
-                              Approve
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="secondary"
-                              onClick={() => {
-                                setComments('')
-                                setSelectedStepId(
-                                  actionableSteps[0] ? String(actionableSteps[0].id) : ''
-                                )
-                                setDecisionTarget({
-                                  req,
-                                  action: 'reject',
-                                  actionableSteps,
-                                })
-                              }}
-                            >
-                              <XCircle className="h-3.5 w-3.5 text-destructive" />
-                              Reject
-                            </Button>
-                          </div>
-                        ) : null}
-                      </TD>
-                    )}
+                    <TD className="w-[1%] whitespace-nowrap text-right">
+                      {req.status === 'PENDING' && isActionable && (
+                        <RowActions>
+                          <RowActionButton
+                            label="Approve request"
+                            tone="success"
+                            icon={<CheckCircle2 />}
+                            onClick={() => openDecision(req, 'approve', actionableSteps)}
+                          />
+                          <RowActionButton
+                            label="Reject request"
+                            tone="destructive"
+                            icon={<XCircle />}
+                            onClick={() => openDecision(req, 'reject', actionableSteps)}
+                          />
+                        </RowActions>
+                      )}
+                    </TD>
                   </TR>
                 )
               })
@@ -339,6 +375,239 @@ export function ApprovalsPage() {
           </TBody>
         </Table>
       )}
+
+      <Drawer
+        isOpen={Boolean(selectedRequest)}
+        onClose={() => setSelectedRequest(null)}
+        width="md"
+      >
+        {selectedRequest && (() => {
+          const isDrawerActionable =
+            selectedRequest.status === 'PENDING' &&
+            inbox.some((i) => i.id === selectedRequest.id)
+          const drawerActionableSteps = getActionableSteps(selectedRequest)
+          const activeDetail =
+            entityDetail?.requestId === selectedRequest.id ? entityDetail : null
+          const po = activeDetail?.po ?? null
+          const pr = activeDetail?.pr ?? null
+
+          return (
+            <div className="space-y-6">
+              <div className="flex items-center justify-between gap-3">
+                <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium uppercase tracking-[0.04em] text-ink-tertiary">
+                  <ClipboardCheck className="h-3.5 w-3.5" strokeWidth={1.6} />
+                  {entityTypeLabel(selectedRequest.entityType)}
+                </span>
+                <DrawerCloseButton onClick={() => setSelectedRequest(null)} />
+              </div>
+
+              <div className="space-y-3">
+                <div className="space-y-1.5">
+                  <Badge variant={STATUS_BADGE[selectedRequest.status] || 'neutral'}>
+                    {STATUS_LABEL[selectedRequest.status] || selectedRequest.status}
+                  </Badge>
+                  <div className="flex items-baseline justify-between gap-3">
+                    <h2 className="tabular-nums text-[26px] leading-[1.2] font-normal tracking-[-0.025em] text-ink">
+                      {selectedRequest.amount != null
+                        ? formatMoney(selectedRequest.amount, baseCurrency)
+                        : selectedRequest.entityCode}
+                    </h2>
+                    <span className="tabular-nums text-[13px] text-ink-tertiary">
+                      {selectedRequest.entityCode}
+                    </span>
+                  </div>
+                  <p className="text-[13.5px] text-ink-subtle">
+                    {cleanRequestDetail(selectedRequest)}
+                    {selectedRequest.requestedByName
+                      ? ` · Requested by ${selectedRequest.requestedByName}`
+                      : ''}
+                  </p>
+                </div>
+
+                {isDrawerActionable && (
+                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      onClick={() =>
+                        openDecision(selectedRequest, 'approve', drawerActionableSteps)
+                      }
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      Approve
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      className="text-destructive hover:text-destructive"
+                      onClick={() =>
+                        openDecision(selectedRequest, 'reject', drawerActionableSteps)
+                      }
+                    >
+                      <XCircle className="h-3.5 w-3.5" />
+                      Reject
+                    </Button>
+                  </div>
+                )}
+              </div>
+
+              <ApprovalTimelineCard
+                approvalRequest={selectedRequest}
+                orgUsers={orgUsers}
+              />
+
+              <dl className="grid grid-cols-2 gap-x-5 gap-y-4 border-b border-hairline/70 pb-4 text-xs">
+                <div>
+                  <dt className="text-ink-tertiary">Requested on</dt>
+                  <dd className="mt-1 text-ink tabular-nums">
+                    {formatShortDate(selectedRequest.createdAt)}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-ink-tertiary">Requested by</dt>
+                  <dd className="mt-1 font-medium text-ink">
+                    {selectedRequest.requestedByName || '—'}
+                  </dd>
+                </div>
+                {po && (
+                  <>
+                    <div>
+                      <dt className="text-ink-tertiary">Supplier</dt>
+                      <dd className="mt-1 font-medium text-ink truncate">
+                        {po.supplierName}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-ink-tertiary">Receiving warehouse</dt>
+                      <dd className="mt-1 text-ink truncate">{po.warehouseName}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-ink-tertiary">Order date</dt>
+                      <dd className="mt-1 text-ink tabular-nums">
+                        {formatShortDate(po.orderDate)}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-ink-tertiary">Expected delivery</dt>
+                      <dd className="mt-1 text-ink tabular-nums">
+                        {po.expectedDeliveryDate
+                          ? formatShortDate(po.expectedDeliveryDate)
+                          : '—'}
+                      </dd>
+                    </div>
+                  </>
+                )}
+                {pr && (
+                  <>
+                    <div>
+                      <dt className="text-ink-tertiary">Department</dt>
+                      <dd className="mt-1 text-ink truncate">{pr.department || '—'}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-ink-tertiary">Receiving warehouse</dt>
+                      <dd className="mt-1 text-ink truncate">{pr.warehouseName}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-ink-tertiary">Required by</dt>
+                      <dd className="mt-1 text-ink tabular-nums">
+                        {pr.requiredByDate ? formatShortDate(pr.requiredByDate) : '—'}
+                      </dd>
+                    </div>
+                  </>
+                )}
+                {(po?.notes || pr?.notes || selectedRequest.summary) && (
+                  <div className="col-span-2 border-t border-hairline/60 pt-3">
+                    <dt className="text-ink-tertiary">Summary & notes</dt>
+                    <dd className="mt-0.5 text-ink whitespace-pre-wrap">
+                      {po?.notes || pr?.notes || selectedRequest.summary}
+                    </dd>
+                  </div>
+                )}
+              </dl>
+
+              {loadingEntity && (
+                <p className="text-[12.5px] text-ink-tertiary">Loading item details…</p>
+              )}
+
+              {po && po.items && po.items.length > 0 && (
+                <div className="space-y-2">
+                  <h3 className="text-xs font-medium uppercase tracking-wide text-ink-subtle">
+                    Order items ({po.items.length})
+                  </h3>
+                  <Table variant="list" bare>
+                    <THead>
+                      <tr>
+                        <TH>Item</TH>
+                        <TH className="text-right">Qty</TH>
+                        <TH className="text-right">Rate</TH>
+                        <TH className="text-right">Amount</TH>
+                      </tr>
+                    </THead>
+                    <TBody>
+                      {po.items.map((line) => (
+                        <TR key={line.id}>
+                          <TD>
+                            <p className="font-medium text-ink">{line.itemName}</p>
+                            <p className="text-[11.5px] text-ink-tertiary">
+                              {line.itemCode} · {line.unitOfMeasure}
+                            </p>
+                          </TD>
+                          <TD className="text-right tabular-nums text-ink-subtle">
+                            {formatQuantity(line.quantity)}
+                          </TD>
+                          <TD className="text-right tabular-nums text-ink-subtle">
+                            {formatMoney(line.unitPrice, po.currency || baseCurrency)}
+                          </TD>
+                          <TD className="text-right tabular-nums font-medium text-ink">
+                            {formatMoney(line.lineAmount, po.currency || baseCurrency)}
+                          </TD>
+                        </TR>
+                      ))}
+                    </TBody>
+                  </Table>
+                </div>
+              )}
+
+              {pr && pr.items && pr.items.length > 0 && (
+                <div className="space-y-2">
+                  <h3 className="text-xs font-medium uppercase tracking-wide text-ink-subtle">
+                    Requested items ({pr.items.length})
+                  </h3>
+                  <Table variant="list" bare>
+                    <THead>
+                      <tr>
+                        <TH>Item</TH>
+                        <TH className="text-right">Qty</TH>
+                        <TH className="text-right">Est. rate</TH>
+                      </tr>
+                    </THead>
+                    <TBody>
+                      {pr.items.map((line) => (
+                        <TR key={line.id}>
+                          <TD>
+                            <p className="font-medium text-ink">{line.itemName}</p>
+                            <p className="text-[11.5px] text-ink-tertiary">
+                              {line.itemCode} · {line.unitOfMeasure}
+                            </p>
+                          </TD>
+                          <TD className="text-right tabular-nums text-ink-subtle">
+                            {formatQuantity(line.quantity)}
+                          </TD>
+                          <TD className="text-right tabular-nums text-ink-subtle">
+                            {line.estimatedUnitPrice != null
+                              ? formatMoney(line.estimatedUnitPrice, baseCurrency)
+                              : '—'}
+                          </TD>
+                        </TR>
+                      ))}
+                    </TBody>
+                  </Table>
+                </div>
+              )}
+            </div>
+          )
+        })()}
+      </Drawer>
 
 
       <Modal

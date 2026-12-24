@@ -1,12 +1,10 @@
 import { useState } from 'react'
 import { CheckCircle2, Download, Edit, QrCode, Trash2, Wallet, XCircle } from 'lucide-react'
 import { Drawer, DrawerCloseButton } from '../../components/ui/Drawer'
-import { DocumentPreviewModal } from '../../components/ui/DocumentPreviewModal'
 import { SummaryStrip } from '../../components/ui/SummaryStrip'
 import { Button } from '../../components/ui/Button'
 import { Badge } from '../../components/ui/Badge'
 import { Table, THead, TBody, TR, TH, TD, RefCode } from '../../components/ui/Table'
-import { toSalesInvoicePreview } from '../../lib/documentPreviews'
 import { useAuth } from '../../hooks/useAuth'
 import { formatMoney, formatQuantity, formatShortDate } from '../../lib/format'
 import { confirmAction, toast } from '../../lib/feedback'
@@ -40,7 +38,6 @@ export function SalesInvoiceDetailsModal({
   const currency = organization?.baseCurrency
   const orgGstin = orgConfig?.workspaceSettings?.gstin ?? null
   const [isProcessing, setIsProcessing] = useState(false)
-  const [isPreviewOpen, setIsPreviewOpen] = useState(false)
   const [einvoiceOverride, setEinvoiceOverride] = useState<SalesInvoice | null>(null)
 
   if (!isOpen || !invoice) return null
@@ -92,8 +89,8 @@ export function SalesInvoiceDetailsModal({
   const canIssueCreditNote = isPosted && invoice.outstandingAmount > 0
   const gstBreakdown = resolveGstBreakdown(invoice.taxAmount, orgGstin, invoice.customerTaxId)
 
-  const handleDownloadPdf = () => {
-    setIsPreviewOpen(true)
+  const handleDownloadPdf = async () => {
+    await financeService.downloadSalesInvoicePdf(invoice.id, invoice.invoiceNumber)
   }
 
   const handlePost = async () => {
@@ -401,21 +398,6 @@ export function SalesInvoiceDetailsModal({
           </div>
         )}
       </div>
-
-      <DocumentPreviewModal
-        isOpen={isPreviewOpen}
-        document={
-          isPreviewOpen
-            ? toSalesInvoicePreview(
-                invoice,
-                organization?.name || 'Plaan',
-                currency,
-                orgGstin
-              )
-            : null
-        }
-        onClose={() => setIsPreviewOpen(false)}
-      />
     </Drawer>
   )
 }

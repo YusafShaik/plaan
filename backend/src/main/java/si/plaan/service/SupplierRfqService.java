@@ -64,9 +64,19 @@ public class SupplierRfqService {
         PurchaseRequisition pr = requisitionRepository.findByIdAndOrganizationId(request.requisitionId(), orgId)
                 .orElseThrow(() -> new ResourceNotFoundException("Purchase requisition not found with id: " + request.requisitionId()));
 
-        if (pr.getStatus() != PurchaseRequisitionStatus.APPROVED && pr.getStatus() != PurchaseRequisitionStatus.RFQ_SENT) {
+        if (pr.getStatus() != PurchaseRequisitionStatus.APPROVED) {
             throw new IllegalStateException("Purchase Requisition " + pr.getPrNumber()
                     + " must be APPROVED before generating an RFQ (current: " + pr.getStatus() + ").");
+        }
+        Optional<SupplierRfq> existingActive = rfqRepository
+                .findByOrganizationIdAndRequisitionId(orgId, pr.getId())
+                .stream()
+                .filter(r -> r.getStatus() != SupplierRfqStatus.CLOSED)
+                .findFirst();
+        if (existingActive.isPresent()) {
+            throw new IllegalStateException("Requisition " + pr.getPrNumber()
+                    + " already has " + existingActive.get().getRfqNumber()
+                    + ". Invite additional suppliers directly from that RFQ.");
         }
 
         int nextNum = rfqRepository.findMaxRfqNumberByOrganizationId(orgId) + 1;
@@ -98,6 +108,32 @@ public class SupplierRfqService {
         log.info("Created RFQ {} for PR {} inviting {} suppliers in org {}",
                 saved.getRfqNumber(), pr.getPrNumber(), saved.getVendors().size(), orgId);
         return mapRfq(saved);
+    }
+
+    @Transactional
+    public SupplierRfqResponse inviteVendors(Long orgId, Long rfqId, List<Long> supplierIds) {
+        requireOrg(orgId);
+        SupplierRfq rfq = findRfq(orgId, rfqId);
+        if (rfq.getStatus() == SupplierRfqStatus.AWARDED || rfq.getStatus() == SupplierRfqStatus.CLOSED) {
+            throw new IllegalStateException("Cannot invite suppliers to an " + rfq.getStatus() + " RFQ.");
+        }
+        if (supplierIds == null || supplierIds.isEmpty()) {
+            return mapRfq(rfq);
+        }
+        Set<Long> alreadyInvited = rfq.getVendors().stream()
+                .map(v -> v.getSupplier().getId())
+                .collect(Collectors.toSet());
+        for (Long supplierId : new LinkedHashSet<>(supplierIds)) {
+            if (alreadyInvited.contains(supplierId)) continue;
+            Supplier s = supplierRepository.findByIdAndOrganizationId(supplierId, orgId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Supplier not found with id: " + supplierId));
+            rfq.getVendors().add(SupplierRfqVendor.builder()
+                    .rfq(rfq)
+                    .supplier(s)
+                    .status("INVITED")
+                    .build());
+        }
+        return mapRfq(rfqRepository.save(rfq));
     }
 
     @Transactional
@@ -342,6 +378,16 @@ public class SupplierRfqService {
         pr.setStatus(PurchaseRequisitionStatus.ORDERED);
         requisitionRepository.save(pr);
         rfqRepository.save(rfq);
+
+        // Close any sibling open RFQs for the same PR so nothing stays dangling.
+        for (SupplierRfq sibling : rfqRepository.findByOrganizationIdAndRequisitionId(orgId, pr.getId())) {
+            if (!sibling.getId().equals(rfq.getId())
+                    && (sibling.getStatus() == SupplierRfqStatus.OPEN
+                        || sibling.getStatus() == SupplierRfqStatus.QUOTING)) {
+                sibling.setStatus(SupplierRfqStatus.CLOSED);
+                rfqRepository.save(sibling);
+            }
+        }
 
         log.info("Awarded {} Draft POs from {} (PR {}) in org {}", createdPos.size(), rfq.getRfqNumber(), pr.getPrNumber(), orgId);
         return createdPos;

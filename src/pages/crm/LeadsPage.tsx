@@ -241,7 +241,7 @@ export function LeadsPage({
   }
 
   return (
-    <ContentCanvas className="space-y-5 pt-1">
+    <ContentCanvas className="space-y-5">
       <PageHeader
         title="Leads & CRM"
         description="Pipeline, follow-ups, and customer conversion."

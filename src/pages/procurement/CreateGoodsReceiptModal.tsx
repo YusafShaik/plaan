@@ -7,10 +7,15 @@ import { Select } from '../../components/ui/Select'
 import { DateField } from '../../components/ui/DateField'
 import { Alert } from '../../components/ui/Alert'
 import { Badge } from '../../components/ui/Badge'
-import { SerialNumbersInput, useItemTrackingModes } from '../../components/ui/SerialNumbersInput'
+import {
+  SerialNumbersInput,
+  resolveItemLotPolicy,
+  useItemTrackingModes,
+} from '../../components/ui/SerialNumbersInput'
 import { BinSelect, useWarehouseBins } from '../../components/ui/BinSelect'
 import { procurementService } from '../../services/procurementService'
 import { useAuth } from '../../hooks/useAuth'
+import { toast } from '../../lib/feedback'
 import { formatQuantity, formatShortDate } from '../../lib/format'
 import type {
   PoEligibleForGrn,
@@ -50,10 +55,7 @@ export function CreateGoodsReceiptModal({
   onSuccess,
   preselectedPoId,
 }: CreateGoodsReceiptModalProps) {
-  const { organization, orgConfig } = useAuth()
-  const lotMode = orgConfig?.flowPolicies?.lotTracking ?? 'NONE'
-  const lotEnabled = lotMode !== 'NONE'
-  const lotRequired = lotMode === 'REQUIRED'
+  const { organization } = useAuth()
   const itemTrackingModes = useItemTrackingModes(isOpen)
 
   const [grnNumber, setGrnNumber] = useState('GRN-...')
@@ -230,8 +232,13 @@ export function CreateGoodsReceiptModal({
         )
         return
       }
-      if (lotRequired && rec > 0 && (!row.lotCode.trim() || !row.expiryDate)) {
-        setError(`Lot code and expiry date are required for "${row.itemName}".`)
+      const itemPolicy = resolveItemLotPolicy(itemTrackingModes[row.itemId])
+      if (itemPolicy.requireLot && rec > 0 && !row.lotCode.trim()) {
+        setError(`Lot / batch number is required for "${row.itemName}".`)
+        return
+      }
+      if (itemPolicy.requireExpiry && rec > 0 && !row.expiryDate) {
+        setError(`Expiry date is required for "${row.itemName}".`)
         return
       }
     }
@@ -248,7 +255,10 @@ export function CreateGoodsReceiptModal({
         items: itemsToSubmit,
       }
 
-      await procurementService.createGoodsReceipt(payload)
+      const created = await procurementService.createGoodsReceipt(payload)
+      if (created.approvalState === 'PENDING_APPROVAL') {
+        toast.info(`${created.grnNumber} submitted for approval — approve it in Tasks to post stock.`)
+      }
       onSuccess()
       handleClose()
     } catch (err: unknown) {
@@ -412,6 +422,8 @@ export function CreateGoodsReceiptModal({
                       {receiptItems.map((row) => {
                         const receivingVal = typeof row.receivingNow === 'number' ? row.receivingNow : 0
                         const remainingAfter = Math.max(0, row.remainingQuantity - receivingVal)
+                        const itemPolicy = resolveItemLotPolicy(itemTrackingModes[row.itemId])
+                        const showLotRow = itemPolicy.showLot || itemPolicy.showExpiry
 
                         return (
                           <div key={row.purchaseOrderItemId} className="py-2.5 space-y-2">
@@ -475,38 +487,41 @@ export function CreateGoodsReceiptModal({
                               </span>
                           </div>
 
-                            {lotEnabled && (
-                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pl-0 sm:pl-2">
-                                <Input
-                                  dense
-                                  label={lotRequired ? 'Lot / batch *' : 'Lot / batch'}
-                                  placeholder="LOT-…"
-                                  value={row.lotCode}
-                                  onChange={(e) =>
-                                    setReceiptItems((prev) =>
-                                      prev.map((r) =>
-                                        r.purchaseOrderItemId === row.purchaseOrderItemId
-                                          ? { ...r, lotCode: e.target.value }
-                                          : r
+                            {showLotRow && (
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+                                {itemPolicy.showLot && (
+                                  <Input
+                                    label={itemPolicy.requireLot ? 'Lot / batch *' : 'Lot / batch (optional)'}
+                                    placeholder="LOT-…"
+                                    value={row.lotCode}
+                                    onChange={(e) =>
+                                      setReceiptItems((prev) =>
+                                        prev.map((r) =>
+                                          r.purchaseOrderItemId === row.purchaseOrderItemId
+                                            ? { ...r, lotCode: e.target.value }
+                                            : r
+                                        )
                                       )
-                                    )
-                                  }
-                                  disabled={isLoading || row.remainingQuantity <= 0}
-                                />
-                                <DateField
-                                  label={lotRequired ? 'Expiry *' : 'Expiry'}
-                                  value={row.expiryDate}
-                                  onChange={(e) =>
-                                    setReceiptItems((prev) =>
-                                      prev.map((r) =>
-                                        r.purchaseOrderItemId === row.purchaseOrderItemId
-                                          ? { ...r, expiryDate: e.target.value }
-                                          : r
+                                    }
+                                    disabled={isLoading || row.remainingQuantity <= 0}
+                                  />
+                                )}
+                                {itemPolicy.showExpiry && (
+                                  <DateField
+                                    label={itemPolicy.requireExpiry ? 'Expiry *' : 'Expiry (optional)'}
+                                    value={row.expiryDate}
+                                    onChange={(e) =>
+                                      setReceiptItems((prev) =>
+                                        prev.map((r) =>
+                                          r.purchaseOrderItemId === row.purchaseOrderItemId
+                                            ? { ...r, expiryDate: e.target.value }
+                                            : r
+                                        )
                                       )
-                                    )
-                                  }
-                                  disabled={isLoading || row.remainingQuantity <= 0}
-                                />
+                                    }
+                                    disabled={isLoading || row.remainingQuantity <= 0}
+                                  />
+                                )}
                               </div>
                             )}
 

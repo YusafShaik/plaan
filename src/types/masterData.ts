@@ -4,6 +4,8 @@ export interface ItemType {
   description?: string
 }
 
+export type ItemTrackingMode = 'NONE' | 'LOT' | 'EXPIRY' | 'LOT_EXPIRY' | 'OPTIONAL' | 'SERIAL'
+
 export interface Item {
   id: number
   itemCode: string
@@ -24,8 +26,10 @@ export interface Item {
   safetyStock?: number | null
   maxStockLevel?: number | null
   leadTimeDays?: number | null
-  trackingMode?: 'NONE' | 'LOT' | 'SERIAL'
+  trackingMode?: ItemTrackingMode
   active: boolean
+  sellingPrice?: number | null
+  sellable?: boolean
   approvalState?: string
   customFields?: Record<string, unknown>
   createdAt: string
@@ -49,8 +53,10 @@ export interface CreateItemPayload {
   safetyStock?: number | null
   maxStockLevel?: number | null
   leadTimeDays?: number | null
-  trackingMode?: 'NONE' | 'LOT' | 'SERIAL'
+  trackingMode?: ItemTrackingMode
   active?: boolean
+  sellingPrice?: number | null
+  sellable?: boolean
   customFields?: Record<string, unknown>
 }
 
@@ -168,7 +174,7 @@ export interface Warehouse {
   safetyStock?: number | null
   maxStockLevel?: number | null
   leadTimeDays?: number | null
-  trackingMode?: 'NONE' | 'LOT' | 'SERIAL'
+  trackingMode?: ItemTrackingMode
   active: boolean
   createdAt: string
   updatedAt: string
@@ -236,7 +242,7 @@ export interface CreateCustomerPayload {
   customerCode?: string
   name: string
   contactPerson?: string
-  phone?: string
+  phone: string
   email?: string
   billingAddress?: string
   shippingAddress?: string
@@ -251,7 +257,7 @@ export interface CreateCustomerPayload {
 export interface UpdateCustomerPayload {
   name: string
   contactPerson?: string
-  phone?: string
+  phone: string
   email?: string
   billingAddress?: string
   shippingAddress?: string

@@ -4,7 +4,7 @@ import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { FilterToolbar } from '../../components/ui/FilterToolbar'
 import { SearchInput } from '../../components/ui/Input'
-import { Panel, PanelError, PanelLoading } from '../../components/ui/Panel'
+import { PanelError, PanelLoading } from '../../components/ui/Panel'
 import { SummaryStrip } from '../../components/ui/SummaryStrip'
 import { Table, TBody, TD, TH, THead, TR, TableEmptyState } from '../../components/ui/Table'
 import { useAuth } from '../../hooks/useAuth'
@@ -171,7 +171,7 @@ export function JobCostingReportPage() {
       ) : error ? (
         <PanelError message={error} onRetry={() => void loadReport()} />
       ) : (
-        <Panel>
+        <div className="overflow-x-auto">
           <Table variant="list" bare>
             <THead>
               <tr>
@@ -265,7 +265,7 @@ export function JobCostingReportPage() {
               )}
             </TBody>
           </Table>
-        </Panel>
+        </div>
       )}
     </div>
   )

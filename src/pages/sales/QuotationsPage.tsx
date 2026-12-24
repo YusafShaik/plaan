@@ -4,7 +4,7 @@ import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { FilterToolbar } from '../../components/ui/FilterToolbar'
 import { SearchInput } from '../../components/ui/Input'
-import { Panel, PanelError, PanelLoading } from '../../components/ui/Panel'
+import { PanelError, PanelLoading } from '../../components/ui/Panel'
 import { SummaryStrip } from '../../components/ui/SummaryStrip'
 import {
   Table,
@@ -154,7 +154,7 @@ export function QuotationsPage({
       ) : error ? (
         <PanelError message={error} onRetry={() => void loadData(0)} />
       ) : (
-        <Panel>
+        <div>
           <Table variant="list" bare>
             <THead>
               <tr>
@@ -247,7 +247,7 @@ export function QuotationsPage({
               onPageChange={(p) => void loadData(p)}
             />
           )}
-        </Panel>
+        </div>
       )}
 
       <CreateQuotationModal

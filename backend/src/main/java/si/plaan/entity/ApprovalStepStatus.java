@@ -4,5 +4,6 @@ public enum ApprovalStepStatus {
     WAITING,
     PENDING,
     APPROVED,
-    REJECTED
+    REJECTED,
+    SKIPPED
 }

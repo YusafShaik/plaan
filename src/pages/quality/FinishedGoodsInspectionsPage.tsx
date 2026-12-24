@@ -1,9 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import {
   ClipboardCheck,
   Download,
-  Eye,
-  MoreHorizontal,
   RefreshCw,
   RotateCcw,
 } from 'lucide-react'
@@ -13,7 +11,6 @@ import { Button } from '../../components/ui/Button'
 import { FilterToolbar } from '../../components/ui/FilterToolbar'
 import { SearchInput } from '../../components/ui/Input'
 import { ListPageShell } from '../../components/ui/ListPageShell'
-import { ActionMenu } from '../../components/ui/Panel'
 import { SummaryStrip } from '../../components/ui/SummaryStrip'
 import {
   Table,
@@ -23,6 +20,8 @@ import {
   TH,
   TD,
   InlineProgress,
+  RowActions,
+  RowActionButton,
   TableEmptyState,
   TablePagination,
 } from '../../components/ui/Table'
@@ -59,18 +58,6 @@ export function FinishedGoodsInspectionsPage() {
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [selectedId, setSelectedId] = useState<number | null>(null)
-  const [openMenuId, setOpenMenuId] = useState<number | null>(null)
-  const menuContainerRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    function handleOutside(e: MouseEvent) {
-      if (menuContainerRef.current && !menuContainerRef.current.contains(e.target as Node)) {
-        setOpenMenuId(null)
-      }
-    }
-    document.addEventListener('mousedown', handleOutside)
-    return () => document.removeEventListener('mousedown', handleOutside)
-  }, [])
 
   const load = useCallback(
     (page = 0) => {
@@ -171,24 +158,24 @@ export function FinishedGoodsInspectionsPage() {
           />
         }
       >
-        <div className="w-full" ref={menuContainerRef}>
+        <div className="w-full">
           {error && (
             <div className="mb-4">
               <Alert variant="destructive">{error}</Alert>
             </div>
           )}
 
-          <Table variant="list" bare className="overflow-visible" tableClassName="table-fixed">
+          <Table variant="list" bare className="overflow-visible">
             <THead>
               <tr>
-                <TH className="w-[13%]">QC / Receipt</TH>
-                <TH className="w-[23%]">Product</TH>
-                <TH className="w-[19%]">Warehouse</TH>
+                <TH className="w-[14%]">QC / Receipt</TH>
+                <TH className="w-[24%]">Product</TH>
+                <TH className="w-[20%]">Warehouse</TH>
                 <TH className="w-[12%]">Date</TH>
                 <TH className="w-[10%] text-right">Qty</TH>
                 <TH className="w-[9%]">Pass yield</TH>
-                <TH className="w-[9%]">Status</TH>
-                <TH className="w-[5%] text-right" aria-label="Actions" />
+                <TH className="w-[11%] text-right">Status</TH>
+                <TH className="w-[1%] text-right" aria-label="Actions" />
               </tr>
             </THead>
             <TBody>
@@ -222,12 +209,11 @@ export function FinishedGoodsInspectionsPage() {
                   </TD>
                 </TR>
               ) : (
-                inspections.map((row, idx) => {
+                inspections.map((row) => {
                   const yieldPct =
                     row.receivedQuantity > 0 && row.acceptedQuantity != null
                       ? Math.round((row.acceptedQuantity / row.receivedQuantity) * 100)
                       : 0
-                  const openUp = idx === inspections.length - 1 && inspections.length > 1
                   return (
                     <TR key={row.id} clickable onClick={() => setSelectedId(row.id)}>
                       <TD>
@@ -270,60 +256,28 @@ export function FinishedGoodsInspectionsPage() {
                           }
                         />
                       </TD>
-                      <TD>{statusBadge(row.status)}</TD>
-                      <TD className="text-right">
-                        <div
-                          className="relative inline-flex justify-end"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setOpenMenuId((prev) => (prev === row.id ? null : row.id))
-                            }
-                            aria-label="Inspection actions"
-                            aria-expanded={openMenuId === row.id}
-                            className="inline-flex h-7 w-7 items-center justify-center rounded-md text-ink-subtle hover:bg-surface-3 hover:text-ink transition-colors cursor-pointer"
-                          >
-                            <MoreHorizontal className="h-4 w-4" />
-                          </button>
-
-                          {openMenuId === row.id && (
-                            <ActionMenu className={openUp ? 'top-auto bottom-full mt-0 mb-1' : ''}>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setOpenMenuId(null)
-                                  setSelectedId(row.id)
-                                }}
-                                className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-3 cursor-pointer"
-                              >
-                                <Eye className="h-3.5 w-3.5 text-ink-subtle" />
-                                {row.status === 'COMPLETED' ? 'View inspection' : 'Inspect batch'}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setOpenMenuId(null)
-                                  void qualityService
-                                    .downloadFinishedGoodsInspectionPdf(
-                                      row.id,
-                                      row.inspectionNumber
-                                    )
-                                    .catch((err: unknown) =>
-                                      toast.error(
-                                        err instanceof Error ? err.message : 'Failed to download PDF.'
-                                      )
-                                    )
-                                }}
-                                className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-3 cursor-pointer"
-                              >
-                                <Download className="h-3.5 w-3.5 text-ink-subtle" />
-                                Download QC PDF
-                              </button>
-                            </ActionMenu>
-                          )}
-                        </div>
+                      <TD className="whitespace-nowrap text-right">
+                        {statusBadge(row.status)}
+                      </TD>
+                      <TD className="w-[1%] whitespace-nowrap text-right">
+                        <RowActions>
+                          <RowActionButton
+                            label="Download QC PDF"
+                            icon={<Download />}
+                            onClick={() => {
+                              void qualityService
+                                .downloadFinishedGoodsInspectionPdf(
+                                  row.id,
+                                  row.inspectionNumber
+                                )
+                                .catch((err: unknown) =>
+                                  toast.error(
+                                    err instanceof Error ? err.message : 'Failed to download PDF.'
+                                  )
+                                )
+                            }}
+                          />
+                        </RowActions>
                       </TD>
                     </TR>
                   )

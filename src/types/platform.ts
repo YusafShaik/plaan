@@ -20,5 +20,4 @@ export interface CreateOrganizationPayload {
   adminEmail: string
   flowPreset?: string
   allowOrgAdminCustomization?: boolean
-  industryPack?: string
 }

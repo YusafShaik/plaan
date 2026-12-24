@@ -5,25 +5,28 @@ export interface ContentCanvasProps {
   children: ReactNode
   className?: string
   /**
-   * Mercury-style centered column. Default 1120px leaves clear side gutters
-   * on wide monitors while still fitting ERP tables.
+   * Centered reading width (default `--content-max` / 1060px) for forms & dashboards.
+   * Pass `maxWidth="none"` (or `wide`) on high-column tables and Gantt boards so
+   * they use the full available pane width like Mercury's Transactions/Invoices views.
    */
   maxWidth?: number | string
+  wide?: boolean
 }
 
-/** Centered main content column with left/right breathing room. */
+/** Main content column — centered reading width by default, fluid full-width when `wide`. */
 export function ContentCanvas({
   children,
   className,
   maxWidth = 'var(--content-max)',
+  wide = false,
 }: ContentCanvasProps) {
-  const width =
-    typeof maxWidth === 'number' ? `${maxWidth}px` : maxWidth
+  const isFluid = wide || maxWidth === 'none' || maxWidth === '100%'
+  const width = typeof maxWidth === 'number' ? `${maxWidth}px` : maxWidth
 
   return (
     <div
-      className={cn('mx-auto w-full', className)}
-      style={{ maxWidth: width }}
+      className={cn('w-full', !isFluid && 'mx-auto', className)}
+      style={isFluid ? undefined : { maxWidth: width }}
     >
       {children}
     </div>

@@ -14,6 +14,7 @@ public record UpdateCustomerRequest(
     @Size(max = 100, message = "Contact person cannot exceed 100 characters")
     String contactPerson,
 
+    @NotBlank(message = "Mobile number is required")
     @Size(max = 30, message = "Phone number cannot exceed 30 characters")
     String phone,
 

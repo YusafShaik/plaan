@@ -120,7 +120,8 @@ public class ProductionReceiptServiceImpl implements ProductionReceiptService {
         }
 
         String lotCode = si.plaan.service.support.LotTrackingSupport.normalizeLotCode(request.getLotCode());
-        si.plaan.service.support.LotTrackingSupport.requireLotIfNeeded(
+        si.plaan.service.support.LotTrackingSupport.requireForItem(
+                order.getProduct().getTrackingMode(),
                 organizationConfigService.getFlowPolicies(orgId),
                 lotCode,
                 request.getExpiryDate(),
@@ -182,7 +183,8 @@ public class ProductionReceiptServiceImpl implements ProductionReceiptService {
         }
 
         String lotCode = si.plaan.service.support.LotTrackingSupport.normalizeLotCode(request.getLotCode());
-        si.plaan.service.support.LotTrackingSupport.requireLotIfNeeded(
+        si.plaan.service.support.LotTrackingSupport.requireForItem(
+                order.getProduct().getTrackingMode(),
                 organizationConfigService.getFlowPolicies(orgId),
                 lotCode,
                 request.getExpiryDate(),

@@ -16,15 +16,12 @@ import {
 } from 'lucide-react'
 import { Drawer, DrawerCloseButton } from '../../components/ui/Drawer'
 import { DocumentAttachmentsPanel } from '../../components/ui/DocumentAttachmentsPanel'
-import { DocumentPreviewModal } from '../../components/ui/DocumentPreviewModal'
-import { SummaryStrip } from '../../components/ui/SummaryStrip'
 import { Button } from '../../components/ui/Button'
 import { Input } from '../../components/ui/Input'
 import { Select } from '../../components/ui/Select'
 import { Badge, type BadgeVariant } from '../../components/ui/Badge'
 import { Table, THead, TBody, TR, TH, TD } from '../../components/ui/Table'
 import { useAuth } from '../../hooks/useAuth'
-import { toProductionOrderPreview } from '../../lib/documentPreviews'
 import { formatMoney, formatQuantity, formatShortDate } from '../../lib/format'
 import { cn } from '../../lib/cn'
 import { toast } from '../../lib/feedback'
@@ -66,6 +63,7 @@ export interface ProductionOrderDetailsModalProps {
   onRelease?: (id: number) => Promise<void>
   onCancel?: (id: number) => Promise<void>
   onDelete?: (id: number) => Promise<void>
+  onDownloadPdf?: (orderId: number, orderNumber: string) => Promise<void>
   onOrderUpdated?: () => void
 }
 
@@ -77,12 +75,13 @@ export function ProductionOrderDetailsModal({
   onRelease,
   onCancel,
   onDelete,
+  onDownloadPdf,
   onOrderUpdated,
 }: ProductionOrderDetailsModalProps) {
   const { organization } = useAuth()
   const [currentOrder, setCurrentOrder] = useState<ProductionOrder | null>(order)
   const [availability, setAvailability] = useState<ProductionOrderAvailability | null>(null)
-  const [isPreviewOpen, setIsPreviewOpen] = useState(false)
+  const [isDownloadingPdf, setIsDownloadingPdf] = useState(false)
 
   const [transactions, setTransactions] = useState<MaterialTransaction[]>([])
   const [isLoadingTransactions, setIsLoadingTransactions] = useState(false)
@@ -124,6 +123,25 @@ export function ProductionOrderDetailsModal({
   const currency = organization?.baseCurrency || 'INR'
 
   const effectiveOrder = currentOrder || order
+
+  const handleDownloadPdf = async () => {
+    if (!effectiveOrder) return
+    setIsDownloadingPdf(true)
+    try {
+      if (onDownloadPdf) {
+        await onDownloadPdf(effectiveOrder.id, effectiveOrder.orderNumber)
+      } else {
+        await manufacturingService.downloadProductionOrderPdf(
+          effectiveOrder.id,
+          effectiveOrder.orderNumber
+        )
+      }
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Failed to download PDF')
+    } finally {
+      setIsDownloadingPdf(false)
+    }
+  }
 
   const fetchAvailability = useCallback((orderId: number) => {
     manufacturingService
@@ -302,80 +320,112 @@ export function ProductionOrderDetailsModal({
     !hasPostedReceipts &&
     !!onCancel
 
+  const hasQualityCounts =
+    (effectiveOrder.qualityPendingQuantity ?? 0) > 0 ||
+    (effectiveOrder.qualityAcceptedQuantity ?? 0) > 0 ||
+    (effectiveOrder.qualityRejectedQuantity ?? 0) > 0
+
+  const hasOperations = (effectiveOrder.operations?.length ?? 0) > 0
+
+  const hasCosting =
+    (effectiveOrder.actualMaterialCost ?? 0) > 0 ||
+    (effectiveOrder.plannedMaterialCost ?? 0) > 0 ||
+    (effectiveOrder.actualLaborCost ?? 0) > 0 ||
+    (effectiveOrder.plannedLaborCost ?? 0) > 0 ||
+    (effectiveOrder.overheadCost ?? 0) > 0 ||
+    (effectiveOrder.totalActualCost ?? 0) > 0 ||
+    Boolean(effectiveOrder.shortClosed)
+
+  const hasHeroActions =
+    (effectiveOrder.status === 'DRAFT' && (onEdit || onRelease || onDelete)) || canCancelOrder
+
   return (
     <>
       <Drawer isOpen={isOpen} onClose={onClose} width="lg">
         <div className="space-y-6 pb-2">
+          {/* Top utility bar — matches Mercury PurchaseOrderDetailsModal */}
           <div className="flex items-center justify-between">
             <span className="text-[12px] text-ink-tertiary">Production order</span>
-            <DrawerCloseButton onClick={onClose} />
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={handleDownloadPdf}
+                disabled={isDownloadingPdf}
+                title="Download Job Traveler PDF"
+                aria-label="Download Job Traveler PDF"
+                className="flex h-7 w-7 items-center justify-center rounded-full text-ink-tertiary hover:bg-surface-2 hover:text-ink transition-colors cursor-pointer disabled:opacity-40"
+              >
+                <Download className="h-3.5 w-3.5 stroke-[1.6]" />
+              </button>
+              <DrawerCloseButton onClick={onClose} />
+            </div>
           </div>
 
+          {/* Mercury hero block */}
           <div className="space-y-3">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h2 className="text-[22px] font-normal tracking-tight text-ink tabular-nums">
-                {effectiveOrder.orderNumber}
-              </h2>
+            <div className="space-y-1.5">
               <Badge variant={badge.variant} size="sm">{badge.label}</Badge>
+              <div className="flex items-baseline justify-between gap-3">
+                <h2 className="tabular-nums text-[26px] leading-[1.2] font-normal tracking-[-0.025em] text-ink">
+                  {formatQuantity(receivedQty)}{' '}
+                  <span className="text-ink-tertiary">/ {formatQuantity(orderedQty)}</span>
+                  <span className="ml-1.5 text-[15px] text-ink-tertiary uppercase">
+                    {effectiveOrder.unitOfMeasure}
+                  </span>
+                </h2>
+                <span className="tabular-nums text-[13px] text-ink-tertiary shrink-0">
+                  {effectiveOrder.orderNumber}
+                </span>
+              </div>
+              <p className="text-[13.5px] text-ink-subtle">
+                <span className="text-ink font-medium">{effectiveOrder.productName}</span>
+                {' · '}BOM {effectiveOrder.bomCode}
+                {effectiveOrder.bomRevision ? ` (${effectiveOrder.bomRevision})` : ''}
+              </p>
             </div>
-            <p className="text-sm text-ink-subtle">
-              <span className="font-medium text-ink">
-                {effectiveOrder.productName}
-              </span>
-              {' · '}BOM {effectiveOrder.bomCode}
-              {effectiveOrder.bomRevision ? ` (${effectiveOrder.bomRevision})` : ''}
-            </p>
 
-            <div className="flex flex-wrap items-center gap-2 pt-1">
-              {effectiveOrder.status === 'DRAFT' && onEdit && (
-                <Button variant="secondary" size="sm" onClick={() => onEdit(effectiveOrder)}>
-                  <Pencil className="h-3.5 w-3.5" />
-                  Edit draft
-                </Button>
-              )}
-              {effectiveOrder.status === 'DRAFT' && onRelease && (
-                <Button
-                  variant="primary"
-                  size="sm"
-                  onClick={() => onRelease(effectiveOrder.id)}
-                >
-                  <PackageCheck className="h-3.5 w-3.5" />
-                  Release order
-                </Button>
-              )}
-              {canCancelOrder && (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => onCancel!(effectiveOrder.id)}
-                  className="text-destructive hover:bg-destructive-soft"
-                >
-                  <Ban className="h-3.5 w-3.5" />
-                  Cancel order
-                </Button>
-              )}
-              {effectiveOrder.status === 'DRAFT' && onDelete && (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => onDelete(effectiveOrder.id)}
-                  className="text-destructive hover:bg-destructive-soft"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  Delete draft
-                </Button>
-              )}
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                title="Preview Shop-Floor Job Traveler & Download PDF"
-                onClick={() => setIsPreviewOpen(true)}
-              >
-                <Download className="h-3.5 w-3.5 text-ink-subtle" />
-                Job Traveler PDF
-              </Button>
-            </div>
+            {hasHeroActions && (
+              <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                {effectiveOrder.status === 'DRAFT' && onEdit && (
+                  <Button variant="secondary" size="sm" onClick={() => onEdit(effectiveOrder)}>
+                    <Pencil className="h-3.5 w-3.5" />
+                    Edit draft
+                  </Button>
+                )}
+                {effectiveOrder.status === 'DRAFT' && onRelease && (
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={() => onRelease(effectiveOrder.id)}
+                  >
+                    <PackageCheck className="h-3.5 w-3.5" />
+                    Release order
+                  </Button>
+                )}
+                {canCancelOrder && (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => onCancel!(effectiveOrder.id)}
+                    className="text-destructive hover:bg-destructive-soft"
+                  >
+                    <Ban className="h-3.5 w-3.5" />
+                    Cancel order
+                  </Button>
+                )}
+                {effectiveOrder.status === 'DRAFT' && onDelete && (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => onDelete(effectiveOrder.id)}
+                    className="text-destructive hover:bg-destructive-soft"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Delete draft
+                  </Button>
+                )}
+              </div>
+            )}
           </div>
 
           {actionError && (
@@ -385,470 +435,560 @@ export function ProductionOrderDetailsModal({
             </div>
           )}
 
-          {/* Summary KPIs: Ordered | Expected | Received | Yield */}
-          <SummaryStrip
-            items={[
-              {
-                label: 'Ordered',
-                value: formatQuantity(orderedQty),
-                hint: effectiveOrder.unitOfMeasure,
-              },
-              {
-                label: 'Expected',
-                value: formatQuantity(
-                  effectiveOrder.expectedOutputQuantity ??
-                    (orderedQty * (effectiveOrder.expectedYieldPercent ?? 100)) / 100
-                ),
-                hint: `@ ${formatQuantity(effectiveOrder.expectedYieldPercent ?? 100)}% yield`,
-              },
-              {
-                label: 'Received',
-                value: formatQuantity(receivedQty),
-                tone: receivedQty > 0 ? 'success' : 'default',
-                hint: effectiveOrder.unitOfMeasure,
-              },
-              {
-                label: 'Actual yield',
-                value: `${formatQuantity(
-                  effectiveOrder.actualYieldPercent ??
-                    (orderedQty > 0 ? (receivedQty / orderedQty) * 100 : 0)
-                )}%`,
-                hint: `Pending ${formatQuantity(pendingQty)}`,
-              },
-            ]}
-          />
-
-          {((effectiveOrder.qualityPendingQuantity ?? 0) > 0 ||
-            (effectiveOrder.qualityAcceptedQuantity ?? 0) > 0 ||
-            (effectiveOrder.qualityRejectedQuantity ?? 0) > 0) && (
-            <SummaryStrip
-              items={[
-                {
-                  label: 'Quality pending',
-                  value: formatQuantity(effectiveOrder.qualityPendingQuantity ?? 0),
-                  tone: (effectiveOrder.qualityPendingQuantity ?? 0) > 0 ? 'warning' : 'default',
-                },
-                {
-                  label: 'Quality accepted',
-                  value: formatQuantity(effectiveOrder.qualityAcceptedQuantity ?? 0),
-                  tone: 'success',
-                },
-                {
-                  label: 'Quality rejected',
-                  value: formatQuantity(effectiveOrder.qualityRejectedQuantity ?? 0),
-                  tone: (effectiveOrder.qualityRejectedQuantity ?? 0) > 0 ? 'destructive' : 'default',
-                },
-              ]}
-            />
-          )}
-
-          {/* Production Progress */}
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between text-xs">
-              <span className="text-ink-subtle">Production progress</span>
-              <span className="font-medium text-ink tabular-nums">
-                {Math.round(progressPercent)}%
-              </span>
-            </div>
-            <div className="h-1.5 w-full rounded-md bg-surface-2 overflow-hidden">
-              <div
-                className="h-full bg-success rounded-md transition-all duration-300"
-                style={{ width: `${Math.min(100, Math.max(0, progressPercent))}%` }}
-              />
-            </div>
-          </div>
-
-          {effectiveOrder.status === 'IN_PROGRESS' && pendingQty <= 0 && (
-            <div className="flex items-center justify-between gap-3 p-3.5 rounded-md border border-success/30 bg-success-soft">
-              <div className="flex items-center gap-2 text-success">
-                <CheckCircle2 className="h-4 w-4 shrink-0" />
-                <span className="text-xs font-semibold">All planned products received</span>
-              </div>
-              <Button
-                type="button"
-                variant="primary"
-                size="sm"
-                disabled={isSubmittingAction}
-                onClick={handleCompleteProduction}
-              >
-                {isSubmittingAction ? 'Completing...' : 'Complete production'}
-              </Button>
-            </div>
-          )}
-
-          {effectiveOrder.status === 'IN_PROGRESS' && pendingQty > 0 && receivedQty > 0 && (
-            <div className="flex items-center justify-between gap-3 p-3.5 rounded-md border border-warning/40 bg-warning-soft/50">
-              <div className="text-xs">
-                <p className="font-semibold text-ink">Partial yield / short-close</p>
-                <p className="text-ink-subtle tabular-nums">
-                  {formatQuantity(receivedQty)} received of {formatQuantity(orderedQty)} planned ({formatQuantity(pendingQty)} remaining)
-                </p>
-              </div>
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                disabled={isSubmittingAction}
-                onClick={() => setIsShortCloseModalOpen(true)}
-              >
-                Short-close MO
-              </Button>
-            </div>
-          )}
-
-          {effectiveOrder.status === 'COMPLETED' && (
-            <div className="flex items-center justify-between gap-3 p-3.5 rounded-md border border-brand/30 bg-brand-soft">
-              <div className="flex items-center gap-2.5 text-ink">
-                <CheckCircle2 className="h-4 w-4 text-brand shrink-0" />
+          {/* Single-view Mercury layout */}
+          <div className="space-y-6">
+            {/* Calm 4-col metric strip without colliding tooltips */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-5 gap-y-4 py-5 border-y border-hairline/60">
                 <div>
-                  <p className="text-xs font-semibold text-ink">
-                    Production completed
+                  <p className="text-[12px] text-ink-tertiary">Ordered</p>
+                  <p className="mt-1.5 text-[22px] leading-none font-medium tabular-nums tracking-[-0.02em] text-ink">
+                    {formatQuantity(orderedQty)}
                   </p>
-                  <p className="text-xs text-ink-subtle">
-                    Reconcile remaining materials to finalize order.
-                  </p>
-                </div>
-              </div>
-              <Button
-                type="button"
-                variant="primary"
-                size="sm"
-                onClick={() => setIsCloseModalOpen(true)}
-              >
-                Close order
-              </Button>
-            </div>
-          )}
-
-          {effectiveOrder.status === 'CLOSED' && (
-            <div className="p-3.5 rounded-md border border-hairline bg-surface-2/60 space-y-1">
-              <div className="flex items-center gap-2 text-ink font-medium text-xs">
-                <CheckCircle2 className="h-4 w-4 text-ink-subtle" />
-                <span>Order finalized &amp; closed</span>
-              </div>
-              <p className="text-ink-subtle text-xs">
-                Closed
-                {effectiveOrder.closedDate
-                  ? ` on ${formatShortDate(effectiveOrder.closedDate)}`
-                  : ''}
-                {effectiveOrder.closedBy ? ` by ${effectiveOrder.closedBy}` : ''}.
-              </p>
-              {effectiveOrder.closureNotes && (
-                <p className="text-xs italic text-ink-subtle pt-0.5">
-                  &ldquo;{effectiveOrder.closureNotes}&rdquo;
-                </p>
-              )}
-            </div>
-          )}
-
-          {((effectiveOrder.actualMaterialCost ?? 0) > 0 ||
-            (effectiveOrder.plannedMaterialCost ?? 0) > 0 ||
-            (effectiveOrder.actualLaborCost ?? 0) > 0 ||
-            (effectiveOrder.plannedLaborCost ?? 0) > 0 ||
-            (effectiveOrder.overheadCost ?? 0) > 0 ||
-            (effectiveOrder.totalActualCost ?? 0) > 0 ||
-            effectiveOrder.shortClosed) && (
-            <div className="rounded-lg border border-hairline bg-surface-2/40 p-3.5 space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="text-[12.5px] font-medium text-ink">Job costing &amp; variance</h3>
-                {effectiveOrder.shortClosed && (
-                  <Badge variant="warning" size="sm">
-                    Short-closed · Scrap {formatQuantity(effectiveOrder.scrapQuantity ?? 0)}{' '}
+                  <p className="mt-1.5 text-[11.5px] text-ink-tertiary uppercase">
                     {effectiveOrder.unitOfMeasure}
-                  </Badge>
-                )}
-              </div>
-              {effectiveOrder.scrapReason && (
-                <p className="text-xs text-ink-subtle">Scrap reason: {effectiveOrder.scrapReason}</p>
-              )}
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs pt-0.5">
+                  </p>
+                </div>
                 <div>
-                  <p className="text-ink-tertiary">Material (Pln / Act)</p>
-                  <p className="mt-0.5 tabular-nums text-ink">
-                    {formatMoney(effectiveOrder.plannedMaterialCost ?? 0, currency)} /{' '}
-                    <span className="font-medium">
-                      {formatMoney(effectiveOrder.actualMaterialCost ?? 0, currency)}
+                  <p className="text-[12px] text-ink-tertiary">Expected</p>
+                  <p className="mt-1.5 text-[22px] leading-none font-medium tabular-nums tracking-[-0.02em] text-ink">
+                    {formatQuantity(
+                      effectiveOrder.expectedOutputQuantity ??
+                        (orderedQty * (effectiveOrder.expectedYieldPercent ?? 100)) / 100
+                    )}
+                  </p>
+                  <p className="mt-1.5 text-[11.5px] text-ink-tertiary tabular-nums">
+                    @ {formatQuantity(effectiveOrder.expectedYieldPercent ?? 100)}% yield
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[12px] text-ink-tertiary">Received</p>
+                  <p
+                    className={cn(
+                      'mt-1.5 text-[22px] leading-none font-medium tabular-nums tracking-[-0.02em]',
+                      receivedQty > 0 ? 'text-success' : 'text-ink'
+                    )}
+                  >
+                    {formatQuantity(receivedQty)}
+                  </p>
+                  <p className="mt-1.5 text-[11.5px] text-ink-tertiary tabular-nums">
+                    Pending {formatQuantity(pendingQty)}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[12px] text-ink-tertiary">Actual yield</p>
+                  <p className="mt-1.5 text-[22px] leading-none font-medium tabular-nums tracking-[-0.02em] text-ink">
+                    {formatQuantity(
+                      effectiveOrder.actualYieldPercent ??
+                        (orderedQty > 0 ? (receivedQty / orderedQty) * 100 : 0)
+                    )}
+                    %
+                  </p>
+                  <p className="mt-1.5 text-[11.5px] text-ink-tertiary">Output ratio</p>
+                </div>
+              </div>
+
+              {/* Production Progress + compact inline quality readout */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between text-[12.5px]">
+                  <span className="text-ink-subtle">Production progress</span>
+                  <span className="font-medium text-ink tabular-nums">
+                    {Math.round(progressPercent)}%
+                  </span>
+                </div>
+                <div className="h-1.5 w-full rounded-full bg-surface-2 overflow-hidden">
+                  <div
+                    className="h-full bg-success rounded-full transition-all duration-300"
+                    style={{ width: `${Math.min(100, Math.max(0, progressPercent))}%` }}
+                  />
+                </div>
+                {hasQualityCounts && (
+                  <div className="flex flex-wrap items-center gap-x-5 gap-y-1 pt-1 text-[12px] tabular-nums">
+                    <span className="text-ink-tertiary">
+                      Accepted{' '}
+                      <span className="font-medium text-success">
+                        {formatQuantity(effectiveOrder.qualityAcceptedQuantity ?? 0)}
+                      </span>
                     </span>
-                  </p>
-                </div>
-                <div>
-                  <p className="text-ink-tertiary">Labor (Pln / Act)</p>
-                  <p className="mt-0.5 tabular-nums text-ink">
-                    {formatMoney(effectiveOrder.plannedLaborCost ?? 0, currency)} /{' '}
-                    <span className="font-medium">
-                      {formatMoney(effectiveOrder.actualLaborCost ?? 0, currency)}
-                    </span>
-                  </p>
-                </div>
-                <div>
-                  <p className="text-ink-tertiary">Overhead</p>
-                  <p className="mt-0.5 font-medium tabular-nums text-ink">
-                    {formatMoney(effectiveOrder.overheadCost ?? 0, currency)}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-ink-tertiary">Actual total</p>
-                  <p className="mt-0.5 font-medium tabular-nums text-ink">
-                    {formatMoney(effectiveOrder.totalActualCost ?? 0, currency)}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-ink-tertiary">Unit mfg cost</p>
-                  <p className="mt-0.5 font-medium tabular-nums text-primary">
-                    {formatMoney(effectiveOrder.unitManufacturedCost ?? 0, currency)}
-                  </p>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Warehouses Info */}
-          <div className="divide-y divide-hairline/60 border-y border-hairline/60 text-[13px]">
-            <div className="flex items-center justify-between py-2.5 gap-4">
-              <span className="text-ink-subtle">Source warehouse</span>
-              <span className="font-medium text-ink">
-                {effectiveOrder.sourceWarehouseName}
-                <span className="ml-1.5 text-xs tabular-nums text-ink-tertiary font-normal">
-                  {effectiveOrder.sourceWarehouseCode}
-                </span>
-              </span>
-            </div>
-            <div className="flex items-center justify-between py-2.5 gap-4">
-              <span className="text-ink-subtle">Output warehouse</span>
-              <span className="font-medium text-ink">
-                {effectiveOrder.finishedGoodsWarehouseName}
-                <span className="ml-1.5 text-xs tabular-nums text-ink-tertiary font-normal">
-                  {effectiveOrder.finishedGoodsWarehouseCode}
-                </span>
-              </span>
-            </div>
-            {effectiveOrder.salesOrderNumber && (
-              <div className="flex items-center justify-between py-2.5 gap-4">
-                <span className="text-ink-subtle">Linked sales order</span>
-                <span className="font-medium text-primary tabular-nums">
-                  {effectiveOrder.salesOrderNumber}
-                </span>
-              </div>
-            )}
-          </div>
-
-          {/* Section: Production Receipts */}
-          <div className="space-y-2.5 pt-2">
-            <div className="flex items-center justify-between">
-              <h3 className="text-[12.5px] font-medium text-ink-subtle">Production receipts</h3>
-
-              {effectiveOrder.status === 'IN_PROGRESS' && (
-                <Button
-                  type="button"
-                  variant="primary"
-                  size="sm"
-                  disabled={pendingQty <= 0 || !hasPostedConsumption}
-                  onClick={() => {
-                    setEditingDraftReceipt(null)
-                    setIsReceiptModalOpen(true)
-                  }}
-                  title={
-                    !hasPostedConsumption
-                      ? 'Consume materials before receiving finished goods.'
-                      : pendingQty <= 0
-                        ? 'All ordered quantity received.'
-                        : 'Receive finished goods into inventory'
-                  }
-                >
-                  Receive finished goods
-                </Button>
-              )}
-            </div>
-
-            <Table variant="list" bare>
-              <THead>
-                <tr>
-                  <TH>Reference</TH>
-                  <TH>Date</TH>
-                  <TH className="text-right">Quantity</TH>
-                  <TH>Warehouse</TH>
-                  <TH>Status</TH>
-                </tr>
-              </THead>
-              <TBody>
-                {isLoadingReceipts ? (
-                  <TR>
-                    <TD colSpan={5} className="py-6 text-center text-xs text-ink-subtle">
-                      <RefreshCw className="h-4 w-4 animate-spin mx-auto mb-1 text-ink" />
-                      Loading production receipts...
-                    </TD>
-                  </TR>
-                ) : receipts.length === 0 ? (
-                  <TR>
-                    <TD colSpan={5} className="py-6 text-center text-xs text-ink-subtle">
-                      No production receipts recorded yet.
-                    </TD>
-                  </TR>
-                ) : (
-                  receipts.map((pr) => (
-                    <TR
-                      key={pr.id}
-                      clickable={pr.status === 'DRAFT'}
-                      onClick={() => {
-                        if (pr.status === 'DRAFT') {
-                          setEditingDraftReceipt(pr)
-                          setIsReceiptModalOpen(true)
-                        }
-                      }}
-                    >
-                      <TD className="whitespace-nowrap">
-                        <span
-                          className={cn(
-                            pr.status === 'DRAFT'
-                              ? 'text-ref-link'
-                              : 'text-ref text-ink'
-                          )}
-                        >
-                          {pr.receiptNumber}
-                        </span>
-                      </TD>
-                      <TD className="text-xs tabular-nums text-ink-subtle whitespace-nowrap">
-                        {formatShortDate(pr.receiptDate)}
-                      </TD>
-                      <TD className="text-right text-xs tabular-nums font-medium text-ink whitespace-nowrap">
-                        {formatQuantity(pr.receiptQuantity)}{' '}
-                        <span className="uppercase text-ink-subtle">
-                          {pr.unitOfMeasure}
-                        </span>
-                      </TD>
-                      <TD className="text-xs text-ink-subtle truncate">
-                        {pr.receivingWarehouseName}
-                      </TD>
-                      <TD>
-                        {pr.status === 'POSTED' ? (
-                          <Badge variant="success" size="sm">Posted</Badge>
-                        ) : (
-                          <Badge variant="warning" size="sm">Draft</Badge>
+                    <span className="text-ink-tertiary">
+                      Pending{' '}
+                      <span
+                        className={cn(
+                          'font-medium',
+                          (effectiveOrder.qualityPendingQuantity ?? 0) > 0
+                            ? 'text-warning'
+                            : 'text-ink'
                         )}
-                      </TD>
-                    </TR>
-                  ))
+                      >
+                        {formatQuantity(effectiveOrder.qualityPendingQuantity ?? 0)}
+                      </span>
+                    </span>
+                    <span className="text-ink-tertiary">
+                      Rejected{' '}
+                      <span
+                        className={cn(
+                          'font-medium',
+                          (effectiveOrder.qualityRejectedQuantity ?? 0) > 0
+                            ? 'text-destructive'
+                            : 'text-ink'
+                        )}
+                      >
+                        {formatQuantity(effectiveOrder.qualityRejectedQuantity ?? 0)}
+                      </span>
+                    </span>
+                  </div>
                 )}
-              </TBody>
-            </Table>
-          </div>
+              </div>
 
-          {/* Section: Materials */}
-          <div className="space-y-2.5 pt-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-[12.5px] font-medium text-ink-subtle">Materials</h3>
+              {effectiveOrder.status === 'IN_PROGRESS' && pendingQty <= 0 && (
+                <div className="flex items-center justify-between gap-3 rounded-lg bg-success-soft px-4 py-3">
+                  <div className="flex items-center gap-2 text-success">
+                    <CheckCircle2 className="h-4 w-4 shrink-0" />
+                    <span className="text-[12.5px] font-medium">All planned products received</span>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="sm"
+                    disabled={isSubmittingAction}
+                    onClick={handleCompleteProduction}
+                  >
+                    {isSubmittingAction ? 'Completing...' : 'Complete production'}
+                  </Button>
+                </div>
+              )}
 
-              <div className="flex flex-wrap items-center gap-2">
-                {(effectiveOrder.status === 'RELEASED' ||
-                  effectiveOrder.status === 'IN_PROGRESS') && (
+              {effectiveOrder.status === 'IN_PROGRESS' && pendingQty > 0 && receivedQty > 0 && (
+                <div className="flex items-center justify-between gap-3 rounded-lg bg-warning-soft/70 px-4 py-3">
+                  <div className="text-[12.5px]">
+                    <p className="font-medium text-ink">Partial yield / short-close</p>
+                    <p className="text-ink-subtle tabular-nums text-[12px]">
+                      {formatQuantity(receivedQty)} received of {formatQuantity(orderedQty)} planned ({formatQuantity(pendingQty)} remaining)
+                    </p>
+                  </div>
                   <Button
                     type="button"
                     variant="secondary"
                     size="sm"
-                    onClick={() => {
-                      setEditingDraftIssue(null)
-                      setIsIssueModalOpen(true)
-                    }}
+                    disabled={isSubmittingAction}
+                    onClick={() => setIsShortCloseModalOpen(true)}
                   >
-                    Issue materials
+                    Short-close MO
+                  </Button>
+                </div>
+              )}
+
+              {effectiveOrder.status === 'COMPLETED' && (
+                <div className="flex items-center justify-between gap-3 rounded-lg bg-primary-soft px-4 py-3">
+                  <div className="flex items-center gap-2.5 text-ink">
+                    <CheckCircle2 className="h-4 w-4 text-primary shrink-0" />
+                    <div>
+                      <p className="text-[12.5px] font-medium text-ink">Production completed</p>
+                      <p className="text-[12px] text-ink-subtle">
+                        Reconcile remaining materials to finalize order.
+                      </p>
+                    </div>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="sm"
+                    onClick={() => setIsCloseModalOpen(true)}
+                  >
+                    Close order
+                  </Button>
+                </div>
+              )}
+
+              {effectiveOrder.status === 'CLOSED' && (
+                <div className="rounded-lg bg-surface-2/80 px-4 py-3 space-y-1">
+                  <div className="flex items-center gap-2 text-ink font-medium text-[12.5px]">
+                    <CheckCircle2 className="h-4 w-4 text-ink-subtle shrink-0" />
+                    <span>Order finalized &amp; closed</span>
+                  </div>
+                  <p className="text-ink-subtle text-[12px]">
+                    Closed
+                    {effectiveOrder.closedDate
+                      ? ` on ${formatShortDate(effectiveOrder.closedDate)}`
+                      : ''}
+                    {effectiveOrder.closedBy ? ` by ${effectiveOrder.closedBy}` : ''}.
+                  </p>
+                  {effectiveOrder.closureNotes && (
+                    <p className="text-[12px] italic text-ink-subtle pt-0.5">
+                      &ldquo;{effectiveOrder.closureNotes}&rdquo;
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {/* Clean 2-col Mercury key-value fields — no nested boxes */}
+              <dl className="grid grid-cols-2 gap-x-6 gap-y-4 border-t border-hairline/60 pt-5 text-[13px]">
+                <div>
+                  <dt className="text-[12px] text-ink-tertiary">Source warehouse</dt>
+                  <dd className="mt-1 font-medium text-ink">
+                    {effectiveOrder.sourceWarehouseName}
+                    <span className="ml-1.5 text-[12px] tabular-nums text-ink-tertiary font-normal whitespace-nowrap">
+                      {effectiveOrder.sourceWarehouseCode}
+                    </span>
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-[12px] text-ink-tertiary">Output warehouse</dt>
+                  <dd className="mt-1 font-medium text-ink">
+                    {effectiveOrder.finishedGoodsWarehouseName}
+                    <span className="ml-1.5 text-[12px] tabular-nums text-ink-tertiary font-normal whitespace-nowrap">
+                      {effectiveOrder.finishedGoodsWarehouseCode}
+                    </span>
+                  </dd>
+                </div>
+                {effectiveOrder.salesOrderNumber && (
+                  <div>
+                    <dt className="text-[12px] text-ink-tertiary">Linked sales order</dt>
+                    <dd className="mt-1 font-medium text-primary tabular-nums">
+                      {effectiveOrder.salesOrderNumber}
+                    </dd>
+                  </div>
+                )}
+              </dl>
+
+              {hasCosting && (
+                <div className="border-t border-hairline/60 pt-5 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-[12.5px] font-medium text-ink-subtle">
+                      Job costing &amp; variance
+                    </h3>
+                    {effectiveOrder.shortClosed && (
+                      <Badge variant="warning" size="sm">
+                        Short-closed · Scrap {formatQuantity(effectiveOrder.scrapQuantity ?? 0)}{' '}
+                        {effectiveOrder.unitOfMeasure}
+                      </Badge>
+                    )}
+                  </div>
+                  {effectiveOrder.scrapReason && (
+                    <p className="text-xs text-ink-subtle">
+                      Scrap reason: {effectiveOrder.scrapReason}
+                    </p>
+                  )}
+                  <dl className="grid grid-cols-2 sm:grid-cols-3 gap-x-6 gap-y-3.5 text-[13px]">
+                    <div>
+                      <dt className="text-[12px] text-ink-tertiary">Material (Pln / Act)</dt>
+                      <dd className="mt-1 tabular-nums text-ink">
+                        {formatMoney(effectiveOrder.plannedMaterialCost ?? 0, currency)} /{' '}
+                        <span className="font-medium">
+                          {formatMoney(effectiveOrder.actualMaterialCost ?? 0, currency)}
+                        </span>
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[12px] text-ink-tertiary">Labor (Pln / Act)</dt>
+                      <dd className="mt-1 tabular-nums text-ink">
+                        {formatMoney(effectiveOrder.plannedLaborCost ?? 0, currency)} /{' '}
+                        <span className="font-medium">
+                          {formatMoney(effectiveOrder.actualLaborCost ?? 0, currency)}
+                        </span>
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[12px] text-ink-tertiary">Overhead</dt>
+                      <dd className="mt-1 font-medium tabular-nums text-ink">
+                        {formatMoney(effectiveOrder.overheadCost ?? 0, currency)}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[12px] text-ink-tertiary">Actual total</dt>
+                      <dd className="mt-1 font-medium tabular-nums text-ink">
+                        {formatMoney(effectiveOrder.totalActualCost ?? 0, currency)}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[12px] text-ink-tertiary">Unit mfg cost</dt>
+                      <dd className="mt-1 font-medium tabular-nums text-primary">
+                        {formatMoney(effectiveOrder.unitManufacturedCost ?? 0, currency)}
+                      </dd>
+                    </div>
+                  </dl>
+                </div>
+              )}
+            </div>
+
+          <div className="border-t border-hairline/60 pt-5 space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-[12.5px] font-medium text-ink-subtle">Production receipts</h3>
+
+                {effectiveOrder.status === 'IN_PROGRESS' && (
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="sm"
+                    disabled={pendingQty <= 0 || !hasPostedConsumption}
+                    onClick={() => {
+                      setEditingDraftReceipt(null)
+                      setIsReceiptModalOpen(true)
+                    }}
+                    title={
+                      !hasPostedConsumption
+                        ? 'Consume materials before receiving finished goods.'
+                        : pendingQty <= 0
+                          ? 'All ordered quantity received.'
+                          : 'Receive finished goods into inventory'
+                    }
+                  >
+                    Receive finished goods
                   </Button>
                 )}
+              </div>
 
-                {(effectiveOrder.status === 'IN_PROGRESS' ||
-                  effectiveOrder.status === 'COMPLETED') && (
-                  <>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      disabled={!hasRemainingMaterials}
-                      onClick={() => {
-                        setEditingDraftReturn(null)
-                        setIsReturnModalOpen(true)
-                      }}
-                    >
-                      Return materials
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="primary"
-                      size="sm"
-                      disabled={!hasRemainingMaterials}
-                      onClick={() => {
-                        setEditingDraftConsumption(null)
-                        setIsConsumptionModalOpen(true)
-                      }}
-                    >
-                      Record consumption
-                    </Button>
-                  </>
+              <Table variant="list" bare>
+                <THead>
+                  <tr>
+                    <TH>Reference</TH>
+                    <TH>Date</TH>
+                    <TH className="text-right">Quantity</TH>
+                    <TH>Warehouse</TH>
+                    <TH className="text-right">Status</TH>
+                  </tr>
+                </THead>
+                <TBody>
+                  {isLoadingReceipts ? (
+                    <TR>
+                      <TD colSpan={5} className="py-10 text-center text-xs text-ink-subtle">
+                        <RefreshCw className="h-4 w-4 animate-spin mx-auto mb-1 text-ink" />
+                        Loading production receipts...
+                      </TD>
+                    </TR>
+                  ) : receipts.length === 0 ? (
+                    <TR>
+                      <TD colSpan={5} className="py-10 text-center text-xs text-ink-subtle">
+                        No production receipts recorded yet.
+                      </TD>
+                    </TR>
+                  ) : (
+                    receipts.map((pr) => (
+                      <TR
+                        key={pr.id}
+                        clickable={pr.status === 'DRAFT'}
+                        onClick={() => {
+                          if (pr.status === 'DRAFT') {
+                            setEditingDraftReceipt(pr)
+                            setIsReceiptModalOpen(true)
+                          }
+                        }}
+                      >
+                        <TD className="whitespace-nowrap">
+                          <span
+                            className={cn(
+                              pr.status === 'DRAFT' ? 'text-ref-link' : 'text-ref text-ink'
+                            )}
+                          >
+                            {pr.receiptNumber}
+                          </span>
+                        </TD>
+                        <TD className="text-xs tabular-nums text-ink-subtle whitespace-nowrap">
+                          {formatShortDate(pr.receiptDate)}
+                        </TD>
+                        <TD className="text-right text-xs tabular-nums font-medium text-ink whitespace-nowrap">
+                          {formatQuantity(pr.receiptQuantity)}{' '}
+                          <span className="uppercase text-ink-subtle">{pr.unitOfMeasure}</span>
+                        </TD>
+                        <TD className="text-xs text-ink-subtle truncate">
+                          {pr.receivingWarehouseName}
+                        </TD>
+                        <TD className="text-right whitespace-nowrap">
+                          {pr.status === 'POSTED' ? (
+                            <Badge variant="success" size="sm">Posted</Badge>
+                          ) : (
+                            <Badge variant="warning" size="sm">Draft</Badge>
+                          )}
+                        </TD>
+                      </TR>
+                    ))
+                  )}
+                </TBody>
+              </Table>
+            </div>
+
+          <div className="border-t border-hairline/60 pt-5 space-y-6">
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-[12.5px] font-medium text-ink-subtle">Required materials</h3>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {(effectiveOrder.status === 'RELEASED' ||
+                      effectiveOrder.status === 'IN_PROGRESS') && (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => {
+                          setEditingDraftIssue(null)
+                          setIsIssueModalOpen(true)
+                        }}
+                      >
+                        Issue materials
+                      </Button>
+                    )}
+
+                    {(effectiveOrder.status === 'IN_PROGRESS' ||
+                      effectiveOrder.status === 'COMPLETED') && (
+                      <>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          disabled={!hasRemainingMaterials}
+                          onClick={() => {
+                            setEditingDraftReturn(null)
+                            setIsReturnModalOpen(true)
+                          }}
+                        >
+                          Return materials
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="primary"
+                          size="sm"
+                          disabled={!hasRemainingMaterials}
+                          onClick={() => {
+                            setEditingDraftConsumption(null)
+                            setIsConsumptionModalOpen(true)
+                          }}
+                        >
+                          Record consumption
+                        </Button>
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                <Table variant="list" bare>
+                  <THead>
+                    <tr>
+                      <TH>Material</TH>
+                      <TH className="text-right">Req / Issued</TH>
+                      <TH className="text-right">Available</TH>
+                      <TH className="text-right">Remaining</TH>
+                    </tr>
+                  </THead>
+                  <TBody>
+                    {displayItems.length === 0 ? (
+                      <TR>
+                        <TD colSpan={4} className="py-10 text-center text-xs text-ink-subtle">
+                          No materials required for this production order
+                        </TD>
+                      </TR>
+                    ) : (
+                      displayItems.map((it) => (
+                        <TR key={it.materialId}>
+                          <TD>
+                            <p className="text-[13.5px] font-medium text-ink truncate">
+                              {it.materialName}
+                            </p>
+                            <p className="text-xs text-ref text-ink-tertiary">
+                              {it.materialCode}
+                            </p>
+                          </TD>
+                          <TD className="text-right text-xs tabular-nums whitespace-nowrap">
+                            <span className="text-ink-subtle">
+                              {formatQuantity(it.requiredQuantity)}
+                            </span>
+                            <span className="text-ink-tertiary"> / </span>
+                            <span className="font-medium text-ink">
+                              {formatQuantity(it.issuedQuantity)}
+                            </span>
+                          </TD>
+                          <TD className="text-right text-xs tabular-nums whitespace-nowrap">
+                            <span className="font-medium text-ink">
+                              {formatQuantity(it.availableQuantity ?? it.onHandQuantity ?? 0)}
+                            </span>
+                            <span className="block text-[11px] text-ink-tertiary">
+                              On hand {formatQuantity(it.physicalOnHandQuantity ?? it.onHandQuantity ?? 0)} · Res {formatQuantity(it.reservedQuantity ?? 0)}
+                            </span>
+                          </TD>
+                          <TD className="text-right text-xs tabular-nums font-medium whitespace-nowrap">
+                            <span className={it.remainingQuantity > 0 ? 'text-warning' : 'text-ink'}>
+                              {formatQuantity(it.remainingQuantity)}
+                            </span>
+                          </TD>
+                        </TR>
+                      ))
+                    )}
+                  </TBody>
+                </Table>
+              </div>
+
+              <div className="space-y-2.5 pt-2">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-[12.5px] font-medium text-ink-subtle">
+                    Material transaction history
+                  </h3>
+                  {transactions.length > 0 && (
+                    <span className="text-xs text-ink-tertiary tabular-nums">
+                      {transactions.length}{' '}
+                      {transactions.length === 1 ? 'transaction' : 'transactions'}
+                    </span>
+                  )}
+                </div>
+
+                {isLoadingTransactions ? (
+                  <div className="py-8 text-center text-xs text-ink-subtle">
+                    <RefreshCw className="h-4 w-4 animate-spin mx-auto mb-2 text-ink" />
+                    Loading transaction history...
+                  </div>
+                ) : transactions.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center py-8 text-center">
+                    <Package className="h-6 w-6 text-ink-tertiary mb-2 stroke-[1.5]" />
+                    <p className="text-xs text-ink-subtle">
+                      No material transactions recorded yet.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="divide-y divide-hairline/60 border-y border-hairline/60">
+                    {transactions.map((tx) => {
+                      const isDraft = tx.status === 'DRAFT'
+                      return (
+                        <div
+                          key={`${tx.transactionType}-${tx.id}`}
+                          onClick={isDraft ? () => handleTransactionClick(tx) : undefined}
+                          className={cn(
+                            'flex items-center justify-between py-2.5',
+                            isDraft && 'hover:bg-surface-2/60 transition-colors cursor-pointer'
+                          )}
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <FileText className="h-4 w-4 text-ink-tertiary shrink-0" />
+                            <div className="min-w-0">
+                              <p
+                                className={cn(
+                                  'tabular-nums text-[13.5px] font-medium',
+                                  isDraft ? 'text-ref-link' : 'text-ink'
+                                )}
+                              >
+                                {tx.referenceNumber}
+                              </p>
+                              <p className="text-xs text-ink-subtle">
+                                {tx.transactionTypeLabel} ·{' '}
+                                {formatShortDate(tx.transactionDate)}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-2 shrink-0">
+                            <Badge variant={tx.status === 'POSTED' ? 'success' : 'warning'} size="sm">
+                              {tx.status === 'POSTED' ? 'Posted' : 'Draft'}
+                            </Badge>
+                            {isDraft && (
+                              <ChevronRight className="h-4 w-4 text-ink-tertiary" />
+                            )}
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
                 )}
               </div>
             </div>
 
-            <Table variant="list" bare>
-              <THead>
-                <tr>
-                  <TH>Material</TH>
-                  <TH className="text-right">Required</TH>
-                  <TH className="text-right">Issued</TH>
-                  <TH className="text-right">On hand</TH>
-                  <TH className="text-right">Reserved</TH>
-                  <TH className="text-right">Available</TH>
-                  <TH className="text-right">Remaining</TH>
-                </tr>
-              </THead>
-              <TBody>
-                {displayItems.length === 0 ? (
-                  <TR>
-                    <TD colSpan={7} className="py-6 text-center text-xs text-ink-subtle">
-                      No materials required for this production order
-                    </TD>
-                  </TR>
-                ) : (
-                  displayItems.map((it) => (
-                    <TR key={it.materialId}>
-                      <TD>
-                        <p className="text-[13.5px] font-medium text-ink truncate">
-                          {it.materialName}
-                        </p>
-                        <p className="text-xs text-ref text-ink-tertiary">
-                          {it.materialCode}
-                        </p>
-                      </TD>
-                      <TD className="text-right text-xs tabular-nums text-ink-subtle whitespace-nowrap">
-                        {formatQuantity(it.requiredQuantity)}
-                      </TD>
-                      <TD className="text-right text-xs tabular-nums font-medium text-ink whitespace-nowrap">
-                        {formatQuantity(it.issuedQuantity)}
-                      </TD>
-                      <TD className="text-right text-xs tabular-nums text-ink-subtle whitespace-nowrap">
-                        {formatQuantity(it.physicalOnHandQuantity ?? it.onHandQuantity ?? 0)}
-                      </TD>
-                      <TD className="text-right text-xs tabular-nums text-ink-subtle whitespace-nowrap">
-                        {formatQuantity(it.reservedQuantity ?? 0)}
-                      </TD>
-                      <TD className="text-right text-xs tabular-nums font-medium text-ink whitespace-nowrap">
-                        {formatQuantity(it.availableQuantity ?? it.onHandQuantity ?? 0)}
-                      </TD>
-                      <TD className="text-right text-xs tabular-nums font-medium whitespace-nowrap">
-                        <span
-                          className={
-                            it.remainingQuantity > 0 ? 'text-warning' : 'text-ink'
-                          }
-                        >
-                          {formatQuantity(it.remainingQuantity)}
-                        </span>
-                      </TD>
-                    </TR>
-                  ))
-                )}
-              </TBody>
-            </Table>
-          </div>
-
-          {(effectiveOrder.operations?.length ?? 0) > 0 && (
-            <div className="space-y-2.5 pt-2">
+          {hasOperations && (
+            <div className="border-t border-hairline/60 pt-5 space-y-2.5">
               <h3 className="text-[12.5px] font-medium text-ink-subtle">Routing operations</h3>
               <Table variant="list" bare>
                 <THead>
@@ -1278,84 +1418,14 @@ export function ProductionOrderDetailsModal({
           )}
 
           {/* Section: Engineering Drawings & Traveler Specs (MO + Item + BOM + Routing) */}
-          <DocumentAttachmentsPanel
-            entityType="PRODUCTION_ORDER"
-            entityId={effectiveOrder.id}
-            drawingMode
-            title="Engineering drawings & traveler specs"
-            customFetch={() => documentService.listProductionOrderDrawings(effectiveOrder.id)}
-          />
-
-          {/* Section: Material Transaction History */}
-          <div className="space-y-2.5 pt-2">
-            <div className="flex items-center justify-between">
-              <h3 className="text-[12.5px] font-medium text-ink-subtle">
-                Material transaction history
-              </h3>
-              {transactions.length > 0 && (
-                <span className="text-xs text-ink-tertiary tabular-nums">
-                  {transactions.length}{' '}
-                  {transactions.length === 1 ? 'transaction' : 'transactions'}
-                </span>
-              )}
-            </div>
-
-            {isLoadingTransactions ? (
-              <div className="py-8 text-center text-xs text-ink-subtle">
-                <RefreshCw className="h-4 w-4 animate-spin mx-auto mb-2 text-ink" />
-                Loading transaction history...
-              </div>
-            ) : transactions.length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-8 text-center">
-                <Package className="h-6 w-6 text-ink-tertiary mb-2 stroke-[1.5]" />
-                <p className="text-xs text-ink-subtle">
-                  No material transactions recorded yet.
-                </p>
-              </div>
-            ) : (
-              <div className="divide-y divide-hairline/60 border-y border-hairline/60">
-                {transactions.map((tx) => {
-                  const isDraft = tx.status === 'DRAFT'
-                  return (
-                    <div
-                      key={`${tx.transactionType}-${tx.id}`}
-                      onClick={isDraft ? () => handleTransactionClick(tx) : undefined}
-                      className={cn(
-                        'flex items-center justify-between py-2.5',
-                        isDraft && 'hover:bg-surface-2/60 transition-colors cursor-pointer'
-                      )}
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <FileText className="h-4 w-4 text-ink-tertiary shrink-0" />
-                        <div className="min-w-0">
-                          <p
-                            className={cn(
-                              'tabular-nums text-[13.5px] font-medium',
-                              isDraft ? 'text-ref-link' : 'text-ink'
-                            )}
-                          >
-                            {tx.referenceNumber}
-                          </p>
-                          <p className="text-xs text-ink-subtle">
-                            {tx.transactionTypeLabel} ·{' '}
-                            {formatShortDate(tx.transactionDate)}
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-2 shrink-0">
-                        <Badge variant={tx.status === 'POSTED' ? 'success' : 'warning'} size="sm">
-                          {tx.status === 'POSTED' ? 'Posted' : 'Draft'}
-                        </Badge>
-                        {isDraft && (
-                          <ChevronRight className="h-4 w-4 text-ink-tertiary" />
-                        )}
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
-            )}
+          <div className="border-t border-hairline/60 pt-5">
+            <DocumentAttachmentsPanel
+              entityType="PRODUCTION_ORDER"
+              entityId={effectiveOrder.id}
+              drawingMode
+              title="Engineering drawings & traveler specs"
+              customFetch={() => documentService.listProductionOrderDrawings(effectiveOrder.id)}
+            />
           </div>
         </div>
       </Drawer>
@@ -1437,16 +1507,6 @@ export function ProductionOrderDetailsModal({
           reloadAll(effectiveOrder.id)
           onOrderUpdated?.()
         }}
-      />
-
-      <DocumentPreviewModal
-        isOpen={isPreviewOpen}
-        document={
-          isPreviewOpen
-            ? toProductionOrderPreview(effectiveOrder, organization?.name || 'Plaan')
-            : null
-        }
-        onClose={() => setIsPreviewOpen(false)}
       />
     </>
   )

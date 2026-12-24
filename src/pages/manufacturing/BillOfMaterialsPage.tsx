@@ -1,13 +1,10 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import {
   Ban,
-  Eye,
   Layers,
-  MoreHorizontal,
   PackageCheck,
   Pencil,
   RotateCcw,
-  Trash2,
 } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { SearchInput } from '../../components/ui/Input'
@@ -22,6 +19,8 @@ import {
   TR,
   TH,
   TD,
+  RowActions,
+  RowActionButton,
   TableEmptyState,
   TablePagination,
 } from '../../components/ui/Table'
@@ -61,7 +60,6 @@ export function BillOfMaterialsPage({
   const [pageSize, setPageSize] = useState(10)
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<BomStatus | ''>('')
-  const [openMenuId, setOpenMenuId] = useState<number | null>(null)
 
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -73,21 +71,6 @@ export function BillOfMaterialsPage({
   const [editingDraft, setEditingDraft] = useState<Bom | null>(null)
   const [selectedBom, setSelectedBom] = useState<Bom | null>(null)
   const [isDetailsModalOpen, setIsDetailsModalOpen] = useState(false)
-
-  const menuContainerRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (
-        menuContainerRef.current &&
-        !menuContainerRef.current.contains(event.target as Node)
-      ) {
-        setOpenMenuId(null)
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside)
-    return () => document.removeEventListener('mousedown', handleClickOutside)
-  }, [])
 
   const loadBoms = useCallback(
     (page = 0) => {
@@ -218,7 +201,7 @@ export function BillOfMaterialsPage({
         )}
       </div>
 
-      <div className="w-full" ref={menuContainerRef}>
+      <div className="w-full">
         {isLoading && boms.length === 0 ? (
           <PanelLoading message="Loading bills of materials..." />
         ) : error ? (
@@ -265,12 +248,12 @@ export function BillOfMaterialsPage({
             <Table variant="list" bare>
               <THead>
                 <tr>
-                  <TH className="w-[14%]">BOM code</TH>
-                  <TH className="w-[34%]">Product</TH>
+                  <TH className="w-[18%]">BOM code</TH>
+                  <TH className="w-[40%]">Product</TH>
                   <TH className="w-[14%] text-right">Output qty</TH>
                   <TH className="w-[12%] text-right">Components</TH>
-                  <TH className="w-[12%] pl-6">Status</TH>
-                  <TH className="w-[14%] text-right" aria-label="Actions" />
+                  <TH className="w-[16%] text-right">Status</TH>
+                  <TH className="w-[1%] text-right" aria-label="Actions" />
                 </tr>
               </THead>
               <TBody>
@@ -308,7 +291,6 @@ export function BillOfMaterialsPage({
                         key={bom.id}
                         clickable
                         onClick={() => {
-                          setOpenMenuId(null)
                           setSelectedBom(bom)
                           setIsDetailsModalOpen(true)
                         }}
@@ -323,12 +305,8 @@ export function BillOfMaterialsPage({
                         </TD>
 
                         <TD>
-                          <p className="truncate">
-                            <span className="font-medium text-ink">{bom.productName}</span>
-                            <span className="ml-1.5 text-xs text-ink-subtle tabular-nums">
-                              {bom.productCode}
-                            </span>
-                          </p>
+                          <p className="truncate font-medium text-ink">{bom.productName}</p>
+                          <p className="text-xs text-ink-tertiary tabular-nums">{bom.productCode}</p>
                         </TD>
 
                         <TD className="text-right tabular-nums font-medium">
@@ -342,106 +320,36 @@ export function BillOfMaterialsPage({
                           {bom.totalComponents}
                         </TD>
 
-                        <TD className="pl-6">
+                        <TD className="whitespace-nowrap text-right">
                           <Badge variant={badge.variant} size="sm">{badge.label}</Badge>
                         </TD>
 
-                        <TD className="px-3 text-right whitespace-nowrap">
-                          <div
-                            className="relative inline-flex items-center justify-end gap-1"
-                            onClick={(e) => e.stopPropagation()}
-                          >
+                        <TD className="w-[1%] whitespace-nowrap text-right">
+                          <RowActions>
+                            {(bom.status === 'DRAFT' || bom.status === 'INACTIVE') && (
+                              <RowActionButton
+                                label={bom.status === 'INACTIVE' ? 'Reactivate BOM' : 'Activate BOM'}
+                                icon={<PackageCheck />}
+                                tone="primary"
+                                onClick={() => handleActivateBom(bom.id)}
+                              />
+                            )}
                             {bom.status === 'DRAFT' && (
-                              <Button
-                                size="sm"
-                                variant="secondary"
-                                onClick={() => handleActivateBom(bom.id)}
-                                title="Activate BOM"
-                              >
-                                <PackageCheck className="h-3.5 w-3.5 text-ink-subtle" />
-                                Activate
-                              </Button>
+                              <RowActionButton
+                                label="Edit draft"
+                                icon={<Pencil />}
+                                onClick={() => handleOpenEdit(bom)}
+                              />
                             )}
-
-                            {bom.status === 'INACTIVE' && (
-                              <Button
-                                size="sm"
-                                variant="secondary"
-                                onClick={() => handleActivateBom(bom.id)}
-                                title="Reactivate BOM"
-                              >
-                                Reactivate
-                              </Button>
+                            {bom.status === 'ACTIVE' && (
+                              <RowActionButton
+                                label="Deactivate BOM"
+                                icon={<Ban />}
+                                tone="destructive"
+                                onClick={() => handleDeactivateBom(bom.id)}
+                              />
                             )}
-
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setOpenMenuId((prev) => (prev === bom.id ? null : bom.id))
-                              }
-                              className="inline-flex h-7 w-7 items-center justify-center rounded-md text-ink-subtle hover:bg-surface-2 hover:text-ink cursor-pointer transition-colors"
-                              aria-label="More BOM actions"
-                              aria-expanded={openMenuId === bom.id}
-                            >
-                              <MoreHorizontal className="h-4 w-4" />
-                            </button>
-
-                            {openMenuId === bom.id && (
-                              <div className="absolute right-0 top-full z-40 mt-1 w-40 rounded-lg border border-hairline-strong bg-surface-4 py-1 shadow-panel text-left">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setOpenMenuId(null)
-                                    setSelectedBom(bom)
-                                    setIsDetailsModalOpen(true)
-                                  }}
-                                  className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer"
-                                >
-                                  <Eye className="h-3.5 w-3.5 text-ink-subtle" />
-                                  View details
-                                </button>
-                                {bom.status === 'DRAFT' && (
-                                  <>
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setOpenMenuId(null)
-                                        handleOpenEdit(bom)
-                                      }}
-                                      className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer"
-                                    >
-                                      <Pencil className="h-3.5 w-3.5 text-ink-subtle" />
-                                      Edit draft
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setOpenMenuId(null)
-                                        handleDeleteDraftBom(bom.id)
-                                      }}
-                                      className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-destructive hover:bg-destructive-soft cursor-pointer"
-                                    >
-                                      <Trash2 className="h-3.5 w-3.5" />
-                                      Delete draft
-                                    </button>
-                                  </>
-                                )}
-                                {bom.status === 'ACTIVE' && (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setOpenMenuId(null)
-                                      handleDeactivateBom(bom.id)
-                                    }}
-                                    className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-destructive hover:bg-destructive-soft cursor-pointer"
-                                  >
-                                    <Ban className="h-3.5 w-3.5" />
-                                    Deactivate
-                                  </button>
-                                )}
-                              </div>
-                            )}
-                          </div>
+                          </RowActions>
                         </TD>
                       </TR>
                     )

@@ -295,6 +295,7 @@ public class IncomingInspectionServiceImpl implements IncomingInspectionService 
                 i.getInspectionDate(),
                 i.getAcceptedQuantity(),
                 i.getRejectedQuantity(),
+                i.getRtvReturnedQuantity(),
                 i.getRemarks(),
                 i.getInspectedBy() != null ? i.getInspectedBy().getId() : null,
                 i.getInspectedBy() != null ? i.getInspectedBy().getFullName() : null,

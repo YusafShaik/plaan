@@ -185,12 +185,45 @@ public class OrganizationConfigServiceImpl implements OrganizationConfigService 
         String gstin = incoming.getGstin() != null && !incoming.getGstin().isBlank()
                 ? incoming.getGstin().trim().toUpperCase()
                 : null;
+        java.util.Map<String, OrganizationConfig.PdfTemplateConfig> pdfTemplates = new java.util.HashMap<>();
+        if (incoming.getPdfTemplates() != null) {
+            incoming.getPdfTemplates().forEach((key, tpl) -> {
+                if (key == null || key.isBlank() || tpl == null) return;
+                String cleanKey = key.trim().toUpperCase();
+                String style = tpl.getStylePreset() != null ? tpl.getStylePreset().trim().toUpperCase() : "MERCURY";
+                if (!style.equals("MERCURY") && !style.equals("COMPACT") && !style.equals("CLASSIC")) {
+                    style = "MERCURY";
+                }
+                String pageSize = tpl.getPageSize() != null && tpl.getPageSize().trim().equalsIgnoreCase("LETTER")
+                        ? "LETTER" : "A4";
+                String density = tpl.getDensity() != null && tpl.getDensity().trim().equalsIgnoreCase("COMPACT")
+                        ? "COMPACT" : "COMFORTABLE";
+                String accent = tpl.getAccentColor() != null && tpl.getAccentColor().trim().matches("^#[0-9a-fA-F]{6}$")
+                        ? tpl.getAccentColor().trim() : "#5266eb";
+                pdfTemplates.put(cleanKey, OrganizationConfig.PdfTemplateConfig.builder()
+                        .stylePreset(style)
+                        .accentColor(accent)
+                        .pageSize(pageSize)
+                        .density(density)
+                        .customTitle(tpl.getCustomTitle() != null && !tpl.getCustomTitle().isBlank()
+                                ? tpl.getCustomTitle().trim() : null)
+                        .footerNote(tpl.getFooterNote() != null && !tpl.getFooterNote().isBlank()
+                                ? tpl.getFooterNote().trim() : null)
+                        .showStatus(tpl.isShowStatus())
+                        .showOrgMeta(tpl.isShowOrgMeta())
+                        .showHeroCallout(tpl.isShowHeroCallout())
+                        .showNotes(tpl.isShowNotes())
+                        .showSignatures(tpl.isShowSignatures())
+                        .build());
+            });
+        }
         return OrganizationConfig.WorkspaceSettings.builder()
                 .supplierCodePrefix(supplierPrefix)
                 .warehouseCodePrefix(warehousePrefix)
                 .taxEnabled(incoming.isTaxEnabled())
                 .gstin(gstin)
                 .defaultGstPercent(gst)
+                .pdfTemplates(pdfTemplates)
                 .build();
     }
 

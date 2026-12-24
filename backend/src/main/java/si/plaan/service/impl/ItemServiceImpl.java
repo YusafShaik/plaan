@@ -28,6 +28,7 @@ import si.plaan.service.ItemService;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.Optional;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -135,6 +136,8 @@ public class ItemServiceImpl implements ItemService {
                 .leadTimeDays(normalizeLeadTime(request.leadTimeDays()))
                 .trackingMode(request.trackingMode() != null ? request.trackingMode() : si.plaan.entity.ItemTrackingMode.NONE)
                 .active(request.active() == null || request.active())
+                .sellingPrice(normalizeSellingPrice(request.sellingPrice()))
+                .sellable(request.sellable() == null || request.sellable())
                 .customFields(customFieldService.validateAndNormalize(orgId, "ITEM", request.customFields()))
                 .build();
 
@@ -190,6 +193,10 @@ public class ItemServiceImpl implements ItemService {
         }
         if (request.active() != null) {
             item.setActive(request.active());
+        }
+        item.setSellingPrice(normalizeSellingPrice(request.sellingPrice()));
+        if (request.sellable() != null) {
+            item.setSellable(request.sellable());
         }
         if (request.customFields() != null) {
             item.setCustomFields(customFieldService.validateAndNormalize(orgId, "ITEM", request.customFields()));
@@ -256,6 +263,8 @@ public class ItemServiceImpl implements ItemService {
                     .hsnCode(parent.getHsnCode())
                     .parentItem(parent)
                     .variantAttributes(attrMap)
+                    .sellingPrice(parent.getSellingPrice())
+                    .sellable(parent.isSellable())
                     .active(true)
                     .build();
             Item saved = itemRepository.save(variant);
@@ -342,6 +351,8 @@ public class ItemServiceImpl implements ItemService {
                 item.getLeadTimeDays(),
                 item.getTrackingMode() != null ? item.getTrackingMode() : si.plaan.entity.ItemTrackingMode.NONE,
                 item.isActive(),
+                item.getSellingPrice(),
+                item.isSellable(),
                 item.getApprovalState() != null ? item.getApprovalState() : si.plaan.entity.ApprovalState.NOT_REQUIRED,
                 item.getCustomFields() != null ? item.getCustomFields() : Map.of(),
                 item.getCreatedAt()
@@ -398,6 +409,76 @@ public class ItemServiceImpl implements ItemService {
         if (barcode == null) return null;
         String trimmed = barcode.trim();
         return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ItemResponse lookupByCode(Long orgId, String rawCode, boolean activeOnly) {
+        if (orgId == null) {
+            throw new org.springframework.security.access.AccessDeniedException("Organization context required");
+        }
+        String code = rawCode == null ? "" : rawCode.trim();
+        if (code.isEmpty()) {
+            return null;
+        }
+
+        Optional<Item> byBarcode = itemRepository.findFirstByOrganizationIdAndBarcodeIgnoreCase(orgId, code)
+                .filter(it -> !activeOnly || it.isActive());
+        if (byBarcode.isPresent()) {
+            return mapToResponse(byBarcode.get());
+        }
+
+        Optional<Item> byItemCode = itemRepository.findFirstByOrganizationIdAndItemCodeIgnoreCase(orgId, code)
+                .filter(it -> !activeOnly || it.isActive());
+        if (byItemCode.isPresent()) {
+            return mapToResponse(byItemCode.get());
+        }
+
+        if (code.chars().allMatch(Character::isDigit)) {
+            long targetNum;
+            try {
+                targetNum = Long.parseLong(code);
+            } catch (NumberFormatException ex) {
+                return null;
+            }
+            List<Item> candidates = itemRepository
+                    .findTop20ByOrganizationIdAndItemCodeIgnoreCaseEndingWithOrderByIdAsc(orgId, String.valueOf(targetNum))
+                    .stream()
+                    .filter(it -> !activeOnly || it.isActive())
+                    .filter(it -> matchesTrailingNumber(it.getItemCode(), targetNum))
+                    .toList();
+            if (!candidates.isEmpty()) {
+                Item preferred = candidates.stream()
+                        .filter(it -> it.getItemCode() != null && it.getItemCode().toUpperCase().startsWith("ITM-"))
+                        .findFirst()
+                        .orElse(candidates.get(0));
+                return mapToResponse(preferred);
+            }
+        }
+
+        return null;
+    }
+
+    private boolean matchesTrailingNumber(String itemCode, long targetNum) {
+        if (itemCode == null || itemCode.isBlank()) return false;
+        int i = itemCode.length() - 1;
+        while (i >= 0 && Character.isDigit(itemCode.charAt(i))) {
+            i--;
+        }
+        if (i == itemCode.length() - 1) return false;
+        try {
+            return Long.parseLong(itemCode.substring(i + 1)) == targetNum;
+        } catch (NumberFormatException ex) {
+            return false;
+        }
+    }
+
+    private BigDecimal normalizeSellingPrice(BigDecimal sellingPrice) {
+        if (sellingPrice == null) return null;
+        if (sellingPrice.compareTo(BigDecimal.ZERO) < 0) {
+            throw new IllegalArgumentException("Sales price must not be negative");
+        }
+        return sellingPrice.setScale(2, java.math.RoundingMode.HALF_UP);
     }
 
     private BigDecimal normalizeNonNegativeQty(BigDecimal value, String label) {

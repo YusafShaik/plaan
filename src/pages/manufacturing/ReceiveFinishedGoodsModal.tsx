@@ -4,9 +4,12 @@ import { Modal, ModalHeader } from '../../components/ui/Modal'
 import { Button } from '../../components/ui/Button'
 import { Input, ReadOnlyField, Textarea } from '../../components/ui/Input'
 import { DateField } from '../../components/ui/DateField'
-import { SerialNumbersInput, useItemTrackingModes } from '../../components/ui/SerialNumbersInput'
+import {
+  SerialNumbersInput,
+  resolveItemLotPolicy,
+  useItemTrackingModes,
+} from '../../components/ui/SerialNumbersInput'
 import { manufacturingService } from '../../services/manufacturingService'
-import { useAuth } from '../../hooks/useAuth'
 import { confirmAction, toast } from '../../lib/feedback'
 import type {
   ProductionOrder,
@@ -30,12 +33,10 @@ export function ReceiveFinishedGoodsModal({
   onClose,
   onSuccess,
 }: ReceiveFinishedGoodsModalProps) {
-  const { orgConfig } = useAuth()
-  const lotMode = orgConfig?.flowPolicies?.lotTracking ?? 'NONE'
-  const lotEnabled = lotMode !== 'NONE'
-  const lotRequired = lotMode === 'REQUIRED'
   const itemTrackingModes = useItemTrackingModes(isOpen)
-  const isProductSerial = order ? itemTrackingModes[order.productId] === 'SERIAL' : false
+  const productMode = order ? itemTrackingModes[order.productId] : undefined
+  const productPolicy = resolveItemLotPolicy(productMode)
+  const isProductSerial = productMode === 'SERIAL'
 
   const [receiptNumber, setReceiptNumber] = useState('PR-...')
   const [receiptDate, setReceiptDate] = useState(() => new Date().toISOString().split('T')[0])
@@ -124,8 +125,12 @@ export function ReceiveFinishedGoodsModal({
       return
     }
 
-    if (lotRequired && (!lotCode.trim() || !expiryDate)) {
-      setError('Lot / batch and expiry date are required for finished goods receipt.')
+    if (productPolicy.requireLot && !lotCode.trim()) {
+      setError('Lot / batch is required for finished goods receipt.')
+      return
+    }
+    if (productPolicy.requireExpiry && !expiryDate) {
+      setError('Expiry date is required for finished goods receipt.')
       return
     }
 
@@ -298,19 +303,23 @@ export function ReceiveFinishedGoodsModal({
             <ReadOnlyField label="UOM" value={uom} valueClassName="uppercase" />
           </div>
 
-          {lotEnabled && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-              <Input
-                label={lotRequired ? 'Lot / batch *' : 'Lot / batch'}
-                placeholder="LOT-…"
-                value={lotCode}
-                onChange={(e) => setLotCode(e.target.value)}
-              />
-              <DateField
-                label={lotRequired ? 'Expiry date *' : 'Expiry date'}
-                value={expiryDate}
-                onChange={(e) => setExpiryDate(e.target.value)}
-              />
+          {(productPolicy.showLot || productPolicy.showExpiry) && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-end">
+              {productPolicy.showLot && (
+                <Input
+                  label={productPolicy.requireLot ? 'Lot / batch *' : 'Lot / batch (optional)'}
+                  placeholder="LOT-…"
+                  value={lotCode}
+                  onChange={(e) => setLotCode(e.target.value)}
+                />
+              )}
+              {productPolicy.showExpiry && (
+                <DateField
+                  label={productPolicy.requireExpiry ? 'Expiry date *' : 'Expiry date (optional)'}
+                  value={expiryDate}
+                  onChange={(e) => setExpiryDate(e.target.value)}
+                />
+              )}
             </div>
           )}
 

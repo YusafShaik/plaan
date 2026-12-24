@@ -49,6 +49,18 @@ public class SupplierRfqController {
                 rfqService.createFromRequisition(userDetails.getOrganizationId(), request)));
     }
 
+    public record InviteRfqVendorsRequest(List<Long> supplierIds) {}
+
+    @PostMapping("/{id}/vendors")
+    public ResponseEntity<ApiResponse<SupplierRfqResponse>> inviteVendors(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @PathVariable Long id,
+            @RequestBody InviteRfqVendorsRequest request) {
+        return ResponseEntity.ok(ApiResponse.success(
+                "Vendors invited to RFQ",
+                rfqService.inviteVendors(userDetails.getOrganizationId(), id, request.supplierIds())));
+    }
+
     @PostMapping("/{id}/quotes")
     public ResponseEntity<ApiResponse<SupplierRfqResponse>> recordQuote(
             @AuthenticationPrincipal CustomUserDetails userDetails,

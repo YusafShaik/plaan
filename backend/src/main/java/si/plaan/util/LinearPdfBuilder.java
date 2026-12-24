@@ -29,7 +29,9 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.function.Consumer;
+import si.plaan.entity.OrganizationConfig;
 
 /**
  * Shared Mercury Print/PDF builder for all Plaan external, floor, and audit documents
@@ -212,6 +214,64 @@ public final class LinearPdfBuilder {
     private String orgMeta;
     private String rawStatus;
     private final List<Consumer<Document>> sections = new ArrayList<>();
+    private final OrganizationConfig.PdfTemplateConfig templateConfig;
+
+    private static final ThreadLocal<Map<String, OrganizationConfig.PdfTemplateConfig>> ACTIVE_TEMPLATES =
+            new ThreadLocal<>();
+
+    public static void setActiveTemplates(Map<String, OrganizationConfig.PdfTemplateConfig> templates) {
+        if (templates == null || templates.isEmpty()) {
+            ACTIVE_TEMPLATES.remove();
+        } else {
+            ACTIVE_TEMPLATES.set(templates);
+        }
+    }
+
+    public static void clearActiveTemplates() {
+        ACTIVE_TEMPLATES.remove();
+    }
+
+    private static String resolveTemplateKey(String docType) {
+        if (docType == null) return "DEFAULT";
+        return switch (docType.trim()) {
+            case "Purchase Order" -> "PURCHASE_ORDER";
+            case "Goods Receipt Note" -> "GOODS_RECEIPT";
+            case "Production Job Traveler" -> "PRODUCTION_ORDER";
+            case "Sales Order" -> "SALES_ORDER";
+            case "Delivery Challan / Packing Slip" -> "DISPATCH_ORDER";
+            case "Purchase Invoice" -> "PURCHASE_INVOICE";
+            case "Sales Invoice" -> "SALES_INVOICE";
+            case "Remittance Advice" -> "SUPPLIER_PAYMENT";
+            case "Payment Receipt Advice" -> "CUSTOMER_RECEIPT";
+            case "Incoming Inspection Report" -> "INCOMING_INSPECTION";
+            case "Final QC & Certificate of Analysis" -> "FINISHED_GOODS_INSPECTION";
+            case "GST Section 143 Job-Work Challan" -> "SUBCONTRACT_CHALLAN";
+            case "Sales Quotation" -> "SALES_QUOTATION";
+            case "Inventory Valuation Report" -> "INVENTORY_VALUATION";
+            case "Request for Quotation" -> "SUPPLIER_RFQ";
+            case "Purchase Debit Note (RTV)" -> "PURCHASE_DEBIT_NOTE";
+            default -> "DEFAULT";
+        };
+    }
+
+    private static OrganizationConfig.PdfTemplateConfig resolveTemplate(String docType) {
+        Map<String, OrganizationConfig.PdfTemplateConfig> map = ACTIVE_TEMPLATES.get();
+        if (map == null || map.isEmpty()) {
+            return OrganizationConfig.PdfTemplateConfig.builder().build();
+        }
+        String key = resolveTemplateKey(docType);
+        OrganizationConfig.PdfTemplateConfig specific = map.get(key);
+        if (specific != null) return specific;
+        OrganizationConfig.PdfTemplateConfig def = map.get("DEFAULT");
+        return def != null ? def : OrganizationConfig.PdfTemplateConfig.builder().build();
+    }
+
+    private static Color parseAccentColor(String hex) {
+        if (hex == null || !hex.matches("^#[0-9a-fA-F]{6}$")) {
+            return new Color(82, 102, 235);
+        }
+        return Color.decode(hex);
+    }
 
     private final Font fDocTitle;
     private final Font fDocNum;
@@ -225,21 +285,27 @@ public final class LinearPdfBuilder {
     private final Font fTotal;
 
     private LinearPdfBuilder(String docType, String docNumber, String orgName) {
-        this.docType = docType;
+        this.templateConfig = resolveTemplate(docType);
+        String customTitle = templateConfig.getCustomTitle();
+        this.docType = (customTitle != null && !customTitle.isBlank()) ? customTitle.trim() : docType;
         this.docNumber = docNumber != null ? docNumber : "";
         this.orgName = orgName != null ? orgName : "Plaan Workspace";
 
+        boolean compact = "COMPACT".equalsIgnoreCase(templateConfig.getDensity())
+                || "COMPACT".equalsIgnoreCase(templateConfig.getStylePreset());
+        Color effectiveAccent = parseAccentColor(templateConfig.getAccentColor());
+
         FontPair fp = fonts();
-        this.fDocTitle = new Font(fp.sansBold(), 21f, Font.NORMAL, INK);
-        this.fDocNum = new Font(fp.sansBold(), 9.5f, Font.NORMAL, INK);
-        this.fOrg = new Font(fp.sansBold(), 9.5f, Font.NORMAL, INK_SUBTLE);
+        this.fDocTitle = new Font(fp.sansBold(), compact ? 18f : 21f, Font.NORMAL, INK);
+        this.fDocNum = new Font(fp.sansBold(), compact ? 9f : 9.5f, Font.NORMAL, effectiveAccent);
+        this.fOrg = new Font(fp.sansBold(), compact ? 9f : 9.5f, Font.NORMAL, INK_SUBTLE);
         this.fEyebrow = new Font(fp.sansRegular(), 7.5f, Font.NORMAL, INK_TERTIARY);
-        this.fBody = new Font(fp.sansRegular(), 8.5f, Font.NORMAL, INK_MUTED);
-        this.fBodyBold = new Font(fp.sansBold(), 8.5f, Font.NORMAL, INK);
+        this.fBody = new Font(fp.sansRegular(), compact ? 8f : 8.5f, Font.NORMAL, INK_MUTED);
+        this.fBodyBold = new Font(fp.sansBold(), compact ? 8f : 8.5f, Font.NORMAL, INK);
         this.fSmall = new Font(fp.sansRegular(), 7.5f, Font.NORMAL, INK_TERTIARY);
-        this.fMono = new Font(fp.sansRegular(), 8.5f, Font.NORMAL, INK_MUTED);
+        this.fMono = new Font(fp.sansRegular(), compact ? 8f : 8.5f, Font.NORMAL, INK_MUTED);
         this.fMonoSmall = new Font(fp.sansRegular(), 7.5f, Font.NORMAL, INK_TERTIARY);
-        this.fTotal = new Font(fp.sansBold(), 10.5f, Font.NORMAL, INK);
+        this.fTotal = new Font(fp.sansBold(), compact ? 9.5f : 10.5f, Font.NORMAL, INK);
     }
 
     public static LinearPdfBuilder create(String docType, String docNumber, String orgName) {
@@ -292,7 +358,7 @@ public final class LinearPdfBuilder {
     }
 
     public LinearPdfBuilder heroCallout(String headline) {
-        if (headline == null || headline.isBlank()) {
+        if (headline == null || headline.isBlank() || !templateConfig.isShowHeroCallout()) {
             return this;
         }
         sections.add(doc -> {
@@ -543,7 +609,7 @@ public final class LinearPdfBuilder {
             PdfPCell left = new PdfPCell();
             left.setBorder(Rectangle.NO_BORDER);
             left.setPadding(0);
-            if (notes != null && !notes.isBlank()) {
+            if (templateConfig.isShowNotes() && notes != null && !notes.isBlank()) {
                 Paragraph nt = new Paragraph((notesTitle != null ? notesTitle : "Notes"), fSmall);
                 nt.setSpacingAfter(3f);
                 left.addElement(nt);
@@ -601,7 +667,7 @@ public final class LinearPdfBuilder {
     }
 
     public LinearPdfBuilder notes(String notesTitle, String notes) {
-        if (notes == null || notes.isBlank()) {
+        if (notes == null || notes.isBlank() || !templateConfig.isShowNotes()) {
             return this;
         }
         sections.add(doc -> {
@@ -629,7 +695,7 @@ public final class LinearPdfBuilder {
     }
 
     public LinearPdfBuilder signatures(String... roles) {
-        if (roles == null || roles.length == 0) {
+        if (roles == null || roles.length == 0 || !templateConfig.isShowSignatures()) {
             return this;
         }
         sections.add(doc -> {
@@ -665,20 +731,40 @@ public final class LinearPdfBuilder {
 
     public byte[] build() {
         try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            Document document = new Document(PageSize.A4, 46, 46, 44, 52);
+            boolean isLetter = "LETTER".equalsIgnoreCase(templateConfig.getPageSize());
+            boolean compact = "COMPACT".equalsIgnoreCase(templateConfig.getDensity())
+                    || "COMPACT".equalsIgnoreCase(templateConfig.getStylePreset());
+            boolean classic = "CLASSIC".equalsIgnoreCase(templateConfig.getStylePreset());
+            Color effectiveAccent = parseAccentColor(templateConfig.getAccentColor());
+
+            float marginX = compact ? 34f : 46f;
+            float marginTop = compact ? 34f : 44f;
+            float marginBottom = compact ? 44f : 52f;
+            Document document = new Document(isLetter ? PageSize.LETTER : PageSize.A4, marginX, marginX, marginTop, marginBottom);
             PdfWriter writer = PdfWriter.getInstance(document, out);
-            writer.setPageEvent(new LinearChromePageEvent(orgName, docNumber, fonts().sansRegular()));
+            writer.setPageEvent(new LinearChromePageEvent(
+                    orgName,
+                    docNumber,
+                    templateConfig.getFooterNote(),
+                    classic ? effectiveAccent : null,
+                    fonts().sansRegular()));
             document.open();
 
-            // Mercury Header Block — clean open typography (no heavy divider bar below)
+            // Mercury Header Block — clean open typography (Classic adds a subtle hairline)
             PdfPTable header = new PdfPTable(2);
             header.setWidthPercentage(100);
             header.setWidths(new float[]{58f, 42f});
-            header.setSpacingAfter(20f);
+            header.setSpacingAfter(compact ? 14f : 20f);
 
             PdfPCell left = new PdfPCell();
-            left.setBorder(Rectangle.NO_BORDER);
-            left.setPadding(0);
+            left.setBorder(classic ? Rectangle.BOTTOM : Rectangle.NO_BORDER);
+            if (classic) {
+                left.setBorderColor(effectiveAccent);
+                left.setBorderWidth(1.2f);
+                left.setPaddingBottom(10f);
+            } else {
+                left.setPadding(0);
+            }
             Paragraph dt = new Paragraph(docType, fDocTitle);
             left.addElement(dt);
             Paragraph orgPara = new Paragraph(orgName, fOrg);
@@ -689,7 +775,7 @@ public final class LinearPdfBuilder {
                 sub.setSpacingBefore(1.5f);
                 left.addElement(sub);
             }
-            if (orgMeta != null && !orgMeta.isBlank()) {
+            if (templateConfig.isShowOrgMeta() && orgMeta != null && !orgMeta.isBlank()) {
                 Paragraph om = new Paragraph(orgMeta, fSmall);
                 om.setSpacingBefore(1f);
                 left.addElement(om);
@@ -697,8 +783,14 @@ public final class LinearPdfBuilder {
             header.addCell(left);
 
             PdfPCell right = new PdfPCell();
-            right.setBorder(Rectangle.NO_BORDER);
-            right.setPadding(0);
+            right.setBorder(classic ? Rectangle.BOTTOM : Rectangle.NO_BORDER);
+            if (classic) {
+                right.setBorderColor(effectiveAccent);
+                right.setBorderWidth(1.2f);
+                right.setPaddingBottom(10f);
+            } else {
+                right.setPadding(0);
+            }
             right.setHorizontalAlignment(Element.ALIGN_RIGHT);
 
             if (!docNumber.isBlank()) {
@@ -712,7 +804,7 @@ public final class LinearPdfBuilder {
             dn.setSpacingBefore(1.5f);
             right.addElement(dn);
 
-            if (rawStatus != null && !rawStatus.isBlank()) {
+            if (templateConfig.isShowStatus() && rawStatus != null && !rawStatus.isBlank()) {
                 StatusTone tone = toneForStatus(rawStatus);
                 String statusLabel = humanizeStatus(rawStatus);
                 PdfPTable pillWrap = new PdfPTable(1);
@@ -863,12 +955,21 @@ public final class LinearPdfBuilder {
     private static final class LinearChromePageEvent extends PdfPageEventHelper {
         private final String orgName;
         private final String docNumber;
+        private final String footerNote;
+        private final Color topAccentBar;
         private final BaseFont baseFont;
         private PdfTemplate totalTemplate;
 
-        LinearChromePageEvent(String orgName, String docNumber, BaseFont baseFont) {
+        LinearChromePageEvent(
+                String orgName,
+                String docNumber,
+                String footerNote,
+                Color topAccentBar,
+                BaseFont baseFont) {
             this.orgName = orgName;
             this.docNumber = docNumber;
+            this.footerNote = footerNote;
+            this.topAccentBar = topAccentBar;
             this.baseFont = baseFont;
         }
 
@@ -883,7 +984,15 @@ public final class LinearPdfBuilder {
             float left = document.left();
             float right = document.right();
 
-            // Clean Mercury bottom hairline + footer (no top colored stripe)
+            if (topAccentBar != null && writer.getPageNumber() == 1) {
+                cb.saveState();
+                cb.setColorFill(topAccentBar);
+                cb.rectangle(0, document.getPageSize().getHeight() - 4f, document.getPageSize().getWidth(), 4f);
+                cb.fill();
+                cb.restoreState();
+            }
+
+            // Clean Mercury bottom hairline + footer
             cb.saveState();
             float footerRuleY = 36f;
             cb.setColorStroke(HAIRLINE);
@@ -894,7 +1003,10 @@ public final class LinearPdfBuilder {
             cb.restoreState();
 
             Font footerFont = new Font(baseFont, 7.5f, Font.NORMAL, INK_TERTIARY);
-            String leftText = docNumber.isBlank() ? orgName : orgName + " · " + docNumber;
+            String baseLeft = docNumber.isBlank() ? orgName : orgName + " · " + docNumber;
+            String leftText = (footerNote != null && !footerNote.isBlank())
+                    ? baseLeft + " — " + footerNote
+                    : baseLeft;
             ColumnText.showTextAligned(cb, Element.ALIGN_LEFT, new Phrase(leftText, footerFont), left, 24f, 0);
 
             String pageText = "Page " + writer.getPageNumber() + " of ";

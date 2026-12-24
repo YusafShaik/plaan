@@ -255,6 +255,18 @@ public class GoodsReceiptServiceImpl implements GoodsReceiptService {
             throw new IllegalStateException("Cannot create goods receipt against draft purchase order " + po.getPoNumber() + ". Order must be issued first.");
         }
 
+        GoodsReceipt existingPending = goodsReceiptRepository
+                .findByPurchaseOrderIdAndStatus(po.getId(), GoodsReceiptStatus.DRAFT)
+                .stream()
+                .filter(g -> g.getApprovalState() == si.plaan.entity.ApprovalState.PENDING_APPROVAL)
+                .findFirst()
+                .orElse(null);
+        if (existingPending != null) {
+            throw new IllegalArgumentException(
+                    "Goods receipt " + existingPending.getGrnNumber() + " for " + po.getPoNumber()
+                            + " is already pending approval. Approve or cancel it before creating another.");
+        }
+
         String finalGrnNumber;
         if (request.grnNumber() != null && !request.grnNumber().trim().isBlank()) {
             finalGrnNumber = request.grnNumber().trim().toUpperCase();
@@ -306,7 +318,8 @@ public class GoodsReceiptServiceImpl implements GoodsReceiptService {
 
             String lotCode = si.plaan.service.support.LotTrackingSupport.normalizeLotCode(itemReq.lotCode());
             LocalDate expiryDate = itemReq.expiryDate();
-            si.plaan.service.support.LotTrackingSupport.requireLotIfNeeded(
+            si.plaan.service.support.LotTrackingSupport.requireForItem(
+                    poItem.getItem().getTrackingMode(),
                     organizationConfigService.getFlowPolicies(orgId),
                     lotCode,
                     expiryDate,

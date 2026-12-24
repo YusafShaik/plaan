@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import {
+  CheckCircle2,
+  Clock,
   Download,
   Send,
   Ban,
@@ -8,19 +10,21 @@ import {
   Pencil,
   Copy,
   Truck,
+  XCircle,
 } from 'lucide-react'
 import { Drawer, DrawerCloseButton } from '../../components/ui/Drawer'
 import { DocumentAttachmentsPanel } from '../../components/ui/DocumentAttachmentsPanel'
-import { DocumentPreviewModal } from '../../components/ui/DocumentPreviewModal'
 import { Button } from '../../components/ui/Button'
 import { Badge, type BadgeVariant } from '../../components/ui/Badge'
 import { UnderlineTabs } from '../../components/ui/Tabs'
 import { Table, THead, TBody, TR, TH, TD } from '../../components/ui/Table'
 import { useAuth } from '../../hooks/useAuth'
 import { procurementService } from '../../services/procurementService'
-import { toPurchaseOrderPreview } from '../../lib/documentPreviews'
-import { confirmAction } from '../../lib/feedback'
+import { orgConfigService } from '../../services/orgConfigService'
+import { confirmAction, toast } from '../../lib/feedback'
 import { formatMoney, formatQuantity, formatShortDate } from '../../lib/format'
+import { cn } from '../../lib/cn'
+import type { ApprovalRequest, ApprovalStep, ApproverPerson, OrgUser } from '../../types/config'
 import type { PurchaseOrder, PurchaseOrderStatus, StockMovement } from '../../types/procurement'
 
 const STATUS_BADGE: Record<PurchaseOrderStatus, { variant: BadgeVariant; label: string }> = {
@@ -31,9 +35,184 @@ const STATUS_BADGE: Record<PurchaseOrderStatus, { variant: BadgeVariant; label: 
   CANCELLED: { variant: 'destructive', label: 'Cancelled' },
 }
 
+export function resolveStepApprovers(step: ApprovalStep, users?: OrgUser[]): ApproverPerson[] {
+  if (step.approvers && step.approvers.length > 0) {
+    return step.approvers
+  }
+  if (!users || users.length === 0) return []
+  if (step.approverType === 'USER') {
+    const matched = users.find((u) => u.id === step.approverUserId)
+    return matched ? [{ id: matched.id, fullName: matched.fullName, email: matched.email }] : []
+  }
+  if (step.approverType === 'ORG_ROLE') {
+    if (step.approverOrgRoleId == null) return []
+    return users
+      .filter((u) => u.active && u.orgRoleId === step.approverOrgRoleId)
+      .map((u) => ({ id: u.id, fullName: u.fullName, email: u.email }))
+  }
+  return users
+    .filter((u) => {
+      if (!u.active) return false
+      if (step.approverRole === 'ROLE_ORG_ADMIN') return u.role === 'ROLE_ORG_ADMIN'
+      if (step.approverRole === 'ROLE_ADMIN') {
+        return u.role === 'ROLE_ADMIN' || u.role === 'ROLE_ORG_ADMIN'
+      }
+      return u.role === step.approverRole
+    })
+    .map((u) => ({ id: u.id, fullName: u.fullName, email: u.email }))
+}
+
+export function formatApprovalTarget(step: ApprovalStep, users?: OrgUser[]): string {
+  const members = resolveStepApprovers(step, users)
+  if (step.approverType === 'USER') {
+    return members[0]?.fullName || step.stepName
+  }
+  const baseLabel =
+    step.approverType === 'ORG_ROLE'
+      ? step.approverOrgRoleName || step.stepName
+      : step.approverRole === 'ROLE_ORG_ADMIN'
+        ? 'Org Admin'
+        : step.approverRole === 'ROLE_ADMIN'
+          ? 'Admin'
+          : 'Team member'
+  if (members.length > 0) {
+    return `${baseLabel} (${members.map((m) => m.fullName).join(', ')})`
+  }
+  return baseLabel
+}
+
+export function ApprovalTimelineCard({
+  approvalRequest,
+  isPendingFallback = false,
+  orgUsers,
+}: {
+  approvalRequest: ApprovalRequest | null
+  isPendingFallback?: boolean
+  orgUsers?: OrgUser[]
+}) {
+  if (!isPendingFallback && !approvalRequest) return null
+
+  const pendingSteps = approvalRequest
+    ? approvalRequest.steps.filter(
+        (s) => s.stepOrder === approvalRequest.currentStepOrder && s.status === 'PENDING'
+      )
+    : []
+  const totalStages = approvalRequest
+    ? new Set(approvalRequest.steps.map((s) => s.stepOrder)).size
+    : 0
+
+  return (
+    <div className="rounded-lg border border-hairline bg-surface-2/40 p-3.5 space-y-2.5">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 text-[12.5px] font-medium text-ink min-w-0">
+          <Clock className="h-3.5 w-3.5 shrink-0 text-warning" />
+          <span className="truncate">
+            {pendingSteps.length > 0
+              ? `Awaiting approval from ${pendingSteps
+                  .map((s) => formatApprovalTarget(s, orgUsers))
+                  .join(' or ')}`
+              : isPendingFallback
+                ? 'Pending approval'
+                : `Approval ${approvalRequest?.status.toLowerCase() ?? 'status'}`}
+          </span>
+        </div>
+        {approvalRequest && (
+          <span className="shrink-0 text-[11.5px] text-ink-tertiary tabular-nums">
+            Step {approvalRequest.currentStepOrder}
+            {totalStages > 1 ? ` of ${totalStages}` : ''}
+          </span>
+        )}
+      </div>
+      {approvalRequest && approvalRequest.steps.length > 0 && (
+        <div className="divide-y divide-hairline/60 border-t border-hairline/60 pt-1">
+          {approvalRequest.steps.map((st) => {
+            const members = resolveStepApprovers(st, orgUsers)
+            const roleLabel =
+              st.approverType === 'ORG_ROLE'
+                ? st.approverOrgRoleName || st.stepName
+                : st.approverType === 'ROLE'
+                  ? st.approverRole === 'ROLE_ORG_ADMIN'
+                    ? 'Org Admin'
+                    : st.approverRole === 'ROLE_ADMIN'
+                      ? 'Admin'
+                      : 'Team member'
+                  : 'Assigned user'
+
+            return (
+              <div key={st.id} className="py-2 text-[12px] space-y-1">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2 min-w-0">
+                    {st.status === 'APPROVED' ? (
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-success" />
+                    ) : st.status === 'REJECTED' ? (
+                      <XCircle className="h-3.5 w-3.5 shrink-0 text-destructive" />
+                    ) : (
+                      <span
+                        className={cn(
+                          'h-1.5 w-1.5 shrink-0 rounded-full',
+                          st.status === 'PENDING' ? 'bg-warning' : 'bg-ink-tertiary/50'
+                        )}
+                      />
+                    )}
+                    <span className="shrink-0 text-ink-tertiary tabular-nums">
+                      Step {st.stepOrder}
+                    </span>
+                    <span className="truncate font-medium text-ink">{st.stepName}</span>
+                    <span className="truncate text-ink-tertiary">· {roleLabel}</span>
+                  </div>
+                  <span className="shrink-0 text-ink-subtle">
+                    {st.status === 'APPROVED' && st.actedByName
+                      ? `Approved by ${st.actedByName}`
+                      : st.status === 'PENDING'
+                        ? 'Awaiting'
+                        : st.status === 'SKIPPED'
+                          ? 'Skipped'
+                          : st.status === 'REJECTED'
+                            ? st.actedByName
+                              ? `Rejected by ${st.actedByName}`
+                              : 'Rejected'
+                            : 'Waiting'}
+                  </span>
+                </div>
+                {members.length > 0 && (
+                  <div className="pl-5 flex flex-wrap gap-1.5">
+                    {members.map((m) => (
+                      <span
+                        key={m.id}
+                        className="inline-flex items-center gap-1 rounded-md border border-hairline bg-surface-1 px-2 py-0.5 text-[11px] text-ink-subtle"
+                      >
+                        <span className="font-medium text-ink">{m.fullName}</span>
+                        {m.email && (
+                          <span className="text-ink-tertiary">· {m.email}</span>
+                        )}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function resolvePoBadge(po: PurchaseOrder): { variant: BadgeVariant; label: string } {
+  if (po.status === 'DRAFT' && po.approvalState === 'PENDING_APPROVAL') {
+    return { variant: 'warning', label: 'Pending approval' }
+  }
+  if (po.status === 'DRAFT' && po.approvalState === 'REJECTED') {
+    return { variant: 'destructive', label: 'Rejected' }
+  }
+  return STATUS_BADGE[po.status] ?? { variant: 'neutral', label: po.status }
+}
+
 export interface PurchaseOrderDetailsModalProps {
   isOpen: boolean
   order: PurchaseOrder | null
+  approvalRequest?: ApprovalRequest | null
+  orgUsers?: OrgUser[]
   onClose: () => void
   onStatusChange?: (orderId: number, status: PurchaseOrderStatus) => Promise<void>
   onDownloadPdf?: (orderId: number, poNumber: string) => Promise<void>
@@ -49,6 +228,8 @@ export interface PurchaseOrderDetailsModalProps {
 export function PurchaseOrderDetailsModal({
   isOpen,
   order,
+  approvalRequest: passedApprovalRequest,
+  orgUsers: passedOrgUsers,
   onClose,
   onStatusChange,
   onDownloadPdf,
@@ -59,11 +240,29 @@ export function PurchaseOrderDetailsModal({
   const { organization } = useAuth()
   const [activeTab, setActiveTab] = useState<'details' | 'receipts'>('details')
   const [isProcessing, setIsProcessing] = useState(false)
-  const [isPreviewOpen, setIsPreviewOpen] = useState(false)
+  const [fetchedUsers, setFetchedUsers] = useState<OrgUser[]>([])
+  const [fetchedApproval, setFetchedApproval] = useState<{
+    orderId: number
+    request: ApprovalRequest | null
+  } | null>(null)
   const [movementsState, setMovementsState] = useState<{
     orderId: number
     items: StockMovement[]
   } | null>(null)
+
+  useEffect(() => {
+    if (!isOpen || passedOrgUsers !== undefined) return
+    let cancelled = false
+    orgConfigService
+      .getOrgUsers()
+      .then((list) => {
+        if (!cancelled) setFetchedUsers(list)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [isOpen, passedOrgUsers])
 
   useEffect(() => {
     if (!isOpen || !order) return
@@ -80,16 +279,40 @@ export function PurchaseOrderDetailsModal({
       .catch(() => {
         if (!cancelled) setMovementsState({ orderId: targetId, items: [] })
       })
+    if (
+      passedApprovalRequest === undefined &&
+      (order.approvalState === 'PENDING_APPROVAL' || order.approvalState === 'REJECTED')
+    ) {
+      orgConfigService
+        .getApprovalRequests({ entityType: 'PURCHASE_ORDER' })
+        .then((list) => {
+          if (!cancelled) {
+            const match = list.find((r) => r.entityId === targetId) ?? null
+            setFetchedApproval({ orderId: targetId, request: match })
+          }
+        })
+        .catch(() => {
+          if (!cancelled) setFetchedApproval({ orderId: targetId, request: null })
+        })
+    }
     return () => {
       cancelled = true
     }
-  }, [isOpen, order])
+  }, [isOpen, order, passedApprovalRequest])
 
   if (!isOpen || !order) return null
 
+  const orgUsers = passedOrgUsers ?? fetchedUsers
+  const approvalRequest =
+    passedApprovalRequest !== undefined
+      ? passedApprovalRequest
+      : fetchedApproval?.orderId === order.id
+        ? fetchedApproval.request
+        : null
   const movements = movementsState?.orderId === order.id ? movementsState.items : []
   const currency = order.currency || organization?.baseCurrency || 'INR'
-  const badge = STATUS_BADGE[order.status] ?? { variant: 'neutral', label: order.status }
+  const badge = resolvePoBadge(order)
+  const isPendingApproval = order.status === 'DRAFT' && order.approvalState === 'PENDING_APPROVAL'
   const canReceive = order.status === 'ISSUED' || order.status === 'PARTIALLY_RECEIVED'
 
   const handleStatus = async (status: PurchaseOrderStatus) => {
@@ -106,6 +329,21 @@ export function PurchaseOrderDetailsModal({
     setIsProcessing(true)
     try {
       await onStatusChange(order.id, status)
+    } finally {
+      setIsProcessing(false)
+    }
+  }
+
+  const handleDownloadPdf = async () => {
+    setIsProcessing(true)
+    try {
+      if (onDownloadPdf) {
+        await onDownloadPdf(order.id, order.poNumber)
+      } else {
+        await procurementService.downloadPurchaseOrderPdf(order.id, order.poNumber)
+      }
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Failed to download PDF')
     } finally {
       setIsProcessing(false)
     }
@@ -153,10 +391,10 @@ export function PurchaseOrderDetailsModal({
             )}
             <button
               type="button"
-              onClick={() => setIsPreviewOpen(true)}
+              onClick={handleDownloadPdf}
               disabled={isProcessing}
-              title="Preview & Download PDF"
-              aria-label="Preview & Download PDF"
+              title="Download PDF"
+              aria-label="Download PDF"
               className="flex h-7 w-7 items-center justify-center rounded-full text-ink-tertiary hover:bg-surface-2 hover:text-ink transition-colors cursor-pointer"
             >
               <Download className="h-3.5 w-3.5 stroke-[1.6]" />
@@ -184,7 +422,7 @@ export function PurchaseOrderDetailsModal({
           </div>
 
           <div className="flex flex-wrap items-center gap-2 pt-0.5">
-            {order.status === 'DRAFT' && (
+            {order.status === 'DRAFT' && !isPendingApproval && (
               <Button
                 variant="primary"
                 size="sm"
@@ -244,7 +482,7 @@ export function PurchaseOrderDetailsModal({
             <Button
               variant="secondary"
               size="sm"
-              onClick={() => setIsPreviewOpen(true)}
+              onClick={handleDownloadPdf}
               disabled={isProcessing}
             >
               <Download className="h-3.5 w-3.5 text-ink-subtle" />
@@ -265,6 +503,13 @@ export function PurchaseOrderDetailsModal({
             )}
           </div>
         </div>
+
+        {/* Approval status & approvers block when pending or rejected */}
+        <ApprovalTimelineCard
+          approvalRequest={approvalRequest}
+          isPendingFallback={isPendingApproval}
+          orgUsers={orgUsers}
+        />
 
         <UnderlineTabs
           value={activeTab}
@@ -417,21 +662,6 @@ export function PurchaseOrderDetailsModal({
           </div>
         )}
       </div>
-
-      <DocumentPreviewModal
-        isOpen={isPreviewOpen}
-        document={
-          isPreviewOpen
-            ? {
-                ...toPurchaseOrderPreview(order, organization?.name || 'Plaan', currency),
-                ...(onDownloadPdf
-                  ? { onDownloadPdf: () => onDownloadPdf(order.id, order.poNumber) }
-                  : {}),
-              }
-            : null
-        }
-        onClose={() => setIsPreviewOpen(false)}
-      />
     </Drawer>
   )
 }

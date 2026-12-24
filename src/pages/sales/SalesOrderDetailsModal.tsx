@@ -12,7 +12,6 @@ import {
   Truck,
 } from 'lucide-react'
 import { Drawer, DrawerCloseButton } from '../../components/ui/Drawer'
-import { DocumentPreviewModal } from '../../components/ui/DocumentPreviewModal'
 import { Button } from '../../components/ui/Button'
 import { Badge, type BadgeProps } from '../../components/ui/Badge'
 import { Alert } from '../../components/ui/Alert'
@@ -20,7 +19,6 @@ import { UnderlineTabs } from '../../components/ui/Tabs'
 import { Table, THead, TBody, TR, TH, TD } from '../../components/ui/Table'
 import { salesService } from '../../services/salesService'
 import { dispatchService } from '../../services/dispatchService'
-import { toSalesOrderPreview } from '../../lib/documentPreviews'
 import { navigatePlaan } from '../../lib/navigate'
 import { useAuth } from '../../hooks/useAuth'
 import { confirmAction, toast } from '../../lib/feedback'
@@ -51,6 +49,7 @@ export interface SalesOrderDetailsModalProps {
   order: SalesOrder | null
   onClose: () => void
   onEdit?: (order: SalesOrder) => void
+  onDownloadPdf?: (orderId: number, orderNumber: string) => Promise<void>
   onOrderUpdated?: () => void
 }
 
@@ -64,6 +63,7 @@ export function SalesOrderDetailsModal({
   order,
   onClose,
   onEdit,
+  onDownloadPdf,
   onOrderUpdated,
 }: SalesOrderDetailsModalProps) {
   const { organization } = useAuth()
@@ -71,7 +71,6 @@ export function SalesOrderDetailsModal({
 
   const [activeTab, setActiveTab] = useState<'details' | 'fulfillment'>('details')
   const [isSubmitting, setIsSubmitting] = useState(false)
-  const [isPreviewOpen, setIsPreviewOpen] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
   const [currentOrder, setCurrentOrder] = useState<SalesOrder | null>(order)
 
@@ -263,10 +262,26 @@ export function SalesOrderDetailsModal({
             )}
             <button
               type="button"
-              onClick={() => setIsPreviewOpen(true)}
+              onClick={async () => {
+                setIsSubmitting(true)
+                try {
+                  if (onDownloadPdf) {
+                    await onDownloadPdf(displayOrder.id, displayOrder.orderNumber)
+                  } else {
+                    await salesService.downloadSalesOrderPdf(
+                      displayOrder.id,
+                      displayOrder.orderNumber
+                    )
+                  }
+                } catch (err: unknown) {
+                  toast.error(err instanceof Error ? err.message : 'Failed to download PDF')
+                } finally {
+                  setIsSubmitting(false)
+                }
+              }}
               disabled={isSubmitting}
-              title="Preview & Download PDF"
-              aria-label="Preview & Download PDF"
+              title="Download PDF"
+              aria-label="Download PDF"
               className="flex h-7 w-7 items-center justify-center rounded-full text-ink-tertiary hover:bg-surface-2 hover:text-ink transition-colors cursor-pointer"
             >
               <Download className="h-3.5 w-3.5 stroke-[1.6]" />
@@ -360,7 +375,23 @@ export function SalesOrderDetailsModal({
               variant="secondary"
               size="sm"
               disabled={isSubmitting}
-              onClick={() => setIsPreviewOpen(true)}
+              onClick={async () => {
+                setIsSubmitting(true)
+                try {
+                  if (onDownloadPdf) {
+                    await onDownloadPdf(displayOrder.id, displayOrder.orderNumber)
+                  } else {
+                    await salesService.downloadSalesOrderPdf(
+                      displayOrder.id,
+                      displayOrder.orderNumber
+                    )
+                  }
+                } catch (err: unknown) {
+                  toast.error(err instanceof Error ? err.message : 'Failed to download PDF')
+                } finally {
+                  setIsSubmitting(false)
+                }
+              }}
             >
               <Download className="h-3.5 w-3.5 text-ink-subtle" />
               PDF
@@ -791,16 +822,6 @@ export function SalesOrderDetailsModal({
           onDispatchUpdated={() => refreshOrder(displayOrder.id)}
         />
       </div>
-
-      <DocumentPreviewModal
-        isOpen={isPreviewOpen}
-        document={
-          isPreviewOpen
-            ? toSalesOrderPreview(displayOrder, organization?.name || 'Plaan', baseCurrency)
-            : null
-        }
-        onClose={() => setIsPreviewOpen(false)}
-      />
     </Drawer>
   )
 }

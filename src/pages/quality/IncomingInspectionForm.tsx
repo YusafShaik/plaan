@@ -1,5 +1,4 @@
 import { formatQuantity } from '../../lib/format'
-import { toIncomingInspectionPreview } from '../../lib/documentPreviews'
 import { qualityService } from '../../services/qualityService'
 import { InspectionWorkbenchDrawer } from './InspectionWorkbenchDrawer'
 import type { IncomingInspection } from '../../types/quality'
@@ -20,7 +19,6 @@ export function IncomingInspectionForm(props: IncomingInspectionFormProps) {
       saveDraft={qualityService.updateIncomingInspection}
       completeInspection={qualityService.completeIncomingInspection}
       onDownloadPdf={qualityService.downloadIncomingInspectionPdf}
-      buildPreview={toIncomingInspectionPreview}
       getMetaItems={(record) => [
         { label: 'Goods receipt', value: record.grnNumber, mono: true },
         { label: 'Supplier', value: record.supplierName },

@@ -1,16 +1,11 @@
 import { useState, useEffect, useCallback } from 'react'
 import {
-  Ban,
   CheckCircle2,
   CircleDollarSign,
   Download,
-  Eye,
-  MoreHorizontal,
-  Pencil,
   Plus,
   RefreshCw,
   RotateCcw,
-  Trash2,
   Zap,
 } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
@@ -26,6 +21,8 @@ import {
   TR,
   TH,
   TD,
+  RowActions,
+  RowActionButton,
   TableEmptyState,
   TablePagination,
 } from '../../components/ui/Table'
@@ -34,7 +31,7 @@ import { CreateSalesOrderModal } from './CreateSalesOrderModal'
 import { SalesOrderDetailsModal } from './SalesOrderDetailsModal'
 import { salesService } from '../../services/salesService'
 import { useAuth } from '../../hooks/useAuth'
-import { confirmAction, toast } from '../../lib/feedback'
+import { toast } from '../../lib/feedback'
 import { formatMoney, formatShortDate } from '../../lib/format'
 import type { SalesOrder, SalesOrderStatus } from '../../types/sales'
 import type { PageResponse } from '../../types/masterData'
@@ -94,7 +91,6 @@ export function SalesOrdersPage({
 
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [openMenuId, setOpenMenuId] = useState<number | null>(null)
   const [processingId, setProcessingId] = useState<number | null>(null)
 
   const [internalModalOpen, setInternalModalOpen] = useState(false)
@@ -138,21 +134,12 @@ export function SalesOrdersPage({
     return () => clearTimeout(timer)
   }, [loadOrders])
 
-  useEffect(() => {
-    if (openMenuId === null) return
-    const handleOutside = () => setOpenMenuId(null)
-    window.addEventListener('click', handleOutside)
-    return () => window.removeEventListener('click', handleOutside)
-  }, [openMenuId])
-
   const handleOpenEdit = (order: SalesOrder) => {
-    setOpenMenuId(null)
     setOrderToEdit(order)
     setIsCreateModalOpen(true)
   }
 
   const handleOpenDetails = async (order: SalesOrder) => {
-    setOpenMenuId(null)
     setSelectedOrder(order)
     setIsDetailsModalOpen(true)
     try {
@@ -164,7 +151,6 @@ export function SalesOrdersPage({
   }
 
   const handleConfirmOrder = async (order: SalesOrder) => {
-    setOpenMenuId(null)
     setProcessingId(order.id)
     try {
       await salesService.confirmSalesOrder(order.id)
@@ -172,48 +158,6 @@ export function SalesOrdersPage({
       loadOrders(currentPage)
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'Failed to confirm sales order.')
-    } finally {
-      setProcessingId(null)
-    }
-  }
-
-  const handleCancelOrder = async (order: SalesOrder) => {
-    setOpenMenuId(null)
-    const ok = await confirmAction({
-      title: `Cancel sales order ${order.orderNumber}?`,
-      description: 'This sales order will be marked as cancelled.',
-      confirmLabel: 'Cancel order',
-      variant: 'destructive',
-    })
-    if (!ok) return
-    setProcessingId(order.id)
-    try {
-      await salesService.cancelSalesOrder(order.id)
-      toast.success(`Sales order ${order.orderNumber} cancelled`)
-      loadOrders(currentPage)
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Failed to cancel sales order.')
-    } finally {
-      setProcessingId(null)
-    }
-  }
-
-  const handleDeleteDraft = async (order: SalesOrder) => {
-    setOpenMenuId(null)
-    const ok = await confirmAction({
-      title: `Delete draft order ${order.orderNumber}?`,
-      description: 'This draft sales order will be permanently deleted.',
-      confirmLabel: 'Delete draft',
-      variant: 'destructive',
-    })
-    if (!ok) return
-    setProcessingId(order.id)
-    try {
-      await salesService.deleteSalesOrder(order.id)
-      toast.success(`Draft sales order ${order.orderNumber} deleted`)
-      loadOrders(currentPage)
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Failed to delete draft order.')
     } finally {
       setProcessingId(null)
     }
@@ -354,17 +298,17 @@ export function SalesOrdersPage({
         </div>
       ) : (
         <>
-            <Table variant="list" bare className="overflow-visible" tableClassName="table-fixed">
+            <Table variant="list" bare>
             <THead>
               <tr>
                 <TH className="w-[12%]">Order no.</TH>
-                <TH className="w-[26%]">Customer</TH>
-                <TH className="w-[17%]">Warehouse</TH>
+                <TH className="w-[24%]">Customer</TH>
+                <TH className="w-[16%]">Warehouse</TH>
                 <TH className="w-[13%]">Order date</TH>
                 <TH className="w-[7%] text-right">Items</TH>
-                <TH className="w-[12%] text-right">Amount</TH>
-                <TH className="w-[15%]">Status</TH>
-                <TH className="w-[8%] text-right" aria-label="Actions" />
+                <TH className="w-[13%] text-right">Amount</TH>
+                <TH className="w-[15%] text-right">Status</TH>
+                <TH className="w-[1%] text-right" aria-label="Actions" />
               </tr>
             </THead>
             <TBody>
@@ -449,7 +393,7 @@ export function SalesOrdersPage({
                         {formatMoney(o.totalAmount, o.currency || baseCurrency)}
                       </TD>
 
-                      <TD>
+                      <TD className="whitespace-nowrap text-right">
                         {o.approvalState === 'PENDING_APPROVAL' && o.status === 'DRAFT' ? (
                           <Badge variant="warning" size="sm">Pending approval</Badge>
                         ) : (
@@ -457,102 +401,31 @@ export function SalesOrdersPage({
                         )}
                       </TD>
 
-                      <TD className="px-3 text-right">
-                        <div
-                          className="relative inline-flex items-center justify-end gap-1"
-                          onClick={(e) => e.stopPropagation()}
-                        >
+                      <TD className="w-[1%] whitespace-nowrap text-right">
+                        <RowActions>
                           {o.status === 'DRAFT' && (
-                            <Button
-                              type="button"
-                              variant="secondary"
-                              size="sm"
+                            <RowActionButton
+                              label="Confirm order"
+                              icon={<CheckCircle2 />}
+                              tone="primary"
                               disabled={isBusy}
                               onClick={() => void handleConfirmOrder(o)}
-                            >
-                              {isBusy ? '...' : 'Confirm'}
-                            </Button>
+                            />
                           )}
-
-                          <button
-                            type="button"
-                            onClick={() => setOpenMenuId(openMenuId === o.id ? null : o.id)}
-                            aria-label="Sales order actions"
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-transparent text-ink-subtle hover:border-hairline hover:bg-surface-2 hover:text-ink transition-colors cursor-pointer"
-                          >
-                            <MoreHorizontal className="h-4 w-4" />
-                          </button>
-
-                          {openMenuId === o.id && (
-                            <div className="absolute right-0 top-9 z-40 w-44 rounded-lg border border-hairline-strong bg-surface-4 shadow-panel py-1 text-left">
-                              <button
-                                type="button"
-                                onClick={() => void handleOpenDetails(o)}
-                                className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer"
-                              >
-                                <Eye className="h-3.5 w-3.5 text-ink-subtle" />
-                                View details
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setOpenMenuId(null)
-                                  void salesService
-                                    .downloadSalesOrderPdf(o.id, o.orderNumber)
-                                    .catch((err: unknown) =>
-                                      toast.error(
-                                        err instanceof Error ? err.message : 'Failed to download PDF.'
-                                      )
-                                    )
-                                }}
-                                className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer"
-                              >
-                                <Download className="h-3.5 w-3.5 text-ink-subtle" />
-                                Download PDF
-                              </button>
-
-                              {o.status === 'DRAFT' && (
-                                <>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleOpenEdit(o)}
-                                    className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer"
-                                  >
-                                    <Pencil className="h-3.5 w-3.5 text-ink-subtle" />
-                                    Edit draft
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => void handleConfirmOrder(o)}
-                                    className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2 cursor-pointer"
-                                  >
-                                    <CheckCircle2 className="h-3.5 w-3.5 text-ink-subtle" />
-                                    Confirm order
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => void handleDeleteDraft(o)}
-                                    className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-destructive hover:bg-destructive-soft cursor-pointer"
-                                  >
-                                    <Trash2 className="h-3.5 w-3.5" />
-                                    Delete draft
-                                  </button>
-                                </>
-                              )}
-
-                              {o.status === 'CONFIRMED' && (
-                                <button
-                                  type="button"
-                                  onClick={() => void handleCancelOrder(o)}
-                                  className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-destructive hover:bg-destructive-soft cursor-pointer"
-                                >
-                                  <Ban className="h-3.5 w-3.5" />
-                                  Cancel order
-                                </button>
-                              )}
-                            </div>
-                          )}
-                        </div>
+                          <RowActionButton
+                            label="Download PDF"
+                            icon={<Download />}
+                            onClick={() => {
+                              void salesService
+                                .downloadSalesOrderPdf(o.id, o.orderNumber)
+                                .catch((err: unknown) =>
+                                  toast.error(
+                                    err instanceof Error ? err.message : 'Failed to download PDF.'
+                                  )
+                                )
+                            }}
+                          />
+                        </RowActions>
                       </TD>
                     </TR>
                   )

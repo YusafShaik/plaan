@@ -90,6 +90,7 @@ export interface IncomingInspection {
   inspectionDate: string | null
   acceptedQuantity: number | null
   rejectedQuantity: number | null
+  rtvReturnedQuantity?: number | null
   remarks: string | null
   inspectedById: number | null
   inspectedByName: string | null
@@ -150,6 +151,7 @@ export interface FinishedGoodsInspection {
   inspectionDate: string | null
   acceptedQuantity: number | null
   rejectedQuantity: number | null
+  rtvReturnedQuantity?: number | null
   remarks: string | null
   inspectedById: number | null
   inspectedByName: string | null

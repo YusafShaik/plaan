@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { BookOpen, Download, FileSpreadsheet, Plus, Scale, Trash2 } from 'lucide-react'
+import { BookOpen, ChevronRight, Download, Plus, Trash2 } from 'lucide-react'
 import { Alert } from '../../components/ui/Alert'
 import { Badge, type BadgeVariant } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { DateField } from '../../components/ui/DateField'
 import { Drawer, DrawerCloseButton } from '../../components/ui/Drawer'
-import { FilterToolbar } from '../../components/ui/FilterToolbar'
 import { Input, SearchInput } from '../../components/ui/Input'
 import { ListPageShell } from '../../components/ui/ListPageShell'
 import { Modal, ModalHeader } from '../../components/ui/Modal'
 import { Select } from '../../components/ui/Select'
 import { SummaryStrip } from '../../components/ui/SummaryStrip'
+import { UnderlineTabs } from '../../components/ui/Tabs'
 import {
   Table,
   THead,
@@ -72,6 +72,21 @@ export function AccountingPage({
   const [pnl, setPnl] = useState<ProfitAndLossResponse | null>(null)
   const [balanceSheet, setBalanceSheet] = useState<BalanceSheetResponse | null>(null)
   const [ledger, setLedger] = useState<AccountLedgerResponse | null>(null)
+  const [selectedJournal, setSelectedJournal] = useState<JournalEntry | null>(null)
+
+  const fmt = (amount: number) =>
+    `${amount < 0 ? '-' : ''}${formatMoney(Math.abs(amount), currency)}`
+
+  const summarizeAccounts = (
+    lines: JournalEntry['lines'],
+    side: 'debit' | 'credit'
+  ): { primary: string; extra: number } => {
+    const matching = lines.filter((l) =>
+      side === 'debit' ? l.debitAmount > 0 : l.creditAmount > 0
+    )
+    if (matching.length === 0) return { primary: '—', extra: 0 }
+    return { primary: matching[0].accountName, extra: matching.length - 1 }
+  }
 
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -200,7 +215,12 @@ export function AccountingPage({
     return (
       j.entryNumber.toLowerCase().includes(q) ||
       (j.sourceRefNumber ?? '').toLowerCase().includes(q) ||
-      (j.narration ?? '').toLowerCase().includes(q)
+      (j.narration ?? '').toLowerCase().includes(q) ||
+      j.lines.some(
+        (l) =>
+          l.accountName.toLowerCase().includes(q) ||
+          l.accountCode.toLowerCase().includes(q)
+      )
     )
   })
 
@@ -217,59 +237,76 @@ export function AccountingPage({
     <>
       <ListPageShell
         toolbar={
-          <>
-            <FilterToolbar
-              label="View"
-              options={[
-                { id: 'journals', label: 'Journal entries' },
+          <div className="w-full space-y-4">
+            <UnderlineTabs
+              items={[
+                {
+                  id: 'journals',
+                  label: 'Journal entries',
+                  count: journals.length > 0 ? journals.length : undefined,
+                },
                 { id: 'coa', label: 'Chart of accounts' },
                 { id: 'statements', label: 'Financial statements' },
               ]}
               value={subView}
               onChange={(v) => setSubView(v as SubView)}
             />
-            {subView !== 'statements' && (
-              <SearchInput
-                placeholder={subView === 'journals' ? 'Search JV #, ref, narration' : 'Search account code or name'}
-                value={search}
-                onChange={setSearch}
-                className="w-60"
-              />
-            )}
-            <div className="flex items-center gap-2 ml-auto">
-              <Input
-                dense
-                type="date"
-                aria-label="From date"
-                value={fromDate}
-                onChange={(e) => setFromDate(e.target.value)}
-                className="w-36"
-              />
-              <span className="text-xs text-ink-tertiary">to</span>
-              <Input
-                dense
-                type="date"
-                aria-label="To date"
-                value={toDate}
-                onChange={(e) => setToDate(e.target.value)}
-                className="w-36"
-              />
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => void accountingService.downloadTallyXml(fromDate, toDate)}
-              >
-                <Download className="h-3.5 w-3.5" />
-                Tally XML
-              </Button>
-              {subView === 'coa' && (
-                <Button variant="secondary" size="sm" onClick={() => setIsAccountModalOpen(true)}>
-                  <Plus className="h-3.5 w-3.5" />
-                  New account
-                </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              {subView !== 'statements' && (
+                <SearchInput
+                  placeholder={
+                    subView === 'journals'
+                      ? 'Search JV #, ref, account, narration'
+                      : 'Search account code or name'
+                  }
+                  value={search}
+                  onChange={setSearch}
+                  className="w-64 sm:w-72"
+                />
               )}
+              <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 ml-auto shrink-0">
+                <div className="w-[142px] shrink-0">
+                  <Input
+                    dense
+                    type="date"
+                    aria-label="From date"
+                    value={fromDate}
+                    onChange={(e) => setFromDate(e.target.value)}
+                  />
+                </div>
+                <span className="text-xs text-ink-tertiary shrink-0">to</span>
+                <div className="w-[142px] shrink-0">
+                  <Input
+                    dense
+                    type="date"
+                    aria-label="To date"
+                    value={toDate}
+                    onChange={(e) => setToDate(e.target.value)}
+                  />
+                </div>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="whitespace-nowrap shrink-0"
+                  onClick={() => void accountingService.downloadTallyXml(fromDate, toDate)}
+                >
+                  <Download className="h-3.5 w-3.5 text-ink-subtle" />
+                  Tally XML
+                </Button>
+                {subView === 'coa' && (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    className="whitespace-nowrap shrink-0"
+                    onClick={() => setIsAccountModalOpen(true)}
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    New account
+                  </Button>
+                )}
+              </div>
             </div>
-          </>
+          </div>
         }
         metrics={
           <SummaryStrip
@@ -280,12 +317,12 @@ export function AccountingPage({
               },
               {
                 label: 'Trial balance difference',
-                value: formatMoney(trialBalance?.netDifference ?? 0, currency),
+                value: fmt(trialBalance?.netDifference ?? 0),
                 tone: Math.abs(trialBalance?.netDifference ?? 0) < 0.01 ? 'success' : 'destructive',
               },
               {
                 label: 'Period net profit',
-                value: formatMoney(pnl?.netProfit ?? 0, currency),
+                value: fmt(pnl?.netProfit ?? 0),
                 tone: (pnl?.netProfit ?? 0) >= 0 ? 'success' : 'warning',
               },
             ]}
@@ -299,27 +336,28 @@ export function AccountingPage({
         )}
 
         {subView === 'journals' && (
-          <Table variant="list" bare>
+          <Table variant="list" bare tableClassName="table-fixed">
             <THead>
               <tr>
-                <TH>Entry #</TH>
-                <TH>Date</TH>
-                <TH>Voucher</TH>
-                <TH>Source ref</TH>
-                <TH>Narration &amp; Lines</TH>
-                <TH className="text-right">Debit / Credit</TH>
+                <TH className="w-[100px] whitespace-nowrap">Entry #</TH>
+                <TH className="w-[116px] whitespace-nowrap">Date</TH>
+                <TH>Description</TH>
+                <TH className="w-[210px]">Debit ledger account</TH>
+                <TH className="w-[210px]">Credit ledger account</TH>
+                <TH className="w-[132px] text-right whitespace-nowrap">Amount</TH>
+                <TH className="w-[36px]" aria-label="Details" />
               </tr>
             </THead>
             <TBody>
               {isLoading ? (
                 <TR>
-                  <TD colSpan={6} className="py-10 text-center text-ink-tertiary">
+                  <TD colSpan={7} className="py-10 text-center text-ink-tertiary">
                     Loading journal entries...
                   </TD>
                 </TR>
               ) : filteredJournals.length === 0 ? (
                 <TR className="hover:bg-transparent">
-                  <TD colSpan={6} className="p-0">
+                  <TD colSpan={7} className="p-0">
                     <TableEmptyState
                       icon={<BookOpen className="h-5 w-5" />}
                       title="No journal entries in date range"
@@ -334,43 +372,61 @@ export function AccountingPage({
                   </TD>
                 </TR>
               ) : (
-                filteredJournals.map((jv) => (
-                  <TR key={jv.id}>
-                    <TD className="font-medium text-ink tabular-nums align-top">{jv.entryNumber}</TD>
-                    <TD className="text-ink-subtle tabular-nums align-top">
-                      {formatShortDate(jv.entryDate)}
-                    </TD>
-                    <TD className="align-top">
-                      <Badge variant="neutral" size="sm">
-                        {jv.voucherType}
-                      </Badge>
-                    </TD>
-                    <TD className="text-ink-subtle tabular-nums align-top">
-                      {jv.sourceRefNumber || jv.sourceType}
-                    </TD>
-                    <TD>
-                      <p className="text-ink font-medium">{jv.narration || '—'}</p>
-                      <div className="mt-1 space-y-0.5 text-[11.5px] text-ink-tertiary tabular-nums">
-                        {jv.lines.map((l) => (
-                          <div key={l.id} className="flex justify-between gap-4">
-                            <span>
-                              {l.accountCode} {l.accountName}
-                              {l.partyName ? ` · ${l.partyName}` : ''}
-                            </span>
-                            <span>
-                              {l.debitAmount > 0
-                                ? `Dr ${formatMoney(l.debitAmount, currency)}`
-                                : `Cr ${formatMoney(l.creditAmount, currency)}`}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    </TD>
-                    <TD className="text-right font-medium text-ink tabular-nums align-top">
-                      {formatMoney(jv.totalDebit, currency)}
-                    </TD>
-                  </TR>
-                ))
+                filteredJournals.map((jv) => {
+                  const dr = summarizeAccounts(jv.lines, 'debit')
+                  const cr = summarizeAccounts(jv.lines, 'credit')
+                  return (
+                    <TR
+                      key={jv.id}
+                      clickable
+                      onClick={() => setSelectedJournal(jv)}
+                      className="group"
+                    >
+                      <TD className="whitespace-nowrap">
+                        <span className="text-ref-link">{jv.entryNumber}</span>
+                      </TD>
+                      <TD className="text-ink-subtle tabular-nums whitespace-nowrap">
+                        {formatShortDate(jv.entryDate)}
+                      </TD>
+                      <TD className="min-w-0">
+                        <p className="text-ink font-medium truncate">
+                          {jv.narration || jv.sourceRefNumber || jv.sourceType}
+                        </p>
+                        <div className="mt-0.5 flex items-center gap-1.5 text-[11.5px] text-ink-tertiary truncate">
+                          <span>{jv.voucherType}</span>
+                          {jv.sourceRefNumber && (
+                            <>
+                              <span>·</span>
+                              <span className="tabular-nums">{jv.sourceRefNumber}</span>
+                            </>
+                          )}
+                        </div>
+                      </TD>
+                      <TD className="min-w-0">
+                        <p className="text-ink truncate">{dr.primary}</p>
+                        {dr.extra > 0 && (
+                          <span className="text-[11.5px] text-ink-tertiary tabular-nums">
+                            +{dr.extra} more
+                          </span>
+                        )}
+                      </TD>
+                      <TD className="min-w-0">
+                        <p className="text-ink truncate">{cr.primary}</p>
+                        {cr.extra > 0 && (
+                          <span className="text-[11.5px] text-ink-tertiary tabular-nums">
+                            +{cr.extra} more
+                          </span>
+                        )}
+                      </TD>
+                      <TD className="text-right font-medium text-ink tabular-nums whitespace-nowrap">
+                        {formatMoney(jv.totalDebit, currency)}
+                      </TD>
+                      <TD className="text-right">
+                        <ChevronRight className="h-4 w-4 text-ink-tertiary inline-block transition-transform group-hover:translate-x-0.5" />
+                      </TD>
+                    </TR>
+                  )
+                })
               )}
             </TBody>
           </Table>
@@ -411,31 +467,15 @@ export function AccountingPage({
 
         {subView === 'statements' && (
           <div className="space-y-4">
-            <div className="flex items-center gap-2">
-              <Button
-                size="sm"
-                variant={statementKind === 'trial-balance' ? 'primary' : 'secondary'}
-                onClick={() => setStatementKind('trial-balance')}
-              >
-                <Scale className="h-3.5 w-3.5" />
-                Trial Balance
-              </Button>
-              <Button
-                size="sm"
-                variant={statementKind === 'profit-loss' ? 'primary' : 'secondary'}
-                onClick={() => setStatementKind('profit-loss')}
-              >
-                <FileSpreadsheet className="h-3.5 w-3.5" />
-                Profit &amp; Loss
-              </Button>
-              <Button
-                size="sm"
-                variant={statementKind === 'balance-sheet' ? 'primary' : 'secondary'}
-                onClick={() => setStatementKind('balance-sheet')}
-              >
-                Balance Sheet
-              </Button>
-            </div>
+            <UnderlineTabs
+              items={[
+                { id: 'trial-balance', label: 'Trial balance' },
+                { id: 'profit-loss', label: 'Profit & loss' },
+                { id: 'balance-sheet', label: 'Balance sheet' },
+              ]}
+              value={statementKind}
+              onChange={(id) => setStatementKind(id as StatementKind)}
+            />
 
             {statementKind === 'trial-balance' && trialBalance && (
               <Table variant="list" bare>
@@ -764,16 +804,144 @@ export function AccountingPage({
         </form>
       </Modal>
 
+      {/* Mercury Journal Entry detail drawer — matches Mobbin 66d54fa0 */}
+      <Drawer
+        isOpen={Boolean(selectedJournal)}
+        onClose={() => setSelectedJournal(null)}
+        width="md"
+      >
+        {selectedJournal && (
+          <div className="space-y-6 pb-2">
+            <div className="flex items-center justify-between">
+              <span className="text-[12px] text-ink-tertiary">Journal entry</span>
+              <DrawerCloseButton onClick={() => setSelectedJournal(null)} />
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-2">
+                <Badge variant="neutral" size="sm">
+                  {selectedJournal.voucherType}
+                </Badge>
+                {selectedJournal.status === 'REVERSED' && (
+                  <Badge variant="destructive" size="sm">
+                    Reversed
+                  </Badge>
+                )}
+              </div>
+              <div className="flex items-baseline justify-between gap-3">
+                <h2 className="tabular-nums text-[26px] leading-[1.2] font-normal tracking-[-0.025em] text-ink">
+                  {formatMoney(selectedJournal.totalDebit, currency)}
+                </h2>
+                <span className="tabular-nums text-[13px] text-ink-tertiary shrink-0">
+                  {selectedJournal.entryNumber}
+                </span>
+              </div>
+              {selectedJournal.narration && (
+                <p className="text-[13.5px] text-ink-subtle">{selectedJournal.narration}</p>
+              )}
+            </div>
+
+            <dl className="grid grid-cols-2 gap-x-6 gap-y-4 border-y border-hairline/60 py-4 text-[13px]">
+              <div>
+                <dt className="text-[12px] text-ink-tertiary">Date</dt>
+                <dd className="mt-1 tabular-nums text-ink">
+                  {formatShortDate(selectedJournal.entryDate)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[12px] text-ink-tertiary">Source ref</dt>
+                <dd className="mt-1 tabular-nums text-ink">
+                  {selectedJournal.sourceRefNumber || selectedJournal.sourceType}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[12px] text-ink-tertiary">Status</dt>
+                <dd className="mt-1">
+                  <Badge
+                    variant={selectedJournal.status === 'POSTED' ? 'success' : 'destructive'}
+                    size="sm"
+                  >
+                    {selectedJournal.status === 'POSTED' ? 'Posted' : 'Reversed'}
+                  </Badge>
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[12px] text-ink-tertiary">Posted by</dt>
+                <dd className="mt-1 text-ink truncate">
+                  {selectedJournal.postedBy || 'System'}
+                </dd>
+              </div>
+            </dl>
+
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <h3 className="text-[12.5px] font-medium text-ink-subtle">Line items</h3>
+                <span className="text-[12px] text-ink-tertiary tabular-nums">
+                  {selectedJournal.lines.length}{' '}
+                  {selectedJournal.lines.length === 1 ? 'line' : 'lines'}
+                </span>
+              </div>
+
+              <Table variant="list" bare>
+                <THead>
+                  <tr>
+                    <TH>Ledger account</TH>
+                    <TH className="text-right w-[108px]">Debit</TH>
+                    <TH className="text-right w-[108px]">Credit</TH>
+                  </tr>
+                </THead>
+                <TBody>
+                  {selectedJournal.lines.map((l) => (
+                    <TR
+                      key={l.id}
+                      clickable
+                      onClick={() => void openAccountLedger(l.glAccountId)}
+                    >
+                      <TD className="min-w-0">
+                        <p className="text-ink font-medium truncate">
+                          {l.accountName}
+                        </p>
+                        <p className="text-[11.5px] text-ink-tertiary tabular-nums truncate">
+                          {l.accountCode}
+                          {l.partyName ? ` · ${l.partyName}` : ''}
+                          {l.memo ? ` · ${l.memo}` : ''}
+                        </p>
+                      </TD>
+                      <TD className="text-right tabular-nums whitespace-nowrap">
+                        {l.debitAmount > 0 ? formatMoney(l.debitAmount, currency) : ''}
+                      </TD>
+                      <TD className="text-right tabular-nums whitespace-nowrap">
+                        {l.creditAmount > 0 ? formatMoney(l.creditAmount, currency) : ''}
+                      </TD>
+                    </TR>
+                  ))}
+                  <TR className="bg-surface-2/60 font-medium hover:bg-surface-2/60">
+                    <TD className="text-ink-subtle">Total</TD>
+                    <TD className="text-right tabular-nums text-ink whitespace-nowrap">
+                      {formatMoney(selectedJournal.totalDebit, currency)}
+                    </TD>
+                    <TD className="text-right tabular-nums text-ink whitespace-nowrap">
+                      {formatMoney(selectedJournal.totalCredit, currency)}
+                    </TD>
+                  </TR>
+                </TBody>
+              </Table>
+            </div>
+          </div>
+        )}
+      </Drawer>
+
       <Drawer isOpen={Boolean(ledger)} onClose={() => setLedger(null)} width="lg">
         {ledger && (
-          <div className="space-y-5 p-6">
+          <div className="space-y-5 pb-2">
             <div className="flex items-start justify-between">
               <div>
-                <h2 className="text-base font-semibold text-ink">
-                  {ledger.accountCode} · {ledger.accountName}
+                <span className="text-[12px] text-ink-tertiary">Account ledger</span>
+                <h2 className="mt-1 text-[20px] font-normal tracking-[-0.02em] text-ink">
+                  {ledger.accountName}
                 </h2>
-                <p className="text-xs text-ink-subtle mt-0.5">
-                  Ledger drill-down · Closing balance: {formatMoney(ledger.closingBalance, currency)}
+                <p className="text-xs text-ink-subtle mt-1 tabular-nums">
+                  {ledger.accountCode} · Closing balance: {fmt(ledger.closingBalance)}
                 </p>
               </div>
               <DrawerCloseButton onClick={() => setLedger(null)} />

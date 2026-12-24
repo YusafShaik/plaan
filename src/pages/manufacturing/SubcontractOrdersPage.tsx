@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Clock, Download, FileCheck2, MoreHorizontal, Pencil } from 'lucide-react'
+import { Ban, Clock, Download, FileCheck2, Pencil } from 'lucide-react'
 import { SearchInput, Input } from '../../components/ui/Input'
 import { FilterToolbar } from '../../components/ui/FilterToolbar'
 import { Badge, type BadgeVariant } from '../../components/ui/Badge'
@@ -10,6 +10,8 @@ import {
   TR,
   TH,
   TD,
+  RowActions,
+  RowActionButton,
   TableEmptyState,
   TablePagination,
 } from '../../components/ui/Table'
@@ -67,7 +69,6 @@ export function SubcontractOrdersPage({
   const [agingRows, setAgingRows] = useState<VendorStockAgingRow[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [menuId, setMenuId] = useState<number | null>(null)
 
   const isModalOpen = controlledOpen ?? internalOpen
   const setIsModalOpen = setControlledOpen ?? setInternalOpen
@@ -107,7 +108,6 @@ export function SubcontractOrdersPage({
   const openEdit = (job: SubcontractOrder) => {
     setEditing(job)
     setIsModalOpen(true)
-    setMenuId(null)
   }
 
   const openDetail = (job: SubcontractOrder) => {
@@ -301,12 +301,12 @@ export function SubcontractOrdersPage({
       <Table variant="list" bare>
         <THead>
           <tr>
-            <TH className="w-[14%]">Job</TH>
-            <TH className="w-[28%]">Supplier</TH>
-            <TH className="w-[22%]">Warehouses</TH>
-            <TH className="w-[12%]">Date</TH>
-            <TH className="w-[12%]">Status</TH>
-            <TH className="w-[12%] text-right" aria-label="Actions" />
+            <TH className="w-[15%]">Job</TH>
+            <TH className="w-[32%]">Supplier</TH>
+            <TH className="w-[24%]">Warehouses</TH>
+            <TH className="w-[13%]">Date</TH>
+            <TH className="w-[16%] text-right">Status</TH>
+            <TH className="w-[1%] text-right" aria-label="Actions" />
           </tr>
         </THead>
         <TBody>
@@ -343,59 +343,30 @@ export function SubcontractOrdersPage({
                     <span className="block truncate">In {job.receiveWarehouseCode}</span>
                   </TD>
                   <TD className="tabular-nums text-sm">{formatShortDate(job.jobDate)}</TD>
-                  <TD>
+                  <TD className="whitespace-nowrap text-right">
                     <Badge variant={badge.variant} size="sm">
                       {badge.label}
                     </Badge>
                   </TD>
-                  <TD className="text-right" onClick={(e) => e.stopPropagation()}>
-                    <div className="relative inline-block">
-                      <button
-                        type="button"
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-md hover:bg-surface-2"
-                        onClick={() => setMenuId(menuId === job.id ? null : job.id)}
-                      >
-                        <MoreHorizontal className="h-4 w-4" />
-                      </button>
-                      {menuId === job.id && (
-                        <div className="absolute right-0 z-20 mt-1 w-40 rounded-md border border-hairline bg-surface-1 py-1 shadow-sm">
-                          {job.status === 'DRAFT' && (
-                            <>
-                              <button
-                                type="button"
-                                className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm hover:bg-surface-2"
-                                onClick={() => openEdit(job)}
-                              >
-                                <Pencil className="h-3.5 w-3.5" />
-                                Edit
-                              </button>
-                              <button
-                                type="button"
-                                className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-destructive hover:bg-surface-2"
-                                onClick={() => {
-                                  setMenuId(null)
-                                  void handleCancel(job)
-                                }}
-                              >
-                                Cancel
-                              </button>
-                            </>
-                          )}
-                          {job.status !== 'DRAFT' && (
-                            <button
-                              type="button"
-                              className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm hover:bg-surface-2"
-                              onClick={() => {
-                                setMenuId(null)
-                                openDetail(job)
-                              }}
-                            >
-                              View
-                            </button>
-                          )}
-                        </div>
+
+                  <TD className="w-[1%] whitespace-nowrap text-right">
+                    <RowActions>
+                      {job.status === 'DRAFT' && (
+                        <>
+                          <RowActionButton
+                            label="Edit draft"
+                            icon={<Pencil />}
+                            onClick={() => openEdit(job)}
+                          />
+                          <RowActionButton
+                            label="Cancel job"
+                            icon={<Ban />}
+                            tone="destructive"
+                            onClick={() => void handleCancel(job)}
+                          />
+                        </>
                       )}
-                    </div>
+                    </RowActions>
                   </TD>
                 </TR>
               )

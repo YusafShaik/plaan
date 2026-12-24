@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { CheckCircle2, ClipboardCheck, Layers, Plus, Send } from 'lucide-react'
+import { CheckCircle2, ClipboardCheck, Clock, Layers, Plus, Send } from 'lucide-react'
 import { Alert } from '../../components/ui/Alert'
 import { Badge, type BadgeVariant } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
@@ -14,8 +14,11 @@ import { Table, TBody, TD, TH, THead, TR, TableEmptyState } from '../../componen
 import { formatMoney, formatQuantity, formatShortDate } from '../../lib/format'
 import { confirmAction, toast } from '../../lib/feedback'
 import { useAuth } from '../../hooks/useAuth'
+import { isOrgAdminUser } from '../../lib/moduleAccess'
 import { masterDataService } from '../../services/masterDataService'
+import { orgConfigService } from '../../services/orgConfigService'
 import { warehouseBinService } from '../../services/warehouseBinService'
+import type { OrgUser } from '../../types/config'
 import type { Warehouse } from '../../types/masterData'
 import type {
   AbcClassificationRow,
@@ -38,11 +41,20 @@ const ABC_BADGE: Record<string, BadgeVariant> = {
   C: 'neutral',
 }
 
-export function CycleCountsPage() {
-  const { organization } = useAuth()
+export interface CycleCountsPageProps {
+  isGenerateOpen?: boolean
+  setIsGenerateOpen?: (open: boolean) => void
+}
+
+export function CycleCountsPage({
+  isGenerateOpen: controlledGenerateOpen,
+  setIsGenerateOpen: setControlledGenerateOpen,
+}: CycleCountsPageProps = {}) {
+  const { organization, user } = useAuth()
   const currency = organization?.baseCurrency || 'INR'
 
   const [counts, setCounts] = useState<CycleCount[]>([])
+  const [orgUsers, setOrgUsers] = useState<OrgUser[]>([])
   const [warehouses, setWarehouses] = useState<Warehouse[]>([])
   const [statusFilter, setStatusFilter] = useState<CycleCountStatus | ''>('')
   const [isLoading, setIsLoading] = useState(true)
@@ -53,7 +65,10 @@ export function CycleCountsPage() {
   const [isActionLoading, setIsActionLoading] = useState(false)
 
   // Generate modal
-  const [showGenerateModal, setShowGenerateModal] = useState(false)
+  const [internalGenerateModal, setInternalGenerateModal] = useState(false)
+  const showGenerateModal =
+    controlledGenerateOpen !== undefined ? controlledGenerateOpen : internalGenerateModal
+  const setShowGenerateModal = setControlledGenerateOpen ?? setInternalGenerateModal
   const [genWarehouseId, setGenWarehouseId] = useState<string>('')
   const [genZone, setGenZone] = useState('')
   const [genAbc, setGenAbc] = useState<'ALL' | 'A' | 'B' | 'C'>('ALL')
@@ -83,6 +98,7 @@ export function CycleCountsPage() {
 
   useEffect(() => {
     void loadCounts()
+    orgConfigService.getOrgUsers().then(setOrgUsers).catch(() => {})
   }, [loadCounts])
 
   useEffect(() => {
@@ -230,6 +246,22 @@ export function CycleCountsPage() {
   }
 
   const canEdit = activeSheet && activeSheet.status !== 'POSTED' && activeSheet.status !== 'CANCELLED'
+  const eligibleApprovers = orgUsers.filter(
+    (u) =>
+      u.active &&
+      (u.role === 'ROLE_ORG_ADMIN' ||
+        u.role === 'ROLE_ADMIN' ||
+        u.role === 'ROLE_MANAGER' ||
+        u.role === 'ROLE_STORE_MANAGER')
+  )
+  const approverSummary =
+    eligibleApprovers.length > 0
+      ? `Org Admin / Manager (${eligibleApprovers.map((u) => u.fullName).join(', ')})`
+      : 'Org Admin / Admin / Manager'
+  const canApproveCycleCount =
+    isOrgAdminUser(user) ||
+    user?.role === 'ROLE_MANAGER' ||
+    user?.role === 'ROLE_STORE_MANAGER'
 
   return (
     <div className="space-y-4">
@@ -273,10 +305,12 @@ export function CycleCountsPage() {
             <Layers className="h-3.5 w-3.5" />
             ABC Pareto
           </Button>
-          <Button variant="primary" size="sm" onClick={() => setShowGenerateModal(true)}>
-            <Plus className="h-3.5 w-3.5" />
-            Generate cycle count
-          </Button>
+          {controlledGenerateOpen === undefined && (
+            <Button variant="primary" size="sm" onClick={() => setShowGenerateModal(true)}>
+              <Plus className="h-3.5 w-3.5" />
+              Generate cycle count
+            </Button>
+          )}
         </div>
       </div>
 
@@ -336,6 +370,11 @@ export function CycleCountsPage() {
                     <Badge variant={st.variant} size="sm">
                       {st.label}
                     </Badge>
+                    {c.status === 'PENDING_APPROVAL' && (
+                      <p className="mt-0.5 text-[11px] text-ink-tertiary truncate max-w-[200px]">
+                        Awaiting {approverSummary}
+                      </p>
+                    )}
                   </TD>
                   <TD className="text-right">
                     <Button
@@ -457,6 +496,34 @@ export function CycleCountsPage() {
         />
         {activeSheet && (
           <div className="space-y-4">
+            {activeSheet.status === 'PENDING_APPROVAL' && (
+              <div className="rounded-lg border border-hairline bg-surface-2/40 p-3.5 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-[12.5px] font-medium text-ink">
+                    <Clock className="h-3.5 w-3.5 shrink-0 text-warning" />
+                    <span>Awaiting approval from {approverSummary}</span>
+                  </div>
+                  <span className="text-[11.5px] text-ink-tertiary">
+                    Role: Org Admin / Admin / Manager
+                  </span>
+                </div>
+                {eligibleApprovers.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 pl-5">
+                    {eligibleApprovers.map((approver) => (
+                      <span
+                        key={approver.id}
+                        className="inline-flex items-center gap-1 rounded-md border border-hairline bg-surface-1 px-2 py-0.5 text-[11px] text-ink-subtle"
+                      >
+                        <span className="font-medium text-ink">{approver.fullName}</span>
+                        {approver.email && (
+                          <span className="text-ink-tertiary">· {approver.email}</span>
+                        )}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
             <div className="overflow-x-auto">
               <Table variant="list" bare>
                 <THead>
@@ -573,15 +640,21 @@ export function CycleCountsPage() {
                       Submit approval
                     </Button>
                   )}
-                  <Button
-                    type="button"
-                    variant="primary"
-                    isLoading={isActionLoading}
-                    onClick={() => void handleApproveAndPost()}
-                  >
-                    <CheckCircle2 className="h-3.5 w-3.5" />
-                    Approve & post
-                  </Button>
+                  {canApproveCycleCount ? (
+                    <Button
+                      type="button"
+                      variant="primary"
+                      isLoading={isActionLoading}
+                      onClick={() => void handleApproveAndPost()}
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      Approve &amp; post
+                    </Button>
+                  ) : (
+                    <span className="text-[12px] text-ink-tertiary">
+                      Awaiting Org Admin, Admin, or Manager sign-off
+                    </span>
+                  )}
                 </>
               )}
             </ModalFooter>

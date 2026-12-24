@@ -1,13 +1,14 @@
 import { useState } from 'react'
 import { Download, Ban, PackageCheck } from 'lucide-react'
 import { Drawer, DrawerCloseButton } from '../../components/ui/Drawer'
-import { DocumentPreviewModal } from '../../components/ui/DocumentPreviewModal'
 import { Button } from '../../components/ui/Button'
 import { Badge, type BadgeVariant } from '../../components/ui/Badge'
 import { Table, THead, TBody, TR, TH, TD } from '../../components/ui/Table'
-import { useAuth } from '../../hooks/useAuth'
-import { toGoodsReceiptPreview } from '../../lib/documentPreviews'
+import { procurementService } from '../../services/procurementService'
+import { ApprovalTimelineCard } from './PurchaseOrderDetailsModal'
+import { toast } from '../../lib/feedback'
 import { formatQuantity, formatShortDate } from '../../lib/format'
+import type { ApprovalRequest } from '../../types/config'
 import type { GoodsReceipt, GoodsReceiptStatus } from '../../types/procurement'
 
 const GRN_STATUS_BADGE: Record<GoodsReceiptStatus, { variant: BadgeVariant; label: string }> = {
@@ -19,6 +20,7 @@ const GRN_STATUS_BADGE: Record<GoodsReceiptStatus, { variant: BadgeVariant; labe
 export interface GoodsReceiptDetailsModalProps {
   isOpen: boolean
   receipt: GoodsReceipt | null
+  approvalRequest?: ApprovalRequest | null
   onClose: () => void
   onPost?: (receiptId: number) => Promise<void>
   onCancel?: (receiptId: number) => Promise<void>
@@ -32,21 +34,27 @@ export interface GoodsReceiptDetailsModalProps {
 export function GoodsReceiptDetailsModal({
   isOpen,
   receipt,
+  approvalRequest = null,
   onClose,
   onPost,
   onCancel,
   onDownloadPdf,
 }: GoodsReceiptDetailsModalProps) {
-  const { organization } = useAuth()
   const [isProcessing, setIsProcessing] = useState(false)
-  const [isPreviewOpen, setIsPreviewOpen] = useState(false)
 
   if (!isOpen || !receipt) return null
 
-  const badge = GRN_STATUS_BADGE[receipt.status] ?? {
-    variant: 'neutral',
-    label: receipt.status,
-  }
+  const isPendingApproval =
+    receipt.status === 'DRAFT' && receipt.approvalState === 'PENDING_APPROVAL'
+  const isRejected = receipt.status === 'DRAFT' && receipt.approvalState === 'REJECTED'
+  const badge = isPendingApproval
+    ? { variant: 'warning' as const, label: 'Pending approval' }
+    : isRejected
+      ? { variant: 'destructive' as const, label: 'Rejected' }
+      : GRN_STATUS_BADGE[receipt.status] ?? {
+          variant: 'neutral',
+          label: receipt.status,
+        }
 
   const handlePost = async () => {
     if (!onPost) return
@@ -68,6 +76,21 @@ export function GoodsReceiptDetailsModal({
     }
   }
 
+  const handleDownloadPdf = async () => {
+    setIsProcessing(true)
+    try {
+      if (onDownloadPdf) {
+        await onDownloadPdf(receipt.id, receipt.grnNumber)
+      } else {
+        await procurementService.downloadGoodsReceiptPdf(receipt.id, receipt.grnNumber)
+      }
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Failed to download PDF')
+    } finally {
+      setIsProcessing(false)
+    }
+  }
+
   return (
     <Drawer isOpen={isOpen} onClose={onClose} width="md">
       <div className="space-y-6">
@@ -80,10 +103,10 @@ export function GoodsReceiptDetailsModal({
           <div className="flex items-center gap-1">
             <button
               type="button"
-              onClick={() => setIsPreviewOpen(true)}
+              onClick={handleDownloadPdf}
               disabled={isProcessing}
-              title="Preview & Download PDF"
-              aria-label="Preview & Download PDF"
+              title="Download PDF"
+              aria-label="Download PDF"
               className="flex h-7 w-7 items-center justify-center rounded-full text-ink-tertiary hover:bg-surface-2 hover:text-ink transition-colors cursor-pointer"
             >
               <Download className="h-3.5 w-3.5 stroke-[1.6]" />
@@ -113,15 +136,17 @@ export function GoodsReceiptDetailsModal({
           <div className="flex flex-wrap items-center gap-2 pt-0.5">
             {receipt.status === 'DRAFT' && (
               <>
-                <Button
-                  variant="primary"
-                  size="sm"
-                  onClick={handlePost}
-                  disabled={isProcessing}
-                >
-                  <PackageCheck className="h-3.5 w-3.5" />
-                  Post GRN
-                </Button>
+                {!isPendingApproval && (
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={handlePost}
+                    disabled={isProcessing}
+                  >
+                    <PackageCheck className="h-3.5 w-3.5" />
+                    Post GRN
+                  </Button>
+                )}
                 <Button
                   variant="secondary"
                   size="sm"
@@ -138,7 +163,7 @@ export function GoodsReceiptDetailsModal({
             <Button
               variant="secondary"
               size="sm"
-              onClick={() => setIsPreviewOpen(true)}
+              onClick={handleDownloadPdf}
               disabled={isProcessing}
             >
               <Download className="h-3.5 w-3.5 text-ink-subtle" />
@@ -146,6 +171,11 @@ export function GoodsReceiptDetailsModal({
             </Button>
           </div>
         </div>
+
+        <ApprovalTimelineCard
+          approvalRequest={approvalRequest}
+          isPendingFallback={isPendingApproval}
+        />
 
         {/* Key-value details */}
         <dl className="grid grid-cols-2 gap-x-6 gap-y-4 border-t border-hairline/70 pt-5 text-[13px]">
@@ -232,21 +262,6 @@ export function GoodsReceiptDetailsModal({
           </dl>
         )}
       </div>
-
-      <DocumentPreviewModal
-        isOpen={isPreviewOpen}
-        document={
-          isPreviewOpen
-            ? {
-                ...toGoodsReceiptPreview(receipt, organization?.name || 'Plaan'),
-                ...(onDownloadPdf
-                  ? { onDownloadPdf: () => onDownloadPdf(receipt.id, receipt.grnNumber) }
-                  : {}),
-              }
-            : null
-        }
-        onClose={() => setIsPreviewOpen(false)}
-      />
     </Drawer>
   )
 }

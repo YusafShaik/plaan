@@ -58,22 +58,32 @@ export function SummaryStrip({
   if (items.length === 0) return null
 
   if (variant === 'divided') {
+    const wrapsGrid = items.length > 5
     return (
       <div
         className={cn(
-          'grid grid-cols-2 sm:grid-flow-col sm:auto-cols-fr gap-y-4 sm:divide-x sm:divide-hairline/70 pb-5 border-b border-hairline/60',
+          wrapsGrid
+            ? 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-x-8 gap-y-6 pb-6 border-b border-hairline/60'
+            : 'grid grid-cols-2 sm:grid-flow-col sm:auto-cols-fr gap-y-4 sm:divide-x sm:divide-hairline/70 pb-5 border-b border-hairline/60',
           className
         )}
       >
         {items.map((item) => {
           const tooltipText = item.info || item.hint
+          const cellClass = wrapsGrid
+            ? 'min-w-0 flex flex-col justify-between'
+            : 'min-w-0 sm:px-6 first:sm:pl-0'
           const inner = (
             <>
-              <div className="flex items-center gap-1.5">
-                <p className="text-[12.5px] font-medium text-ink-subtle leading-none">
+              <div className="flex items-start gap-1.5 min-w-0">
+                <p className="text-[12.5px] font-medium text-ink-subtle leading-snug">
                   {item.label}
                 </p>
-                {tooltipText && <KpiInfoTooltip text={tooltipText} />}
+                {tooltipText && (
+                  <span className="mt-0.5 shrink-0">
+                    <KpiInfoTooltip text={tooltipText} />
+                  </span>
+                )}
               </div>
               <p
                 className={cn(
@@ -92,7 +102,7 @@ export function SummaryStrip({
                 key={item.label}
                 type="button"
                 onClick={item.onClick}
-                className="sm:px-6 first:sm:pl-0 text-left cursor-pointer hover:opacity-80 transition-opacity"
+                className={cn(cellClass, 'text-left cursor-pointer hover:opacity-80 transition-opacity')}
               >
                 {inner}
               </button>
@@ -100,7 +110,7 @@ export function SummaryStrip({
           }
 
           return (
-            <div key={item.label} className="sm:px-6 first:sm:pl-0">
+            <div key={item.label} className={cellClass}>
               {inner}
             </div>
           )

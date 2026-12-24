@@ -92,6 +92,18 @@ public class InspectionTemplateTests {
 
         Assertions.assertThrows(IllegalStateException.class, () ->
                 inspectionTemplateService.deleteDraft(org1.getId(), inactive.id()));
+
+        // Reactivate inactive template when no other active template exists for item + type
+        InspectionTemplateResponse reactivated = inspectionTemplateService.activate(org1.getId(), inactive.id());
+        Assertions.assertEquals(InspectionTemplateStatus.ACTIVE, reactivated.status());
+
+        // Deactivate again, create a replacement active template, then reactivation must fail validation
+        inspectionTemplateService.deactivate(org1.getId(), reactivated.id());
+        inspectionTemplateService.create(org1.getId(), new CreateInspectionTemplateRequest(
+                null, "Replacement Active", table.getId(), InspectionType.FINISHED_GOODS,
+                null, true, sampleParams()));
+        Assertions.assertThrows(IllegalStateException.class, () ->
+                inspectionTemplateService.activate(org1.getId(), inactive.id()));
     }
 
     @Test

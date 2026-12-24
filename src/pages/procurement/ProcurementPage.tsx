@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { PageHeader } from '../../components/ui/PageHeader'
-import { UnderlineTabs } from '../../components/ui/Tabs'
 import { ContentCanvas } from '../../components/layout/ContentCanvas'
+import { getSidebarSubItem } from '../../components/layout/navConfig'
 import { consumeNavIntent, onNavIntent } from '../../lib/navigate'
 import { useCreateHotkey } from '../../hooks/useWorkspaceHotkeys'
 import { PurchaseOrdersPage } from './PurchaseOrdersPage'
@@ -13,26 +13,38 @@ import { RtvDebitNotesPage } from './RtvDebitNotesPage'
 
 export type ProcurementTab = 'orders' | 'grn' | 'requisitions' | 'rtv-debit-notes'
 
-const TABS = [
-  { id: 'orders', label: 'Purchase orders' },
-  { id: 'requisitions', label: 'Requisitions & RFQs' },
-  { id: 'grn', label: 'Goods receipts (GRN)' },
-  { id: 'rtv-debit-notes', label: 'RTV & Debit notes' },
-]
+const PROCUREMENT_SECTIONS = new Set<ProcurementTab>([
+  'orders',
+  'requisitions',
+  'grn',
+  'rtv-debit-notes',
+])
 
 const TAB_KEY = 'plaan_tab_procurement'
 
-export function ProcurementPage() {
+export interface ProcurementPageProps {
+  initialSection?: string | null
+  onInitialSectionConsumed?: () => void
+  onActiveSectionChange?: (section: string) => void
+}
+
+export function ProcurementPage({
+  initialSection = null,
+  onInitialSectionConsumed,
+  onActiveSectionChange,
+}: ProcurementPageProps = {}) {
   const [initialIntent] = useState(() => consumeNavIntent('procurement'))
   const [navFilter, setNavFilter] = useState<Record<string, string> | undefined>(
     () => initialIntent?.filter
   )
   const [navOpenId, setNavOpenId] = useState<number | undefined>(() => initialIntent?.openId)
   const [activeTab, setActiveTab] = useState<ProcurementTab>(() => {
-    if (initialIntent?.section === 'grn') return 'grn'
-    if (initialIntent?.section === 'requisitions') return 'requisitions'
-    if (initialIntent?.section === 'rtv-debit-notes') return 'rtv-debit-notes'
-    if (initialIntent?.section === 'orders') return 'orders'
+    if (initialIntent?.section && PROCUREMENT_SECTIONS.has(initialIntent.section as ProcurementTab)) {
+      return initialIntent.section as ProcurementTab
+    }
+    if (initialSection && PROCUREMENT_SECTIONS.has(initialSection as ProcurementTab)) {
+      return initialSection as ProcurementTab
+    }
     const saved = sessionStorage.getItem(TAB_KEY)
     if (saved === 'grn' || saved === 'requisitions' || saved === 'rtv-debit-notes') return saved
     return 'orders'
@@ -44,6 +56,7 @@ export function ProcurementPage() {
     () => initialIntent?.action === 'create' && initialIntent?.section === 'grn'
   )
   const [isDebitNoteModalOpen, setIsDebitNoteModalOpen] = useState(false)
+  const [isPrModalOpen, setIsPrModalOpen] = useState(false)
   const [preselectedPoId, setPreselectedPoId] = useState<number | undefined>(undefined)
   const [poPreselectItem, setPoPreselectItem] = useState<{ itemId: number; quantity?: number } | null>(
     () => {
@@ -60,8 +73,9 @@ export function ProcurementPage() {
 
   useEffect(() => {
     return onNavIntent('procurement', (detail) => {
-      if (detail.section === 'grn' || detail.section === 'orders') {
-        setActiveTab(detail.section)
+      if (detail.section && PROCUREMENT_SECTIONS.has(detail.section as ProcurementTab)) {
+        if (detail.section !== 'grn') setPreselectedPoId(undefined)
+        setActiveTab(detail.section as ProcurementTab)
       }
       if (detail.filter) setNavFilter({ ...detail.filter })
       if (detail.openId) setNavOpenId(detail.openId)
@@ -85,12 +99,23 @@ export function ProcurementPage() {
   }, [])
 
   useEffect(() => {
+    if (!initialSection || !PROCUREMENT_SECTIONS.has(initialSection as ProcurementTab)) return
+    Promise.resolve().then(() => {
+      if (initialSection !== 'grn') setPreselectedPoId(undefined)
+      setActiveTab(initialSection as ProcurementTab)
+      onInitialSectionConsumed?.()
+    })
+  }, [initialSection, onInitialSectionConsumed])
+
+  useEffect(() => {
     sessionStorage.setItem(TAB_KEY, activeTab)
-  }, [activeTab])
+    onActiveSectionChange?.(activeTab)
+  }, [activeTab, onActiveSectionChange])
 
   useCreateHotkey(() => {
     if (activeTab === 'grn') setIsGrnModalOpen(true)
     else if (activeTab === 'rtv-debit-notes') setIsDebitNoteModalOpen(true)
+    else if (activeTab === 'requisitions') setIsPrModalOpen(true)
     else setIsPoModalOpen(true)
   })
 
@@ -105,41 +130,37 @@ export function ProcurementPage() {
     if (!open) setPreselectedPoId(undefined)
   }
 
-  return (
-    <ContentCanvas className="space-y-5 pt-1">
-      <header className="space-y-4">
-        <PageHeader
-          title="Procurement"
-          description="Orders, receipts, and inbound stock."
-          actions={
-            activeTab === 'orders' ? (
-              <Button variant="primary" size="sm" onClick={() => setIsPoModalOpen(true)}>
-                <Plus className="h-3.5 w-3.5" />
-                Create purchase order
-              </Button>
-            ) : activeTab === 'grn' ? (
-              <Button variant="primary" size="sm" onClick={() => setIsGrnModalOpen(true)}>
-                <Plus className="h-3.5 w-3.5" />
-                Create goods receipt
-              </Button>
-            ) : activeTab === 'rtv-debit-notes' ? (
-              <Button variant="primary" size="sm" onClick={() => setIsDebitNoteModalOpen(true)}>
-                <Plus className="h-3.5 w-3.5" />
-                Issue debit note
-              </Button>
-            ) : undefined
-          }
-        />
+  const meta = getSidebarSubItem('procurement', activeTab)
 
-        <UnderlineTabs
-          items={TABS}
-          value={activeTab}
-          onChange={(id) => {
-            setActiveTab(id as ProcurementTab)
-            if (id !== 'grn') setPreselectedPoId(undefined)
-          }}
-        />
-      </header>
+  return (
+    <ContentCanvas className="space-y-6">
+      <PageHeader
+        title={meta?.label ?? 'Procurement'}
+        description={meta?.description ?? 'Orders, receipts, and inbound stock.'}
+        actions={
+          activeTab === 'orders' ? (
+            <Button variant="primary" size="sm" onClick={() => setIsPoModalOpen(true)}>
+              <Plus className="h-3.5 w-3.5" />
+              Create purchase order
+            </Button>
+          ) : activeTab === 'requisitions' ? (
+            <Button variant="primary" size="sm" onClick={() => setIsPrModalOpen(true)}>
+              <Plus className="h-3.5 w-3.5" />
+              New requisition
+            </Button>
+          ) : activeTab === 'grn' ? (
+            <Button variant="primary" size="sm" onClick={() => setIsGrnModalOpen(true)}>
+              <Plus className="h-3.5 w-3.5" />
+              Create goods receipt
+            </Button>
+          ) : activeTab === 'rtv-debit-notes' ? (
+            <Button variant="primary" size="sm" onClick={() => setIsDebitNoteModalOpen(true)}>
+              <Plus className="h-3.5 w-3.5" />
+              Issue debit note
+            </Button>
+          ) : undefined
+        }
+      />
 
       <div>
         {activeTab === 'orders' && (
@@ -156,7 +177,12 @@ export function ProcurementPage() {
             initialOpenId={navOpenId}
           />
         )}
-        {activeTab === 'requisitions' && <RequisitionsAndRfqsPage />}
+        {activeTab === 'requisitions' && (
+          <RequisitionsAndRfqsPage
+            isPrModalOpen={isPrModalOpen}
+            setIsPrModalOpen={setIsPrModalOpen}
+          />
+        )}
         {activeTab === 'grn' && (
           <GoodsReceiptsPage
             isModalOpen={isGrnModalOpen}

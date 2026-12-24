@@ -1,14 +1,12 @@
 import { useEffect, useState } from 'react'
 import { CheckCircle2, Download, Pencil, Trash2 } from 'lucide-react'
 import { Drawer, DrawerCloseButton } from '../../components/ui/Drawer'
-import { DocumentPreviewModal } from '../../components/ui/DocumentPreviewModal'
 import { Button } from '../../components/ui/Button'
 import { Badge } from '../../components/ui/Badge'
 import { Alert } from '../../components/ui/Alert'
 import { Table, THead, TBody, TR, TH, TD } from '../../components/ui/Table'
 import { useAuth } from '../../hooks/useAuth'
 import { dispatchService } from '../../services/dispatchService'
-import { toDispatchOrderPreview } from '../../lib/documentPreviews'
 import { confirmAction, toast } from '../../lib/feedback'
 import { formatMoney, formatQuantity, formatShortDate } from '../../lib/format'
 import type { DispatchOrder } from '../../types/dispatch'
@@ -18,6 +16,7 @@ export interface DispatchDetailsModalProps {
   dispatch: DispatchOrder | null
   onClose: () => void
   onEdit?: (dispatch: DispatchOrder) => void
+  onDownloadPdf?: (dispatchId: number, dispatchNumber: string) => Promise<void>
   onDispatchUpdated?: () => void
 }
 
@@ -26,12 +25,12 @@ export function DispatchDetailsModal({
   dispatch,
   onClose,
   onEdit,
+  onDownloadPdf,
   onDispatchUpdated,
 }: DispatchDetailsModalProps) {
   const { organization } = useAuth()
   const currency = organization?.baseCurrency || 'INR'
   const [isSubmitting, setIsSubmitting] = useState(false)
-  const [isPreviewOpen, setIsPreviewOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -59,6 +58,21 @@ export function DispatchDetailsModal({
       onClose()
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to post dispatch.')
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  const handleDownloadPdf = async () => {
+    setIsSubmitting(true)
+    try {
+      if (onDownloadPdf) {
+        await onDownloadPdf(dispatch.id, dispatch.dispatchNumber)
+      } else {
+        await dispatchService.downloadDispatchOrderPdf(dispatch.id, dispatch.dispatchNumber)
+      }
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Failed to download PDF')
     } finally {
       setIsSubmitting(false)
     }
@@ -185,8 +199,8 @@ export function DispatchDetailsModal({
               variant="secondary"
               size="sm"
               disabled={isSubmitting}
-              title="Preview Delivery Challan & Download PDF"
-              onClick={() => setIsPreviewOpen(true)}
+              title="Download Delivery Challan PDF"
+              onClick={handleDownloadPdf}
             >
               <Download className="h-3.5 w-3.5 text-ink-subtle" />
               Challan PDF
@@ -294,16 +308,6 @@ export function DispatchDetailsModal({
           </div>
         )}
       </div>
-
-      <DocumentPreviewModal
-        isOpen={isPreviewOpen}
-        document={
-          isPreviewOpen
-            ? toDispatchOrderPreview(dispatch, organization?.name || 'Plaan')
-            : null
-        }
-        onClose={() => setIsPreviewOpen(false)}
-      />
     </Drawer>
   )
 }

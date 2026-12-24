@@ -165,6 +165,10 @@ export function ConvertLeadModal({
       setError('Customer name is required.')
       return
     }
+    if (mode === 'CREATE_NEW' && !phone.trim()) {
+      setError('Mobile number is required.')
+      return
+    }
 
     const parsedSoItems: Array<{ itemId: number; orderedQuantity: number; unitPrice: number }> = []
     if (createSalesOrder) {
@@ -312,7 +316,7 @@ export function ConvertLeadModal({
               onChange={(e) => setContactPerson(e.target.value)}
             />
             <Input
-              label="Phone"
+              label="Mobile number *"
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
             />

@@ -83,7 +83,7 @@ public class CycleCountController {
     }
 
     @PostMapping("/{id}/approve-post")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'STORE_MANAGER')")
+    @PreAuthorize("hasAnyRole('ORG_ADMIN', 'ADMIN', 'MANAGER', 'STORE_MANAGER')")
     public ResponseEntity<ApiResponse<CycleCountResponse>> approveAndPost(
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @PathVariable Long id

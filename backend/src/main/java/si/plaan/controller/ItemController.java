@@ -62,6 +62,15 @@ public class ItemController {
         return ResponseEntity.ok(ApiResponse.success(response));
     }
 
+    @GetMapping("/lookup")
+    public ResponseEntity<ApiResponse<ItemResponse>> lookupItem(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @RequestParam String code,
+            @RequestParam(defaultValue = "false") boolean activeOnly) {
+        ItemResponse response = itemService.lookupByCode(userDetails.getOrganizationId(), code, activeOnly);
+        return ResponseEntity.ok(ApiResponse.success(response));
+    }
+
     @GetMapping("/summary")
     public ResponseEntity<ApiResponse<ItemSummaryResponse>> getSummary(
             @AuthenticationPrincipal CustomUserDetails userDetails) {

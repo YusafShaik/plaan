@@ -1,12 +1,14 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Menu, Search } from 'lucide-react'
 import { Sidebar } from './Sidebar'
+import { getSidebarSubItem } from './navConfig'
 import { TopBar } from './TopBar'
 import { CommandPalette } from './CommandPalette'
 import { ContentCanvas } from './ContentCanvas'
 import { Button } from '../ui/Button'
 import { Input } from '../ui/Input'
 import { PageHeader } from '../ui/PageHeader'
+import { UnderlineTabs } from '../ui/Tabs'
 import { Checkbox } from '../ui/Checkbox'
 import { orgConfigService } from '../../services/orgConfigService'
 import { toast } from '../../lib/feedback'
@@ -26,6 +28,7 @@ import { ApprovalsPage } from '../../pages/approvals/ApprovalsPage'
 import { FlowStudioPage } from '../../pages/platform/FlowStudioPage'
 import { DesignGalleryPage } from '../../pages/design/DesignGalleryPage'
 import { TeamAndRolesPage } from '../../pages/team/TeamAndRolesPage'
+import { PdfStudioPage } from '../../pages/settings/PdfStudioPage'
 import { useAuth } from '../../hooks/useAuth'
 import { canAccessFlowStudio, isOrgAdminUser, isTabAccessible } from '../../lib/moduleAccess'
 import { useWorkspaceHotkeys } from '../../hooks/useWorkspaceHotkeys'
@@ -35,25 +38,27 @@ export interface AppLayoutProps {
   children?: ReactNode
 }
 
-const VALID_TABS = new Set([
-  'dashboard',
-  'approvals',
-  'master-data',
-  'procurement',
-  'inventory',
-  'manufacturing',
-  'quality',
-  'crm',
-  'sales',
-  'dispatch',
-  'maintenance',
-  'finance',
-  'reports',
-  'team',
-  'customize',
-  'settings',
-  'design-system',
-])
+const TAB_TITLES: Record<string, string> = {
+  dashboard: 'Home',
+  approvals: 'Tasks',
+  'master-data': 'Master data',
+  procurement: 'Procurement',
+  inventory: 'Inventory',
+  manufacturing: 'Manufacturing',
+  quality: 'Quality',
+  crm: 'Leads',
+  sales: 'Sales',
+  dispatch: 'Dispatch',
+  maintenance: 'Maintenance',
+  finance: 'Finance',
+  reports: 'Reports',
+  team: 'Team & access',
+  customize: 'Flow Studio',
+  settings: 'Settings',
+  'design-system': 'Design system',
+}
+
+const VALID_TABS = new Set(Object.keys(TAB_TITLES))
 
 function readHashRoute(): { tab: string; reportId: string | null; section: string | null } {
   const raw = window.location.hash.replace(/^#\/?/, '')
@@ -82,6 +87,7 @@ function SettingsView() {
   const { user, organization, orgConfig, refreshOrgConfig } = useAuth()
   const isAdmin = isOrgAdminUser(user)
   const settings = orgConfig?.workspaceSettings
+  const [settingsTab, setSettingsTab] = useState<'general' | 'pdf'>('general')
   const [supplierPrefix, setSupplierPrefix] = useState(settings?.supplierCodePrefix ?? 'SUP-')
   const [warehousePrefix, setWarehousePrefix] = useState(settings?.warehouseCodePrefix ?? 'WH-')
   const [taxEnabled, setTaxEnabled] = useState(settings?.taxEnabled ?? false)
@@ -121,6 +127,7 @@ function SettingsView() {
           taxEnabled,
           gstin: gstin.trim() || null,
           defaultGstPercent: gst,
+          pdfTemplates: settings?.pdfTemplates,
         },
       })
       await refreshOrgConfig()
@@ -133,11 +140,28 @@ function SettingsView() {
   }
 
   return (
-    <ContentCanvas className="space-y-6 pt-1">
+    <ContentCanvas
+      maxWidth={settingsTab === 'pdf' ? 1280 : 'var(--content-max)'}
+      className="space-y-6 pt-1"
+    >
       <PageHeader
         title="Settings"
-        description="Workspace details, document series, and tax profile foundation."
+        description="Workspace details, document series, tax profile, and PDF templates."
       />
+
+      <UnderlineTabs
+        value={settingsTab}
+        onChange={(id) => setSettingsTab(id as 'general' | 'pdf')}
+        items={[
+          { id: 'general', label: 'General' },
+          { id: 'pdf', label: 'PDF Studio' },
+        ]}
+      />
+
+      {settingsTab === 'pdf' ? (
+        <PdfStudioPage />
+      ) : (
+        <>
 
       <div className="grid grid-cols-1 md:grid-cols-2 items-start gap-4">
         <section className="rounded-lg border border-hairline bg-surface-1 p-6 space-y-3">
@@ -271,6 +295,8 @@ function SettingsView() {
           </div>
         </form>
       )}
+        </>
+      )}
     </ContentCanvas>
   )
 }
@@ -283,9 +309,15 @@ export function AppLayout({ children }: AppLayoutProps) {
   const [activeTab, setActiveTab] = useState<string>(initial.tab)
   const [navReportId, setNavReportId] = useState<string | null>(initial.reportId)
   const [navSection, setNavSection] = useState<string | null>(initial.section)
+  const [sidebarSection, setSidebarSection] = useState<string | null>(initial.section)
   const [isPaletteOpen, setIsPaletteOpen] = useState(false)
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false)
   const { chordPending } = useWorkspaceHotkeys(!isPaletteOpen)
+
+  useEffect(() => {
+    const subItem = sidebarSection ? getSidebarSubItem(activeTab, sidebarSection) : undefined
+    document.title = subItem?.label ?? TAB_TITLES[activeTab] ?? 'plaan'
+  }, [activeTab, sidebarSection])
 
   useEffect(() => {
     if (!isTabAccessible(user, orgConfig, activeTab)) {
@@ -307,6 +339,7 @@ export function AppLayout({ children }: AppLayoutProps) {
       setActiveTab(tab)
       setNavReportId(tab === detail.tab ? detail.reportId ?? null : null)
       setNavSection(tab === detail.tab ? detail.section ?? null : null)
+      setSidebarSection(tab === detail.tab ? detail.section ?? null : null)
       writeHashRoute(tab, tab === detail.tab ? detail.reportId : null, tab === detail.tab ? detail.section : null)
     }
     const onPopOrHash = () => {
@@ -315,6 +348,7 @@ export function AppLayout({ children }: AppLayoutProps) {
       setActiveTab(tab)
       setNavReportId(tab === next.tab ? next.reportId : null)
       setNavSection(tab === next.tab ? next.section : null)
+      setSidebarSection(tab === next.tab ? next.section : null)
       if (tab !== next.tab) writeHashRoute('dashboard')
     }
     const onKeyDown = (e: KeyboardEvent) => {
@@ -341,19 +375,38 @@ export function AppLayout({ children }: AppLayoutProps) {
     setActiveTab(next)
     setNavReportId(null)
     setNavSection(null)
+    setSidebarSection(null)
     writeHashRoute(next)
   }
 
-  const clearNavHints = () => {
+  const handleSectionChange = useCallback(
+    (tab: string, section: string) => {
+      const next = isTabAccessible(user, orgConfig, tab) ? tab : 'dashboard'
+      setActiveTab(next)
+      setNavReportId(null)
+      setNavSection(section)
+      setSidebarSection(section)
+      writeHashRoute(next, null, section)
+    },
+    [user, orgConfig]
+  )
+
+  const handleModuleSectionSync = useCallback((section: string) => {
+    setSidebarSection(section)
+  }, [])
+
+  const clearNavHints = useCallback(() => {
     setNavReportId(null)
     setNavSection(null)
-  }
+  }, [])
 
   return (
     <div className="flex h-screen w-full bg-canvas text-ink overflow-hidden">
       <Sidebar
         activeTab={activeTab}
+        activeSection={sidebarSection}
         onTabChange={handleTabChange}
+        onSectionChange={handleSectionChange}
         onOpenCommandPalette={() => setIsPaletteOpen(true)}
         mobileOpen={isMobileNavOpen}
         onMobileClose={() => setIsMobileNavOpen(false)}
@@ -381,21 +434,34 @@ export function AppLayout({ children }: AppLayoutProps) {
           </button>
         </div>
 
-        <section className="flex-1 px-4 sm:px-6 lg:px-10 py-8 w-full">
+        <section className="flex-1 px-4 sm:px-6 lg:px-8 pt-6 pb-10 w-full">
           {children ? (
             children
           ) : activeTab === 'dashboard' ? (
             <DashboardPage />
           ) : activeTab === 'master-data' ? (
-            <MasterDataPage />
+            <MasterDataPage
+              initialSection={navSection}
+              onInitialSectionConsumed={clearNavHints}
+              onActiveSectionChange={handleModuleSectionSync}
+            />
           ) : activeTab === 'procurement' ? (
-            <ProcurementPage />
+            <ProcurementPage
+              initialSection={navSection}
+              onInitialSectionConsumed={clearNavHints}
+              onActiveSectionChange={handleModuleSectionSync}
+            />
           ) : activeTab === 'inventory' ? (
-            <InventoryPage />
+            <InventoryPage
+              initialSection={navSection}
+              onInitialSectionConsumed={clearNavHints}
+              onActiveSectionChange={handleModuleSectionSync}
+            />
           ) : activeTab === 'manufacturing' ? (
             <ManufacturingPage
               initialSection={navSection}
               onInitialSectionConsumed={clearNavHints}
+              onActiveSectionChange={handleModuleSectionSync}
             />
           ) : activeTab === 'crm' ? (
             <LeadsPage
@@ -410,9 +476,14 @@ export function AppLayout({ children }: AppLayoutProps) {
             <FinancePage
               initialSection={navSection}
               onInitialSectionConsumed={clearNavHints}
+              onActiveSectionChange={handleModuleSectionSync}
             />
           ) : activeTab === 'quality' ? (
-            <QualityPage />
+            <QualityPage
+              initialSection={navSection}
+              onInitialSectionConsumed={clearNavHints}
+              onActiveSectionChange={handleModuleSectionSync}
+            />
           ) : activeTab === 'maintenance' ? (
             <MaintenancePage
               initialSection={navSection}

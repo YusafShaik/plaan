@@ -5,7 +5,8 @@ import { Input, Textarea } from '../../components/ui/Input'
 import { Select } from '../../components/ui/Select'
 import { DateField } from '../../components/ui/DateField'
 import { Alert } from '../../components/ui/Alert'
-import { cn } from '../../lib/cn'
+import { Checkbox } from '../../components/ui/Checkbox'
+import { CreateEquipmentModal } from './CreateEquipmentModal'
 import { maintenanceService } from '../../services/maintenanceService'
 import type {
   CreateMaintenancePlanPayload,
@@ -21,6 +22,14 @@ export interface CreateMaintenancePlanModalProps {
   onSuccess: () => void
   planToEdit?: MaintenancePlan | null
   defaultEquipmentId?: number | null
+}
+
+function addDaysToToday(daysStr: string): string {
+  const days = Number(daysStr)
+  if (!Number.isInteger(days) || days <= 0) return ''
+  const d = new Date()
+  d.setDate(d.getDate() + days)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
 export function CreateMaintenancePlanModal({
@@ -43,6 +52,7 @@ export function CreateMaintenancePlanModal({
   const [equipmentOptions, setEquipmentOptions] = useState<Equipment[]>([])
   const [isLoading, setIsLoading] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [isCreateEquipmentOpen, setIsCreateEquipmentOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -90,7 +100,7 @@ export function CreateMaintenancePlanModal({
 
       setPlanName('')
       setFrequencyDays('30')
-      setFirstDueDate('')
+      setFirstDueDate(addDaysToToday('30'))
       setInstructions('')
       setNotes('')
       setStatus('ACTIVE')
@@ -116,6 +126,20 @@ export function CreateMaintenancePlanModal({
       window.clearTimeout(timer)
     }
   }, [isOpen, planToEdit, defaultEquipmentId])
+
+  const handleFrequencyChange = (val: string) => {
+    setFrequencyDays(val)
+    if (!isEditing) {
+      const nextDate = addDaysToToday(val)
+      if (nextDate) setFirstDueDate(nextDate)
+    }
+  }
+
+  const handleEquipmentCreated = (created?: Equipment) => {
+    if (!created) return
+    setEquipmentOptions((prev) => [...prev.filter((e) => e.id !== created.id), created])
+    setEquipmentId(created.id)
+  }
 
   const handleSubmit = async (e?: FormEvent) => {
     e?.preventDefault()
@@ -203,17 +227,29 @@ export function CreateMaintenancePlanModal({
           />
         </div>
 
-        <Select
-          label="Equipment *"
-          value={equipmentId === '' ? '' : equipmentId}
-          onChange={(v) => setEquipmentId(v ? Number(v) : '')}
-          disabled={isLoading || isSubmitting}
-          placeholder="Select equipment..."
-          options={equipmentOptions.map((e) => ({
-            value: e.id,
-            label: `${e.equipmentCode} — ${e.equipmentName}`,
-          }))}
-        />
+        <div className="flex items-end gap-2">
+          <div className="flex-1">
+            <Select
+              label="Equipment *"
+              value={equipmentId === '' ? '' : equipmentId}
+              onChange={(v) => setEquipmentId(v ? Number(v) : '')}
+              disabled={isLoading || isSubmitting}
+              placeholder="Select equipment..."
+              options={equipmentOptions.map((e) => ({
+                value: e.id,
+                label: `${e.equipmentCode} — ${e.equipmentName}`,
+              }))}
+            />
+          </div>
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => setIsCreateEquipmentOpen(true)}
+            disabled={isLoading || isSubmitting}
+          >
+            + Create equipment
+          </Button>
+        </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Input
@@ -222,7 +258,7 @@ export function CreateMaintenancePlanModal({
             min={1}
             step={1}
             value={frequencyDays}
-            onChange={(e) => setFrequencyDays(e.target.value)}
+            onChange={(e) => handleFrequencyChange(e.target.value)}
             disabled={isLoading || isSubmitting}
           />
           <DateField
@@ -249,33 +285,12 @@ export function CreateMaintenancePlanModal({
           disabled={isLoading || isSubmitting}
         />
 
-        <div>
-          <p className="text-xs font-medium text-ink-subtle mb-2">Status</p>
-          <div className="flex items-center gap-2">
-            {([
-              { value: 'ACTIVE', label: 'Active' },
-              { value: 'INACTIVE', label: 'Inactive' },
-            ] as const).map((opt) => {
-              const selected = status === opt.value
-              return (
-                <button
-                  key={opt.value}
-                  type="button"
-                  disabled={isLoading || isSubmitting}
-                  onClick={() => setStatus(opt.value)}
-                  className={cn(
-                    'px-3.5 py-1.5 text-xs font-semibold rounded-md border transition-colors cursor-pointer disabled:opacity-60',
-                    selected
-                      ? 'bg-surface-3 text-ink border-hairline-strong'
-                      : 'bg-surface-1 text-ink-subtle border-hairline hover:text-ink hover:bg-surface-2'
-                  )}
-                >
-                  {opt.label}
-                </button>
-              )
-            })}
-          </div>
-        </div>
+        <Checkbox
+          label="Active"
+          checked={status === 'ACTIVE'}
+          onChange={(e) => setStatus(e.target.checked ? 'ACTIVE' : 'INACTIVE')}
+          disabled={isLoading || isSubmitting}
+        />
 
         <ModalFooter>
           <Button type="button" variant="secondary" onClick={onClose} disabled={isSubmitting}>
@@ -286,6 +301,12 @@ export function CreateMaintenancePlanModal({
           </Button>
         </ModalFooter>
       </form>
+
+      <CreateEquipmentModal
+        isOpen={isCreateEquipmentOpen}
+        onClose={() => setIsCreateEquipmentOpen(false)}
+        onSuccess={handleEquipmentCreated}
+      />
     </Modal>
   )
 }

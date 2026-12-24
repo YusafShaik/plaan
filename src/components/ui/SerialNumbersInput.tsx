@@ -6,16 +6,44 @@ import { toast } from '../../lib/feedback'
 import { traceabilityService } from '../../services/traceabilityService'
 import { masterDataService } from '../../services/masterDataService'
 import type { StockSerial } from '../../types/traceability'
+import type { ItemTrackingMode } from '../../types/masterData'
+
+export interface ItemLotPolicy {
+  showLot: boolean
+  requireLot: boolean
+  showExpiry: boolean
+  requireExpiry: boolean
+}
+
+export function resolveItemLotPolicy(
+  itemMode?: ItemTrackingMode,
+  _orgLotTracking?: 'NONE' | 'OPTIONAL' | 'REQUIRED'
+): ItemLotPolicy {
+  switch (itemMode) {
+    case 'LOT':
+      return { showLot: true, requireLot: true, showExpiry: false, requireExpiry: false }
+    case 'EXPIRY':
+      return { showLot: false, requireLot: false, showExpiry: true, requireExpiry: true }
+    case 'LOT_EXPIRY':
+      return { showLot: true, requireLot: true, showExpiry: true, requireExpiry: true }
+    case 'OPTIONAL':
+      return { showLot: true, requireLot: false, showExpiry: true, requireExpiry: false }
+    case 'NONE':
+    case 'SERIAL':
+    default:
+      return { showLot: false, requireLot: false, showExpiry: false, requireExpiry: false }
+  }
+}
 
 export function useItemTrackingModes(isOpen: boolean) {
-  const [modes, setModes] = useState<Record<number, 'NONE' | 'LOT' | 'SERIAL'>>({})
+  const [modes, setModes] = useState<Record<number, ItemTrackingMode>>({})
 
   useEffect(() => {
     if (!isOpen) return
     masterDataService
       .getItems({ size: 500 })
       .then((page) => {
-        const next: Record<number, 'NONE' | 'LOT' | 'SERIAL'> = {}
+        const next: Record<number, ItemTrackingMode> = {}
         page.content.forEach((item) => {
           if (item.trackingMode) next[item.id] = item.trackingMode
         })

@@ -4,7 +4,7 @@ import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { SearchInput } from '../../components/ui/Input'
 import { FilterToolbar } from '../../components/ui/FilterToolbar'
-import { Panel, PanelLoading, PanelError } from '../../components/ui/Panel'
+import { PanelLoading, PanelError } from '../../components/ui/Panel'
 import { Select } from '../../components/ui/Select'
 import { SummaryStrip } from '../../components/ui/SummaryStrip'
 import { Table, THead, TBody, TR, TH, TD, TableEmptyState } from '../../components/ui/Table'
@@ -173,8 +173,7 @@ export function InventoryValuationPage() {
       ) : error ? (
         <PanelError message={error} onRetry={() => void loadReport()} />
       ) : (
-        <Panel>
-          <Table variant="list" bare>
+        <Table variant="list" bare>
             <THead>
               <tr>
                 <TH>Item</TH>
@@ -225,7 +224,6 @@ export function InventoryValuationPage() {
               )}
             </TBody>
           </Table>
-        </Panel>
       )}
     </div>
   )

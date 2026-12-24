@@ -15,6 +15,7 @@ import lombok.Setter;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
@@ -87,9 +88,50 @@ public class OrganizationConfig extends BaseEntity {
 
         private Double defaultGstPercent;
 
+        @Builder.Default
+        private Map<String, PdfTemplateConfig> pdfTemplates = new HashMap<>();
+
         public static WorkspaceSettings defaults() {
             return WorkspaceSettings.builder().build();
         }
+    }
+
+    @Getter
+    @Setter
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class PdfTemplateConfig {
+        @Builder.Default
+        private String stylePreset = "MERCURY";
+
+        @Builder.Default
+        private String accentColor = "#5266eb";
+
+        @Builder.Default
+        private String pageSize = "A4";
+
+        @Builder.Default
+        private String density = "COMFORTABLE";
+
+        private String customTitle;
+
+        private String footerNote;
+
+        @Builder.Default
+        private boolean showStatus = true;
+
+        @Builder.Default
+        private boolean showOrgMeta = true;
+
+        @Builder.Default
+        private boolean showHeroCallout = true;
+
+        @Builder.Default
+        private boolean showNotes = true;
+
+        @Builder.Default
+        private boolean showSignatures = true;
     }
 
     @Getter

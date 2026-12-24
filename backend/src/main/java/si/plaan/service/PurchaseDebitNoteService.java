@@ -79,22 +79,31 @@ public class PurchaseDebitNoteService {
                     .orElse(null);
         }
 
-        Supplier supplier = req.supplierId() != null
-                ? supplierRepository.findByIdAndOrganizationId(req.supplierId(), orgId)
-                        .orElseThrow(() -> new ResourceNotFoundException("Supplier not found"))
-                : (invoice != null ? invoice.getSupplier() : (iqc != null ? iqc.getSupplier() : null));
+        Supplier supplier = iqc != null
+                ? iqc.getSupplier()
+                : (req.supplierId() != null
+                        ? supplierRepository.findByIdAndOrganizationId(req.supplierId(), orgId)
+                                .orElseThrow(() -> new ResourceNotFoundException("Supplier not found"))
+                        : (invoice != null ? invoice.getSupplier() : null));
         if (supplier == null) {
             throw new IllegalArgumentException("Supplier is required for Return-to-Vendor Debit Note.");
         }
+        if (iqc != null && req.supplierId() != null && !iqc.getSupplier().getId().equals(req.supplierId())) {
+            throw new IllegalArgumentException("Supplier must match the selected Incoming Inspection (" + iqc.getSupplier().getName() + ").");
+        }
 
-        Warehouse warehouse = req.warehouseId() != null
-                ? warehouseRepository.findByIdAndOrganizationId(req.warehouseId(), orgId)
-                        .orElseThrow(() -> new ResourceNotFoundException("Warehouse not found"))
-                : (iqc != null ? iqc.getWarehouse()
+        Warehouse warehouse = iqc != null
+                ? iqc.getWarehouse()
+                : (req.warehouseId() != null
+                        ? warehouseRepository.findByIdAndOrganizationId(req.warehouseId(), orgId)
+                                .orElseThrow(() -> new ResourceNotFoundException("Warehouse not found"))
                         : (invoice != null && invoice.getGoodsReceipt() != null && invoice.getGoodsReceipt().getPurchaseOrder() != null
                                 ? invoice.getGoodsReceipt().getPurchaseOrder().getReceivingWarehouse() : null));
         if (warehouse == null) {
             throw new IllegalArgumentException("Warehouse is required to deduct RTV returned stock.");
+        }
+        if (iqc != null && req.warehouseId() != null && !iqc.getWarehouse().getId().equals(req.warehouseId())) {
+            throw new IllegalArgumentException("Return warehouse must match the selected Incoming Inspection (" + iqc.getWarehouse().getName() + ").");
         }
 
         LocalDate noteDate = req.debitNoteDate() != null ? req.debitNoteDate() : LocalDate.now();
@@ -132,10 +141,18 @@ public class PurchaseDebitNoteService {
             // Lock item-warehouse pair before inspecting stock or deducting
             stockLockService.lockItemWarehouse(org, item, warehouse);
 
-            if (iqc != null && iqc.getItem().getId().equals(item.getId())) {
+            if (iqc != null) {
+                if (!iqc.getItem().getId().equals(item.getId())) {
+                    throw new IllegalArgumentException(
+                            "Returned item must match the selected Incoming Inspection (" + iqc.getItem().getName() + ").");
+                }
                 BigDecimal rej = iqc.getRejectedQuantity() != null ? iqc.getRejectedQuantity() : BigDecimal.ZERO;
                 BigDecimal prevRtv = iqc.getRtvReturnedQuantity() != null ? iqc.getRtvReturnedQuantity() : BigDecimal.ZERO;
                 BigDecimal remainingRejected = rej.subtract(prevRtv).max(BigDecimal.ZERO);
+                if (remainingRejected.compareTo(BigDecimal.ZERO) <= 0) {
+                    throw new IllegalArgumentException(
+                            "All rejected units for " + iqc.getInspectionNumber() + " have already been returned to vendor.");
+                }
                 if (qty.compareTo(remainingRejected) > 0) {
                     throw new IllegalArgumentException(
                             "RTV quantity " + qty + " exceeds remaining rejected IQC quantity (" + remainingRejected + ").");
@@ -161,13 +178,15 @@ public class PurchaseDebitNoteService {
                         .findFirst().orElse(null);
             }
 
-            BigDecimal unitPrice = lineReq.unitPrice() != null
+            BigDecimal unitPrice = (lineReq.unitPrice() != null && lineReq.unitPrice().compareTo(BigDecimal.ZERO) > 0)
                     ? lineReq.unitPrice().setScale(2, RoundingMode.HALF_UP)
                     : (invLine != null && invLine.getUnitPrice() != null
                             ? invLine.getUnitPrice()
                             : (iqc != null && iqc.getGoodsReceiptItem() != null && iqc.getGoodsReceiptItem().getPurchaseOrderItem() != null
                                     ? iqc.getGoodsReceiptItem().getPurchaseOrderItem().getUnitPrice()
-                                    : inventoryValuationService.getCurrentWeightedUnitCost(orgId, item.getId(), warehouse.getId())));
+                                    : (lineReq.unitPrice() != null
+                                            ? lineReq.unitPrice().setScale(2, RoundingMode.HALF_UP)
+                                            : inventoryValuationService.getCurrentWeightedUnitCost(orgId, item.getId(), warehouse.getId()))));
 
             BigDecimal reqGst = lineReq.gstPercent() != null
                     ? lineReq.gstPercent()

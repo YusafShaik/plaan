@@ -103,14 +103,14 @@ public class CustomerServiceTests {
         CreateCustomerRequest req1 = new CreateCustomerRequest(
                 "CUS-001",
                 "ABC Furniture",
-                null, null, null, null, null, null, true
+                null, "+91 9000000001", null, null, null, null, true
         );
         customerService.createCustomer(orgA.getId(), req1);
 
         CreateCustomerRequest req2 = new CreateCustomerRequest(
                 "cus-001", // case-insensitive duplicate
                 "Duplicate Code Co",
-                null, null, null, null, null, null, true
+                null, "+91 9000000002", null, null, null, null, true
         );
 
         IllegalArgumentException ex = Assertions.assertThrows(
@@ -124,12 +124,12 @@ public class CustomerServiceTests {
     void testTenantDataIsolation() {
         // Org A creates CUS-100
         CustomerResponse resA = customerService.createCustomer(orgA.getId(), new CreateCustomerRequest(
-                "CUS-100", "Tenant A Customer", null, null, null, null, null, null, true
+                "CUS-100", "Tenant A Customer", null, "+91 9000000003", null, null, null, null, true
         ));
 
         // Org B can create identical CUS-100 without constraint violation
         CustomerResponse resB = customerService.createCustomer(orgB.getId(), new CreateCustomerRequest(
-                "CUS-100", "Tenant B Customer", null, null, null, null, null, null, true
+                "CUS-100", "Tenant B Customer", null, "+91 9000000004", null, null, null, null, true
         ));
 
         Assertions.assertNotNull(resA.id());
@@ -157,7 +157,7 @@ public class CustomerServiceTests {
                 null,
                 "Bad Email Corp",
                 null,
-                null,
+                "+91 9000000005",
                 "not-an-email",
                 null,
                 null,
@@ -175,7 +175,7 @@ public class CustomerServiceTests {
     @Test
     void testUpdateCustomerAndToggleStatus() {
         CustomerResponse created = customerService.createCustomer(orgA.getId(), new CreateCustomerRequest(
-                null, "Initial Name", "Old Contact", null, null, null, null, null, true
+                null, "Initial Name", "Old Contact", "+91 9000000006", null, null, null, null, true
         ));
 
         UpdateCustomerRequest updateReq = new UpdateCustomerRequest(
@@ -206,13 +206,13 @@ public class CustomerServiceTests {
     @Test
     void testSearchAndSummary() {
         customerService.createCustomer(orgA.getId(), new CreateCustomerRequest(
-                "CUS-001", "ABC Furniture", "Ravi Kumar", null, null, null, null, null, true
+                "CUS-001", "ABC Furniture", "Ravi Kumar", "+91 9000000007", null, null, null, null, true
         ));
         customerService.createCustomer(orgA.getId(), new CreateCustomerRequest(
-                "CUS-002", "Modern Interiors", "Suresh Rao", null, null, null, null, null, true
+                "CUS-002", "Modern Interiors", "Suresh Rao", "+91 9000000008", null, null, null, null, true
         ));
         customerService.createCustomer(orgA.getId(), new CreateCustomerRequest(
-                "CUS-003", "City Furnishings", "Anil Reddy", null, null, null, null, null, false
+                "CUS-003", "City Furnishings", "Anil Reddy", "+91 9000000009", null, null, null, null, false
         ));
 
         CustomerSummaryResponse summary = customerService.getSummary(orgA.getId());
@@ -247,12 +247,31 @@ public class CustomerServiceTests {
     @Test
     void testDeleteCustomer() {
         CustomerResponse created = customerService.createCustomer(orgA.getId(), new CreateCustomerRequest(
-                null, "To Be Deleted", null, null, null, null, null, null, true
+                null, "To Be Deleted", null, "+91 9000000010", null, null, null, null, true
         ));
 
         customerService.deleteCustomer(orgA.getId(), created.id());
 
         Assertions.assertThrows(Exception.class, () ->
                 customerService.getCustomerById(orgA.getId(), created.id()));
+    }
+
+    @Test
+    void testRequireCustomerNameAndMobileNumber() {
+        IllegalArgumentException missingName = Assertions.assertThrows(
+                IllegalArgumentException.class,
+                () -> customerService.createCustomer(orgA.getId(), new CreateCustomerRequest(
+                        null, "   ", null, "+91 9000000011", null, null, null, null, true
+                ))
+        );
+        Assertions.assertTrue(missingName.getMessage().contains("Customer name is required"));
+
+        IllegalArgumentException missingPhone = Assertions.assertThrows(
+                IllegalArgumentException.class,
+                () -> customerService.createCustomer(orgA.getId(), new CreateCustomerRequest(
+                        null, "No Phone Co", null, "   ", null, null, null, null, true
+                ))
+        );
+        Assertions.assertTrue(missingPhone.getMessage().contains("Mobile number is required"));
     }
 }

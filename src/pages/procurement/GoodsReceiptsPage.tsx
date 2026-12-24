@@ -1,13 +1,10 @@
-import { useEffect, useState, useCallback, useRef } from 'react'
+import { useEffect, useState, useCallback } from 'react'
 import {
   PackageCheck,
   Download,
   RotateCcw,
   Plus,
   Send,
-  Ban,
-  Eye,
-  MoreHorizontal,
   History,
 } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
@@ -17,7 +14,7 @@ import { Badge, type BadgeVariant } from '../../components/ui/Badge'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { FilterToolbar } from '../../components/ui/FilterToolbar'
 import { UnderlineTabs } from '../../components/ui/Tabs'
-import { ActionMenu, PanelError, PanelLoading } from '../../components/ui/Panel'
+import { PanelError, PanelLoading } from '../../components/ui/Panel'
 import {
   Table,
   THead,
@@ -25,16 +22,21 @@ import {
   TR,
   TH,
   TD,
+  RowActions,
+  RowActionButton,
   TableEmptyState,
   TablePagination,
 } from '../../components/ui/Table'
 import { CreateGoodsReceiptModal } from './CreateGoodsReceiptModal'
 import { GoodsReceiptDetailsModal } from './GoodsReceiptDetailsModal'
+import { formatApprovalTarget } from './PurchaseOrderDetailsModal'
 import { procurementService } from '../../services/procurementService'
+import { orgConfigService } from '../../services/orgConfigService'
 import { confirmAction, toast } from '../../lib/feedback'
 import { downloadCsv, fetchAllForExport } from '../../lib/export'
 import { formatQuantity, formatShortDate } from '../../lib/format'
 import type { PageResponse } from '../../types/masterData'
+import type { ApprovalRequest } from '../../types/config'
 import type {
   GoodsReceipt,
   GoodsReceiptSummary,
@@ -74,11 +76,11 @@ export function GoodsReceiptsPage({
 
   const [selectedReceipt, setSelectedReceipt] = useState<GoodsReceipt | null>(null)
   const [downloadingGrnId, setDownloadingGrnId] = useState<number | null>(null)
-  const [openMenuGrnId, setOpenMenuGrnId] = useState<number | null>(null)
 
   const [subTab, setSubTab] = useState<'receipts' | 'movements'>('receipts')
 
   const [receipts, setReceipts] = useState<GoodsReceipt[]>([])
+  const [pendingApprovals, setPendingApprovals] = useState<Record<number, ApprovalRequest>>({})
   const [summary, setSummary] = useState<GoodsReceiptSummary | null>(null)
   const [pageData, setPageData] = useState<PageResponse<GoodsReceipt> | null>(null)
   const [currentPage, setCurrentPage] = useState(0)
@@ -92,21 +94,6 @@ export function GoodsReceiptsPage({
   const [movements, setMovements] = useState<StockMovement[]>([])
   const [isLoadingMovements, setIsLoadingMovements] = useState(false)
   const [movementSearch, setMovementSearch] = useState('')
-
-  const menuContainerRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (
-        menuContainerRef.current &&
-        !menuContainerRef.current.contains(event.target as Node)
-      ) {
-        setOpenMenuGrnId(null)
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside)
-    return () => document.removeEventListener('mousedown', handleClickOutside)
-  }, [])
 
   const loadSummary = useCallback(() => {
     procurementService
@@ -123,17 +110,26 @@ export function GoodsReceiptsPage({
       const status: GoodsReceiptStatus | undefined =
         selectedStatusFilter === 'all' ? undefined : (selectedStatusFilter as GoodsReceiptStatus)
 
-      procurementService
-        .getGoodsReceipts({
+      Promise.all([
+        procurementService.getGoodsReceipts({
           search: search.trim() || undefined,
           status,
           page,
           size: pageSize,
-        })
-        .then((res) => {
+        }),
+        orgConfigService
+          .getApprovalRequests({ status: 'PENDING', entityType: 'GOODS_RECEIPT' })
+          .catch(() => []),
+      ])
+        .then(([res, approvalList]) => {
           setReceipts(res.content)
           setPageData(res)
           setCurrentPage(res.page)
+          const byGrn: Record<number, ApprovalRequest> = {}
+          for (const req of approvalList) {
+            if (!byGrn[req.entityId]) byGrn[req.entityId] = req
+          }
+          setPendingApprovals(byGrn)
           setIsLoading(false)
         })
         .catch((err: unknown) => {
@@ -352,7 +348,7 @@ export function GoodsReceiptsPage({
             </div>
           </div>
 
-          <div className="w-full" ref={menuContainerRef}>
+          <div className="w-full">
             {isLoading && receipts.length === 0 ? (
               <PanelLoading message="Loading goods receipts..." />
             ) : error ? (
@@ -400,18 +396,18 @@ export function GoodsReceiptsPage({
                     },
                   ]}
                 />
-                <Table variant="list" bare className="overflow-visible" tableClassName="table-fixed">
+                <Table variant="list" bare>
                   <THead>
                     <tr>
                       <TH className="w-[12%]">GRN number</TH>
                       <TH className="w-[11%]">PO number</TH>
-                      <TH className="w-[24%]">Supplier</TH>
+                      <TH className="w-[22%]">Supplier</TH>
                       <TH className="w-[15%]">Warehouse</TH>
                       <TH className="w-[12%]">Receipt date</TH>
                       <TH className="w-[10%]">Delivery note</TH>
                       <TH className="w-[6%] text-right">Items</TH>
-                      <TH className="w-[10%]">Status</TH>
-                      <TH className="w-[10%] text-right" aria-label="Actions" />
+                      <TH className="w-[12%] text-right">Status</TH>
+                      <TH className="w-[1%] text-right" aria-label="Actions" />
                     </tr>
                   </THead>
                   <TBody>
@@ -448,16 +444,33 @@ export function GoodsReceiptsPage({
                       </TR>
                     ) : (
                       receipts.map((grn) => {
-                        const badge = GRN_STATUS_BADGE[grn.status] ?? {
-                          variant: 'neutral',
-                          label: grn.status,
-                        }
+                        const isPendingApproval =
+                          grn.status === 'DRAFT' && grn.approvalState === 'PENDING_APPROVAL'
+                        const isRejected =
+                          grn.status === 'DRAFT' && grn.approvalState === 'REJECTED'
+                        const badge = isPendingApproval
+                          ? { variant: 'warning' as const, label: 'Pending approval' }
+                          : isRejected
+                            ? { variant: 'destructive' as const, label: 'Rejected' }
+                            : GRN_STATUS_BADGE[grn.status] ?? {
+                                variant: 'neutral' as const,
+                                label: grn.status,
+                              }
+                        const pendingReq = pendingApprovals[grn.id]
+                        const approverNames = pendingReq
+                          ? pendingReq.steps
+                              .filter(
+                                (s) =>
+                                  s.stepOrder === pendingReq.currentStepOrder &&
+                                  s.status === 'PENDING'
+                              )
+                              .map((s) => formatApprovalTarget(s))
+                          : []
 
                         return (
                           <TR
                             key={grn.id}
                             onClick={() => {
-                              setOpenMenuGrnId(null)
                               setSelectedReceipt(grn)
                             }}
                             clickable
@@ -496,86 +509,38 @@ export function GoodsReceiptsPage({
                               {grn.itemsCount}
                             </TD>
 
-                            <TD>
+                            <TD className="whitespace-nowrap text-right">
                               <Badge variant={badge.variant} size="sm">{badge.label}</Badge>
+                              {isPendingApproval && approverNames.length > 0 && (
+                                <p className="mt-0.5 text-[11px] text-ink-tertiary truncate max-w-[160px] ml-auto">
+                                  Awaiting {approverNames.join(' / ')}
+                                </p>
+                              )}
                             </TD>
 
-                            <TD className="px-3 text-right whitespace-nowrap">
-                              <div
-                                className="relative inline-flex items-center justify-end gap-1"
-                                onClick={(e) => e.stopPropagation()}
-                              >
-                                {grn.status === 'DRAFT' && (
-                                  <Button
-                                    type="button"
-                                    variant="secondary"
-                                    size="sm"
+                            <TD className="w-[1%] whitespace-nowrap text-right">
+                              <RowActions>
+                                {grn.status === 'DRAFT' && !isPendingApproval && (
+                                  <RowActionButton
+                                    label="Post receipt"
+                                    icon={<Send />}
+                                    tone="primary"
                                     onClick={() => handlePostReceipt(grn.id)}
-                                    title="Post goods receipt to inventory"
-                                  >
-                                    <Send className="h-3 w-3" />
-                                    Post
-                                  </Button>
+                                  />
                                 )}
-
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setOpenMenuGrnId((prev) =>
-                                      prev === grn.id ? null : grn.id
+                                <RowActionButton
+                                  label="Download PDF"
+                                  icon={
+                                    downloadingGrnId === grn.id ? (
+                                      <span className="h-3 w-3 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+                                    ) : (
+                                      <Download />
                                     )
                                   }
-                                  className="inline-flex h-7 w-7 items-center justify-center rounded-md text-ink-subtle hover:bg-surface-3 hover:text-ink cursor-pointer transition-colors"
-                                  aria-label="More receipt actions"
-                                  aria-expanded={openMenuGrnId === grn.id}
-                                >
-                                  {downloadingGrnId === grn.id ? (
-                                    <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-                                  ) : (
-                                    <MoreHorizontal className="h-4 w-4" />
-                                  )}
-                                </button>
-
-                                {openMenuGrnId === grn.id && (
-                                  <ActionMenu>
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setOpenMenuGrnId(null)
-                                        setSelectedReceipt(grn)
-                                      }}
-                                      className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-3 cursor-pointer"
-                                    >
-                                      <Eye className="h-3.5 w-3.5 text-ink-subtle" />
-                                      View details
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setOpenMenuGrnId(null)
-                                        handleDownloadPdf(grn.id, grn.grnNumber)
-                                      }}
-                                      className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-3 cursor-pointer"
-                                    >
-                                      <Download className="h-3.5 w-3.5 text-ink-subtle" />
-                                      Download PDF
-                                    </button>
-                                    {grn.status === 'DRAFT' && (
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          setOpenMenuGrnId(null)
-                                          handleCancelReceipt(grn.id)
-                                        }}
-                                        className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-destructive hover:bg-destructive-soft cursor-pointer"
-                                      >
-                                        <Ban className="h-3.5 w-3.5" />
-                                        Cancel draft
-                                      </button>
-                                    )}
-                                  </ActionMenu>
-                                )}
-                              </div>
+                                  disabled={downloadingGrnId === grn.id}
+                                  onClick={() => handleDownloadPdf(grn.id, grn.grnNumber)}
+                                />
+                              </RowActions>
                             </TD>
                           </TR>
                         )
@@ -694,6 +659,7 @@ export function GoodsReceiptsPage({
       <GoodsReceiptDetailsModal
         isOpen={!!selectedReceipt}
         receipt={selectedReceipt}
+        approvalRequest={selectedReceipt ? pendingApprovals[selectedReceipt.id] ?? null : null}
         onClose={() => setSelectedReceipt(null)}
         onPost={handlePostReceipt}
         onCancel={handleCancelReceipt}

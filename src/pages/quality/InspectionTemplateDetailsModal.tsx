@@ -87,65 +87,9 @@ export function InspectionTemplateDetailsModal({
             </p>
           </div>
 
-          {(template.status === 'DRAFT' || template.status === 'ACTIVE') && (
-            <div className="flex flex-wrap items-center gap-2 pt-1">
-              {template.status === 'DRAFT' && (
-                <>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    disabled={isProcessing}
-                    className="text-destructive hover:bg-destructive-soft"
-                    onClick={async () => {
-                      const ok = await confirmAction({
-                        title: 'Delete draft template?',
-                        description: `Draft template ${template.templateCode} will be permanently deleted.`,
-                        confirmLabel: 'Delete draft',
-                        variant: 'destructive',
-                      })
-                      if (!ok) return
-                      void run(
-                        () => qualityService.deleteDraftTemplate(template.id),
-                        `Draft template ${template.templateCode} deleted`
-                      )
-                    }}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    Delete
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    disabled={isProcessing}
-                    onClick={() => {
-                      onEdit?.(template)
-                      onClose()
-                    }}
-                  >
-                    <Edit className="h-3.5 w-3.5" />
-                    Edit
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="primary"
-                    size="sm"
-                    disabled={isProcessing}
-                    onClick={() =>
-                      void run(
-                        () => qualityService.activateTemplate(template.id),
-                        `Template ${template.templateCode} activated`
-                      )
-                    }
-                  >
-                    <CheckCircle2 className="h-3.5 w-3.5" />
-                    Activate
-                  </Button>
-                </>
-              )}
-
-              {template.status === 'ACTIVE' && (
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            {template.status === 'DRAFT' && (
+              <>
                 <Button
                   type="button"
                   variant="secondary"
@@ -154,24 +98,81 @@ export function InspectionTemplateDetailsModal({
                   className="text-destructive hover:bg-destructive-soft"
                   onClick={async () => {
                     const ok = await confirmAction({
-                      title: 'Deactivate template?',
-                      description: `${template.templateCode} will no longer be used for new inspections.`,
-                      confirmLabel: 'Deactivate',
+                      title: 'Delete draft template?',
+                      description: `Draft template ${template.templateCode} will be permanently deleted.`,
+                      confirmLabel: 'Delete draft',
                       variant: 'destructive',
                     })
                     if (!ok) return
                     void run(
-                      () => qualityService.deactivateTemplate(template.id),
-                      `Template ${template.templateCode} deactivated`
+                      () => qualityService.deleteDraftTemplate(template.id),
+                      `Draft template ${template.templateCode} deleted`
                     )
                   }}
                 >
-                  <Power className="h-3.5 w-3.5" />
-                  Deactivate
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Delete
                 </Button>
-              )}
-            </div>
-          )}
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={isProcessing}
+                  onClick={() => {
+                    onEdit?.(template)
+                    onClose()
+                  }}
+                >
+                  <Edit className="h-3.5 w-3.5" />
+                  Edit
+                </Button>
+              </>
+            )}
+
+            {(template.status === 'DRAFT' || template.status === 'INACTIVE') && (
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                disabled={isProcessing}
+                onClick={() =>
+                  void run(
+                    () => qualityService.activateTemplate(template.id),
+                    `Template ${template.templateCode} activated`
+                  )
+                }
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                Activate
+              </Button>
+            )}
+
+            {template.status === 'ACTIVE' && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={isProcessing}
+                className="text-destructive hover:bg-destructive-soft"
+                onClick={async () => {
+                  const ok = await confirmAction({
+                    title: 'Deactivate template?',
+                    description: `${template.templateCode} will no longer be used for new inspections.`,
+                    confirmLabel: 'Deactivate',
+                    variant: 'destructive',
+                  })
+                  if (!ok) return
+                  void run(
+                    () => qualityService.deactivateTemplate(template.id),
+                    `Template ${template.templateCode} deactivated`
+                  )
+                }}
+              >
+                <Power className="h-3.5 w-3.5" />
+                Deactivate
+              </Button>
+            )}
+          </div>
         </div>
 
         {error && <Alert variant="destructive">{error}</Alert>}

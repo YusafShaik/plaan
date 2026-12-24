@@ -93,7 +93,7 @@ export function MaintenancePage({
   })
 
   return (
-    <ContentCanvas className="space-y-5 pt-1">
+    <ContentCanvas className="space-y-5">
       <header className="space-y-4">
         <PageHeader
           title="Maintenance"

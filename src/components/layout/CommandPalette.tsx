@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react'
+import { createPortal } from 'react-dom'
 import {
   AlertTriangle,
-  ArrowRight,
   BarChart3,
+  ChevronRight,
   CircleDollarSign,
   ClipboardCheck,
   Database,
@@ -21,7 +22,6 @@ import {
   Wallet,
   Wrench,
 } from 'lucide-react'
-import { Modal } from '../ui/Modal'
 import { navigatePlaan } from '../../lib/navigate'
 import { REPORTS } from '../../pages/reports/reportCatalog'
 import { procurementService } from '../../services/procurementService'
@@ -38,9 +38,12 @@ import {
 } from '../../lib/moduleAccess'
 import { cn } from '../../lib/cn'
 
+type CommandGroup = 'Actions' | 'Quick queues' | 'Live records' | 'Modules' | 'Reports'
+type CategoryFilter = 'all' | CommandGroup
+
 interface CommandItem {
   id: string
-  group: 'Actions' | 'Quick Queues' | 'Live Records' | 'Modules' | 'Reports'
+  group: CommandGroup
   label: string
   hint?: string
   keywords?: string[]
@@ -49,6 +52,15 @@ interface CommandItem {
   icon: ComponentType<{ className?: string }>
   action: () => void
 }
+
+const CATEGORY_PILLS: Array<{ id: CategoryFilter; label: string }> = [
+  { id: 'all', label: 'All' },
+  { id: 'Actions', label: 'Actions' },
+  { id: 'Quick queues', label: 'Queues' },
+  { id: 'Live records', label: 'Records' },
+  { id: 'Modules', label: 'Pages' },
+  { id: 'Reports', label: 'Reports' },
+]
 
 const ACTION_COMMANDS: CommandItem[] = [
   { id: 'act-po', group: 'Actions', label: 'Create purchase order', hint: 'Procurement', keywords: ['po', 'buy', 'vendor'], shortcut: 'C', module: 'PROCUREMENT', icon: Plus, action: () => navigatePlaan({ tab: 'procurement', section: 'orders', action: 'create' }) },
@@ -62,12 +74,12 @@ const ACTION_COMMANDS: CommandItem[] = [
 ]
 
 const QUEUE_COMMANDS: CommandItem[] = [
-  { id: 'q-approvals', group: 'Quick Queues', label: 'Pending approvals', hint: 'Signoffs waiting for your action', keywords: ['approve', 'inbox', 'signoff'], icon: ClipboardCheck, action: () => navigatePlaan({ tab: 'approvals' }) },
-  { id: 'q-credit', group: 'Quick Queues', label: 'Customer credit & interest', hint: 'Credit limits & overdue interest', keywords: ['credit', 'lending', 'interest', 'limit'], module: 'FINANCE', icon: Wallet, action: () => navigatePlaan({ tab: 'finance', section: 'customer-credit' }) },
-  { id: 'q-followups', group: 'Quick Queues', label: 'My follow-ups due', hint: 'Leads due today or overdue', keywords: ['crm', 'lead', 'followup', 'overdue'], module: 'CRM', icon: Target, action: () => navigatePlaan({ tab: 'crm', section: 'my-followups', filter: { followUpScope: 'DUE_OR_OVERDUE' } }) },
-  { id: 'q-shortages', group: 'Quick Queues', label: 'Material shortages', hint: 'Production orders blocked on materials', keywords: ['mrp', 'shortage', 'mo', 'blocked'], module: 'MANUFACTURING', icon: AlertTriangle, action: () => navigatePlaan({ tab: 'manufacturing', section: 'production-orders', filter: { readiness: 'SHORTAGE' } }) },
-  { id: 'q-qc', group: 'Quick Queues', label: 'Pending QC stock', hint: 'Stock waiting on inspection clearance', keywords: ['qc', 'inspection', 'quarantine'], module: 'INVENTORY', icon: ShieldCheck, action: () => navigatePlaan({ tab: 'inventory', section: 'overview', filter: { qc: 'PENDING' } }) },
-  { id: 'q-breakdowns', group: 'Quick Queues', label: 'Open work orders', hint: 'Active breakdowns & maintenance queue', keywords: ['wo', 'breakdown', 'machine'], module: 'MAINTENANCE', icon: Wrench, action: () => navigatePlaan({ tab: 'maintenance', section: 'work-orders' }) },
+  { id: 'q-approvals', group: 'Quick queues', label: 'Pending approvals', hint: 'Signoffs waiting for your action', keywords: ['approve', 'inbox', 'signoff'], icon: ClipboardCheck, action: () => navigatePlaan({ tab: 'approvals' }) },
+  { id: 'q-credit', group: 'Quick queues', label: 'Customer credit & interest', hint: 'Credit limits & overdue interest', keywords: ['credit', 'lending', 'interest', 'limit'], module: 'FINANCE', icon: Wallet, action: () => navigatePlaan({ tab: 'finance', section: 'customer-credit' }) },
+  { id: 'q-followups', group: 'Quick queues', label: 'My follow-ups due', hint: 'Leads due today or overdue', keywords: ['crm', 'lead', 'followup', 'overdue'], module: 'CRM', icon: Target, action: () => navigatePlaan({ tab: 'crm', section: 'my-followups', filter: { followUpScope: 'DUE_OR_OVERDUE' } }) },
+  { id: 'q-shortages', group: 'Quick queues', label: 'Material shortages', hint: 'Production orders blocked on materials', keywords: ['mrp', 'shortage', 'mo', 'blocked'], module: 'MANUFACTURING', icon: AlertTriangle, action: () => navigatePlaan({ tab: 'manufacturing', section: 'production-orders', filter: { readiness: 'SHORTAGE' } }) },
+  { id: 'q-qc', group: 'Quick queues', label: 'Pending QC stock', hint: 'Stock waiting on inspection clearance', keywords: ['qc', 'inspection', 'quarantine'], module: 'INVENTORY', icon: ShieldCheck, action: () => navigatePlaan({ tab: 'inventory', section: 'overview', filter: { qc: 'PENDING' } }) },
+  { id: 'q-breakdowns', group: 'Quick queues', label: 'Open work orders', hint: 'Active breakdowns & maintenance queue', keywords: ['wo', 'breakdown', 'machine'], module: 'MAINTENANCE', icon: Wrench, action: () => navigatePlaan({ tab: 'maintenance', section: 'work-orders' }) },
 ]
 
 const MODULE_COMMANDS: CommandItem[] = [
@@ -101,6 +113,7 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
   const canCustomize = canAccessFlowStudio(user, orgConfig)
 
   const [query, setQuery] = useState('')
+  const [category, setCategory] = useState<CategoryFilter>('all')
   const [activeIdx, setActiveIdx] = useState(0)
   const [recordItems, setRecordItems] = useState<CommandItem[]>([])
   const inputRef = useRef<HTMLInputElement>(null)
@@ -148,7 +161,7 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
         pos.value.content.forEach((po) =>
           next.push({
             id: `rec-po-${po.id}`,
-            group: 'Live Records',
+            group: 'Live records',
             label: `${po.poNumber} · ${po.supplierName}`,
             hint: `Purchase Order · ${po.status}`,
             icon: ShoppingCart,
@@ -160,7 +173,7 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
         mos.value.content.forEach((mo) =>
           next.push({
             id: `rec-mo-${mo.id}`,
-            group: 'Live Records',
+            group: 'Live records',
             label: `${mo.orderNumber} · ${mo.productName}`,
             hint: `Production Order · ${mo.status}`,
             icon: Factory,
@@ -172,7 +185,7 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
         sos.value.content.forEach((so) =>
           next.push({
             id: `rec-so-${so.id}`,
-            group: 'Live Records',
+            group: 'Live records',
             label: `${so.orderNumber} · ${so.customerName}`,
             hint: `Sales Order · ${so.status}`,
             icon: CircleDollarSign,
@@ -184,7 +197,7 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
         leads.value.content.forEach((lead) =>
           next.push({
             id: `rec-lead-${lead.id}`,
-            group: 'Live Records',
+            group: 'Live records',
             label: `${lead.leadCode} · ${lead.companyName}`,
             hint: `Lead · ${lead.stage}`,
             icon: Target,
@@ -196,7 +209,7 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
         items.value.content.forEach((it) =>
           next.push({
             id: `rec-item-${it.id}`,
-            group: 'Live Records',
+            group: 'Live records',
             label: `${it.itemCode} · ${it.name}`,
             hint: `Item · ${it.unitOfMeasure}`,
             icon: Database,
@@ -214,23 +227,35 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
+    let base: CommandItem[]
     if (!q) {
-      return [
-        ...staticItems.filter((i) => i.group === 'Actions').slice(0, 4),
-        ...staticItems.filter((i) => i.group === 'Quick Queues'),
-        ...staticItems.filter((i) => i.group === 'Modules').slice(0, 7),
-      ]
+      if (category === 'all') {
+        base = [
+          ...staticItems.filter((i) => i.group === 'Actions').slice(0, 4),
+          ...staticItems.filter((i) => i.group === 'Quick queues').slice(0, 4),
+        ]
+      } else if (category === 'Live records') {
+        base = recordItems
+      } else {
+        base = staticItems.filter((i) => i.group === category)
+      }
+      return base.slice(0, 14)
     }
     const matchingStatic = staticItems.filter(
       (item) =>
-        item.label.toLowerCase().includes(q) ||
-        (item.hint && item.hint.toLowerCase().includes(q)) ||
-        (item.keywords && item.keywords.some((k) => k.includes(q)))
+        (category === 'all' || item.group === category) &&
+        (item.label.toLowerCase().includes(q) ||
+          (item.hint && item.hint.toLowerCase().includes(q)) ||
+          (item.keywords && item.keywords.some((k) => k.includes(q))))
     )
+    const matchingRecords =
+      q.length >= 2 && (category === 'all' || category === 'Live records')
+        ? recordItems
+        : []
     const primaryMatches = matchingStatic.filter((i) => i.group !== 'Reports')
     const reportMatches = matchingStatic.filter((i) => i.group === 'Reports')
-    return [...(q.length >= 2 ? recordItems : []), ...primaryMatches, ...reportMatches].slice(0, 18)
-  }, [staticItems, recordItems, query])
+    return [...matchingRecords, ...primaryMatches, ...reportMatches].slice(0, 18)
+  }, [staticItems, recordItems, query, category])
 
   const grouped = useMemo(() => {
     const groups: Array<{ label: string; items: Array<{ item: CommandItem; idx: number }> }> = []
@@ -245,16 +270,34 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
     return groups
   }, [filtered])
 
+  const quickPages = useMemo(
+    () =>
+      !query.trim() && category === 'all'
+        ? staticItems.filter((i) => i.group === 'Modules').slice(0, 5)
+        : [],
+    [staticItems, query, category]
+  )
+
   useEffect(() => {
     if (!isOpen) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    document.body.style.overflow = 'hidden'
+    window.addEventListener('keydown', onKey)
     const frame = requestAnimationFrame(() => {
       setQuery('')
+      setCategory('all')
       setRecordItems([])
       setActiveIdx(0)
       inputRef.current?.focus()
     })
-    return () => cancelAnimationFrame(frame)
-  }, [isOpen])
+    return () => {
+      document.body.style.overflow = ''
+      window.removeEventListener('keydown', onKey)
+      cancelAnimationFrame(frame)
+    }
+  }, [isOpen, onClose])
 
   useEffect(() => {
     itemRefs.current[activeIdx]?.scrollIntoView({ block: 'nearest' })
@@ -265,48 +308,94 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
     onClose()
   }
 
-  return (
-    <Modal isOpen={isOpen} onClose={onClose} className="!max-w-[600px] !p-0 overflow-hidden bg-surface-2 border-hairline-strong">
-      <div className="flex items-center gap-2.5 border-b border-hairline px-4 py-3">
-        <Search className="h-4 w-4 text-ink-subtle shrink-0" />
-        <input
-          ref={inputRef}
-          type="text"
-          value={query}
-          onChange={(e) => {
-            setQuery(e.target.value)
-            setActiveIdx(0)
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'ArrowDown') {
-              e.preventDefault()
-              setActiveIdx((i) => Math.min(filtered.length - 1, i + 1))
-            } else if (e.key === 'ArrowUp') {
-              e.preventDefault()
-              setActiveIdx((i) => Math.max(0, i - 1))
-            } else if (e.key === 'Enter' && filtered[activeIdx]) {
-              e.preventDefault()
-              runItem(filtered[activeIdx])
-            }
-          }}
-          placeholder="Search POs, orders, items, actions, or jump to module..."
-          className="h-7 w-full bg-transparent text-sm text-ink placeholder:text-ink-tertiary focus:outline-none"
-        />
-        <kbd className="rounded-xs border border-hairline-strong bg-surface-3 px-1.5 py-0.5 text-xs text-ink-subtle tabular-nums">
-          ESC
-        </kbd>
-      </div>
+  if (!isOpen) return null
 
-      <div className="max-h-[380px] overflow-y-auto p-2 space-y-3">
-        {filtered.length === 0 ? (
-          <p className="py-10 text-center text-xs text-ink-subtle">
-            No matching records, actions, or modules.
-          </p>
-        ) : (
-          grouped.map((grp) => (
-            <div key={grp.label}>
-              <p className="px-2.5 pb-1 text-eyebrow">{grp.label}</p>
-              <div className="space-y-0.5">
+  return createPortal(
+    <div className="fixed inset-0 z-[200] flex items-start justify-center px-4 pt-[11vh] pb-6">
+      {/* Whisper-light Mercury backdrop — keeps workspace context readable */}
+      <div
+        className="fixed inset-0 bg-ink/[0.06] backdrop-blur-[1.5px] animate-mercury-overlay"
+        onClick={onClose}
+        aria-hidden="true"
+      />
+
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Global search"
+        className="relative z-10 w-full max-w-[680px] overflow-hidden rounded-2xl border border-hairline/90 bg-surface-1 text-ink shadow-[0_24px_64px_-16px_rgba(15,23,42,0.16),0_2px_8px_rgba(15,23,42,0.04)] animate-mercury-modal"
+      >
+        {/* Clean Mercury search input */}
+        <div className="flex h-14 items-center gap-3 px-5">
+          <Search className="h-[18px] w-[18px] text-ink-tertiary shrink-0 stroke-[1.6]" />
+          <input
+            ref={inputRef}
+            type="text"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value)
+              setActiveIdx(0)
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowDown') {
+                e.preventDefault()
+                setActiveIdx((i) => Math.min(filtered.length - 1, i + 1))
+              } else if (e.key === 'ArrowUp') {
+                e.preventDefault()
+                setActiveIdx((i) => Math.max(0, i - 1))
+              } else if (e.key === 'Enter' && filtered[activeIdx]) {
+                e.preventDefault()
+                runItem(filtered[activeIdx])
+              }
+            }}
+            placeholder="Search for anything..."
+            className="h-10 w-full bg-transparent text-[15px] text-ink placeholder:text-ink-tertiary focus:outline-none"
+          />
+          <kbd className="rounded-md bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-ink-tertiary tabular-nums shrink-0">
+            ESC
+          </kbd>
+        </div>
+
+        {/* Mercury category filter pills */}
+        <div className="flex items-center gap-1.5 overflow-x-auto border-b border-hairline/60 px-5 pb-3.5">
+          {CATEGORY_PILLS.map((pill) => {
+            const selected = category === pill.id
+            return (
+              <button
+                key={pill.id}
+                type="button"
+                onClick={() => {
+                  setCategory(pill.id)
+                  setActiveIdx(0)
+                  inputRef.current?.focus()
+                }}
+                className={cn(
+                  'shrink-0 rounded-lg px-3 py-1.5 text-[12.5px] leading-none transition-colors duration-150 cursor-pointer',
+                  selected
+                    ? 'bg-primary-soft font-medium text-primary'
+                    : 'border border-hairline/80 bg-surface-1 font-normal text-ink-subtle hover:bg-surface-2/70 hover:text-ink'
+                )}
+              >
+                {pill.label}
+              </button>
+            )
+          })}
+        </div>
+
+        {/* Zero-scroll default list; generous height when filtering */}
+        <div className="max-h-[460px] overflow-y-auto sidebar-scroll px-3 py-3 space-y-4">
+          {filtered.length === 0 ? (
+            <p className="py-12 text-center text-[13px] text-ink-tertiary">
+              {category === 'Live records' && query.trim().length < 2
+                ? 'Type at least 2 characters to search orders, leads, and items.'
+                : 'No matching records, actions, or pages.'}
+            </p>
+          ) : (
+            grouped.map((grp) => (
+              <div key={grp.label} className="space-y-0.5">
+                <p className="px-3 pb-1 text-[12px] font-normal text-ink-tertiary">
+                  {grp.label}
+                </p>
                 {grp.items.map(({ item, idx }) => {
                   const Icon = item.icon
                   const active = idx === activeIdx
@@ -320,42 +409,88 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
                       onMouseEnter={() => setActiveIdx(idx)}
                       onClick={() => runItem(item)}
                       className={cn(
-                        'flex w-full items-center justify-between gap-3 rounded-md border px-2.5 py-1.5 text-left transition-colors cursor-pointer',
+                        'flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left transition-colors duration-150 cursor-pointer',
                         active
-                          ? 'bg-surface-3 border-hairline-strong text-ink'
-                          : 'border-transparent text-ink-muted hover:bg-surface-3/60 hover:text-ink'
+                          ? 'bg-surface-2/90 text-ink'
+                          : 'text-ink-subtle hover:bg-surface-2/60 hover:text-ink'
                       )}
                     >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <Icon className={cn('h-3.5 w-3.5 shrink-0', active ? 'text-primary-hover' : 'text-ink-subtle')} />
-                        <span className="text-[13px] font-medium leading-5 shrink-0">{item.label}</span>
+                      <div className="flex items-center gap-3 min-w-0">
+                        <Icon
+                          className={cn(
+                            'h-4 w-4 shrink-0 stroke-[1.6]',
+                            active ? 'text-primary' : 'text-ink-tertiary'
+                          )}
+                        />
+                        <span className="truncate text-[13.5px] font-medium text-ink">
+                          {item.label}
+                        </span>
                         {item.hint && (
-                          <span className="hidden sm:inline min-w-0 truncate text-xs text-ink-tertiary">
+                          <span className="hidden sm:inline min-w-0 truncate text-[12.5px] text-ink-tertiary">
                             {item.hint}
                           </span>
                         )}
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
                         {item.shortcut && (
-                          <kbd className="rounded-xs border border-hairline bg-surface-1 px-1.5 py-0.5 text-xs text-ink-subtle tabular-nums">
+                          <kbd className="rounded bg-surface-1 px-1.5 py-0.5 text-[11px] text-ink-tertiary ring-1 ring-hairline/80 tabular-nums">
                             {item.shortcut}
                           </kbd>
                         )}
-                        {active && <ArrowRight className="h-3.5 w-3.5 text-primary-hover shrink-0" />}
+                        <ChevronRight
+                          className={cn(
+                            'h-3.5 w-3.5 shrink-0 transition-opacity duration-150',
+                            active ? 'text-ink-subtle opacity-100' : 'opacity-0'
+                          )}
+                        />
                       </div>
                     </button>
                   )
                 })}
               </div>
-            </div>
-          ))
-        )}
-      </div>
+            ))
+          )}
 
-      <div className="flex items-center justify-between border-t border-hairline bg-surface-1 px-4 py-2 text-xs text-ink-subtle">
-        <span>↑↓ Navigate · ↵ Open · Type 2+ chars to search live records</span>
-        <span>ESC Close</span>
+          {quickPages.length > 0 && (
+            <div className="space-y-1.5 px-3 pt-1">
+              <p className="text-[12px] font-normal text-ink-tertiary">Jump to</p>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {quickPages.map((page) => {
+                  const Icon = page.icon
+                  return (
+                    <button
+                      key={page.id}
+                      type="button"
+                      onClick={() => runItem(page)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-hairline/80 bg-surface-1 px-2.5 py-1.5 text-[12.5px] text-ink-subtle hover:border-hairline-strong hover:bg-surface-2/70 hover:text-ink transition-colors cursor-pointer"
+                    >
+                      <Icon className="h-3.5 w-3.5 stroke-[1.6] text-ink-tertiary" />
+                      <span>{page.label}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Quiet Mercury footer */}
+        <div className="flex items-center justify-between border-t border-hairline/60 bg-surface-1 px-5 py-2.5 text-[12px] text-ink-tertiary">
+          <div className="flex items-center gap-3.5">
+            <span className="inline-flex items-center gap-1">
+              <kbd className="rounded bg-surface-2 px-1 py-0.5 text-[10.5px] text-ink-subtle">↑</kbd>
+              <kbd className="rounded bg-surface-2 px-1 py-0.5 text-[10.5px] text-ink-subtle">↓</kbd>
+              <span>Navigate</span>
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <kbd className="rounded bg-surface-2 px-1.5 py-0.5 text-[10.5px] text-ink-subtle">↵</kbd>
+              <span>Open</span>
+            </span>
+          </div>
+          <span>Type 2+ chars for live records</span>
+        </div>
       </div>
-    </Modal>
+    </div>,
+    document.body
   )
 }

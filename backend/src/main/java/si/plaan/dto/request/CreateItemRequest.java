@@ -48,8 +48,25 @@ public record CreateItemRequest(
 
     Map<String, Object> customFields,
 
-    ItemTrackingMode trackingMode
+    ItemTrackingMode trackingMode,
+
+    BigDecimal sellingPrice,
+
+    Boolean sellable
 ) {
+    public CreateItemRequest(
+            String itemCode, String name, Long itemTypeId, String newItemTypeName,
+            Long prefixId, String newPrefix, String unitOfMeasure,
+            String alternateUnitOfMeasure, BigDecimal unitsPerAlternate,
+            String hsnCode, BigDecimal defaultGstPercent, String barcode,
+            String description, BigDecimal reorderLevel, BigDecimal safetyStock,
+            BigDecimal maxStockLevel, Integer leadTimeDays,
+            Boolean active, Map<String, Object> customFields, ItemTrackingMode trackingMode) {
+        this(itemCode, name, itemTypeId, newItemTypeName, prefixId, newPrefix, unitOfMeasure,
+                alternateUnitOfMeasure, unitsPerAlternate, hsnCode, defaultGstPercent, barcode,
+                description, reorderLevel, safetyStock, maxStockLevel, leadTimeDays,
+                active, customFields, trackingMode, null, null);
+    }
     public CreateItemRequest(
             String itemCode, String name, Long itemTypeId, String newItemTypeName,
             Long prefixId, String newPrefix, String unitOfMeasure,

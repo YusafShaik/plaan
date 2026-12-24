@@ -12,6 +12,7 @@ import java.util.List;
 
 public interface ItemService {
     PageResponse<ItemResponse> getItems(Long orgId, String search, Long typeId, Boolean active, Long parentItemId, Pageable pageable);
+    ItemResponse lookupByCode(Long orgId, String code, boolean activeOnly);
     ItemSummaryResponse getSummary(Long orgId);
     ItemResponse createItem(Long orgId, CreateItemRequest request);
     ItemResponse updateItem(Long orgId, Long itemId, UpdateItemRequest request);

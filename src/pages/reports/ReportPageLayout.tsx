@@ -48,7 +48,7 @@ export function ReportPageLayout({
   }))
 
   return (
-    <ContentCanvas className="space-y-6 pt-1">
+    <ContentCanvas wide className="space-y-6 pt-1">
       <PageHeader
         title={title}
         description={description}

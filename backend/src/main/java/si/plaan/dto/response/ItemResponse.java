@@ -29,6 +29,8 @@ public record ItemResponse(
     Integer leadTimeDays,
     ItemTrackingMode trackingMode,
     boolean active,
+    BigDecimal sellingPrice,
+    boolean sellable,
     ApprovalState approvalState,
     Map<String, Object> customFields,
     LocalDateTime createdAt

@@ -183,8 +183,24 @@ export const procurementService = {
     })
   },
 
+  updateRequisition: async (
+    id: number,
+    payload: CreatePurchaseRequisitionPayload
+  ): Promise<PurchaseRequisition> => {
+    return apiClient<PurchaseRequisition>(`/procurement/requisitions/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    })
+  },
+
   submitRequisition: async (id: number): Promise<PurchaseRequisition> => {
     return apiClient<PurchaseRequisition>(`/procurement/requisitions/${id}/submit`, {
+      method: 'POST',
+    })
+  },
+
+  cancelRequisition: async (id: number): Promise<PurchaseRequisition> => {
+    return apiClient<PurchaseRequisition>(`/procurement/requisitions/${id}/cancel`, {
       method: 'POST',
     })
   },
@@ -197,6 +213,13 @@ export const procurementService = {
     return apiClient<SupplierRfq>('/procurement/rfqs', {
       method: 'POST',
       body: JSON.stringify(payload),
+    })
+  },
+
+  inviteRfqVendors: async (rfqId: number, supplierIds: number[]): Promise<SupplierRfq> => {
+    return apiClient<SupplierRfq>(`/procurement/rfqs/${rfqId}/vendors`, {
+      method: 'POST',
+      body: JSON.stringify({ supplierIds }),
     })
   },
 

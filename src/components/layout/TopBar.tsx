@@ -39,19 +39,19 @@ export function TopBar({ onOpenCommandPalette, className }: TopBarProps) {
   return (
     <header
       className={cn(
-        'sticky top-0 z-30 hidden lg:block bg-canvas/95 backdrop-blur-sm px-6 lg:px-10 pt-4 pb-2',
+        'sticky top-0 z-30 hidden lg:block bg-canvas/95 backdrop-blur-sm border-b border-hairline/40 px-6 lg:px-8',
         className
       )}
     >
-      <div className="mx-auto flex max-w-[1060px] items-center justify-between gap-4">
+      <div className="flex h-14 w-full items-center justify-between gap-4">
         <button
           type="button"
           onClick={onOpenCommandPalette}
-          className="flex h-9 w-full max-w-md items-center gap-2.5 rounded-lg border border-hairline bg-surface-1 px-3 text-[13.5px] text-ink-tertiary hover:border-hairline-strong hover:text-ink-subtle transition-colors cursor-pointer"
+          className="flex h-9 w-full max-w-sm items-center gap-2.5 rounded-lg bg-transparent px-2 text-[13.5px] text-ink-tertiary hover:bg-surface-2/70 hover:text-ink-subtle transition-colors cursor-pointer"
         >
           <Search className="h-4 w-4 shrink-0 stroke-[1.5]" />
           <span className="truncate">Search for anything</span>
-          <kbd className="ml-auto hidden sm:inline-flex items-center rounded bg-surface-2 px-1.5 py-0.5 text-[11px] text-ink-tertiary tabular-nums">
+          <kbd className="ml-auto hidden sm:inline-flex items-center rounded border border-hairline/80 bg-surface-1 px-1.5 py-0.5 text-[10.5px] text-ink-tertiary tabular-nums">
             ⌘K
           </kbd>
         </button>
