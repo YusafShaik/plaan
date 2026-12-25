@@ -48,19 +48,25 @@ function KpiInfoTooltip({ text }: { text: string }) {
  */
 export function SummaryStrip({
   items,
+  loading = false,
   variant = 'divided',
   className,
 }: {
   items: SummaryStripItem[]
+  loading?: boolean
   variant?: 'default' | 'cards' | 'flush' | 'divided'
   className?: string
 }) {
   if (items.length === 0) return null
+  const renderValue = (item: SummaryStripItem) => loading
+    ? <span aria-hidden="true" className="block h-[1em] w-20 rounded bg-surface-3" />
+    : item.value
 
   if (variant === 'divided') {
     const wrapsGrid = items.length > 5
     return (
       <div
+        aria-busy={loading || undefined}
         className={cn(
           wrapsGrid
             ? 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-x-8 gap-y-6 pb-6 border-b border-hairline/60'
@@ -91,12 +97,12 @@ export function SummaryStrip({
                   toneText[item.tone ?? 'default']
                 )}
               >
-                {item.value}
+                {renderValue(item)}
               </p>
             </>
           )
 
-          if (item.onClick) {
+          if (item.onClick && !loading) {
             return (
               <button
                 key={item.label}
@@ -122,6 +128,7 @@ export function SummaryStrip({
   if (variant === 'cards' || variant === 'flush') {
     return (
       <div
+        aria-busy={loading || undefined}
         className={cn(
           'grid grid-cols-2 lg:grid-cols-4',
           variant === 'cards'
@@ -146,7 +153,7 @@ export function SummaryStrip({
                   toneText[item.tone ?? 'default']
                 )}
               >
-                {item.value}
+                {renderValue(item)}
               </p>
               <p className="mt-2.5 text-[13px] font-medium text-ink truncate">
                 {item.label}
@@ -157,7 +164,7 @@ export function SummaryStrip({
             </div>
           )
 
-          if (item.onClick) {
+          if (item.onClick && !loading) {
             return (
               <button
                 key={item.label}
@@ -178,7 +185,7 @@ export function SummaryStrip({
 
   /* Mercury Transactions: crisp label (+ optional info popover) -> clean tabular value */
   return (
-    <div className={cn('flex flex-wrap items-start gap-x-10 gap-y-3', className)}>
+    <div aria-busy={loading || undefined} className={cn('flex flex-wrap items-start gap-x-10 gap-y-3', className)}>
       {items.map((item) => {
         const block = (
           <div className="min-w-[6.5rem]">
@@ -194,7 +201,7 @@ export function SummaryStrip({
                 toneText[item.tone ?? 'default']
               )}
             >
-              {item.value}
+              {renderValue(item)}
             </p>
             {item.hint && (
               <p className="mt-1.5 text-[11.5px] text-ink-tertiary">{item.hint}</p>
@@ -202,7 +209,7 @@ export function SummaryStrip({
           </div>
         )
 
-        if (item.onClick) {
+        if (item.onClick && !loading) {
           return (
             <button
               key={item.label}

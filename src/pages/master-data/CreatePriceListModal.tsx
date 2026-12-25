@@ -1,12 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import { Alert } from '../../components/ui/Alert'
-import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { Input } from '../../components/ui/Input'
-import { Modal, ModalHeader } from '../../components/ui/Modal'
+import { FormDisclosure, Modal, ModalFooter, ModalHeader } from '../../components/ui/Modal'
 import { Select } from '../../components/ui/Select'
-import { fieldLabel } from '../../components/ui/fieldStyles'
 import { toast } from '../../lib/feedback'
 import { masterDataService } from '../../services/masterDataService'
 import type { Item, PriceList } from '../../types/masterData'
@@ -32,6 +30,7 @@ export function CreatePriceListModal({
 }: CreatePriceListModalProps) {
   const isEditing = Boolean(priceListToEdit)
   const [code, setCode] = useState('PL-...')
+  const [showSettings, setShowSettings] = useState(false)
   const [name, setName] = useState('')
   const [notes, setNotes] = useState('')
   const [active, setActive] = useState(true)
@@ -47,6 +46,7 @@ export function CreatePriceListModal({
     Promise.resolve().then(async () => {
       if (!mounted) return
       setError(null)
+      setShowSettings(false)
       setIsLoading(true)
       try {
         const page = await masterDataService.getItems({ active: true, size: 200 })
@@ -135,71 +135,29 @@ export function CreatePriceListModal({
   const assignedCount = lines.filter((l) => Boolean(l.itemId)).length
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} className="!max-w-[560px] p-6 sm:p-7">
-      <div className="space-y-4">
-        <ModalHeader
-          title={isEditing ? 'Edit price list' : 'New price list'}
-          subtitle="Assign to customers; sales orders pick up unit prices automatically."
-          badge={
-            isEditing ? (
-              <Badge variant="neutral" size="sm">
-                {code}
-              </Badge>
-            ) : undefined
-          }
-          onClose={onClose}
-          disabled={isSubmitting}
-        />
-
+    <Modal isOpen={isOpen} onClose={onClose} focused busy={isSubmitting}>
+      <div className="space-y-5">
+        <ModalHeader title={isEditing ? 'Edit price list' : 'New price list'} />
         {error && <Alert variant="destructive">{error}</Alert>}
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-[1fr_148px] gap-3.5">
-            <Input
-              label="Price list name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              disabled={isLoading || isSubmitting}
-              autoFocus
-            />
-            <Input
-              label="Code"
-              value={code}
-              disabled
-              readOnly
-              className="[&_input]:tabular-nums [&_input]:text-ink-subtle"
-              rightElement={<span className="text-[11.5px] text-ink-tertiary">Auto</span>}
-            />
-          </div>
+        <form onSubmit={handleSubmit} className="space-y-5 sm:space-y-6">
+          <Input
+            label="Price list name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            disabled={isLoading || isSubmitting}
+            required
+          />
 
-          <div className="grid grid-cols-1 sm:grid-cols-[1fr_148px] gap-3.5">
-            <Input
-              label="Notes (optional)"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              disabled={isLoading || isSubmitting}
-            />
-            <Select
-              label="Status"
-              value={active ? 'active' : 'inactive'}
-              onChange={(v) => setActive(v === 'active')}
-              options={[
-                { value: 'active', label: 'Active' },
-                { value: 'inactive', label: 'Inactive' },
-              ]}
-              disabled={isLoading || isSubmitting}
-            />
-          </div>
-
-          <div className="border-t border-hairline/70 pt-4 space-y-2.5">
+          <div className="rounded-lg border border-hairline bg-surface-2/45 p-3.5 space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <span className={fieldLabel + ' mb-0'}>Item prices</span>
+              <h3 className="text-sm font-medium text-ink">Item prices</h3>
               <span className="text-[11.5px] tabular-nums text-ink-tertiary">
                 {assignedCount} {assignedCount === 1 ? 'item' : 'items'}
               </span>
             </div>
 
-            <div className="grid grid-cols-[1fr_120px_28px] gap-2 text-[11.5px] text-ink-tertiary">
+            <div className="grid grid-cols-[minmax(0,1fr)_88px_28px] sm:grid-cols-[minmax(0,1fr)_112px_28px] gap-2 text-[11.5px] text-ink-tertiary">
               <span>Item</span>
               <span className="text-right">Unit price</span>
               <span />
@@ -209,7 +167,7 @@ export function CreatePriceListModal({
               {lines.map((row) => (
                 <div
                   key={row.key}
-                  className="grid grid-cols-[1fr_120px_28px] items-center gap-2"
+                  className="grid grid-cols-[minmax(0,1fr)_88px_28px] sm:grid-cols-[minmax(0,1fr)_112px_28px] items-center gap-2"
                 >
                   <Select
                     dense
@@ -279,14 +237,46 @@ export function CreatePriceListModal({
             </button>
           </div>
 
-          <div className="flex items-center justify-end gap-2 pt-2">
-            <Button type="button" variant="secondary" onClick={onClose} disabled={isSubmitting}>
-              Cancel
-            </Button>
-            <Button type="submit" variant="primary" isLoading={isSubmitting}>
+          <FormDisclosure
+            label="Price list settings"
+            summary={code}
+            open={showSettings}
+            onToggle={() => setShowSettings((open) => !open)}
+          >
+            <div className="grid gap-3.5 sm:grid-cols-2">
+              <Input
+                label="Code"
+                value={code}
+                disabled
+                readOnly
+                className="[&_input]:tabular-nums [&_input]:text-ink-subtle"
+                rightElement={<span className="text-[11.5px] text-ink-tertiary">Auto</span>}
+              />
+              <Select
+                label="Status"
+                value={active ? 'active' : 'inactive'}
+                onChange={(v) => setActive(v === 'active')}
+                options={[
+                  { value: 'active', label: 'Active' },
+                  { value: 'inactive', label: 'Inactive' },
+                ]}
+                disabled={isLoading || isSubmitting}
+              />
+            </div>
+            <Input
+              label="Notes (optional)"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              disabled={isLoading || isSubmitting}
+            />
+          </FormDisclosure>
+
+          <ModalFooter>
+            <Button type="button" variant="secondary" onClick={onClose} disabled={isSubmitting}>Go back</Button>
+            <Button type="submit" variant="primary" disabled={isLoading || !name.trim()} isLoading={isSubmitting}>
               {isEditing ? 'Save changes' : 'Create price list'}
             </Button>
-          </div>
+          </ModalFooter>
         </form>
       </div>
     </Modal>

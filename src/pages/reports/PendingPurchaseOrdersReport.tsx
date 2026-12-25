@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ReportPageLayout, ReportSummaryCards } from './ReportPageLayout'
+import { useReportQuery } from './useReportQuery'
 import { DateField } from '../../components/ui/DateField'
 import { Select } from '../../components/ui/Select'
 import { Badge } from '../../components/ui/Badge'
-import { Alert } from '../../components/ui/Alert'
 import { Table, THead, TBody, TR, TH, TD, RefLink, TablePagination } from '../../components/ui/Table'
 import { PurchaseOrderDetailsModal } from '../procurement/PurchaseOrderDetailsModal'
 import { masterDataService } from '../../services/masterDataService'
@@ -13,7 +13,6 @@ import { useAuth } from '../../hooks/useAuth'
 import type { PurchaseOrder } from '../../types/procurement'
 import type {
   DeliveryScheduleStatus,
-  PendingPurchaseOrderReport as PendingPurchaseOrderReportData,
   PendingPurchaseOrderRow,
 } from '../../types/reports'
 import type { Item, Supplier, Warehouse } from '../../types/masterData'
@@ -66,10 +65,7 @@ export function PendingPurchaseOrdersReport({ onBack }: PendingPurchaseOrdersRep
   const [suppliers, setSuppliers] = useState<Supplier[]>([])
   const [items, setItems] = useState<Item[]>([])
   const [warehouses, setWarehouses] = useState<Warehouse[]>([])
-  const [report, setReport] = useState<PendingPurchaseOrderReportData | null>(null)
-  const [isLoading, setIsLoading] = useState(true)
   const [isExporting, setIsExporting] = useState(false)
-  const [error, setError] = useState<string | null>(null)
 
   const [selectedOrder, setSelectedOrder] = useState<PurchaseOrder | null>(null)
   const [isDetailsOpen, setIsDetailsOpen] = useState(false)
@@ -92,37 +88,24 @@ export function PendingPurchaseOrdersReport({ onBack }: PendingPurchaseOrdersRep
       })
   }, [])
 
-  const filterParams = {
+  const filterParams = useMemo(() => ({
     supplierId: supplierId === '' ? undefined : supplierId,
     itemId: itemId === '' ? undefined : itemId,
     warehouseId: warehouseId === '' ? undefined : warehouseId,
     deliveryStatus: deliveryStatus || undefined,
     expectedFrom: expectedFrom || undefined,
     expectedTo: expectedTo || undefined,
-  }
+  }), [supplierId, itemId, warehouseId, deliveryStatus, expectedFrom, expectedTo])
 
-  const load = useCallback(() => {
-    setIsLoading(true)
-    setError(null)
-    reportsService
-      .getPendingPurchaseOrders({
-        ...filterParams,
-        page,
-        size: pageSize,
-      })
-      .then(setReport)
-      .catch((err: unknown) => {
-        setError(err instanceof Error ? err.message : 'Failed to load pending purchase orders.')
-        setReport(null)
-      })
-      .finally(() => setIsLoading(false))
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- filter fields listed individually
-  }, [supplierId, itemId, warehouseId, deliveryStatus, expectedFrom, expectedTo, page, pageSize])
-
-  useEffect(() => {
-    const timer = setTimeout(load, 200)
-    return () => clearTimeout(timer)
-  }, [load])
+  const query = useCallback(
+    () => reportsService.getPendingPurchaseOrders({
+      ...filterParams,
+      page,
+      size: pageSize,
+    }),
+    [filterParams, page, pageSize],
+  )
+  const { report, isLoading, error, setError } = useReportQuery(query, 'Failed to load pending purchase orders.')
 
   const currency = report?.currency || organization?.baseCurrency || 'INR'
 
@@ -151,12 +134,38 @@ export function PendingPurchaseOrdersReport({ onBack }: PendingPurchaseOrdersRep
   return (
     <>
       <ReportPageLayout
+        recordDetails={{
+          open: isDetailsOpen && !!selectedOrder,
+          content: (
+              <PurchaseOrderDetailsModal
+                isOpen={isDetailsOpen}
+                order={selectedOrder}
+                onClose={() => {
+                  setIsDetailsOpen(false)
+                  setSelectedOrder(null)
+                }}
+              />
+          ),
+        }}
         categoryLabel="Procurement"
         title="Pending Purchase Orders"
         description="Line items still awaiting delivery from suppliers on issued and partially received purchase orders."
         onBack={onBack}
         onExport={() => void handleExport()}
         exportDisabled={isExporting || isLoading || !report || report.summary.pendingPos === 0}
+        filterCount={[supplierId, itemId, warehouseId, deliveryStatus, expectedFrom, expectedTo].filter(Boolean).length}
+        onClearFilters={() => {
+          setSupplierId('')
+          setItemId('')
+          setWarehouseId('')
+          setDeliveryStatus('')
+          setExpectedFrom('')
+          setExpectedTo('')
+          setPage(0)
+        }}
+        error={error}
+        isLoading={isLoading}
+        resultCount={report?.lines.totalElements}
         filters={
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             <Select
@@ -246,23 +255,21 @@ export function PendingPurchaseOrdersReport({ onBack }: PendingPurchaseOrdersRep
           ) : null
         }
       >
-        {error && <Alert variant="destructive">{error}</Alert>}
-
         <Table variant="list" bare>
             <THead>
               <tr>
                 <TH>PO Number</TH>
-                <TH>PO Date</TH>
+                <TH data-detail-secondary>PO Date</TH>
                 <TH>Supplier</TH>
                 <TH>Item</TH>
-                <TH>Warehouse</TH>
-                <TH>Ordered</TH>
-                <TH>Received</TH>
+                <TH data-detail-secondary>Warehouse</TH>
+                <TH data-detail-secondary>Ordered</TH>
+                <TH data-detail-secondary>Received</TH>
                 <TH>Pending</TH>
-                <TH>Pending Value</TH>
-                <TH>Expected</TH>
+                <TH data-detail-secondary>Pending Value</TH>
+                <TH data-detail-secondary>Expected</TH>
                 <TH>Status</TH>
-                <TH>Days Overdue</TH>
+                <TH data-detail-secondary>Days Overdue</TH>
               </tr>
             </THead>
             <TBody>
@@ -282,13 +289,14 @@ export function PendingPurchaseOrdersReport({ onBack }: PendingPurchaseOrdersRep
                 report.lines.content.map((row) => (
                   <TR
                     key={`${row.purchaseOrderItemId}`}
-                    className="cursor-pointer"
+                    clickable
+                    selected={selectedOrder?.id === row.purchaseOrderId}
                     onClick={() => void openPo(row)}
                   >
                     <TD>
                       <RefLink>{row.poNumber}</RefLink>
                     </TD>
-                    <TD className="text-xs text-ink-subtle">
+                    <TD data-detail-secondary className="text-xs text-ink-subtle">
                       {formatDate(row.orderDate)}
                     </TD>
                     <TD className="text-sm text-ink">{row.supplierName}</TD>
@@ -298,24 +306,24 @@ export function PendingPurchaseOrdersReport({ onBack }: PendingPurchaseOrdersRep
                         {row.itemCode}
                       </div>
                     </TD>
-                    <TD className="text-xs text-ink-subtle">{row.warehouseName}</TD>
-                    <TD className="tabular-nums text-xs tabular-nums">
+                    <TD data-detail-secondary className="text-xs text-ink-subtle">{row.warehouseName}</TD>
+                    <TD data-detail-secondary className="tabular-nums text-xs tabular-nums">
                       {formatQty(row.orderedQuantity)} {row.unitOfMeasure}
                     </TD>
-                    <TD className="tabular-nums text-xs tabular-nums">
+                    <TD data-detail-secondary className="tabular-nums text-xs tabular-nums">
                       {formatQty(row.receivedQuantity)} {row.unitOfMeasure}
                     </TD>
                     <TD className="tabular-nums text-xs tabular-nums font-medium text-ink">
                       {formatQty(row.pendingQuantity)} {row.unitOfMeasure}
                     </TD>
-                    <TD className="tabular-nums text-xs tabular-nums">
+                    <TD data-detail-secondary className="tabular-nums text-xs tabular-nums">
                       {formatMoney(row.pendingValue, currency)}
                     </TD>
-                    <TD className="text-xs text-ink-subtle">
+                    <TD data-detail-secondary className="text-xs text-ink-subtle">
                       {formatDate(row.expectedDeliveryDate)}
                     </TD>
                     <TD>{deliveryBadge(row.deliveryStatus)}</TD>
-                    <TD className="tabular-nums text-xs tabular-nums text-ink-subtle">
+                    <TD data-detail-secondary className="tabular-nums text-xs tabular-nums text-ink-subtle">
                       {row.daysOverdue != null ? row.daysOverdue : '—'}
                     </TD>
                   </TR>
@@ -340,14 +348,6 @@ export function PendingPurchaseOrdersReport({ onBack }: PendingPurchaseOrdersRep
           )}
       </ReportPageLayout>
 
-      <PurchaseOrderDetailsModal
-        isOpen={isDetailsOpen}
-        order={selectedOrder}
-        onClose={() => {
-          setIsDetailsOpen(false)
-          setSelectedOrder(null)
-        }}
-      />
     </>
   )
 }

@@ -1222,23 +1222,42 @@ export function TeamAndRolesPage({
           <ModalHeader
             title="Two-Factor Authentication (TOTP)"
             subtitle="Protect your login with Google Authenticator or Authy."
-            onClose={() => setMfaModalOpen(false)}
+            onClose={() => {
+              setMfaModalOpen(false)
+              setMfaCode('')
+              setMfaEnrollment(null)
+            }}
             disabled={savingMfa}
           />
           {user?.mfaEnabled ? (
             <div className="space-y-4">
               <Alert variant="success">2FA is active on {user.email}.</Alert>
+              <Input
+                label="Authenticator Code (6 digits)"
+                value={mfaCode}
+                onChange={(e) => setMfaCode(e.target.value)}
+                placeholder="123456"
+              />
               <div className="flex justify-end gap-2">
-                <Button variant="secondary" onClick={() => setMfaModalOpen(false)}>
+                <Button
+                  variant="secondary"
+                  disabled={savingMfa}
+                  onClick={() => {
+                    setMfaModalOpen(false)
+                    setMfaCode('')
+                  }}
+                >
                   Close
                 </Button>
                 <Button
                   variant="destructive"
                   isLoading={savingMfa}
+                  disabled={!mfaCode.trim()}
                   onClick={async () => {
                     setSavingMfa(true)
                     try {
-                      await authService.disableMfa()
+                      await authService.disableMfa({ totpCode: mfaCode.trim() })
+                      setMfaCode('')
                       await refreshCurrentUser()
                       toast.success('2FA disabled')
                       setMfaModalOpen(false)
@@ -1270,17 +1289,28 @@ export function TeamAndRolesPage({
                 placeholder="123456"
               />
               <div className="flex justify-end gap-2 pt-1">
-                <Button variant="secondary" onClick={() => setMfaModalOpen(false)}>
+                <Button
+                  variant="secondary"
+                  disabled={savingMfa}
+                  onClick={() => {
+                    setMfaModalOpen(false)
+                    setMfaCode('')
+                    setMfaEnrollment(null)
+                  }}
+                >
                   Cancel
                 </Button>
                 <Button
                   variant="primary"
                   isLoading={savingMfa}
+                  disabled={!mfaEnrollment || !mfaCode.trim()}
                   onClick={async () => {
                     if (!mfaEnrollment) return
                     setSavingMfa(true)
                     try {
-                      await authService.confirmMfa(mfaEnrollment.secret, mfaCode)
+                      await authService.confirmMfa(mfaEnrollment.secret, mfaCode.trim())
+                      setMfaCode('')
+                      setMfaEnrollment(null)
                       await refreshCurrentUser()
                       toast.success('2FA enabled on your account')
                       setMfaModalOpen(false)

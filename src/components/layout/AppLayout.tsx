@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Menu, Search } from 'lucide-react'
 import { Sidebar } from './Sidebar'
 import { getSidebarSubItem } from './navConfig'
@@ -7,6 +7,7 @@ import { CommandPalette } from './CommandPalette'
 import { ContentCanvas } from './ContentCanvas'
 import { Button } from '../ui/Button'
 import { Input } from '../ui/Input'
+import { MandrenLogo } from '../ui/MandrenLogo'
 import { PageHeader } from '../ui/PageHeader'
 import { UnderlineTabs } from '../ui/Tabs'
 import { Checkbox } from '../ui/Checkbox'
@@ -313,10 +314,33 @@ export function AppLayout({ children }: AppLayoutProps) {
   const [isPaletteOpen, setIsPaletteOpen] = useState(false)
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false)
   const { chordPending } = useWorkspaceHotkeys(!isPaletteOpen)
+  const main = useRef<HTMLElement>(null)
+  const content = useRef<HTMLElement>(null)
+  const previousScreen = useRef({ tab: activeTab, section: sidebarSection, report: navReportId })
+  const screenAnimation = useRef<Animation | null>(null)
+
+  useLayoutEffect(() => {
+    const previous = previousScreen.current
+    previousScreen.current = { tab: activeTab, section: sidebarSection, report: navReportId }
+    const changedTab = previous.tab !== activeTab
+    const changedSection = previous.section !== sidebarSection && previous.section !== null
+    const changedReport = previous.report !== navReportId
+    if (!changedTab && !changedSection && !changedReport) return
+
+    main.current?.scrollTo({ top: 0, left: 0, behavior: 'instant' })
+    screenAnimation.current?.cancel()
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      screenAnimation.current = content.current?.animate(
+        [{ opacity: 0.8 }, { opacity: 1 }],
+        { duration: 160, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' }
+      ) ?? null
+    }
+  }, [activeTab, sidebarSection, navReportId])
 
   useEffect(() => {
     const subItem = sidebarSection ? getSidebarSubItem(activeTab, sidebarSection) : undefined
-    document.title = subItem?.label ?? TAB_TITLES[activeTab] ?? 'plaan'
+    const pageTitle = subItem?.label ?? TAB_TITLES[activeTab]
+    document.title = pageTitle ? `${pageTitle} · Mandren` : 'Mandren'
   }, [activeTab, sidebarSection])
 
   useEffect(() => {
@@ -412,10 +436,10 @@ export function AppLayout({ children }: AppLayoutProps) {
         onMobileClose={() => setIsMobileNavOpen(false)}
       />
 
-      <main className="flex-1 flex flex-col h-screen overflow-y-auto bg-canvas min-w-0">
+      <main ref={main} className="flex-1 flex flex-col h-screen overflow-x-hidden overflow-y-auto bg-canvas min-w-0 [scrollbar-gutter:stable]">
         <TopBar onOpenCommandPalette={() => setIsPaletteOpen(true)} />
 
-        <div className="flex items-center justify-between border-b border-hairline bg-surface-1 px-4 py-2.5 lg:hidden sticky top-0 z-20">
+        <div className="sticky top-0 z-20 flex items-center justify-between gap-2 border-b border-hairline bg-surface-1 px-4 py-2.5 lg:hidden">
           <button
             type="button"
             onClick={() => setIsMobileNavOpen(true)}
@@ -424,6 +448,7 @@ export function AppLayout({ children }: AppLayoutProps) {
             <Menu className="h-4 w-4" />
             <span>Menu</span>
           </button>
+          <MandrenLogo compact />
           <button
             type="button"
             onClick={() => setIsPaletteOpen(true)}
@@ -434,7 +459,7 @@ export function AppLayout({ children }: AppLayoutProps) {
           </button>
         </div>
 
-        <section className="flex-1 px-4 sm:px-6 lg:px-8 pt-6 pb-10 w-full">
+        <section ref={content} data-workspace-screen className="flex-1 px-4 sm:px-6 lg:px-8 pt-6 pb-10 w-full">
           {children ? (
             children
           ) : activeTab === 'dashboard' ? (
@@ -502,7 +527,6 @@ export function AppLayout({ children }: AppLayoutProps) {
           ) : activeTab === 'reports' ? (
             <ReportsPage
               initialReportId={navReportId}
-              onInitialReportConsumed={clearNavHints}
             />
           ) : activeTab === 'design-system' ? (
             <DesignGalleryPage />

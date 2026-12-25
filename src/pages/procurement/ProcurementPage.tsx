@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { PageHeader } from '../../components/ui/PageHeader'
@@ -37,7 +37,9 @@ export function ProcurementPage({
   const [navFilter, setNavFilter] = useState<Record<string, string> | undefined>(
     () => initialIntent?.filter
   )
-  const [navOpenId, setNavOpenId] = useState<number | undefined>(() => initialIntent?.openId)
+  const [navRecord, setNavRecord] = useState(() => initialIntent?.openId
+    ? { id: initialIntent.openId, section: initialIntent.section === 'grn' ? 'grn' : 'orders' }
+    : null)
   const [activeTab, setActiveTab] = useState<ProcurementTab>(() => {
     if (initialIntent?.section && PROCUREMENT_SECTIONS.has(initialIntent.section as ProcurementTab)) {
       return initialIntent.section as ProcurementTab
@@ -78,7 +80,7 @@ export function ProcurementPage({
         setActiveTab(detail.section as ProcurementTab)
       }
       if (detail.filter) setNavFilter({ ...detail.filter })
-      if (detail.openId) setNavOpenId(detail.openId)
+      if (detail.openId) setNavRecord({ id: detail.openId, section: detail.section === 'grn' ? 'grn' : 'orders' })
       if (detail.action === 'create') {
         if (detail.section === 'grn') setIsGrnModalOpen(true)
         else {
@@ -130,6 +132,10 @@ export function ProcurementPage({
     if (!open) setPreselectedPoId(undefined)
   }
 
+  const handleReceiptOpened = useCallback((id: number) => {
+    setNavRecord((current) => current?.section === 'grn' && current.id === id ? null : current)
+  }, [])
+
   const meta = getSidebarSubItem('procurement', activeTab)
 
   return (
@@ -174,7 +180,7 @@ export function ProcurementPage({
             onReceiveGoods={handleReceiveGoods}
             showHeader={false}
             initialFilter={navFilter}
-            initialOpenId={navOpenId}
+            initialOpenId={navRecord?.section === 'orders' ? navRecord.id : undefined}
           />
         )}
         {activeTab === 'requisitions' && (
@@ -188,6 +194,8 @@ export function ProcurementPage({
             isModalOpen={isGrnModalOpen}
             setIsModalOpen={handleGrnModalOpenChange}
             preselectedPoId={preselectedPoId}
+            initialOpenId={navRecord?.section === 'grn' ? navRecord.id : undefined}
+            onInitialOpenConsumed={handleReceiptOpened}
             showHeader={false}
           />
         )}

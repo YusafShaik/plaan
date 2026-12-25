@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, type FormEvent, type ChangeEvent } from 'react'
 import { FileText, UploadCloud } from 'lucide-react'
-import { Modal, ModalHeader, ModalFooter } from '../../components/ui/Modal'
+import { FormDisclosure, Modal, ModalHeader, ModalFooter } from '../../components/ui/Modal'
 import { Button } from '../../components/ui/Button'
 import { Input, ReadOnlyField } from '../../components/ui/Input'
 import { fieldLabel } from '../../components/ui/fieldStyles'
@@ -10,6 +10,8 @@ import { Alert } from '../../components/ui/Alert'
 import { financeService } from '../../services/financeService'
 import { documentService } from '../../services/documentService'
 import { toast } from '../../lib/feedback'
+import { getCurrencySymbol } from '../../lib/format'
+import { useAuth } from '../../hooks/useAuth'
 import { PAYMENT_METHOD_OPTIONS } from './financeHelpers'
 import type {
   Expense,
@@ -34,8 +36,10 @@ export function CreateExpenseModal({
   expenseToEdit,
 }: CreateExpenseModalProps) {
   const isEditing = Boolean(expenseToEdit)
+  const { organization } = useAuth()
   const fileInputRef = useRef<HTMLInputElement>(null)
 
+  const [showPaymentDetails, setShowPaymentDetails] = useState(false)
   const [expenseNumber, setExpenseNumber] = useState('EXP-...')
   const [expenseDate, setExpenseDate] = useState(() => new Date().toISOString().split('T')[0])
   const [categories, setCategories] = useState<ExpenseCategory[]>([])
@@ -61,6 +65,7 @@ export function CreateExpenseModal({
     Promise.resolve().then(() => {
       if (!mounted) return
       setError(null)
+      setShowPaymentDetails(false)
       setIsLoading(true)
 
       if (expenseToEdit) {
@@ -225,67 +230,47 @@ export function CreateExpenseModal({
   }
 
   return (
-    <Modal
-      isOpen={isOpen}
-      onClose={onClose}
-      className="!max-w-[680px] max-h-[90vh] overflow-y-auto"
-    >
-      <form onSubmit={(e) => handleSubmit('DRAFT', e)} className="space-y-4">
-        <ModalHeader
-          title={isEditing ? `Edit expense · ${expenseNumber}` : 'Record expense'}
-          subtitle="Log paid operating expenses, categories, and supporting bills."
-          onClose={onClose}
-          disabled={isSubmitting}
-        />
-
+    <Modal isOpen={isOpen} onClose={onClose} focused busy={isSubmitting}>
+      <form onSubmit={(e) => handleSubmit('DRAFT', e)} className="space-y-5 sm:space-y-6">
+        <ModalHeader title={isEditing ? 'Edit expense' : 'Record expense'} />
         {error && <Alert variant="destructive">{error}</Alert>}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-          <ReadOnlyField
-            label="Expense number"
-            value={expenseNumber}
-            suffix={!isEditing ? 'Auto' : undefined}
-            valueClassName="tabular-nums"
-          />
+        <Input
+          label="Description *"
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          required
+          disabled={isLoading || isSubmitting}
+        />
 
+        <Input
+          label="Amount *"
+          type="number"
+          min="0.01"
+          step="0.01"
+          placeholder="0.00"
+          leftElement={getCurrencySymbol(organization?.baseCurrency)}
+          className="tabular-nums"
+          value={amountInput}
+          onChange={(e) => setAmountInput(e.target.value)}
+          required
+          disabled={isLoading || isSubmitting}
+        />
+
+        <Select
+          label="Expense category *"
+          value={categoryId ? String(categoryId) : ''}
+          onChange={(v) => setCategoryId(v ? Number(v) : '')}
+          disabled={isLoading || isSubmitting}
+          placeholder="Select category..."
+          options={categories.map((c) => ({ value: String(c.id), label: c.name }))}
+        />
+
+        <div className="grid gap-3.5 sm:grid-cols-2">
           <DateField
             label="Expense date *"
             value={expenseDate}
             onChange={(e) => setExpenseDate(e.target.value)}
-            required
-            disabled={isLoading || isSubmitting}
-          />
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <Select
-            label="Expense category *"
-            value={categoryId ? String(categoryId) : ''}
-            onChange={(v) => setCategoryId(v ? Number(v) : '')}
-            disabled={isLoading || isSubmitting}
-            placeholder="Select category..."
-            options={categories.map((c) => ({ value: String(c.id), label: c.name }))}
-          />
-
-          <Input
-            label="Description *"
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            required
-            disabled={isLoading || isSubmitting}
-          />
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <Input
-            label="Amount *"
-            type="number"
-            min="0.01"
-            step="0.01"
-            placeholder="0.00"
-            className="tabular-nums"
-            value={amountInput}
-            onChange={(e) => setAmountInput(e.target.value)}
             required
             disabled={isLoading || isSubmitting}
           />
@@ -298,22 +283,38 @@ export function CreateExpenseModal({
           />
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <Input
-            label="Paid to"
-            value={paidTo}
-            onChange={(e) => setPaidTo(e.target.value)}
-            disabled={isLoading || isSubmitting}
-          />
-          <Input
-            label="Payment reference"
-            value={paymentReference}
-            onChange={(e) => setPaymentReference(e.target.value)}
-            disabled={isLoading || isSubmitting}
-          />
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+        <FormDisclosure
+          label="Payment details and receipt"
+          summary={attachmentFileName || expenseNumber}
+          open={showPaymentDetails}
+          onToggle={() => setShowPaymentDetails((open) => !open)}
+        >
+          <div className="grid gap-3.5 sm:grid-cols-2">
+            <ReadOnlyField
+              label="Expense number"
+              value={expenseNumber}
+              suffix={!isEditing ? 'Auto' : undefined}
+              valueClassName="tabular-nums"
+            />
+            <Input
+              label="Paid to"
+              value={paidTo}
+              onChange={(e) => setPaidTo(e.target.value)}
+              disabled={isLoading || isSubmitting}
+            />
+            <Input
+              label="Payment reference"
+              value={paymentReference}
+              onChange={(e) => setPaymentReference(e.target.value)}
+              disabled={isLoading || isSubmitting}
+            />
+            <Input
+              label="Notes"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              disabled={isLoading || isSubmitting}
+            />
+          </div>
           <div>
             <span className={fieldLabel}>Bill / receipt attachment</span>
             <input
@@ -359,18 +360,11 @@ export function CreateExpenseModal({
               </button>
             )}
           </div>
-
-          <Input
-            label="Notes"
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            disabled={isLoading || isSubmitting}
-          />
-        </div>
+        </FormDisclosure>
 
         <ModalFooter>
           <Button type="button" variant="secondary" disabled={isSubmitting} onClick={onClose}>
-            Cancel
+            Go back
           </Button>
           <Button
             type="button"

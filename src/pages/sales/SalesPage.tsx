@@ -4,7 +4,7 @@ import { Button } from '../../components/ui/Button'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { UnderlineTabs } from '../../components/ui/Tabs'
 import { ContentCanvas } from '../../components/layout/ContentCanvas'
-import { consumeNavIntent, onNavIntent } from '../../lib/navigate'
+import { consumeNavIntent, navigatePlaanPath, onNavIntent } from '../../lib/navigate'
 import { useCreateHotkey } from '../../hooks/useWorkspaceHotkeys'
 import { useAuth } from '../../hooks/useAuth'
 import { SalesOrdersPage } from './SalesOrdersPage'
@@ -94,10 +94,7 @@ export function SalesPage() {
                 <Button
                   variant="secondary"
                   size="sm"
-                  onClick={() => {
-                    window.history.pushState(null, '', '/pos')
-                    window.location.reload()
-                  }}
+                  onClick={() => navigatePlaanPath('/pos')}
                   title="Open mobile-first scan & checkout view (/pos)"
                 >
                   <Smartphone className="h-3.5 w-3.5" />
@@ -134,10 +131,10 @@ export function SalesPage() {
         />
       </header>
 
-      <div>
+      <div key={activeTab} className="animate-workspace-enter">
         {activeTab === 'orders' ? (
           <SalesOrdersPage
-            key={retailRefreshKey}
+            refreshKey={retailRefreshKey}
             showHeader={false}
             isModalOpen={isOrderModalOpen}
             setIsModalOpen={(open) => {

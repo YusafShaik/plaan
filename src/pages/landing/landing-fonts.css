@@ -1,0 +1,15 @@
+/*
+  Instrument Sans — strictly scoped to the public landing page (.landing-theme)
+  Inspired by tidydesign.co (zero impact on the authenticated Inter app).
+*/
+@import '@fontsource-variable/instrument-sans/index.css';
+
+.landing-theme {
+  font-family: 'Instrument Sans Variable', 'Instrument Sans', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+}
+
+.landing-theme .mandren-wordmark {
+  font-family: 'Instrument Sans Variable', 'Instrument Sans', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  font-weight: 400;
+  letter-spacing: -0.05em;
+}

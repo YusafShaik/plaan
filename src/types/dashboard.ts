@@ -12,6 +12,12 @@ export interface DashboardTrendMonth {
   purchasesInvoiced: number
 }
 
+export interface DashboardInvoiceDay {
+  date: string
+  salesInvoiced: number
+  purchasesInvoiced: number
+}
+
 export interface DashboardProductionOrders {
   released: number
   inProgress: number
@@ -45,6 +51,7 @@ export interface DashboardOverview {
   periodTo: string
   metrics: DashboardMetrics
   trend: DashboardTrendMonth[]
+  invoiceActivity?: DashboardInvoiceDay[]
   productionOrders: DashboardProductionOrders
   equipmentStatus: DashboardEquipmentStatus
   attention: DashboardAttention

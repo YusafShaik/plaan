@@ -1,11 +1,14 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent, type MouseEvent } from 'react'
+import { ArrowLeft } from 'lucide-react'
 import { useAuth } from '../hooks/useAuth'
 import { Button } from '../components/ui/Button'
 import { Input } from '../components/ui/Input'
 import { Alert } from '../components/ui/Alert'
-import { PlaanLogo } from '../components/ui/PlaanLogo'
+import { MandrenLogo } from '../components/ui/MandrenLogo'
 import { authService } from '../services/authService'
 import { toast } from '../lib/feedback'
+import { navigatePlaanPath } from '../lib/navigate'
+import { LegalLinks } from './landing/LegalLinks'
 
 type AuthMode = 'login' | 'forgot' | 'reset'
 
@@ -17,12 +20,16 @@ const AUTH_TITLES: Record<AuthMode, string> = {
 
 export function LoginPage() {
   const { login, isLoading } = useAuth()
-  const [mode, setMode] = useState<AuthMode>('login')
+  const [resetToken, setResetToken] = useState(() => {
+    return window.location.pathname === '/login'
+      ? new URLSearchParams(window.location.hash.slice(1)).get('reset') ?? ''
+      : ''
+  })
+  const [mode, setMode] = useState<AuthMode>(resetToken ? 'reset' : 'login')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [totpCode, setTotpCode] = useState('')
   const [mfaPrompt, setMfaPrompt] = useState(false)
-  const [resetToken, setResetToken] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [submitting, setSubmitting] = useState(false)
@@ -32,8 +39,14 @@ export function LoginPage() {
   const busy = isLoading || submitting
 
   useEffect(() => {
-    document.title = AUTH_TITLES[mode]
+    document.title = `${AUTH_TITLES[mode]} · Mandren`
   }, [mode])
+
+  useEffect(() => {
+    if (window.location.pathname === '/login' && window.location.hash.startsWith('#reset=')) {
+      window.history.replaceState(window.history.state, '', '/login')
+    }
+  }, [])
 
   const switchMode = (next: AuthMode) => {
     setMode(next)
@@ -41,6 +54,8 @@ export function LoginPage() {
     setInfo(null)
     setMfaPrompt(false)
     setTotpCode('')
+    setResetToken('')
+    setNewPassword('')
   }
 
   const handleSubmit = async (e: FormEvent) => {
@@ -84,8 +99,8 @@ export function LoginPage() {
         setInfo(resp.message)
         if (resp.devResetToken) {
           setResetToken(resp.devResetToken)
+          setMode('reset')
         }
-        setMode('reset')
       } catch (err: unknown) {
         setError(err instanceof Error ? err.message : 'Failed to send reset link.')
       } finally {
@@ -115,10 +130,34 @@ export function LoginPage() {
     }
   }
 
+  const goHome = (event: MouseEvent<HTMLAnchorElement>) => {
+    event.preventDefault()
+    navigatePlaanPath('/landing')
+  }
+
   return (
     <div className="relative min-h-screen w-full bg-canvas text-ink flex flex-col justify-between px-6 py-8 md:px-10 md:py-10">
-      <header className="flex items-center">
-        <PlaanLogo />
+      <header className="flex items-center justify-between gap-4">
+        <a
+          href="/landing"
+          onClick={goHome}
+          aria-label="Mandren home"
+          className="inline-flex items-center rounded transition-opacity duration-150 hover:opacity-75 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
+        >
+          <MandrenLogo className="text-[20px]" />
+        </a>
+
+        <a
+          href="/landing"
+          onClick={goHome}
+          className="group inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-[13px] font-medium text-ink-subtle transition-all duration-200 ease-[cubic-bezier(0.2,0.8,0.2,1)] hover:bg-surface-2 hover:text-ink active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none"
+        >
+          <ArrowLeft
+            className="size-3.5 transition-transform duration-200 ease-[cubic-bezier(0.2,0.8,0.2,1)] group-hover:-translate-x-1 motion-reduce:transition-none motion-reduce:group-hover:translate-x-0"
+            aria-hidden="true"
+          />
+          <span>Back to home</span>
+        </a>
       </header>
 
       <main className="flex-1 flex flex-col justify-center items-center py-12 md:py-16">
@@ -131,8 +170,8 @@ export function LoginPage() {
             </h1>
             {(mode === 'forgot' || mode === 'reset') && (
               <p className="text-sm text-ink-subtle mt-2">
-                {mode === 'forgot' && 'We will generate a single-use 30-minute reset token.'}
-                {mode === 'reset' && 'Enter your reset token and choose a new password.'}
+                {mode === 'forgot' && 'Enter your account email to request a password reset link.'}
+                {mode === 'reset' && 'Choose a new password for your account.'}
               </p>
             )}
           </div>
@@ -189,15 +228,9 @@ export function LoginPage() {
             {mode === 'reset' && (
               <>
                 <Input
-                  label="Reset token"
-                  value={resetToken}
-                  onChange={(e) => setResetToken(e.target.value)}
-                  placeholder="Paste reset token"
-                  disabled={busy}
-                />
-                <Input
                   label="New password (min 8 chars)"
                   type="password"
+                  autoComplete="new-password"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   placeholder="••••••••"
@@ -235,10 +268,25 @@ export function LoginPage() {
             )}
           </div>
         </div>
+
+        <p className="mt-5 text-center text-[13px] text-ink-subtle">
+          New to Mandren?{' '}
+          <a
+            href="/contact-sales"
+            onClick={(event) => {
+              event.preventDefault()
+              navigatePlaanPath('/contact-sales')
+            }}
+            className="font-medium text-primary transition-colors hover:text-primary-hover hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
+          >
+            Contact sales
+          </a>
+        </p>
       </main>
 
-      <footer className="flex items-center justify-center text-xs text-ink-subtle pb-1">
-        <span>plaan Manufacturing &amp; Operations</span>
+      <footer className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 pb-1 text-xs text-ink-subtle">
+        <span>Mandren Manufacturing &amp; Operations</span>
+        <LegalLinks />
       </footer>
     </div>
   )

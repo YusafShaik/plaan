@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Edit, Plus, Power } from 'lucide-react'
-import { Drawer, DrawerCloseButton } from '../../components/ui/Drawer'
+import { Drawer } from '../../components/ui/Drawer'
 import { Button } from '../../components/ui/Button'
 import { Badge } from '../../components/ui/Badge'
 import { Alert } from '../../components/ui/Alert'
@@ -64,15 +64,8 @@ export function MaintenancePlanDetailsModal({
 
   return (
     <>
-      <Drawer isOpen={isOpen} onClose={onClose} width="md">
+      <Drawer isOpen={isOpen} onClose={onClose} width="md" recordKey={plan.id} title={`Maintenance plan · ${plan.planNumber}`}>
         <div className="space-y-6 pb-2">
-          <div className="flex items-center justify-between">
-            <span className="text-[12px] text-ink-tertiary tabular-nums">
-              Maintenance plan · {plan.planNumber}
-            </span>
-            <DrawerCloseButton onClick={onClose} />
-          </div>
-
           <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-2.5">
               <h2 className="text-[22px] font-normal tracking-tight text-ink">

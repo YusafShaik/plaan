@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ReportPageLayout, ReportSummaryCards } from './ReportPageLayout'
+import { useReportQuery } from './useReportQuery'
 import { DateField } from '../../components/ui/DateField'
 import { Select } from '../../components/ui/Select'
 import { Badge } from '../../components/ui/Badge'
-import { Alert } from '../../components/ui/Alert'
-import { UnderlineTabs } from '../../components/ui/Tabs'
+import { FilterToolbar } from '../../components/ui/FilterToolbar'
 import { Table, THead, TBody, TR, TH, TD, RefLink, TablePagination } from '../../components/ui/Table'
 import { SalesInvoiceDetailsModal } from '../finance/SalesInvoiceDetailsModal'
 import { CreateCustomerReceiptModal } from '../finance/CreateCustomerReceiptModal'
@@ -16,7 +16,6 @@ import type { SalesInvoice } from '../../types/finance'
 import type {
   DeliveryScheduleStatus,
   OutstandingPaymentStatusFilter,
-  CustomerOutstandingReport as CustomerOutstandingReportData,
   CustomerOutstandingRow,
 } from '../../types/reports'
 import type { Customer } from '../../types/masterData'
@@ -68,10 +67,7 @@ export function CustomerOutstandingReport({ onBack }: CustomerOutstandingReportP
   const [pageSize, setPageSize] = useState(10)
 
   const [customers, setCustomers] = useState<Customer[]>([])
-  const [report, setReport] = useState<CustomerOutstandingReportData | null>(null)
-  const [isLoading, setIsLoading] = useState(true)
   const [isExporting, setIsExporting] = useState(false)
-  const [error, setError] = useState<string | null>(null)
 
   const [selectedInvoice, setSelectedInvoice] = useState<SalesInvoice | null>(null)
   const [isDetailsOpen, setIsDetailsOpen] = useState(false)
@@ -85,7 +81,7 @@ export function CustomerOutstandingReport({ onBack }: CustomerOutstandingReportP
       .catch(() => setCustomers([]))
   }, [])
 
-  const filterParams = {
+  const filterParams = useMemo(() => ({
     customerId: customerId === '' ? undefined : customerId,
     invoiceFrom: invoiceFrom || undefined,
     invoiceTo: invoiceTo || undefined,
@@ -93,40 +89,17 @@ export function CustomerOutstandingReport({ onBack }: CustomerOutstandingReportP
     dueTo: dueTo || undefined,
     paymentStatus: paymentStatus || undefined,
     dueStatus: dueStatus === 'all' ? undefined : dueStatus,
-  }
+  }), [customerId, invoiceFrom, invoiceTo, dueFrom, dueTo, paymentStatus, dueStatus])
 
-  const load = useCallback(() => {
-    setIsLoading(true)
-    setError(null)
-    reportsService
-      .getCustomerOutstanding({
-        ...filterParams,
-        page,
-        size: pageSize,
-      })
-      .then(setReport)
-      .catch((err: unknown) => {
-        setError(err instanceof Error ? err.message : 'Failed to load customer outstanding.')
-        setReport(null)
-      })
-      .finally(() => setIsLoading(false))
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- filter fields listed individually
-  }, [
-    customerId,
-    invoiceFrom,
-    invoiceTo,
-    dueFrom,
-    dueTo,
-    paymentStatus,
-    dueStatus,
-    page,
-    pageSize,
-  ])
-
-  useEffect(() => {
-    const timer = setTimeout(load, 200)
-    return () => clearTimeout(timer)
-  }, [load])
+  const query = useCallback(
+    () => reportsService.getCustomerOutstanding({
+      ...filterParams,
+      page,
+      size: pageSize,
+    }),
+    [filterParams, page, pageSize],
+  )
+  const { report, isLoading, error, setError, load } = useReportQuery(query, 'Failed to load customer outstanding.')
 
   const currency = report?.currency || organization?.baseCurrency || 'INR'
 
@@ -160,6 +133,25 @@ export function CustomerOutstandingReport({ onBack }: CustomerOutstandingReportP
   return (
     <>
       <ReportPageLayout
+        recordDetails={{
+          open: isDetailsOpen && !!selectedInvoice,
+          content: (
+              <SalesInvoiceDetailsModal
+                isOpen={isDetailsOpen}
+                invoice={selectedInvoice}
+                onClose={() => {
+                  setIsDetailsOpen(false)
+                  setSelectedInvoice(null)
+                }}
+                onRecordReceipt={(inv) => {
+                  setIsDetailsOpen(false)
+                  setSelectedInvoice(null)
+                  setReceiptInvoiceId(inv.id)
+                  setIsReceiptModalOpen(true)
+                }}
+              />
+          ),
+        }}
         categoryLabel="Finance"
         title="Customer Outstanding"
         description="Unpaid and partially paid sales invoices, with customer balances and collection urgency."
@@ -168,27 +160,75 @@ export function CustomerOutstandingReport({ onBack }: CustomerOutstandingReportP
         exportDisabled={
           isExporting || isLoading || !report || report.summary.outstandingInvoices === 0
         }
+        filterCount={[customerId, invoiceFrom, invoiceTo, dueFrom, dueTo, paymentStatus, dueStatus !== 'all'].filter(Boolean).length}
+        onClearFilters={() => {
+          setCustomerId('')
+          setInvoiceFrom('')
+          setInvoiceTo('')
+          setDueFrom('')
+          setDueTo('')
+          setPaymentStatus('')
+          setDueStatus('all')
+          setPage(0)
+        }}
+        error={error}
+        isLoading={isLoading}
+        resultCount={report?.invoices.totalElements}
+        breakdown={
+          report && report.byCustomer.length > 0 && (
+            <section className="space-y-3 mb-5">
+              <h2 className="text-sm font-semibold text-ink">Customer-wise outstanding</h2>
+              <div className="space-y-4 py-1">
+                {report.byCustomer.map((customer) => {
+                  const pct =
+                    maxCustomerValue > 0
+                      ? Math.max(
+                          4,
+                          Math.round((customer.outstandingAmount / maxCustomerValue) * 100)
+                        )
+                      : 0
+                  return (
+                    <div key={customer.customerId} className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-4">
+                        <span className="text-sm font-medium text-ink">
+                          {customer.customerName}
+                        </span>
+                        <span className="text-sm font-semibold tabular-nums text-ink">
+                          {formatMoney(customer.outstandingAmount, currency)}
+                        </span>
+                      </div>
+                      <div className="h-2 w-full rounded-full bg-surface-2 overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-primary"
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            </section>
+          )
+        }
+        quickFilters={
+          <FilterToolbar
+            label="Due status"
+            options={[
+              { id: 'all', label: 'All' },
+              { id: 'OVERDUE', label: 'Overdue' },
+              { id: 'DUE_TODAY', label: 'Due Today' },
+              { id: 'UPCOMING', label: 'Upcoming' },
+              { id: 'NOT_SCHEDULED', label: 'Not Scheduled' },
+            ]}
+            value={dueStatus}
+            onChange={(id) => {
+              setDueStatus(id as DueFilter)
+              setPage(0)
+            }}
+          />
+        }
         filters={
           <div className="space-y-4">
-            <div>
-              <p className="mb-1.5 text-[12px] font-medium leading-none text-ink-subtle">
-                Due status
-              </p>
-              <UnderlineTabs
-                items={[
-                  { id: 'all', label: 'All' },
-                  { id: 'OVERDUE', label: 'Overdue' },
-                  { id: 'DUE_TODAY', label: 'Due Today' },
-                  { id: 'UPCOMING', label: 'Upcoming' },
-                  { id: 'NOT_SCHEDULED', label: 'Not Scheduled' },
-                ]}
-                value={dueStatus}
-                onChange={(id) => {
-                  setDueStatus(id as DueFilter)
-                  setPage(0)
-                }}
-              />
-            </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               <Select
                 label="Customer"
@@ -275,56 +315,19 @@ export function CustomerOutstandingReport({ onBack }: CustomerOutstandingReportP
           ) : null
         }
       >
-        {error && <Alert variant="destructive">{error}</Alert>}
-
-        {report && report.byCustomer.length > 0 && (
-          <section className="space-y-3 mb-5">
-            <h2 className="text-sm font-semibold text-ink">Customer-wise outstanding</h2>
-            <div className="space-y-4 py-1">
-              {report.byCustomer.map((customer) => {
-                const pct =
-                  maxCustomerValue > 0
-                    ? Math.max(
-                        4,
-                        Math.round((customer.outstandingAmount / maxCustomerValue) * 100)
-                      )
-                    : 0
-                return (
-                  <div key={customer.customerId} className="space-y-1.5">
-                    <div className="flex items-center justify-between gap-4">
-                      <span className="text-sm font-medium text-ink">
-                        {customer.customerName}
-                      </span>
-                      <span className="text-sm font-semibold tabular-nums text-ink">
-                        {formatMoney(customer.outstandingAmount, currency)}
-                      </span>
-                    </div>
-                    <div className="h-2 w-full rounded-full bg-surface-2 overflow-hidden">
-                      <div
-                        className="h-full rounded-full bg-primary"
-                        style={{ width: `${pct}%` }}
-                      />
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          </section>
-        )}
-
         <section className="space-y-3">
           <h2 className="text-[15px] font-medium text-ink">Outstanding invoice details</h2>
           <Table variant="list" bare>
               <THead>
                 <tr>
                   <TH>Invoice / Customer</TH>
-                  <TH>Invoice Date</TH>
-                  <TH>Invoice Amount</TH>
-                  <TH>Received</TH>
+                  <TH data-detail-secondary>Invoice Date</TH>
+                  <TH data-detail-secondary>Invoice Amount</TH>
+                  <TH data-detail-secondary>Received</TH>
                   <TH>Outstanding</TH>
                   <TH>Due Date</TH>
                   <TH>Payment Status</TH>
-                  <TH>Days Overdue</TH>
+                  <TH data-detail-secondary>Days Overdue</TH>
                 </tr>
               </THead>
               <TBody>
@@ -337,14 +340,16 @@ export function CustomerOutstandingReport({ onBack }: CustomerOutstandingReportP
                 ) : !report || report.invoices.content.length === 0 ? (
                   <TR>
                     <TD colSpan={8} className="py-14 text-center text-ink-subtle">
-                      No outstanding sales invoices match the selected filters.
+                      No unpaid customer invoices found for this view.
                     </TD>
                   </TR>
                 ) : (
                   report.invoices.content.map((row) => (
                     <TR
                       key={row.salesInvoiceId}
-                      className="cursor-pointer"
+                      clickable
+                      selected={isDetailsOpen && selectedInvoice?.id === row.salesInvoiceId}
+                      aria-expanded={isDetailsOpen && selectedInvoice?.id === row.salesInvoiceId}
                       onClick={() => void openInvoice(row)}
                     >
                       <TD>
@@ -354,13 +359,13 @@ export function CustomerOutstandingReport({ onBack }: CustomerOutstandingReportP
                         </div>
                         <div className="text-sm text-ink mt-0.5">{row.customerName}</div>
                       </TD>
-                      <TD className="text-xs text-ink-subtle">
+                      <TD data-detail-secondary className="text-xs text-ink-subtle">
                         {formatDate(row.invoiceDate)}
                       </TD>
-                      <TD className="tabular-nums text-xs tabular-nums">
+                      <TD data-detail-secondary className="tabular-nums text-xs tabular-nums">
                         {formatMoney(row.invoiceAmount, currency)}
                       </TD>
-                      <TD className="tabular-nums text-xs tabular-nums">
+                      <TD data-detail-secondary className="tabular-nums text-xs tabular-nums">
                         {formatMoney(row.receivedAmount, currency)}
                       </TD>
                       <TD className="tabular-nums text-xs tabular-nums font-medium text-ink">
@@ -370,7 +375,7 @@ export function CustomerOutstandingReport({ onBack }: CustomerOutstandingReportP
                         {formatDate(row.dueDate)}
                       </TD>
                       <TD>{paymentBadge(row.paymentStatus)}</TD>
-                      <TD className="tabular-nums text-xs tabular-nums text-ink-subtle">
+                      <TD data-detail-secondary className="tabular-nums text-xs tabular-nums text-ink-subtle">
                         {row.daysOverdue != null ? row.daysOverdue : '—'}
                       </TD>
                     </TR>
@@ -396,20 +401,6 @@ export function CustomerOutstandingReport({ onBack }: CustomerOutstandingReportP
         </section>
       </ReportPageLayout>
 
-      <SalesInvoiceDetailsModal
-        isOpen={isDetailsOpen}
-        invoice={selectedInvoice}
-        onClose={() => {
-          setIsDetailsOpen(false)
-          setSelectedInvoice(null)
-        }}
-        onRecordReceipt={(inv) => {
-          setIsDetailsOpen(false)
-          setSelectedInvoice(null)
-          setReceiptInvoiceId(inv.id)
-          setIsReceiptModalOpen(true)
-        }}
-      />
 
       <CreateCustomerReceiptModal
         isOpen={isReceiptModalOpen}

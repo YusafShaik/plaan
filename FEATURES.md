@@ -1,14 +1,14 @@
-# Plaan — Industry Personas, Gaps & Flexible Feature Roadmap
+# Mandren — Industry Personas, Gaps & Flexible Feature Roadmap
 
 **Audience:** Product, design, engineering  
 **Source of truth for UI:** [`mercury.design.md`](mercury.design.md) + `.cursor/rules/design-system.mdc`  
 **Source of truth for modules/presets:** `OrganizationConfigServiceImpl`, Flow Studio, `moduleAccess.ts`
 
-This document interviews representative operators across industries Plaan targets, maps what they need vs what we ship today, and defines **customizable** capabilities so one product stays flexible without forking per customer. Every new feature must pass the **Design gate** at the end.
+This document interviews representative operators across industries Mandren targets, maps what they need vs what we ship today, and defines **customizable** capabilities so one product stays flexible without forking per customer. Every new feature must pass the **Design gate** at the end.
 
 ---
 
-## 1. How Plaan stays flexible today
+## 1. How Mandren stays flexible today
 
 | Lever | What it does | Limit today |
 |-------|----------------|-------------|
@@ -26,7 +26,7 @@ This document interviews representative operators across industries Plaan target
 
 ## 2. Persona interviews (what they asked)
 
-Each persona answers: *“Does Plaan cover what I need to run my business day-to-day?”*
+Each persona answers: *“Does Mandren cover what I need to run my business day-to-day?”*
 
 Legend: **Have** = usable now · **Partial** = exists but thin / wrong shape · **Gap** = missing
 
@@ -153,7 +153,7 @@ Legend: **Have** = usable now · **Partial** = exists but thin / wrong shape · 
 
 ---
 
-### P8 — Platform admin (Plaan operator)  
+### P8 — Platform admin (Mandren operator)  
 **Job:** Onboard orgs fast, reset access, tune modules without engineering.
 
 | Need | Verdict | Notes |
@@ -172,7 +172,7 @@ Gaps clustered so we build **once**, customize **many**.
 
 ### Tier 0 — Fix current product gaps (ship quality)
 
-These hurt every customer already using Plaan; do before new industry depth.
+These hurt every customer already using Mandren; do before new industry depth.
 
 | ID | Gap | Status | Notes |
 |----|-----|--------|-------|
@@ -265,7 +265,7 @@ From [`mercury.design.md`](mercury.design.md):
 8. New modules appear in sidebar only via `enabledModules` + `TAB_TO_MODULE`  
 9. Match visual density of Master Data / Create PO / Inventory tabs  
 
-Any industry pack that needs a new screen must look like an existing Plaan list + modal, not a separate product.
+Any industry pack that needs a new screen must look like an existing Mandren list + modal, not a separate product.
 
 ---
 

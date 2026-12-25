@@ -4,11 +4,11 @@ import {
   CircleDollarSign,
   Download,
   Plus,
-  RefreshCw,
   RotateCcw,
   Zap,
 } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
+import { PanelLoading } from '../../components/ui/Panel'
 import { SearchInput } from '../../components/ui/Input'
 import { SummaryStrip } from '../../components/ui/SummaryStrip'
 import { FilterToolbar } from '../../components/ui/FilterToolbar'
@@ -16,6 +16,7 @@ import { ListPageShell } from '../../components/ui/ListPageShell'
 import { Badge, type BadgeProps } from '../../components/ui/Badge'
 import {
   Table,
+  TableDetailLayout,
   THead,
   TBody,
   TR,
@@ -62,6 +63,7 @@ export interface SalesOrdersPageProps {
   setIsModalOpen?: (open: boolean) => void
   initialFilter?: Record<string, string>
   initialOpenId?: number
+  refreshKey?: number
   quickSale?: boolean
   showQuickSale?: boolean
   onQuickSale?: () => void
@@ -73,6 +75,7 @@ export function SalesOrdersPage({
   setIsModalOpen: setControlledModalOpen,
   initialFilter,
   initialOpenId,
+  refreshKey,
   showQuickSale = false,
   onQuickSale,
   quickSale = false,
@@ -130,9 +133,9 @@ export function SalesOrdersPage({
   useEffect(() => {
     const timer = setTimeout(() => {
       loadOrders(0)
-    }, 200)
+    }, search.trim() ? 200 : 0)
     return () => clearTimeout(timer)
-  }, [loadOrders])
+  }, [loadOrders, search, refreshKey])
 
   const handleOpenEdit = (order: SalesOrder) => {
     setOrderToEdit(order)
@@ -144,7 +147,7 @@ export function SalesOrdersPage({
     setIsDetailsModalOpen(true)
     try {
       const detailed = await salesService.getSalesOrderById(order.id)
-      setSelectedOrder(detailed)
+      setSelectedOrder((current) => current?.id === order.id ? detailed : current)
     } catch {
       // Keep summary order data visible if detail refresh fails
     }
@@ -189,6 +192,7 @@ export function SalesOrdersPage({
 
   return (
     <ListPageShell
+      stickyContent
       title={showHeader ? 'Sales' : undefined}
       description={showHeader ? 'Customer demand, fulfillment status, and order value.' : undefined}
       actions={
@@ -237,8 +241,9 @@ export function SalesOrdersPage({
         </>
       }
       metrics={
-        !isLoading && !error ? (
+        !error ? (
           <SummaryStrip
+            loading={isLoading && orders.length === 0}
             items={[
               {
                 label: 'Total orders',
@@ -277,10 +282,7 @@ export function SalesOrdersPage({
       }
     >
       {isLoading && orders.length === 0 ? (
-        <div className="py-20 text-center">
-          <RefreshCw className="h-4 w-4 animate-spin mx-auto mb-2 text-ink" />
-          <p className="text-sm text-ink-subtle">Loading sales orders...</p>
-        </div>
+        <PanelLoading message="Loading sales orders..." />
       ) : error ? (
         <div className="py-16 text-center">
           <p className="text-sm font-medium text-destructive">{error}</p>
@@ -298,154 +300,176 @@ export function SalesOrdersPage({
         </div>
       ) : (
         <>
-            <Table variant="list" bare>
-            <THead>
-              <tr>
-                <TH className="w-[12%]">Order no.</TH>
-                <TH className="w-[24%]">Customer</TH>
-                <TH className="w-[16%]">Warehouse</TH>
-                <TH className="w-[13%]">Order date</TH>
-                <TH className="w-[7%] text-right">Items</TH>
-                <TH className="w-[13%] text-right">Amount</TH>
-                <TH className="w-[15%] text-right">Status</TH>
-                <TH className="w-[1%] text-right" aria-label="Actions" />
-              </tr>
-            </THead>
-            <TBody>
-              {orders.length === 0 ? (
-                <TR>
-                  <TD colSpan={8} className="p-0">
-                    <TableEmptyState
-                      icon={<CircleDollarSign className="h-5 w-5" />}
-                      title="No sales orders found"
-                      description={
-                        hasFilters
-                          ? 'No sales orders match your current search or status filter.'
-                          : 'Record customer order requirements, delivery dates, and pricing.'
-                      }
-                      action={
-                        hasFilters ? (
-                          <Button variant="secondary" size="sm" onClick={clearFilters}>
-                            <RotateCcw className="h-3.5 w-3.5" />
-                            Reset filters
-                          </Button>
-                        ) : (
-                          <Button
-                            variant="primary"
-                            size="sm"
-                            onClick={() => {
-                              setOrderToEdit(null)
-                              setIsCreateModalOpen(true)
-                            }}
-                          >
-                            <Plus className="h-3.5 w-3.5" />
-                            New sales order
-                          </Button>
-                        )
-                      }
-                    />
-                  </TD>
-                </TR>
-              ) : (
-                orders.map((o, idx) => {
-                  const badge = STATUS_BADGE[o.status] ?? {
-                    variant: 'neutral',
-                    label: o.status,
-                  }
-                  const isBusy = processingId === o.id
-                  const itemCount = o.itemsCount ?? o.items?.length ?? 0
+            <TableDetailLayout
+              open={isDetailsModalOpen && !!selectedOrder}
+              detail={
+                <SalesOrderDetailsModal
+                  isOpen={isDetailsModalOpen}
+                  order={selectedOrder}
+                  onClose={() => {
+                    setIsDetailsModalOpen(false)
+                    setSelectedOrder(null)
+                  }}
+                  onEdit={(ord) => {
+                    setIsDetailsModalOpen(false)
+                    handleOpenEdit(ord)
+                  }}
+                  onOrderUpdated={() => {
+                    loadOrders(currentPage)
+                  }}
+                />
+              }
+            >
+              <Table variant="list" bare>
+              <THead>
+                <tr>
+                  <TH className="w-[12%]">Order no.</TH>
+                  <TH className="w-[24%]">Customer</TH>
+                  <TH data-detail-secondary className="w-[16%]">Warehouse</TH>
+                  <TH data-detail-secondary className="w-[13%]">Order date</TH>
+                  <TH data-detail-secondary className="w-[7%] text-right">Items</TH>
+                  <TH className="w-[13%] text-right">Amount</TH>
+                  <TH className="w-[15%] text-right">Status</TH>
+                  <TH className="w-[1%] text-right" aria-label="Actions" />
+                </tr>
+              </THead>
+              <TBody>
+                {orders.length === 0 ? (
+                  <TR>
+                    <TD colSpan={8} className="p-0">
+                      <TableEmptyState
+                        icon={<CircleDollarSign className="h-5 w-5" />}
+                        title="No sales orders found"
+                        description={
+                          hasFilters
+                            ? 'No sales orders match your current search or status filter.'
+                            : 'Record customer order requirements, delivery dates, and pricing.'
+                        }
+                        action={
+                          hasFilters ? (
+                            <Button variant="secondary" size="sm" onClick={clearFilters}>
+                              <RotateCcw className="h-3.5 w-3.5" />
+                              Reset filters
+                            </Button>
+                          ) : (
+                            <Button
+                              variant="primary"
+                              size="sm"
+                              onClick={() => {
+                                setOrderToEdit(null)
+                                setIsCreateModalOpen(true)
+                              }}
+                            >
+                              <Plus className="h-3.5 w-3.5" />
+                              New sales order
+                            </Button>
+                          )
+                        }
+                      />
+                    </TD>
+                  </TR>
+                ) : (
+                  orders.map((o, idx) => {
+                    const badge = STATUS_BADGE[o.status] ?? {
+                      variant: 'neutral',
+                      label: o.status,
+                    }
+                    const isBusy = processingId === o.id
+                    const itemCount = o.itemsCount ?? o.items?.length ?? 0
 
-                  return (
-                    <TR
-                      key={o.id}
-                      clickable
-                      onClick={() => void handleOpenDetails(o)}
-                      className={
-                        cursorIndex === idx
-                          ? 'bg-surface-2 ring-1 ring-inset ring-primary/40'
-                          : undefined
-                      }
-                    >
-                      <TD className="whitespace-nowrap">
-                        <span className="tabular-nums text-ink">{o.orderNumber}</span>
-                      </TD>
+                    return (
+                      <TR
+                        key={o.id}
+                        clickable
+                        selected={isDetailsModalOpen && selectedOrder?.id === o.id}
+                        onClick={() => void handleOpenDetails(o)}
+                        className={
+                          cursorIndex === idx
+                            ? 'bg-surface-2 ring-1 ring-inset ring-primary/40'
+                            : undefined
+                        }
+                      >
+                        <TD className="whitespace-nowrap">
+                          <span className="tabular-nums text-ink">{o.orderNumber}</span>
+                        </TD>
 
-                      <TD>
-                        <div className="min-w-0">
-                          <span className="block font-medium text-ink truncate">
-                            {o.customerName}
-                          </span>
-                          <span className="block text-[12px] text-ink-tertiary truncate">
-                            {o.customerCode}
-                          </span>
-                        </div>
-                      </TD>
+                        <TD>
+                          <div className="min-w-0">
+                            <span className="block font-medium text-ink truncate">
+                              {o.customerName}
+                            </span>
+                            <span className="block text-[12px] text-ink-tertiary truncate">
+                              {o.customerCode}
+                            </span>
+                          </div>
+                        </TD>
 
-                      <TD className="truncate text-ink-subtle">{o.warehouseName}</TD>
+                        <TD data-detail-secondary className="truncate text-ink-subtle">{o.warehouseName}</TD>
 
-                      <TD className="whitespace-nowrap text-ink-subtle tabular-nums">
-                        {formatShortDate(o.orderDate)}
-                      </TD>
+                        <TD data-detail-secondary className="whitespace-nowrap text-ink-subtle tabular-nums">
+                          {formatShortDate(o.orderDate)}
+                        </TD>
 
-                      <TD className="text-right tabular-nums text-ink-subtle">{itemCount}</TD>
+                        <TD data-detail-secondary className="text-right tabular-nums text-ink-subtle">{itemCount}</TD>
 
-                      <TD className="whitespace-nowrap text-right tabular-nums font-normal text-ink">
-                        {formatMoney(o.totalAmount, o.currency || baseCurrency)}
-                      </TD>
+                        <TD className="whitespace-nowrap text-right tabular-nums font-normal text-ink">
+                          {formatMoney(o.totalAmount, o.currency || baseCurrency)}
+                        </TD>
 
-                      <TD className="whitespace-nowrap text-right">
-                        {o.approvalState === 'PENDING_APPROVAL' && o.status === 'DRAFT' ? (
-                          <Badge variant="warning" size="sm">Pending approval</Badge>
-                        ) : (
-                          <Badge variant={badge.variant} size="sm">{badge.label}</Badge>
-                        )}
-                      </TD>
-
-                      <TD className="w-[1%] whitespace-nowrap text-right">
-                        <RowActions>
-                          {o.status === 'DRAFT' && (
-                            <RowActionButton
-                              label="Confirm order"
-                              icon={<CheckCircle2 />}
-                              tone="primary"
-                              disabled={isBusy}
-                              onClick={() => void handleConfirmOrder(o)}
-                            />
+                        <TD className="whitespace-nowrap text-right">
+                          {o.approvalState === 'PENDING_APPROVAL' && o.status === 'DRAFT' ? (
+                            <Badge variant="warning" size="sm">Pending approval</Badge>
+                          ) : (
+                            <Badge variant={badge.variant} size="sm">{badge.label}</Badge>
                           )}
-                          <RowActionButton
-                            label="Download PDF"
-                            icon={<Download />}
-                            onClick={() => {
-                              void salesService
-                                .downloadSalesOrderPdf(o.id, o.orderNumber)
-                                .catch((err: unknown) =>
-                                  toast.error(
-                                    err instanceof Error ? err.message : 'Failed to download PDF.'
-                                  )
-                                )
-                            }}
-                          />
-                        </RowActions>
-                      </TD>
-                    </TR>
-                  )
-                })
-              )}
-            </TBody>
-          </Table>
+                        </TD>
 
-          {pageData && (
-            <TablePagination
-              page={currentPage}
-              totalPages={pageData.totalPages}
-              totalElements={pageData.totalElements}
-              count={orders.length}
-              itemLabel="orders"
-              pageSize={pageSize}
-              onPageSizeChange={setPageSize}
-              onPageChange={(nextPage) => loadOrders(nextPage)}
-            />
-          )}
+                        <TD className="w-[1%] whitespace-nowrap text-right">
+                          <RowActions>
+                            {o.status === 'DRAFT' && (
+                              <RowActionButton
+                                label="Confirm order"
+                                icon={<CheckCircle2 />}
+                                tone="primary"
+                                disabled={isBusy}
+                                onClick={() => void handleConfirmOrder(o)}
+                              />
+                            )}
+                            <RowActionButton
+                              label="Download PDF"
+                              icon={<Download />}
+                              onClick={() => {
+                                void salesService
+                                  .downloadSalesOrderPdf(o.id, o.orderNumber)
+                                  .catch((err: unknown) =>
+                                    toast.error(
+                                      err instanceof Error ? err.message : 'Failed to download PDF.'
+                                    )
+                                  )
+                              }}
+                            />
+                          </RowActions>
+                        </TD>
+                      </TR>
+                    )
+                  })
+                )}
+              </TBody>
+            </Table>
+
+            {pageData && (
+              <TablePagination
+                page={currentPage}
+                totalPages={pageData.totalPages}
+                totalElements={pageData.totalElements}
+                count={orders.length}
+                itemLabel="orders"
+                pageSize={pageSize}
+                onPageSizeChange={setPageSize}
+                onPageChange={(nextPage) => loadOrders(nextPage)}
+              />
+            )}
+            </TableDetailLayout>
         </>
       )}
 
@@ -462,21 +486,6 @@ export function SalesOrdersPage({
         quickSale={quickSale && !orderToEdit}
       />
 
-      <SalesOrderDetailsModal
-        isOpen={isDetailsModalOpen}
-        order={selectedOrder}
-        onClose={() => {
-          setIsDetailsModalOpen(false)
-          setSelectedOrder(null)
-        }}
-        onEdit={(ord) => {
-          setIsDetailsModalOpen(false)
-          handleOpenEdit(ord)
-        }}
-        onOrderUpdated={() => {
-          loadOrders(currentPage)
-        }}
-      />
     </ListPageShell>
   )
 }

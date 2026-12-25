@@ -1,5 +1,5 @@
 import { Archive, ArchiveRestore, FileText, Layers, MapPin, Pencil } from 'lucide-react'
-import { Drawer, DrawerCloseButton } from '../../components/ui/Drawer'
+import { Drawer } from '../../components/ui/Drawer'
 import { Button } from '../../components/ui/Button'
 import { Badge } from '../../components/ui/Badge'
 import { formatShortDate } from '../../lib/format'
@@ -23,13 +23,8 @@ export function WarehouseDetailsDrawer({
   if (!warehouse) return null
 
   return (
-    <Drawer isOpen onClose={onClose} width="md">
+    <Drawer isOpen onClose={onClose} width="md" recordKey={warehouse.id} title={`Warehouse · ${warehouse.warehouseCode}`}>
       <div className="space-y-6 pb-2">
-        <div className="flex items-center justify-between">
-          <span className="text-[12px] text-ink-tertiary tabular-nums">{warehouse.warehouseCode}</span>
-          <DrawerCloseButton onClick={onClose} />
-        </div>
-
         <div className="flex flex-wrap items-center gap-2.5">
           <h2 className="text-[22px] font-normal tracking-tight text-ink truncate">{warehouse.name}</h2>
           <Badge variant={warehouse.active ? 'success' : 'neutral'} size="sm">

@@ -1,5 +1,5 @@
 import { Archive, ArchiveRestore, Mail, MapPin, Pencil, Phone, UserRound } from 'lucide-react'
-import { Drawer, DrawerCloseButton } from '../../components/ui/Drawer'
+import { Drawer } from '../../components/ui/Drawer'
 import { Button } from '../../components/ui/Button'
 import { Badge } from '../../components/ui/Badge'
 import { formatShortDate } from '../../lib/format'
@@ -21,13 +21,8 @@ export function SupplierDetailsDrawer({
   if (!supplier) return null
 
   return (
-    <Drawer isOpen onClose={onClose} width="md">
+    <Drawer isOpen onClose={onClose} width="md" recordKey={supplier.id} title={`Supplier · ${supplier.supplierCode}`}>
       <div className="space-y-6 pb-2">
-        <div className="flex items-center justify-between">
-          <span className="text-[12px] text-ink-tertiary tabular-nums">{supplier.supplierCode}</span>
-          <DrawerCloseButton onClick={onClose} />
-        </div>
-
         <div className="flex flex-wrap items-center gap-2.5">
           <h2 className="text-[22px] font-normal tracking-tight text-ink truncate">{supplier.name}</h2>
           <Badge variant={supplier.active ? 'success' : 'neutral'} size="sm">

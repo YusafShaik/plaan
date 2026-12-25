@@ -1,5 +1,5 @@
 {
-  "name": "plaan",
+  "name": "mandren",
   "private": true,
   "version": "0.0.0",
   "type": "module",
@@ -11,10 +11,13 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@fontsource-variable/instrument-sans": "^5.3.1",
+    "@paper-design/shaders-react": "^0.0.84",
     "@tailwindcss/vite": "^4.3.5",
     "@zxing/browser": "^0.2.1",
     "@zxing/library": "^0.23.0",
     "clsx": "^2.1.1",
+    "geist": "^1.10.0",
     "lucide-react": "^1.78.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

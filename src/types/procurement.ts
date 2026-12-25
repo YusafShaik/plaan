@@ -35,6 +35,8 @@ export interface PurchaseOrder {
   itemsCount: number
   items: PurchaseOrderItem[]
   customFields?: Record<string, unknown>
+  pendingGrnId?: number | null
+  pendingGrnNumber?: string | null
   createdAt: string
   updatedAt: string
 }
@@ -81,6 +83,7 @@ export interface PurchaseOrderSummary {
 export interface PurchaseOrderFilterParams {
   search?: string
   status?: PurchaseOrderStatus
+  overdue?: boolean
   page?: number
   size?: number
 }

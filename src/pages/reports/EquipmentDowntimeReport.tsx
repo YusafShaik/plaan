@@ -1,15 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ReportPageLayout, ReportSummaryCards } from './ReportPageLayout'
+import { useReportQuery } from './useReportQuery'
 import { DateField } from '../../components/ui/DateField'
 import { Select } from '../../components/ui/Select'
-import { Alert } from '../../components/ui/Alert'
 import { Table, THead, TBody, TR, TH, TD, RefLink, TablePagination } from '../../components/ui/Table'
 import { MaintenanceWorkOrderDetailsModal } from '../maintenance/MaintenanceWorkOrderDetailsModal'
 import { maintenanceService } from '../../services/maintenanceService'
 import { reportsService } from '../../services/reportsService'
 import type { Equipment, MaintenanceWorkOrder } from '../../types/maintenance'
 import type {
-  EquipmentDowntimeReport as EquipmentDowntimeReportData,
   EquipmentDowntimeRow,
   EquipmentDowntimeRestorationStatus,
 } from '../../types/reports'
@@ -62,10 +61,7 @@ export function EquipmentDowntimeReport({ onBack }: EquipmentDowntimeReportProps
   const [pageSize, setPageSize] = useState(10)
 
   const [equipment, setEquipment] = useState<Equipment[]>([])
-  const [report, setReport] = useState<EquipmentDowntimeReportData | null>(null)
-  const [isLoading, setIsLoading] = useState(true)
   const [isExporting, setIsExporting] = useState(false)
-  const [error, setError] = useState<string | null>(null)
 
   const [selectedWorkOrder, setSelectedWorkOrder] = useState<MaintenanceWorkOrder | null>(null)
   const [isDetailsOpen, setIsDetailsOpen] = useState(false)
@@ -77,35 +73,22 @@ export function EquipmentDowntimeReport({ onBack }: EquipmentDowntimeReportProps
       .catch(() => setEquipment([]))
   }, [])
 
-  const filterParams = {
+  const filterParams = useMemo(() => ({
     fromDate: fromDate || undefined,
     toDate: toDate || undefined,
     equipmentId: equipmentId === '' ? undefined : equipmentId,
     restorationStatus: restorationStatus || undefined,
-  }
+  }), [fromDate, toDate, equipmentId, restorationStatus])
 
-  const load = useCallback(() => {
-    setIsLoading(true)
-    setError(null)
-    reportsService
-      .getEquipmentDowntime({
-        ...filterParams,
-        page,
-        size: pageSize,
-      })
-      .then(setReport)
-      .catch((err: unknown) => {
-        setError(err instanceof Error ? err.message : 'Failed to load equipment downtime.')
-        setReport(null)
-      })
-      .finally(() => setIsLoading(false))
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- filter fields listed individually
-  }, [fromDate, toDate, equipmentId, restorationStatus, page, pageSize])
-
-  useEffect(() => {
-    const timer = setTimeout(load, 200)
-    return () => clearTimeout(timer)
-  }, [load])
+  const query = useCallback(
+    () => reportsService.getEquipmentDowntime({
+      ...filterParams,
+      page,
+      size: pageSize,
+    }),
+    [filterParams, page, pageSize],
+  )
+  const { report, isLoading, error, setError } = useReportQuery(query, 'Failed to load equipment downtime.')
 
   const maxDowntime = useMemo(() => {
     if (!report?.byEquipment.length) return 0
@@ -137,6 +120,19 @@ export function EquipmentDowntimeReport({ onBack }: EquipmentDowntimeReportProps
   return (
     <>
       <ReportPageLayout
+        recordDetails={{
+          open: isDetailsOpen && !!selectedWorkOrder,
+          content: (
+              <MaintenanceWorkOrderDetailsModal
+                isOpen={isDetailsOpen}
+                workOrder={selectedWorkOrder}
+                onClose={() => {
+                  setIsDetailsOpen(false)
+                  setSelectedWorkOrder(null)
+                }}
+              />
+          ),
+        }}
         categoryLabel="Maintenance"
         title="Equipment Downtime"
         description="Breakdown downtime across equipment, including ongoing and restored events."
@@ -144,6 +140,57 @@ export function EquipmentDowntimeReport({ onBack }: EquipmentDowntimeReportProps
         onExport={() => void handleExport()}
         exportDisabled={
           isExporting || isLoading || !report || report.summary.totalBreakdownEvents === 0
+        }
+        period={{
+          from: fromDate,
+          to: toDate,
+          onChange: (from, to) => {
+            setFromDate(from)
+            setToDate(to)
+            setPage(0)
+          },
+        }}
+        filterCount={[equipmentId, restorationStatus].filter(Boolean).length}
+        onClearFilters={() => {
+          setEquipmentId('')
+          setRestorationStatus('')
+          setPage(0)
+        }}
+        error={error}
+        isLoading={isLoading}
+        resultCount={report?.events.totalElements}
+        breakdown={
+          report && report.byEquipment.length > 0 && (
+            <section className="space-y-3 mb-5">
+              <h2 className="text-sm font-semibold text-ink">Downtime by equipment</h2>
+              <div className="space-y-4 py-1">
+                {report.byEquipment.map((item) => {
+                  const pct =
+                    maxDowntime > 0
+                      ? Math.max(4, Math.round((item.downtimeMinutes / maxDowntime) * 100))
+                      : 0
+                  return (
+                    <div key={item.equipmentId} className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-4">
+                        <span className="text-sm font-medium text-ink">
+                          {item.equipmentName}
+                        </span>
+                        <span className="text-sm font-semibold tabular-nums text-ink">
+                          {formatDuration(item.downtimeMinutes)}
+                        </span>
+                      </div>
+                      <div className="h-2 w-full rounded-full bg-surface-2 overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-primary"
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            </section>
+          )
         }
         filters={
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -218,40 +265,6 @@ export function EquipmentDowntimeReport({ onBack }: EquipmentDowntimeReportProps
           ) : null
         }
       >
-        {error && <Alert variant="destructive">{error}</Alert>}
-
-        {report && report.byEquipment.length > 0 && (
-          <section className="space-y-3 mb-5">
-            <h2 className="text-sm font-semibold text-ink">Downtime by equipment</h2>
-            <div className="space-y-4 py-1">
-              {report.byEquipment.map((item) => {
-                const pct =
-                  maxDowntime > 0
-                    ? Math.max(4, Math.round((item.downtimeMinutes / maxDowntime) * 100))
-                    : 0
-                return (
-                  <div key={item.equipmentId} className="space-y-1.5">
-                    <div className="flex items-center justify-between gap-4">
-                      <span className="text-sm font-medium text-ink">
-                        {item.equipmentName}
-                      </span>
-                      <span className="text-sm font-semibold tabular-nums text-ink">
-                        {formatDuration(item.downtimeMinutes)}
-                      </span>
-                    </div>
-                    <div className="h-2 w-full rounded-full bg-surface-2 overflow-hidden">
-                      <div
-                        className="h-full rounded-full bg-primary"
-                        style={{ width: `${pct}%` }}
-                      />
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          </section>
-        )}
-
         <section className="space-y-2">
           <h2 className="text-sm font-semibold text-ink">Breakdown history</h2>
           <Table variant="list" bare>
@@ -259,10 +272,10 @@ export function EquipmentDowntimeReport({ onBack }: EquipmentDowntimeReportProps
                 <tr>
                   <TH>Equipment / WO</TH>
                   <TH>Breakdown</TH>
-                  <TH>Maintenance Start</TH>
-                  <TH>Restored</TH>
+                  <TH data-detail-secondary>Maintenance Start</TH>
+                  <TH data-detail-secondary>Restored</TH>
                   <TH>Downtime</TH>
-                  <TH>In Period</TH>
+                  <TH data-detail-secondary>In Period</TH>
                   <TH>Status</TH>
                 </tr>
               </THead>
@@ -283,7 +296,8 @@ export function EquipmentDowntimeReport({ onBack }: EquipmentDowntimeReportProps
                   report.events.content.map((row) => (
                     <TR
                       key={row.rootWorkOrderId}
-                      className="cursor-pointer"
+                      clickable
+                      selected={selectedWorkOrder?.id === row.rootWorkOrderId}
                       onClick={() => void openWorkOrder(row)}
                     >
                       <TD>
@@ -303,16 +317,16 @@ export function EquipmentDowntimeReport({ onBack }: EquipmentDowntimeReportProps
                       <TD className="text-xs text-ink-subtle">
                         {formatDateTime(row.breakdownAt)}
                       </TD>
-                      <TD className="text-xs text-ink-subtle">
+                      <TD data-detail-secondary className="text-xs text-ink-subtle">
                         {formatDateTime(row.maintenanceStartAt)}
                       </TD>
-                      <TD className="text-xs text-ink-subtle">
+                      <TD data-detail-secondary className="text-xs text-ink-subtle">
                         {formatDateTime(row.restorationAt)}
                       </TD>
                       <TD className="tabular-nums text-xs tabular-nums">
                         {formatDuration(row.downtimeMinutes)}
                       </TD>
-                      <TD className="tabular-nums text-xs tabular-nums">
+                      <TD data-detail-secondary className="tabular-nums text-xs tabular-nums">
                         {formatDuration(row.downtimeInPeriodMinutes)}
                       </TD>
                       <TD
@@ -347,14 +361,6 @@ export function EquipmentDowntimeReport({ onBack }: EquipmentDowntimeReportProps
         </section>
       </ReportPageLayout>
 
-      <MaintenanceWorkOrderDetailsModal
-        isOpen={isDetailsOpen}
-        workOrder={selectedWorkOrder}
-        onClose={() => {
-          setIsDetailsOpen(false)
-          setSelectedWorkOrder(null)
-        }}
-      />
     </>
   )
 }

@@ -17,6 +17,7 @@ import { UnderlineTabs } from '../../components/ui/Tabs'
 import { PanelError, PanelLoading } from '../../components/ui/Panel'
 import {
   Table,
+  TableDetailLayout,
   THead,
   TBody,
   TR,
@@ -62,6 +63,8 @@ export interface GoodsReceiptsPageProps {
   isModalOpen?: boolean
   setIsModalOpen?: (open: boolean) => void
   preselectedPoId?: number
+  initialOpenId?: number
+  onInitialOpenConsumed?: (id: number) => void
 }
 
 export function GoodsReceiptsPage({
@@ -69,6 +72,8 @@ export function GoodsReceiptsPage({
   isModalOpen,
   setIsModalOpen,
   preselectedPoId,
+  initialOpenId,
+  onInitialOpenConsumed,
 }: GoodsReceiptsPageProps) {
   const [internalModalOpen, setInternalModalOpen] = useState(false)
   const isCreateOpen = isModalOpen !== undefined ? isModalOpen : internalModalOpen
@@ -161,18 +166,34 @@ export function GoodsReceiptsPage({
   useEffect(() => {
     const timer = setTimeout(() => {
       loadReceipts(0)
-    }, 250)
+    }, search.trim() ? 250 : 0)
     return () => clearTimeout(timer)
-  }, [loadReceipts])
+  }, [loadReceipts, search])
+
+  useEffect(() => {
+    if (initialOpenId === undefined) return
+    let cancelled = false
+    procurementService.getGoodsReceiptById(initialOpenId)
+      .then((receipt) => {
+        if (cancelled) return
+        setSubTab('receipts')
+        setSelectedReceipt(receipt)
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) toast.error(err instanceof Error ? err.message : 'Failed to open goods receipt.')
+      })
+      .finally(() => {
+        if (!cancelled) onInitialOpenConsumed?.(initialOpenId)
+      })
+    return () => { cancelled = true }
+  }, [initialOpenId, onInitialOpenConsumed])
 
   const handlePostReceipt = async (receiptId: number) => {
     try {
       await procurementService.postGoodsReceipt(receiptId)
       loadSummary()
       loadReceipts(currentPage)
-      if (selectedReceipt && selectedReceipt.id === receiptId) {
-        setSelectedReceipt(null)
-      }
+      setSelectedReceipt((current) => current?.id === receiptId ? null : current)
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'Failed to post goods receipt')
     }
@@ -190,9 +211,7 @@ export function GoodsReceiptsPage({
       await procurementService.cancelGoodsReceipt(receiptId)
       loadSummary()
       loadReceipts(currentPage)
-      if (selectedReceipt && selectedReceipt.id === receiptId) {
-        setSelectedReceipt(null)
-      }
+      setSelectedReceipt((current) => current?.id === receiptId ? null : current)
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'Failed to cancel goods receipt')
     }
@@ -348,224 +367,242 @@ export function GoodsReceiptsPage({
             </div>
           </div>
 
-          <div className="w-full">
-            {isLoading && receipts.length === 0 ? (
-              <PanelLoading message="Loading goods receipts..." />
-            ) : error ? (
-              <PanelError message={error} onRetry={() => loadReceipts(0)} />
-            ) : (
-              <div className="space-y-5">
-                <SummaryStrip
-                  items={[
-                    {
-                      label: 'Total GRNs',
-                      value: summary?.totalGrns ?? totalCount,
-                      hint: `${receipts.length} shown on page`,
-                      info: 'Total goods receipt notes recorded in procurement.',
-                    },
-                    {
-                      label: 'Posted GRNs',
-                      value:
-                        summary?.postedCount ??
-                        receipts.filter((r) => r.status === 'POSTED').length,
-                      tone:
-                        (summary?.postedCount ??
-                          receipts.filter((r) => r.status === 'POSTED').length) > 0
-                          ? 'success'
-                          : 'default',
-                      hint: 'Added to stock',
-                      info: summary
-                        ? 'Total posted GRNs whose stock has been received into warehouse bins.'
-                        : 'Posted GRNs on this page.',
-                    },
-                    {
-                      label: 'Drafts (this page)',
-                      value: receipts.filter((r) => r.status === 'DRAFT').length,
-                      hint: 'Not yet posted',
-                      info: 'Draft GRNs on the current page awaiting QC or posting.',
-                    },
-                    {
-                      label: 'Receipt lines',
-                      value:
-                        summary?.totalItemsReceived ??
-                        receipts.reduce((acc, r) => acc + r.itemsCount, 0),
-                      hint: summary ? 'Across all GRNs' : 'Across this page',
-                      info: summary
-                        ? 'Total item line entries received across all goods receipts.'
-                        : 'Item lines across receipts on this page.',
-                    },
-                  ]}
-                />
-                <Table variant="list" bare>
-                  <THead>
-                    <tr>
-                      <TH className="w-[12%]">GRN number</TH>
-                      <TH className="w-[11%]">PO number</TH>
-                      <TH className="w-[22%]">Supplier</TH>
-                      <TH className="w-[15%]">Warehouse</TH>
-                      <TH className="w-[12%]">Receipt date</TH>
-                      <TH className="w-[10%]">Delivery note</TH>
-                      <TH className="w-[6%] text-right">Items</TH>
-                      <TH className="w-[12%] text-right">Status</TH>
-                      <TH className="w-[1%] text-right" aria-label="Actions" />
-                    </tr>
-                  </THead>
-                  <TBody>
-                    {receipts.length === 0 ? (
-                      <TR className="hover:bg-transparent">
-                        <TD colSpan={9} className="p-0">
-                          <TableEmptyState
-                            icon={<PackageCheck className="h-5 w-5" />}
-                            title="No goods receipts found"
-                            description={
-                              hasActiveFilters
-                                ? 'No goods receipts match your current search or status filter.'
-                                : 'Record your first delivery against an issued PO using "+ Create goods receipt" above.'
-                            }
-                            action={
-                              hasActiveFilters ? (
-                                <Button variant="secondary" size="sm" onClick={clearAllFilters}>
-                                  <RotateCcw className="h-3.5 w-3.5" />
-                                  Reset filters
-                                </Button>
-                              ) : (
-                                <Button
-                                  variant="primary"
-                                  size="sm"
-                                  onClick={() => setCreateOpen(true)}
-                                >
-                                  <Plus className="h-3.5 w-3.5" />
-                                  Create goods receipt
-                                </Button>
-                              )
-                            }
-                          />
-                        </TD>
-                      </TR>
-                    ) : (
-                      receipts.map((grn) => {
-                        const isPendingApproval =
-                          grn.status === 'DRAFT' && grn.approvalState === 'PENDING_APPROVAL'
-                        const isRejected =
-                          grn.status === 'DRAFT' && grn.approvalState === 'REJECTED'
-                        const badge = isPendingApproval
-                          ? { variant: 'warning' as const, label: 'Pending approval' }
-                          : isRejected
-                            ? { variant: 'destructive' as const, label: 'Rejected' }
-                            : GRN_STATUS_BADGE[grn.status] ?? {
-                                variant: 'neutral' as const,
-                                label: grn.status,
-                              }
-                        const pendingReq = pendingApprovals[grn.id]
-                        const approverNames = pendingReq
-                          ? pendingReq.steps
-                              .filter(
-                                (s) =>
-                                  s.stepOrder === pendingReq.currentStepOrder &&
-                                  s.status === 'PENDING'
-                              )
-                              .map((s) => formatApprovalTarget(s))
-                          : []
-
-                        return (
-                          <TR
-                            key={grn.id}
-                            onClick={() => {
-                              setSelectedReceipt(grn)
-                            }}
-                            clickable
-                            className="group"
-                          >
-                            <TD className="whitespace-nowrap">
-                              <span className="tabular-nums text-ink">{grn.grnNumber}</span>
-                            </TD>
-
-                            <TD className="whitespace-nowrap tabular-nums text-ink-subtle">
-                              {grn.poNumber}
-                            </TD>
-
-                            <TD>
-                              <div className="min-w-0">
-                                <span className="block font-medium text-ink truncate">
-                                  {grn.supplierName}
-                                </span>
-                                <span className="block text-[12px] text-ink-tertiary truncate">
-                                  {grn.supplierCode}
-                                </span>
-                              </div>
-                            </TD>
-
-                            <TD className="truncate text-ink-subtle">{grn.warehouseName}</TD>
-
-                            <TD className="whitespace-nowrap tabular-nums text-ink-subtle">
-                              {formatShortDate(grn.receiptDate)}
-                            </TD>
-
-                            <TD className="truncate tabular-nums text-ink-subtle">
-                              {grn.deliveryNoteNumber || '—'}
-                            </TD>
-
-                            <TD className="text-right tabular-nums text-ink-subtle">
-                              {grn.itemsCount}
-                            </TD>
-
-                            <TD className="whitespace-nowrap text-right">
-                              <Badge variant={badge.variant} size="sm">{badge.label}</Badge>
-                              {isPendingApproval && approverNames.length > 0 && (
-                                <p className="mt-0.5 text-[11px] text-ink-tertiary truncate max-w-[160px] ml-auto">
-                                  Awaiting {approverNames.join(' / ')}
-                                </p>
-                              )}
-                            </TD>
-
-                            <TD className="w-[1%] whitespace-nowrap text-right">
-                              <RowActions>
-                                {grn.status === 'DRAFT' && !isPendingApproval && (
-                                  <RowActionButton
-                                    label="Post receipt"
-                                    icon={<Send />}
-                                    tone="primary"
-                                    onClick={() => handlePostReceipt(grn.id)}
-                                  />
-                                )}
-                                <RowActionButton
-                                  label="Download PDF"
-                                  icon={
-                                    downloadingGrnId === grn.id ? (
-                                      <span className="h-3 w-3 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-                                    ) : (
-                                      <Download />
-                                    )
-                                  }
-                                  disabled={downloadingGrnId === grn.id}
-                                  onClick={() => handleDownloadPdf(grn.id, grn.grnNumber)}
-                                />
-                              </RowActions>
-                            </TD>
-                          </TR>
-                        )
-                      })
-                    )}
-                  </TBody>
-                </Table>
-
-                {pageData && (
-                  <TablePagination
-                    page={currentPage}
-                    totalPages={pageData.totalPages}
-                    totalElements={totalCount}
-                    count={receipts.length}
-                    itemLabel="goods receipts"
-                    pageSize={pageSize}
-                    onPageSizeChange={(sz) => {
-                      setPageSize(sz)
-                      setCurrentPage(0)
-                    }}
-                    onPageChange={loadReceipts}
-                  />
-                )}
-              </div>
+          <div className="w-full space-y-5">
+            {!(isLoading && receipts.length === 0) && !error && (
+              <SummaryStrip
+                items={[
+                  {
+                    label: 'Total GRNs',
+                    value: summary?.totalGrns ?? totalCount,
+                    hint: `${receipts.length} shown on page`,
+                    info: 'Total goods receipt notes recorded in procurement.',
+                  },
+                  {
+                    label: 'Posted GRNs',
+                    value:
+                      summary?.postedCount ??
+                      receipts.filter((r) => r.status === 'POSTED').length,
+                    tone:
+                      (summary?.postedCount ??
+                        receipts.filter((r) => r.status === 'POSTED').length) > 0
+                        ? 'success'
+                        : 'default',
+                    hint: 'Added to stock',
+                    info: summary
+                      ? 'Total posted GRNs whose stock has been received into warehouse bins.'
+                      : 'Posted GRNs on this page.',
+                  },
+                  {
+                    label: 'Drafts (this page)',
+                    value: receipts.filter((r) => r.status === 'DRAFT').length,
+                    hint: 'Not yet posted',
+                    info: 'Draft GRNs on the current page awaiting QC or posting.',
+                  },
+                  {
+                    label: 'Receipt lines',
+                    value:
+                      summary?.totalItemsReceived ??
+                      receipts.reduce((acc, r) => acc + r.itemsCount, 0),
+                    hint: summary ? 'Across all GRNs' : 'Across this page',
+                    info: summary
+                      ? 'Total item line entries received across all goods receipts.'
+                      : 'Item lines across receipts on this page.',
+                  },
+                ]}
+              />
             )}
+            <TableDetailLayout
+              open={!!selectedReceipt}
+              detail={
+                <GoodsReceiptDetailsModal
+                  isOpen={!!selectedReceipt}
+                  receipt={selectedReceipt}
+                  approvalRequest={selectedReceipt ? pendingApprovals[selectedReceipt.id] ?? null : null}
+                  onClose={() => setSelectedReceipt(null)}
+                  onPost={handlePostReceipt}
+                  onCancel={handleCancelReceipt}
+                  onDownloadPdf={handleDownloadPdf}
+                />
+              }
+            >
+              {isLoading && receipts.length === 0 ? (
+                <PanelLoading message="Loading goods receipts..." />
+              ) : error ? (
+                <PanelError message={error} onRetry={() => loadReceipts(0)} />
+              ) : (
+                <div className="space-y-5">
+                  <Table variant="list" bare>
+                    <THead>
+                      <tr>
+                        <TH className="w-[12%]">GRN number</TH>
+                        <TH data-detail-secondary className="w-[11%]">PO number</TH>
+                        <TH className="w-[22%]">Supplier</TH>
+                        <TH data-detail-secondary className="w-[15%]">Warehouse</TH>
+                        <TH data-detail-secondary className="w-[12%]">Receipt date</TH>
+                        <TH data-detail-secondary className="w-[10%]">Delivery note</TH>
+                        <TH data-detail-secondary className="w-[6%] text-right">Items</TH>
+                        <TH className="w-[12%] text-right">Status</TH>
+                        <TH className="w-[1%] text-right" aria-label="Actions" />
+                      </tr>
+                    </THead>
+                    <TBody>
+                      {receipts.length === 0 ? (
+                        <TR className="hover:bg-transparent">
+                          <TD colSpan={9} className="p-0">
+                            <TableEmptyState
+                              icon={<PackageCheck className="h-5 w-5" />}
+                              title="No goods receipts found"
+                              description={
+                                hasActiveFilters
+                                  ? 'No goods receipts match your current search or status filter.'
+                                  : 'Record your first delivery against an issued PO using "+ Create goods receipt" above.'
+                              }
+                              action={
+                                hasActiveFilters ? (
+                                  <Button variant="secondary" size="sm" onClick={clearAllFilters}>
+                                    <RotateCcw className="h-3.5 w-3.5" />
+                                    Reset filters
+                                  </Button>
+                                ) : (
+                                  <Button
+                                    variant="primary"
+                                    size="sm"
+                                    onClick={() => setCreateOpen(true)}
+                                  >
+                                    <Plus className="h-3.5 w-3.5" />
+                                    Create goods receipt
+                                  </Button>
+                                )
+                              }
+                            />
+                          </TD>
+                        </TR>
+                      ) : (
+                        receipts.map((grn) => {
+                          const isPendingApproval =
+                            grn.status === 'DRAFT' && grn.approvalState === 'PENDING_APPROVAL'
+                          const isRejected =
+                            grn.status === 'DRAFT' && grn.approvalState === 'REJECTED'
+                          const badge = isPendingApproval
+                            ? { variant: 'warning' as const, label: 'Pending approval' }
+                            : isRejected
+                              ? { variant: 'destructive' as const, label: 'Rejected' }
+                              : GRN_STATUS_BADGE[grn.status] ?? {
+                                  variant: 'neutral' as const,
+                                  label: grn.status,
+                                }
+                          const pendingReq = pendingApprovals[grn.id]
+                          const approverNames = pendingReq
+                            ? pendingReq.steps
+                                .filter(
+                                  (s) =>
+                                    s.stepOrder === pendingReq.currentStepOrder &&
+                                    s.status === 'PENDING'
+                                )
+                                .map((s) => formatApprovalTarget(s))
+                            : []
+
+                          return (
+                            <TR
+                              key={grn.id}
+                              onClick={() => {
+                                setSelectedReceipt(grn)
+                              }}
+                              clickable
+                              selected={selectedReceipt?.id === grn.id}
+                              className="group"
+                            >
+                              <TD className="whitespace-nowrap">
+                                <span className="tabular-nums text-ink">{grn.grnNumber}</span>
+                              </TD>
+
+                              <TD data-detail-secondary className="whitespace-nowrap tabular-nums text-ink-subtle">
+                                {grn.poNumber}
+                              </TD>
+
+                              <TD>
+                                <div className="min-w-0">
+                                  <span className="block font-medium text-ink truncate">
+                                    {grn.supplierName}
+                                  </span>
+                                  <span className="block text-[12px] text-ink-tertiary truncate">
+                                    {grn.supplierCode}
+                                  </span>
+                                </div>
+                              </TD>
+
+                              <TD data-detail-secondary className="truncate text-ink-subtle">{grn.warehouseName}</TD>
+
+                              <TD data-detail-secondary className="whitespace-nowrap tabular-nums text-ink-subtle">
+                                {formatShortDate(grn.receiptDate)}
+                              </TD>
+
+                              <TD data-detail-secondary className="truncate tabular-nums text-ink-subtle">
+                                {grn.deliveryNoteNumber || '—'}
+                              </TD>
+
+                              <TD data-detail-secondary className="text-right tabular-nums text-ink-subtle">
+                                {grn.itemsCount}
+                              </TD>
+
+                              <TD className="whitespace-nowrap text-right">
+                                <Badge variant={badge.variant} size="sm">{badge.label}</Badge>
+                                {isPendingApproval && approverNames.length > 0 && (
+                                  <p className="mt-0.5 text-[11px] text-ink-tertiary truncate max-w-[160px] ml-auto">
+                                    Awaiting {approverNames.join(' / ')}
+                                  </p>
+                                )}
+                              </TD>
+
+                              <TD className="w-[1%] whitespace-nowrap text-right">
+                                <RowActions>
+                                  {grn.status === 'DRAFT' && !isPendingApproval && (
+                                    <RowActionButton
+                                      label="Post receipt"
+                                      icon={<Send />}
+                                      tone="primary"
+                                      onClick={() => handlePostReceipt(grn.id)}
+                                    />
+                                  )}
+                                  <RowActionButton
+                                    label="Download PDF"
+                                    icon={
+                                      downloadingGrnId === grn.id ? (
+                                        <span className="h-3 w-3 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+                                      ) : (
+                                        <Download />
+                                      )
+                                    }
+                                    disabled={downloadingGrnId === grn.id}
+                                    onClick={() => handleDownloadPdf(grn.id, grn.grnNumber)}
+                                  />
+                                </RowActions>
+                              </TD>
+                            </TR>
+                          )
+                        })
+                      )}
+                    </TBody>
+                  </Table>
+
+                  {pageData && (
+                    <TablePagination
+                      page={currentPage}
+                      totalPages={pageData.totalPages}
+                      totalElements={totalCount}
+                      count={receipts.length}
+                      itemLabel="goods receipts"
+                      pageSize={pageSize}
+                      onPageSizeChange={(sz) => {
+                        setPageSize(sz)
+                        setCurrentPage(0)
+                      }}
+                      onPageChange={loadReceipts}
+                    />
+                  )}
+                </div>
+              )}
+            </TableDetailLayout>
           </div>
         </div>
       )}
@@ -655,16 +692,6 @@ export function GoodsReceiptsPage({
         }}
       />
 
-      {/* View Details Drawer */}
-      <GoodsReceiptDetailsModal
-        isOpen={!!selectedReceipt}
-        receipt={selectedReceipt}
-        approvalRequest={selectedReceipt ? pendingApprovals[selectedReceipt.id] ?? null : null}
-        onClose={() => setSelectedReceipt(null)}
-        onPost={handlePostReceipt}
-        onCancel={handleCancelReceipt}
-        onDownloadPdf={handleDownloadPdf}
-      />
     </div>
   )
 }

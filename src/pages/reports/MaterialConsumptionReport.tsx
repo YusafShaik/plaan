@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ReportPageLayout, ReportSummaryCards } from './ReportPageLayout'
+import { useReportQuery } from './useReportQuery'
 import { DateField } from '../../components/ui/DateField'
 import { Select } from '../../components/ui/Select'
 import { Badge } from '../../components/ui/Badge'
-import { Alert } from '../../components/ui/Alert'
 import { Table, THead, TBody, TR, TH, TD, RefLink, RefCode, TablePagination } from '../../components/ui/Table'
 import { ProductionOrderDetailsModal } from '../manufacturing/ProductionOrderDetailsModal'
 import { cn } from '../../lib/cn'
@@ -14,7 +14,6 @@ import type { Item, Warehouse } from '../../types/masterData'
 import type { ProductionOrder } from '../../types/manufacturing'
 import type {
   MaterialConsumptionGroup,
-  MaterialConsumptionReport as MaterialConsumptionReportData,
   ProductionSummaryStatusFilter,
 } from '../../types/reports'
 
@@ -73,10 +72,7 @@ export function MaterialConsumptionReport({ onBack }: MaterialConsumptionReportP
   const [productionOrders, setProductionOrders] = useState<ProductionOrder[]>([])
   const [items, setItems] = useState<Item[]>([])
   const [warehouses, setWarehouses] = useState<Warehouse[]>([])
-  const [report, setReport] = useState<MaterialConsumptionReportData | null>(null)
-  const [isLoading, setIsLoading] = useState(true)
   const [isExporting, setIsExporting] = useState(false)
-  const [error, setError] = useState<string | null>(null)
 
   const [selectedOrder, setSelectedOrder] = useState<ProductionOrder | null>(null)
   const [isDetailsOpen, setIsDetailsOpen] = useState(false)
@@ -99,45 +95,33 @@ export function MaterialConsumptionReport({ onBack }: MaterialConsumptionReportP
       })
   }, [])
 
-  const load = useCallback(() => {
-    setIsLoading(true)
-    setError(null)
-    reportsService
-      .getMaterialConsumption({
+  const query = useCallback(
+    () => reportsService.getMaterialConsumption({
+      fromDate,
+      toDate,
+      productionOrderId: productionOrderId === '' ? undefined : productionOrderId,
+      productId: productId === '' ? undefined : productId,
+      materialId: materialId === '' ? undefined : materialId,
+      sourceWarehouseId: sourceWarehouseId === '' ? undefined : sourceWarehouseId,
+      status: status || undefined,
+      unreconciledOnly: unreconciledOnly === 'true' ? true : undefined,
+      page,
+      size: pageSize,
+    }),
+    [
         fromDate,
         toDate,
-        productionOrderId: productionOrderId === '' ? undefined : productionOrderId,
-        productId: productId === '' ? undefined : productId,
-        materialId: materialId === '' ? undefined : materialId,
-        sourceWarehouseId: sourceWarehouseId === '' ? undefined : sourceWarehouseId,
-        status: status || undefined,
-        unreconciledOnly: unreconciledOnly === 'true' ? true : undefined,
+        productionOrderId,
+        productId,
+        materialId,
+        sourceWarehouseId,
+        status,
+        unreconciledOnly,
         page,
-        size: pageSize,
-      })
-      .then(setReport)
-      .catch((err: unknown) => {
-        setError(err instanceof Error ? err.message : 'Failed to load material consumption.')
-        setReport(null)
-      })
-      .finally(() => setIsLoading(false))
-  }, [
-    fromDate,
-    toDate,
-    productionOrderId,
-    productId,
-    materialId,
-    sourceWarehouseId,
-    status,
-    unreconciledOnly,
-    page,
-    pageSize,
-  ])
-
-  useEffect(() => {
-    const timer = setTimeout(load, 200)
-    return () => clearTimeout(timer)
-  }, [load])
+        pageSize,
+      ],
+  )
+  const { report, isLoading, error, setError } = useReportQuery(query, 'Failed to load material consumption.')
 
   const openOrder = async (group: MaterialConsumptionGroup) => {
     try {
@@ -173,6 +157,19 @@ export function MaterialConsumptionReport({ onBack }: MaterialConsumptionReportP
   return (
     <>
       <ReportPageLayout
+        recordDetails={{
+          open: isDetailsOpen && !!selectedOrder,
+          content: (
+              <ProductionOrderDetailsModal
+                isOpen={isDetailsOpen}
+                order={selectedOrder}
+                onClose={() => {
+                  setIsDetailsOpen(false)
+                  setSelectedOrder(null)
+                }}
+              />
+          ),
+        }}
         categoryLabel="Manufacturing"
         title="Material Consumption"
         description="Track required, issued, consumed and returned materials across production orders."
@@ -181,6 +178,28 @@ export function MaterialConsumptionReport({ onBack }: MaterialConsumptionReportP
         exportDisabled={
           isExporting || isLoading || !report || report.summary.productionOrders === 0
         }
+        period={{
+          from: fromDate,
+          to: toDate,
+          onChange: (from, to) => {
+            setFromDate(from)
+            setToDate(to)
+            setPage(0)
+          },
+        }}
+        filterCount={[productionOrderId, productId, materialId, sourceWarehouseId, status, unreconciledOnly].filter(Boolean).length}
+        onClearFilters={() => {
+          setProductionOrderId('')
+          setProductId('')
+          setMaterialId('')
+          setSourceWarehouseId('')
+          setStatus('')
+          setUnreconciledOnly('')
+          setPage(0)
+        }}
+        error={error}
+        isLoading={isLoading}
+        resultCount={report?.orders.totalElements}
         filters={
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             <DateField
@@ -314,8 +333,6 @@ export function MaterialConsumptionReport({ onBack }: MaterialConsumptionReportP
           ) : null
         }
       >
-        {error && <Alert variant="destructive">{error}</Alert>}
-
         {isLoading && !report ? (
           <div className="px-2 py-14 text-center text-sm text-ink-subtle">
             Loading material consumption...
@@ -359,8 +376,8 @@ export function MaterialConsumptionReport({ onBack }: MaterialConsumptionReportP
                       <TH>Material</TH>
                       <TH className="text-right">Required</TH>
                       <TH className="text-right">Issued</TH>
-                      <TH className="text-right">Consumed</TH>
-                      <TH className="text-right">Returned</TH>
+                      <TH data-detail-secondary className="text-right">Consumed</TH>
+                      <TH data-detail-secondary className="text-right">Returned</TH>
                       <TH className="text-right">Remaining</TH>
                     </tr>
                   </THead>
@@ -385,10 +402,10 @@ export function MaterialConsumptionReport({ onBack }: MaterialConsumptionReportP
                         <TD className="text-right tabular-nums text-xs tabular-nums">
                           {formatQty(line.issuedQuantity)}
                         </TD>
-                        <TD className="text-right tabular-nums text-xs tabular-nums">
+                        <TD data-detail-secondary className="text-right tabular-nums text-xs tabular-nums">
                           {formatQty(line.consumedQuantity)}
                         </TD>
-                        <TD className="text-right tabular-nums text-xs tabular-nums">
+                        <TD data-detail-secondary className="text-right tabular-nums text-xs tabular-nums">
                           {formatQty(line.returnedQuantity)}
                         </TD>
                         <TD
@@ -409,14 +426,6 @@ export function MaterialConsumptionReport({ onBack }: MaterialConsumptionReportP
         )}
       </ReportPageLayout>
 
-      <ProductionOrderDetailsModal
-        isOpen={isDetailsOpen}
-        order={selectedOrder}
-        onClose={() => {
-          setIsDetailsOpen(false)
-          setSelectedOrder(null)
-        }}
-      />
     </>
   )
 }

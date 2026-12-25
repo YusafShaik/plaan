@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Play, CheckCircle2, Ban } from 'lucide-react'
-import { Drawer, DrawerCloseButton } from '../../components/ui/Drawer'
+import { Drawer } from '../../components/ui/Drawer'
 import { Button } from '../../components/ui/Button'
 import { Badge } from '../../components/ui/Badge'
 import { Alert } from '../../components/ui/Alert'
@@ -128,15 +128,8 @@ export function MaintenanceWorkOrderDetailsModal({
 
   return (
     <>
-      <Drawer isOpen={isOpen} onClose={onClose} width="md">
+      <Drawer isOpen={isOpen} onClose={onClose} width="md" recordKey={current.id} title={`Work order · ${current.workOrderNumber}`}>
         <div className="space-y-6 pb-2">
-          <div className="flex items-center justify-between">
-            <span className="text-[12px] text-ink-tertiary tabular-nums">
-              Work order · {current.workOrderNumber}
-            </span>
-            <DrawerCloseButton onClick={onClose} />
-          </div>
-
           <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-2.5">
               <h2 className="text-[22px] font-normal tracking-tight text-ink">

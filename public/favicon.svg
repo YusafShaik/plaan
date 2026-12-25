@@ -1,9 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="Mandren">
   <style>
-    .mark { fill: #000000; }
-    @media (prefers-color-scheme: dark) {
-      .mark { fill: #ffffff; }
-    }
+    :root { color-scheme: light dark; }
+    @media (prefers-color-scheme: dark) { path { fill: #fff; } }
   </style>
-  <path class="mark" d="M8 8h28l23.5 23.5-14 14L8 8zm84 0v28L68.5 59.5l-14-14L92 8zm0 84H64L40.5 68.5l14-14L92 92zM8 92V64l23.5-23.5 14 14L8 92z"/>
+  <path
+    fill="#000"
+    fill-rule="evenodd"
+    transform="translate(2 6.24) scale(.1697)"
+    d="M0 115 L59 0 H97 V57 H67 L36 115 Z M85 81 L127 0 H165 V115 H132 V59 L104 115 Z"
+  />
 </svg>

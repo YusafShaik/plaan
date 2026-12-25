@@ -13,6 +13,7 @@ import { SummaryStrip } from '../../components/ui/SummaryStrip'
 import { PanelError, PanelLoading } from '../../components/ui/Panel'
 import {
   Table,
+  TableDetailLayout,
   THead,
   TBody,
   TR,
@@ -215,139 +216,157 @@ export function StockAdjustmentsPage({
                 },
               ]}
             />
-            <Table variant="list" bare>
-              <THead>
-                <tr>
-                  <TH className="w-[15%]">Reference</TH>
-                  <TH className="w-[23%]">Warehouse</TH>
-                  <TH className="w-[23%]">Reason</TH>
-                  <TH className="w-[13%]">Date</TH>
-                  <TH className="w-[11%] text-right">Items</TH>
-                  <TH className="w-[15%] text-right">Status</TH>
-                  <TH className="w-[1%] text-right" aria-label="Actions" />
-                </tr>
-              </THead>
-              <TBody>
-                {adjustments.length === 0 ? (
-                  <TR className="hover:bg-transparent">
-                    <TD colSpan={7} className="p-0">
-                      <TableEmptyState
-                        icon={<SlidersHorizontal className="h-5 w-5" />}
-                        title="No stock adjustments found"
-                        description={
-                          hasActiveFilters
-                            ? 'No stock adjustments match your current search or status filter.'
-                            : 'Reconcile physical inventory counts with system balances using "+ New adjustment" above while preserving an audit trail.'
-                        }
-                        action={
-                          hasActiveFilters ? (
-                            <Button variant="secondary" size="sm" onClick={clearAllFilters}>
-                              <RotateCcw className="h-3.5 w-3.5" />
-                              Reset filters
-                            </Button>
-                          ) : undefined
-                        }
-                      />
-                    </TD>
-                  </TR>
-                ) : (
-                  adjustments.map((a) => {
-                    const badge = STATUS_BADGE[a.status] ?? {
-                      variant: 'neutral',
-                      label: a.status,
-                    }
-
-                    return (
-                      <TR
-                        key={a.id}
-                        clickable
-                        onClick={() => {
-                          if (a.status === 'DRAFT') {
-                            setEditingDraft(a)
-                            setIsCreateModalOpen(true)
-                          } else {
-                            setSelectedAdjustment(a)
-                            setIsDetailsModalOpen(true)
+            <TableDetailLayout
+              open={isDetailsModalOpen && !!selectedAdjustment}
+              detail={
+                <StockAdjustmentDetailsModal
+                  isOpen={isDetailsModalOpen}
+                  adjustment={selectedAdjustment}
+                  onClose={() => {
+                    setIsDetailsModalOpen(false)
+                    setSelectedAdjustment(null)
+                  }}
+                  onPost={handlePostAdjustment}
+                  onCancel={handleCancelAdjustment}
+                />
+              }
+            >
+              <Table variant="list" bare>
+                <THead>
+                  <tr>
+                    <TH className="w-[15%]">Reference</TH>
+                    <TH className="w-[23%]">Warehouse</TH>
+                    <TH data-detail-secondary className="w-[23%]">Reason</TH>
+                    <TH data-detail-secondary className="w-[13%]">Date</TH>
+                    <TH data-detail-secondary className="w-[11%] text-right">Items</TH>
+                    <TH className="w-[15%] text-right">Status</TH>
+                    <TH className="w-[1%] text-right" aria-label="Actions" />
+                  </tr>
+                </THead>
+                <TBody>
+                  {adjustments.length === 0 ? (
+                    <TR className="hover:bg-transparent">
+                      <TD colSpan={7} className="p-0">
+                        <TableEmptyState
+                          icon={<SlidersHorizontal className="h-5 w-5" />}
+                          title="No stock adjustments found"
+                          description={
+                            hasActiveFilters
+                              ? 'No stock adjustments match your current search or status filter.'
+                              : 'Reconcile physical inventory counts with system balances using "+ New adjustment" above while preserving an audit trail.'
                           }
-                        }}
-                      >
-                        <TD className="whitespace-nowrap">
-                          <span className="text-ref-link">{a.adjustmentNumber}</span>
-                        </TD>
+                          action={
+                            hasActiveFilters ? (
+                              <Button variant="secondary" size="sm" onClick={clearAllFilters}>
+                                <RotateCcw className="h-3.5 w-3.5" />
+                                Reset filters
+                              </Button>
+                            ) : undefined
+                          }
+                        />
+                      </TD>
+                    </TR>
+                  ) : (
+                    adjustments.map((a) => {
+                      const badge = STATUS_BADGE[a.status] ?? {
+                        variant: 'neutral',
+                        label: a.status,
+                      }
 
-                        <TD>
-                          <p className="truncate">
-                            <span className="font-medium text-ink">{a.warehouseName}</span>
-                            <span className="ml-1.5 text-xs tabular-nums text-ink-tertiary">
-                              {a.warehouseCode}
+                      return (
+                        <TR
+                          key={a.id}
+                          clickable
+                          selected={isDetailsModalOpen && selectedAdjustment?.id === a.id}
+                          aria-expanded={isDetailsModalOpen && selectedAdjustment?.id === a.id}
+                          onClick={() => {
+                            if (a.status === 'DRAFT') {
+                              setEditingDraft(a)
+                              setIsCreateModalOpen(true)
+                            } else {
+                              setSelectedAdjustment(a)
+                              setIsDetailsModalOpen(true)
+                            }
+                          }}
+                        >
+                          <TD className="whitespace-nowrap">
+                            <span className="text-ref-link">{a.adjustmentNumber}</span>
+                          </TD>
+
+                          <TD>
+                            <p className="truncate">
+                              <span className="font-medium text-ink">{a.warehouseName}</span>
+                              <span className="ml-1.5 text-xs tabular-nums text-ink-tertiary">
+                                {a.warehouseCode}
+                              </span>
+                            </p>
+                          </TD>
+
+                          <TD data-detail-secondary className="font-medium text-ink truncate max-w-[200px]">{a.reason}</TD>
+
+                          <TD data-detail-secondary className="tabular-nums text-ink-subtle font-normal whitespace-nowrap">
+                            {formatShortDate(a.adjustmentDate)}
+                          </TD>
+
+                          <TD data-detail-secondary className="text-right tabular-nums whitespace-nowrap">
+                            <span className="font-medium">{a.totalItems}</span>
+                            <span className="text-xs text-ink-subtle ml-1">
+                              ({a.totalDifference > 0 ? `+${formatQuantity(a.totalDifference)}` : formatQuantity(a.totalDifference)})
                             </span>
-                          </p>
-                        </TD>
+                          </TD>
 
-                        <TD className="font-medium text-ink truncate max-w-[200px]">{a.reason}</TD>
+                          <TD className="whitespace-nowrap text-right">
+                            <Badge variant={badge.variant} size="sm">{badge.label}</Badge>
+                          </TD>
 
-                        <TD className="tabular-nums text-ink-subtle font-normal whitespace-nowrap">
-                          {formatShortDate(a.adjustmentDate)}
-                        </TD>
+                          <TD className="w-[1%] whitespace-nowrap text-right">
+                            <RowActions>
+                              {a.status === 'DRAFT' && (
+                                <>
+                                  <RowActionButton
+                                    label="Post adjustment"
+                                    icon={<PackageCheck />}
+                                    tone="primary"
+                                    onClick={() => handlePostAdjustment(a.id)}
+                                  />
+                                  <RowActionButton
+                                    label="Edit draft"
+                                    icon={<Pencil />}
+                                    onClick={() => {
+                                      setEditingDraft(a)
+                                      setIsCreateModalOpen(true)
+                                    }}
+                                  />
+                                </>
+                              )}
+                            </RowActions>
+                          </TD>
+                        </TR>
+                      )
+                    })
+                  )}
+                </TBody>
+              </Table>
 
-                        <TD className="text-right tabular-nums whitespace-nowrap">
-                          <span className="font-medium">{a.totalItems}</span>
-                          <span className="text-xs text-ink-subtle ml-1">
-                            ({a.totalDifference > 0 ? `+${formatQuantity(a.totalDifference)}` : formatQuantity(a.totalDifference)})
-                          </span>
-                        </TD>
-
-                        <TD className="whitespace-nowrap text-right">
-                          <Badge variant={badge.variant} size="sm">{badge.label}</Badge>
-                        </TD>
-
-                        <TD className="w-[1%] whitespace-nowrap text-right">
-                          <RowActions>
-                            {a.status === 'DRAFT' && (
-                              <>
-                                <RowActionButton
-                                  label="Post adjustment"
-                                  icon={<PackageCheck />}
-                                  tone="primary"
-                                  onClick={() => handlePostAdjustment(a.id)}
-                                />
-                                <RowActionButton
-                                  label="Edit draft"
-                                  icon={<Pencil />}
-                                  onClick={() => {
-                                    setEditingDraft(a)
-                                    setIsCreateModalOpen(true)
-                                  }}
-                                />
-                              </>
-                            )}
-                          </RowActions>
-                        </TD>
-                      </TR>
-                    )
-                  })
-                )}
-              </TBody>
-            </Table>
-
-            {pageData && (
-              <TablePagination
-                page={currentPage}
-                totalPages={pageData.totalPages}
-                totalElements={pageData.totalElements}
-                count={adjustments.length}
-                itemLabel="adjustments"
-                pageSize={pageSize}
-                onPageSizeChange={(sz) => {
-                  setPageSize(sz)
-                  setCurrentPage(0)
-                }}
-                onPageChange={(nextPage) => {
-                  setIsLoading(true)
-                  loadAdjustments(nextPage)
-                }}
-              />
-            )}
+              {pageData && (
+                <TablePagination
+                  page={currentPage}
+                  totalPages={pageData.totalPages}
+                  totalElements={pageData.totalElements}
+                  count={adjustments.length}
+                  itemLabel="adjustments"
+                  pageSize={pageSize}
+                  onPageSizeChange={(sz) => {
+                    setPageSize(sz)
+                    setCurrentPage(0)
+                  }}
+                  onPageChange={(nextPage) => {
+                    setIsLoading(true)
+                    loadAdjustments(nextPage)
+                  }}
+                />
+              )}
+            </TableDetailLayout>
           </div>
         )}
       </div>
@@ -365,16 +384,6 @@ export function StockAdjustmentsPage({
         }}
       />
 
-      <StockAdjustmentDetailsModal
-        isOpen={isDetailsModalOpen}
-        adjustment={selectedAdjustment}
-        onClose={() => {
-          setIsDetailsModalOpen(false)
-          setSelectedAdjustment(null)
-        }}
-        onPost={handlePostAdjustment}
-        onCancel={handleCancelAdjustment}
-      />
     </div>
   )
 }

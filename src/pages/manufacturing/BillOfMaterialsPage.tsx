@@ -14,6 +14,7 @@ import { SummaryStrip } from '../../components/ui/SummaryStrip'
 import { PanelError, PanelLoading } from '../../components/ui/Panel'
 import {
   Table,
+  TableDetailLayout,
   THead,
   TBody,
   TR,
@@ -245,137 +246,159 @@ export function BillOfMaterialsPage({
                 },
               ]}
             />
-            <Table variant="list" bare>
-              <THead>
-                <tr>
-                  <TH className="w-[18%]">BOM code</TH>
-                  <TH className="w-[40%]">Product</TH>
-                  <TH className="w-[14%] text-right">Output qty</TH>
-                  <TH className="w-[12%] text-right">Components</TH>
-                  <TH className="w-[16%] text-right">Status</TH>
-                  <TH className="w-[1%] text-right" aria-label="Actions" />
-                </tr>
-              </THead>
-              <TBody>
-                {boms.length === 0 ? (
-                  <TR className="hover:bg-transparent">
-                    <TD colSpan={6} className="p-0">
-                      <TableEmptyState
-                        icon={<Layers className="h-5 w-5" />}
-                        title="No bills of materials found"
-                        description={
-                          hasActiveFilters
-                            ? 'No bills of materials match your current search or status filter.'
-                            : 'Define the materials and quantities required to manufacture a product using "+ Create BOM" above.'
-                        }
-                        action={
-                          hasActiveFilters ? (
-                            <Button variant="secondary" size="sm" onClick={clearAllFilters}>
-                              <RotateCcw className="h-3.5 w-3.5" />
-                              Reset filters
-                            </Button>
-                          ) : undefined
-                        }
-                      />
-                    </TD>
-                  </TR>
-                ) : (
-                  boms.map((bom) => {
-                    const badge = STATUS_BADGE[bom.status] ?? {
-                      variant: 'neutral',
-                      label: bom.status,
-                    }
+            <TableDetailLayout
+              open={isDetailsModalOpen && !!selectedBom}
+              detail={
+                <BomDetailsModal
+                  isOpen={isDetailsModalOpen}
+                  bom={selectedBom}
+                  onClose={() => {
+                    setIsDetailsModalOpen(false)
+                    setSelectedBom(null)
+                  }}
+                  onEdit={handleOpenEdit}
+                  onActivate={handleActivateBom}
+                  onDeactivate={handleDeactivateBom}
+                  onDelete={handleDeleteDraftBom}
+                  onCloneRevision={handleCloneRevision}
+                  onSelectRevision={setSelectedBom}
+                />
+              }
+            >
+              <Table variant="list" bare>
+                <THead>
+                  <tr>
+                    <TH className="w-[18%]">BOM code</TH>
+                    <TH className="w-[40%]">Product</TH>
+                    <TH data-detail-secondary className="w-[14%] text-right">Output qty</TH>
+                    <TH data-detail-secondary className="w-[12%] text-right">Components</TH>
+                    <TH className="w-[16%] text-right">Status</TH>
+                    <TH className="w-[1%] text-right" aria-label="Actions" />
+                  </tr>
+                </THead>
+                <TBody>
+                  {boms.length === 0 ? (
+                    <TR className="hover:bg-transparent">
+                      <TD colSpan={6} className="p-0">
+                        <TableEmptyState
+                          icon={<Layers className="h-5 w-5" />}
+                          title="No bills of materials found"
+                          description={
+                            hasActiveFilters
+                              ? 'No bills of materials match your current search or status filter.'
+                              : 'Define the materials and quantities required to manufacture a product using "+ Create BOM" above.'
+                          }
+                          action={
+                            hasActiveFilters ? (
+                              <Button variant="secondary" size="sm" onClick={clearAllFilters}>
+                                <RotateCcw className="h-3.5 w-3.5" />
+                                Reset filters
+                              </Button>
+                            ) : undefined
+                          }
+                        />
+                      </TD>
+                    </TR>
+                  ) : (
+                    boms.map((bom) => {
+                      const badge = STATUS_BADGE[bom.status] ?? {
+                        variant: 'neutral',
+                        label: bom.status,
+                      }
 
-                    return (
-                      <TR
-                        key={bom.id}
-                        clickable
-                        onClick={() => {
-                          setSelectedBom(bom)
-                          setIsDetailsModalOpen(true)
-                        }}
-                      >
-                        <TD className="whitespace-nowrap">
-                          <div className="flex items-center gap-1.5">
-                            <span className="text-ref-link">{bom.bomCode}</span>
-                            <Badge variant="neutral" size="sm">
-                              {bom.revision || 'Rev A'}
-                            </Badge>
-                          </div>
-                        </TD>
+                      return (
+                        <TR
+                          key={bom.id}
+                          clickable
+                          selected={isDetailsModalOpen && selectedBom?.id === bom.id}
+                          aria-expanded={isDetailsModalOpen && selectedBom?.id === bom.id}
+                          onClick={() => {
+                            setSelectedBom(bom)
+                            setIsDetailsModalOpen(true)
+                          }}
+                        >
+                          <TD className="whitespace-nowrap">
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-ref-link">{bom.bomCode}</span>
+                              <Badge variant="neutral" size="sm">
+                                {bom.revision || 'Rev A'}
+                              </Badge>
+                            </div>
+                          </TD>
 
-                        <TD>
-                          <p className="truncate font-medium text-ink">{bom.productName}</p>
-                          <p className="text-xs text-ink-tertiary tabular-nums">{bom.productCode}</p>
-                        </TD>
+                          <TD>
+                            <p className="truncate font-medium text-ink">{bom.productName}</p>
+                            <p className="text-xs text-ink-tertiary tabular-nums">{bom.productCode}</p>
+                          </TD>
 
-                        <TD className="text-right tabular-nums font-medium">
-                          {formatQuantity(bom.outputQuantity)}{' '}
-                          <span className="text-xs font-normal text-ink-subtle uppercase">
-                            {bom.unitOfMeasure}
-                          </span>
-                        </TD>
+                          <TD data-detail-secondary className="text-right tabular-nums font-medium">
+                            {formatQuantity(bom.outputQuantity)}{' '}
+                            <span className="text-xs font-normal text-ink-subtle uppercase">
+                              {bom.unitOfMeasure}
+                            </span>
+                          </TD>
 
-                        <TD className="text-right tabular-nums font-medium">
-                          {bom.totalComponents}
-                        </TD>
+                          <TD data-detail-secondary className="text-right tabular-nums font-medium">
+                            {bom.totalComponents}
+                          </TD>
 
-                        <TD className="whitespace-nowrap text-right">
-                          <Badge variant={badge.variant} size="sm">{badge.label}</Badge>
-                        </TD>
+                          <TD className="whitespace-nowrap text-right">
+                            <Badge variant={badge.variant} size="sm">{badge.label}</Badge>
+                          </TD>
 
-                        <TD className="w-[1%] whitespace-nowrap text-right">
-                          <RowActions>
-                            {(bom.status === 'DRAFT' || bom.status === 'INACTIVE') && (
-                              <RowActionButton
-                                label={bom.status === 'INACTIVE' ? 'Reactivate BOM' : 'Activate BOM'}
-                                icon={<PackageCheck />}
-                                tone="primary"
-                                onClick={() => handleActivateBom(bom.id)}
-                              />
-                            )}
-                            {bom.status === 'DRAFT' && (
-                              <RowActionButton
-                                label="Edit draft"
-                                icon={<Pencil />}
-                                onClick={() => handleOpenEdit(bom)}
-                              />
-                            )}
-                            {bom.status === 'ACTIVE' && (
-                              <RowActionButton
-                                label="Deactivate BOM"
-                                icon={<Ban />}
-                                tone="destructive"
-                                onClick={() => handleDeactivateBom(bom.id)}
-                              />
-                            )}
-                          </RowActions>
-                        </TD>
-                      </TR>
-                    )
-                  })
-                )}
-              </TBody>
-            </Table>
+                          <TD className="w-[1%] whitespace-nowrap text-right">
+                            <RowActions>
+                              {(bom.status === 'DRAFT' || bom.status === 'INACTIVE') && (
+                                <RowActionButton
+                                  label={bom.status === 'INACTIVE' ? 'Reactivate BOM' : 'Activate BOM'}
+                                  icon={<PackageCheck />}
+                                  tone="primary"
+                                  onClick={() => handleActivateBom(bom.id)}
+                                />
+                              )}
+                              {bom.status === 'DRAFT' && (
+                                <RowActionButton
+                                  label="Edit draft"
+                                  icon={<Pencil />}
+                                  onClick={() => handleOpenEdit(bom)}
+                                />
+                              )}
+                              {bom.status === 'ACTIVE' && (
+                                <RowActionButton
+                                  label="Deactivate BOM"
+                                  icon={<Ban />}
+                                  tone="destructive"
+                                  onClick={() => handleDeactivateBom(bom.id)}
+                                />
+                              )}
+                            </RowActions>
+                          </TD>
+                        </TR>
+                      )
+                    })
+                  )}
+                </TBody>
+              </Table>
 
-            {pageData && (
-              <TablePagination
-                page={currentPage}
-                totalPages={pageData.totalPages}
-                totalElements={pageData.totalElements}
-                count={boms.length}
-                itemLabel="BOMs"
-                pageSize={pageSize}
-                onPageSizeChange={(sz) => {
-                  setPageSize(sz)
-                  setCurrentPage(0)
-                }}
-                onPageChange={(nextPage) => {
-                  setIsLoading(true)
-                  loadBoms(nextPage)
-                }}
-              />
-            )}
+              {pageData && (
+                <TablePagination
+                  page={currentPage}
+                  totalPages={pageData.totalPages}
+                  totalElements={pageData.totalElements}
+                  count={boms.length}
+                  itemLabel="BOMs"
+                  pageSize={pageSize}
+                  onPageSizeChange={(sz) => {
+                    setPageSize(sz)
+                    setCurrentPage(0)
+                  }}
+                  onPageChange={(nextPage) => {
+                    setIsLoading(true)
+                    loadBoms(nextPage)
+                  }}
+                />
+              )}
+            </TableDetailLayout>
           </div>
         )}
       </div>
@@ -392,20 +415,6 @@ export function BillOfMaterialsPage({
         }}
       />
 
-      <BomDetailsModal
-        isOpen={isDetailsModalOpen}
-        bom={selectedBom}
-        onClose={() => {
-          setIsDetailsModalOpen(false)
-          setSelectedBom(null)
-        }}
-        onEdit={handleOpenEdit}
-        onActivate={handleActivateBom}
-        onDeactivate={handleDeactivateBom}
-        onDelete={handleDeleteDraftBom}
-        onCloneRevision={handleCloneRevision}
-        onSelectRevision={setSelectedBom}
-      />
     </div>
   )
 }

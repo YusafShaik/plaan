@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
 import { CheckCircle2, Download, Edit, Trash2 } from 'lucide-react'
-import { Drawer, DrawerCloseButton } from '../../components/ui/Drawer'
+import { Drawer, DrawerIconButton } from '../../components/ui/Drawer'
 import { Button } from '../../components/ui/Button'
 import { Badge } from '../../components/ui/Badge'
 import { Alert } from '../../components/ui/Alert'
-import { RefCode } from '../../components/ui/Table'
+import { RecordFacts, RecordHero } from '../../components/ui/RecordDetails'
 import { useAuth } from '../../hooks/useAuth'
 import { confirmAction, toast } from '../../lib/feedback'
 import { formatMoney, formatShortDate } from '../../lib/format'
@@ -47,6 +47,7 @@ export interface SettlementDetailsDrawerProps {
 export function SettlementDetailsDrawer({
   isOpen,
   record,
+  kind,
   dateLabel,
   invoiceLabel,
   amountLabel,
@@ -108,123 +109,85 @@ export function SettlementDetailsDrawer({
     }
   }
 
+  const title = { receipt: 'Customer receipt', payment: 'Supplier payment', 'credit-note': 'Credit note' }[kind]
+
   return (
-    <Drawer isOpen={isOpen} onClose={onClose} width="md">
-      <div className="space-y-6 pb-2">
-        <div className="flex items-center justify-between">
-          <span className="text-[12px] text-ink-tertiary tabular-nums">{record.number}</span>
-          <DrawerCloseButton onClick={onClose} />
-        </div>
+    <Drawer
+      isOpen={isOpen}
+      onClose={onClose}
+      width="md"
+      recordKey={record.id}
+      title={`${title} · ${record.number}`}
+      headerActions={onDownloadPdf && (
+        <DrawerIconButton
+          disabled={isProcessing}
+          onClick={() => void onDownloadPdf(record.id, record.number)}
+          title="Download PDF"
+          aria-label="Download PDF"
+        >
+          <Download aria-hidden className="size-4" />
+        </DrawerIconButton>
+      )}
+    >
+      <div className="space-y-4">
+        <RecordHero
+          title={record.partyName}
+          amount={{ label: amountLabel, value: formatMoney(record.amount, currency) }}
+          status={<Badge variant={isPosted ? 'success' : 'neutral'} size="sm">{isPosted ? 'Posted' : 'Draft'}</Badge>}
+        />
+        <RecordFacts emphasized items={[
+          { label: 'Invoice total', value: formatMoney(record.invoiceTotal, currency) },
+          { label: isPosted ? `${outstandingLabel} (after)` : outstandingLabel, value: formatMoney(record.outstandingAmount, currency) },
+        ]} />
+        {error && <Alert variant="destructive">{error}</Alert>}
+        <RecordFacts items={[
+          { label: dateLabel, value: formatShortDate(record.date) },
+          { label: invoiceLabel, value: record.invoiceNumber },
+          ...(record.paymentMethod ? [
+            { label: 'Method', value: PAYMENT_METHOD_LABELS[record.paymentMethod] },
+            { label: 'Reference', value: record.paymentReference || '—' },
+          ] : []),
+        ]} />
 
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h2 className="tabular-nums text-[24px] font-normal tracking-tight text-ink">
-              {formatMoney(record.amount, currency, 2)}
-            </h2>
-            <Badge variant={isPosted ? 'success' : 'neutral'} size="sm">
-              {isPosted ? 'Posted' : 'Draft'}
-            </Badge>
-          </div>
-          <p className="text-sm text-ink-subtle">{record.partyName}</p>
-
-          <div className="flex flex-wrap items-center gap-2 pt-1">
-            {!isPosted && (
-              <>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  disabled={isProcessing}
-                  onClick={() => {
-                    onClose()
-                    onEdit()
-                  }}
-                >
-                  <Edit className="h-3.5 w-3.5" />
-                  Edit draft
-                </Button>
-                <Button
-                  type="button"
-                  variant="primary"
-                  size="sm"
-                  disabled={isProcessing}
-                  onClick={() => void handlePost()}
-                >
-                  <CheckCircle2 className="h-3.5 w-3.5" />
-                  {postButtonLabel}
-                </Button>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  disabled={isProcessing}
-                  onClick={() => void handleDelete()}
-                  className="text-destructive hover:bg-destructive-soft"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  Delete
-                </Button>
-              </>
-            )}
-            {onDownloadPdf && (
+        <div className="flex flex-wrap items-center gap-2 empty:hidden">
+          {!isPosted && (
+            <>
               <Button
                 type="button"
                 variant="secondary"
                 size="sm"
                 disabled={isProcessing}
-                title="Download PDF"
-                onClick={() => void onDownloadPdf(record.id, record.number)}
+                onClick={() => {
+                  onClose()
+                  onEdit()
+                }}
               >
-                <Download className="h-3.5 w-3.5 text-ink-subtle" />
-                PDF
+                <Edit className="h-3.5 w-3.5" />
+                Edit draft
               </Button>
-            )}
-          </div>
-        </div>
-
-        {error && <Alert variant="destructive">{error}</Alert>}
-
-        <div className="divide-y divide-hairline/60 border-y border-hairline/60 text-[13px]">
-          <div className="flex items-center justify-between py-2.5 gap-4">
-            <span className="text-ink-subtle">{dateLabel}</span>
-            <span className="tabular-nums text-ink">{formatShortDate(record.date)}</span>
-          </div>
-          <div className="flex items-center justify-between py-2.5 gap-4">
-            <span className="text-ink-subtle">{invoiceLabel}</span>
-            <RefCode>{record.invoiceNumber}</RefCode>
-          </div>
-          {record.paymentMethod && (
-            <>
-              <div className="flex items-center justify-between py-2.5 gap-4">
-                <span className="text-ink-subtle">Method</span>
-                <span className="text-ink">{PAYMENT_METHOD_LABELS[record.paymentMethod]}</span>
-              </div>
-              <div className="flex items-center justify-between py-2.5 gap-4">
-                <span className="text-ink-subtle">Reference</span>
-                <span className="tabular-nums text-ink">{record.paymentReference || '—'}</span>
-              </div>
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                disabled={isProcessing}
+                onClick={() => void handlePost()}
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                {postButtonLabel}
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={isProcessing}
+                onClick={() => void handleDelete()}
+                className="text-destructive hover:bg-destructive-soft"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Delete
+              </Button>
             </>
           )}
-          <div className="flex items-center justify-between py-2.5 gap-4">
-            <span className="text-ink-subtle">Invoice total</span>
-            <span className="tabular-nums text-ink">
-              {formatMoney(record.invoiceTotal, currency, 2)}
-            </span>
-          </div>
-          <div className="flex items-center justify-between py-2.5 gap-4">
-            <span className="text-ink-subtle">{amountLabel}</span>
-            <span className="font-medium tabular-nums text-ink">
-              {formatMoney(record.amount, currency, 2)}
-            </span>
-          </div>
-          <div className="flex items-center justify-between py-2.5 gap-4">
-            <span className="text-ink-subtle">
-              {isPosted ? `${outstandingLabel} (after)` : outstandingLabel}
-            </span>
-            <span className="font-medium tabular-nums text-ink">
-              {formatMoney(record.outstandingAmount, currency, 2)}
-            </span>
-          </div>
         </div>
 
         {record.notes && (

@@ -21,11 +21,13 @@ import {
 import { Alert } from '../../components/ui/Alert'
 import { Button } from '../../components/ui/Button'
 import { Input } from '../../components/ui/Input'
+import { MandrenMark } from '../../components/ui/MandrenLogo'
 import { Select } from '../../components/ui/Select'
 import { useAuth } from '../../hooks/useAuth'
 import { findItemByBarcode } from '../../lib/barcodeLookup'
 import { toast } from '../../lib/feedback'
 import { formatMoney } from '../../lib/format'
+import { navigatePlaanPath } from '../../lib/navigate'
 import { masterDataService } from '../../services/masterDataService'
 import { salesService } from '../../services/salesService'
 import type { Customer, Item, Warehouse } from '../../types/masterData'
@@ -458,24 +460,26 @@ export function MobilePosPage() {
   }
 
   const exitToDesktop = () => {
-    window.history.pushState(null, '', '/')
-    window.location.reload()
+    navigatePlaanPath('/#/sales')
   }
 
   return (
-    <div className="min-h-dvh flex flex-col bg-canvas text-ink">
+    <div className="min-h-dvh flex flex-col bg-canvas text-ink animate-workspace-enter">
       {/* Compact mobile top bar */}
       <header className="sticky top-0 z-20 flex items-center justify-between gap-2 border-b border-hairline bg-surface-1 px-4 py-3">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <span className="text-[15px] font-semibold tracking-tight text-ink">
-              Mobile POS
-            </span>
-            <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-ink-subtle truncate max-w-[140px]">
-              {organization?.name || 'Store'}
-            </span>
+        <div className="flex min-w-0 items-center gap-2.5">
+          <MandrenMark className="h-4" />
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <span className="shrink-0 text-[15px] font-semibold tracking-tight text-ink">
+                Mobile POS
+              </span>
+              <span className="max-w-[140px] truncate rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-ink-subtle">
+                {organization?.name || 'Store'}
+              </span>
+            </div>
+            <p className="truncate text-[11px] text-ink-tertiary">{user?.fullName || user?.email}</p>
           </div>
-          <p className="text-[11px] text-ink-tertiary truncate">{user?.fullName || user?.email}</p>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
           <Button

@@ -1,8 +1,8 @@
 import { useState, useEffect, type FormEvent } from 'react'
 import { Alert } from '../../components/ui/Alert'
 import { Button } from '../../components/ui/Button'
-import { Input } from '../../components/ui/Input'
-import { Modal, ModalHeader } from '../../components/ui/Modal'
+import { Input, Textarea } from '../../components/ui/Input'
+import { FormDisclosure, Modal, ModalFooter, ModalHeader } from '../../components/ui/Modal'
 import { Select } from '../../components/ui/Select'
 import { masterDataService } from '../../services/masterDataService'
 import type { CreateWarehousePayload, Warehouse } from '../../types/masterData'
@@ -21,6 +21,7 @@ export function CreateWarehouseModal({
   warehouseToEdit = null,
 }: CreateWarehouseModalProps) {
   const isEdit = warehouseToEdit !== null
+  const [showSettings, setShowSettings] = useState(false)
   const [warehouseCode, setWarehouseCode] = useState('WH-...')
   const [name, setName] = useState('')
   const [address, setAddress] = useState('')
@@ -35,6 +36,7 @@ export function CreateWarehouseModal({
     Promise.resolve().then(() => {
       if (!isMounted) return
       setError(null)
+      setShowSettings(false)
       setWarehouseCode(warehouseToEdit?.warehouseCode ?? 'WH-...')
       setName(warehouseToEdit?.name ?? '')
       setAddress(warehouseToEdit?.address ?? '')
@@ -89,42 +91,19 @@ export function CreateWarehouseModal({
   }
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} className="!max-w-[540px] p-6 sm:p-7">
-      <div className="space-y-4">
-        <ModalHeader
-          title={isEdit ? 'Edit warehouse' : 'Add warehouse'}
-          subtitle={
-            isEdit
-              ? 'Update location, description, and status details for this warehouse.'
-              : 'Register a storage facility or depot in your directory.'
-          }
-          onClose={onClose}
-          disabled={isLoading}
-        />
-
+    <Modal isOpen={isOpen} onClose={onClose} focused busy={isLoading}>
+      <div className="space-y-5">
+        <ModalHeader title={isEdit ? 'Edit warehouse' : 'Add warehouse'} />
         {error && <Alert variant="destructive">{error}</Alert>}
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-[1fr_160px] gap-3.5">
-            <Input
-              label="Warehouse name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              disabled={isLoading}
-              autoFocus
-            />
-
-            <Input
-              label="Warehouse code"
-              value={warehouseCode}
-              onChange={(e) => setWarehouseCode(e.target.value.toUpperCase())}
-              disabled={isLoading || isEdit}
-              className="[&_input]:tabular-nums"
-              rightElement={
-                isEdit ? undefined : <span className="text-[11.5px] text-ink-tertiary">Auto</span>
-              }
-            />
-          </div>
+        <form onSubmit={handleSubmit} className="space-y-5 sm:space-y-6">
+          <Input
+            label="Warehouse name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            disabled={isLoading}
+            required
+          />
 
           <Input
             label="Address / location"
@@ -133,33 +112,50 @@ export function CreateWarehouseModal({
             disabled={isLoading}
           />
 
-          <div className="grid grid-cols-1 sm:grid-cols-[1fr_148px] gap-3.5">
-            <Input
-              label="Description (optional)"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              disabled={isLoading}
-            />
-            <Select
-              label="Status"
-              value={active ? 'active' : 'inactive'}
-              onChange={(v) => setActive(v === 'active')}
-              disabled={isLoading}
-              options={[
-                { value: 'active', label: 'Active' },
-                { value: 'inactive', label: 'Inactive' },
-              ]}
-            />
-          </div>
+          <Textarea
+            label="Description (optional)"
+            rows={2}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            disabled={isLoading}
+          />
 
-          <div className="flex items-center justify-end gap-2 pt-2">
-            <Button type="button" variant="secondary" onClick={onClose} disabled={isLoading}>
-              Cancel
+          <FormDisclosure
+            label="Warehouse settings"
+            summary={warehouseCode}
+            open={showSettings}
+            onToggle={() => setShowSettings((open) => !open)}
+          >
+            <div className="grid gap-3.5 sm:grid-cols-2">
+              <Input
+                label="Warehouse code"
+                value={warehouseCode}
+                onChange={(e) => setWarehouseCode(e.target.value.toUpperCase())}
+                disabled={isLoading || isEdit}
+                className="[&_input]:tabular-nums"
+                rightElement={
+                  isEdit ? undefined : <span className="text-[11.5px] text-ink-tertiary">Auto</span>
+                }
+              />
+              <Select
+                label="Status"
+                value={active ? 'active' : 'inactive'}
+                onChange={(v) => setActive(v === 'active')}
+                disabled={isLoading}
+                options={[
+                  { value: 'active', label: 'Active' },
+                  { value: 'inactive', label: 'Inactive' },
+                ]}
+              />
+            </div>
+          </FormDisclosure>
+
+          <ModalFooter>
+            <Button type="button" variant="secondary" onClick={onClose} disabled={isLoading}>Go back</Button>
+            <Button type="submit" variant="primary" disabled={!name.trim()} isLoading={isLoading}>
+              {isEdit ? 'Save changes' : 'Create warehouse'}
             </Button>
-            <Button type="submit" variant="primary" isLoading={isLoading}>
-              {isEdit ? 'Save changes' : 'Save warehouse'}
-            </Button>
-          </div>
+          </ModalFooter>
         </form>
       </div>
     </Modal>

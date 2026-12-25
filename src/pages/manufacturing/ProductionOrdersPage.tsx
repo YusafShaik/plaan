@@ -17,6 +17,7 @@ import { PanelError, PanelLoading } from '../../components/ui/Panel'
 import { Badge, type BadgeVariant } from '../../components/ui/Badge'
 import {
   Table,
+  TableDetailLayout,
   THead,
   TBody,
   TR,
@@ -270,6 +271,7 @@ export function ProductionOrdersPage({
 
   return (
     <ListPageShell
+      stickyContent
       toolbar={
         <>
           <SearchInput
@@ -361,203 +363,224 @@ export function ProductionOrdersPage({
           />
         ) : (
           <>
-              <Table variant="list" bare>
-              <THead>
-                <tr>
-                  <TH className="w-[12%]">Order no.</TH>
-                  <TH className="w-[24%]">Product &amp; BOM</TH>
-                  <TH className="w-[9%] text-right">Qty</TH>
-                  <TH className="w-[10%]">Due</TH>
-                  <TH className="w-[11%]">Materials</TH>
-                  <TH className="w-[12%]">Progress</TH>
-                  <TH className="w-[10%]">Route</TH>
-                  <TH className="w-[12%] text-right">Status</TH>
-                  <TH className="w-[1%] text-right" aria-label="Actions" />
-                </tr>
-              </THead>
-              <TBody>
-                {visibleOrders.length === 0 ? (
-                  <TR className="hover:bg-transparent">
-                    <TD colSpan={9} className="p-0">
-                      <TableEmptyState
-                        icon={<Layers className="h-5 w-5" />}
-                        title="No production orders found"
-                        description={
-                          hasActiveFilters
-                            ? 'No production orders match your current search or filters.'
-                            : 'Create a production order to release material reservations and track output.'
-                        }
-                        action={
-                          hasActiveFilters ? (
-                            <Button variant="secondary" size="sm" onClick={clearAllFilters}>
-                              <RotateCcw className="h-3.5 w-3.5" />
-                              Reset filters
-                            </Button>
-                          ) : (
-                            <Button
-                              variant="primary"
-                              size="sm"
-                              onClick={() => setIsCreateModalOpen(true)}
-                            >
-                              <Plus className="h-3.5 w-3.5" />
-                              Create production order
-                            </Button>
-                          )
-                        }
-                      />
-                    </TD>
-                  </TR>
-                ) : (
-                  visibleOrders.map((o, idx) => {
-                    const badge = STATUS_BADGE[o.status] ?? {
-                      variant: 'neutral',
-                      label: o.status,
-                    }
-                    const hasShortage =
-                      o.overallAvailability === 'MATERIAL_SHORTAGE' || (o.shortageCount ?? 0) > 0
-                    const pct = Math.min(100, Math.max(0, Math.round(o.productionProgress ?? 0)))
+              <TableDetailLayout
+                open={isDetailsModalOpen && !!selectedOrder}
+                detail={
+                  <ProductionOrderDetailsModal
+                    isOpen={isDetailsModalOpen}
+                    order={selectedOrder}
+                    onClose={() => {
+                      setIsDetailsModalOpen(false)
+                      setSelectedOrder(null)
+                    }}
+                    onEdit={handleOpenEdit}
+                    onRelease={handleReleaseOrder}
+                    onCancel={handleCancelOrder}
+                    onDelete={handleDeleteDraftOrder}
+                    onOrderUpdated={() => loadOrders(currentPage)}
+                  />
+                }
+              >
+                <Table variant="list" bare>
+                <THead>
+                  <tr>
+                    <TH className="w-[12%]">Order no.</TH>
+                    <TH className="w-[24%]">Product &amp; BOM</TH>
+                    <TH data-detail-secondary className="w-[9%] text-right">Qty</TH>
+                    <TH data-detail-secondary className="w-[10%]">Due</TH>
+                    <TH data-detail-secondary className="w-[11%]">Materials</TH>
+                    <TH data-detail-secondary className="w-[12%]">Progress</TH>
+                    <TH data-detail-secondary className="w-[10%]">Route</TH>
+                    <TH className="w-[12%] text-right">Status</TH>
+                    <TH className="w-[1%] text-right" aria-label="Actions" />
+                  </tr>
+                </THead>
+                <TBody>
+                  {visibleOrders.length === 0 ? (
+                    <TR className="hover:bg-transparent">
+                      <TD colSpan={9} className="p-0">
+                        <TableEmptyState
+                          icon={<Layers className="h-5 w-5" />}
+                          title="No production orders found"
+                          description={
+                            hasActiveFilters
+                              ? 'No production orders match your current search or filters.'
+                              : 'Create a production order to release material reservations and track output.'
+                          }
+                          action={
+                            hasActiveFilters ? (
+                              <Button variant="secondary" size="sm" onClick={clearAllFilters}>
+                                <RotateCcw className="h-3.5 w-3.5" />
+                                Reset filters
+                              </Button>
+                            ) : (
+                              <Button
+                                variant="primary"
+                                size="sm"
+                                onClick={() => setIsCreateModalOpen(true)}
+                              >
+                                <Plus className="h-3.5 w-3.5" />
+                                Create production order
+                              </Button>
+                            )
+                          }
+                        />
+                      </TD>
+                    </TR>
+                  ) : (
+                    visibleOrders.map((o, idx) => {
+                      const badge = STATUS_BADGE[o.status] ?? {
+                        variant: 'neutral',
+                        label: o.status,
+                      }
+                      const hasShortage =
+                        o.overallAvailability === 'MATERIAL_SHORTAGE' || (o.shortageCount ?? 0) > 0
+                      const pct = Math.min(100, Math.max(0, Math.round(o.productionProgress ?? 0)))
 
-                    return (
-                      <TR
-                        key={o.id}
-                        clickable
-                        onClick={() => {
-                          handleOpenDetails(o)
-                        }}
-                        className={cn(
-                          cursorIndex === idx && 'bg-surface-2 ring-1 ring-inset ring-primary/40'
-                        )}
-                      >
-                        <TD className="whitespace-nowrap">
-                          <span className="text-ref-link">{o.orderNumber}</span>
-                        </TD>
-
-                        <TD>
-                          <div className="flex items-center gap-1.5 min-w-0">
-                            <span className="font-medium text-ink truncate">{o.productName}</span>
-                            <span className="text-[11px] text-ink-tertiary truncate shrink-0 tabular-nums">
-                              {o.bomCode}
-                            </span>
-                          </div>
-                        </TD>
-
-                        <TD className="text-right tabular-nums font-medium">
-                          {formatQuantity(o.productionQuantity)}{' '}
-                          <span className="text-[11px] font-normal text-ink-subtle uppercase">
-                            {o.unitOfMeasure}
-                          </span>
-                        </TD>
-
-                        <TD className="tabular-nums text-xs text-ink-subtle">
-                          {o.plannedEndDate ? formatShortDate(o.plannedEndDate) : '—'}
-                        </TD>
-
-                        <TD>
-                          {o.status === 'CLOSED' || o.status === 'CANCELLED' ? (
-                            <span className="text-xs text-ink-tertiary">—</span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1.5 text-xs">
-                              <span
-                                className={cn(
-                                  'h-1.5 w-1.5 rounded-full shrink-0',
-                                  hasShortage ? 'bg-destructive' : 'bg-success'
-                                )}
-                              />
-                              <span className={hasShortage ? 'text-destructive font-medium' : 'text-ink-muted'}>
-                                {hasShortage
-                                  ? `${o.shortageCount ?? 1} shortage${(o.shortageCount ?? 1) === 1 ? '' : 's'}`
-                                  : 'Ready'}
-                              </span>
-                            </span>
+                      return (
+                        <TR
+                          key={o.id}
+                          clickable
+                          selected={isDetailsModalOpen && selectedOrder?.id === o.id}
+                          aria-expanded={isDetailsModalOpen && selectedOrder?.id === o.id}
+                          onClick={() => {
+                            handleOpenDetails(o)
+                          }}
+                          className={cn(
+                            cursorIndex === idx && 'bg-surface-2 ring-1 ring-inset ring-primary/40'
                           )}
-                        </TD>
+                        >
+                          <TD className="whitespace-nowrap">
+                            <span className="text-ref-link">{o.orderNumber}</span>
+                          </TD>
 
-                        <TD>
-                          <InlineProgress
-                            value={pct}
-                            tone={pct >= 100 ? 'success' : 'brand'}
-                          />
-                        </TD>
+                          <TD>
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span className="font-medium text-ink truncate">{o.productName}</span>
+                              <span className="text-[11px] text-ink-tertiary truncate shrink-0 tabular-nums">
+                                {o.bomCode}
+                              </span>
+                            </div>
+                          </TD>
 
-                        <TD title={`${o.sourceWarehouseName} -> ${o.finishedGoodsWarehouseName}`}>
-                          <span className="text-ref text-ink-muted truncate block">
-                            {o.sourceWarehouseCode} → {o.finishedGoodsWarehouseCode}
-                          </span>
-                        </TD>
+                          <TD data-detail-secondary className="text-right tabular-nums font-medium">
+                            {formatQuantity(o.productionQuantity)}{' '}
+                            <span className="text-[11px] font-normal text-ink-subtle uppercase">
+                              {o.unitOfMeasure}
+                            </span>
+                          </TD>
 
-                        <TD className="whitespace-nowrap text-right">
-                          <Badge variant={badge.variant} size="sm">{badge.label}</Badge>
-                        </TD>
+                          <TD data-detail-secondary className="tabular-nums text-xs text-ink-subtle">
+                            {o.plannedEndDate ? formatShortDate(o.plannedEndDate) : '—'}
+                          </TD>
 
-                        <TD className="w-[1%] whitespace-nowrap text-right">
-                          <RowActions>
-                            {o.status === 'DRAFT' && (
-                              <>
-                                <RowActionButton
-                                  label="Release order"
-                                  icon={<PackageCheck />}
-                                  tone="primary"
-                                  onClick={() => handleReleaseOrder(o.id)}
+                          <TD data-detail-secondary>
+                            {o.status === 'CLOSED' || o.status === 'CANCELLED' ? (
+                              <span className="text-xs text-ink-tertiary">—</span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1.5 text-xs">
+                                <span
+                                  className={cn(
+                                    'h-1.5 w-1.5 rounded-full shrink-0',
+                                    hasShortage ? 'bg-destructive' : 'bg-success'
+                                  )}
                                 />
-                                <RowActionButton
-                                  label="Edit draft"
-                                  icon={<Pencil />}
-                                  onClick={() => handleOpenEdit(o)}
-                                />
-                              </>
+                                <span className={hasShortage ? 'text-destructive font-medium' : 'text-ink-muted'}>
+                                  {hasShortage
+                                    ? `${o.shortageCount ?? 1} shortage${(o.shortageCount ?? 1) === 1 ? '' : 's'}`
+                                    : 'Ready'}
+                                </span>
+                              </span>
                             )}
-                            {o.status !== 'DRAFT' && (
-                              <RowActionButton
-                                label="Job traveler PDF"
-                                icon={<Download />}
-                                onClick={() => {
-                                  void manufacturingService
-                                    .downloadProductionOrderPdf(o.id, o.orderNumber)
-                                    .catch((err: unknown) =>
-                                      toast.error(
-                                        err instanceof Error
-                                          ? err.message
-                                          : 'Failed to download job traveler PDF.'
+                          </TD>
+
+                          <TD data-detail-secondary>
+                            <InlineProgress
+                              value={pct}
+                              tone={pct >= 100 ? 'success' : 'brand'}
+                            />
+                          </TD>
+
+                          <TD data-detail-secondary title={`${o.sourceWarehouseName} -> ${o.finishedGoodsWarehouseName}`}>
+                            <span className="text-ref text-ink-muted truncate block">
+                              {o.sourceWarehouseCode} → {o.finishedGoodsWarehouseCode}
+                            </span>
+                          </TD>
+
+                          <TD className="whitespace-nowrap text-right">
+                            <Badge variant={badge.variant} size="sm">{badge.label}</Badge>
+                          </TD>
+
+                          <TD className="w-[1%] whitespace-nowrap text-right">
+                            <RowActions>
+                              {o.status === 'DRAFT' && (
+                                <>
+                                  <RowActionButton
+                                    label="Release order"
+                                    icon={<PackageCheck />}
+                                    tone="primary"
+                                    onClick={() => handleReleaseOrder(o.id)}
+                                  />
+                                  <RowActionButton
+                                    label="Edit draft"
+                                    icon={<Pencil />}
+                                    onClick={() => handleOpenEdit(o)}
+                                  />
+                                </>
+                              )}
+                              {o.status !== 'DRAFT' && (
+                                <RowActionButton
+                                  label="Job traveler PDF"
+                                  icon={<Download />}
+                                  onClick={() => {
+                                    void manufacturingService
+                                      .downloadProductionOrderPdf(o.id, o.orderNumber)
+                                      .catch((err: unknown) =>
+                                        toast.error(
+                                          err instanceof Error
+                                            ? err.message
+                                            : 'Failed to download job traveler PDF.'
+                                        )
                                       )
-                                    )
-                                }}
-                              />
-                            )}
-                            {o.status === 'RELEASED' && (
-                              <RowActionButton
-                                label="Cancel order"
-                                icon={<Ban />}
-                                tone="destructive"
-                                onClick={() => handleCancelOrder(o.id)}
-                              />
-                            )}
-                          </RowActions>
-                        </TD>
-                      </TR>
-                    )
-                  })
-                )}
-              </TBody>
-            </Table>
+                                  }}
+                                />
+                              )}
+                              {o.status === 'RELEASED' && (
+                                <RowActionButton
+                                  label="Cancel order"
+                                  icon={<Ban />}
+                                  tone="destructive"
+                                  onClick={() => handleCancelOrder(o.id)}
+                                />
+                              )}
+                            </RowActions>
+                          </TD>
+                        </TR>
+                      )
+                    })
+                  )}
+                </TBody>
+              </Table>
 
-            {pageData && (
-              <TablePagination
-                page={currentPage}
-                totalPages={pageData.totalPages}
-                totalElements={pageData.totalElements}
-                count={visibleOrders.length}
-                itemLabel="production orders"
-                pageSize={pageSize}
-                onPageSizeChange={(nextSize) => {
-                  setIsLoading(true)
-                  setPageSize(nextSize)
-                }}
-                onPageChange={(nextPage) => {
-                  setIsLoading(true)
-                  loadOrders(nextPage)
-                }}
-              />
-            )}
+              {pageData && (
+                <TablePagination
+                  page={currentPage}
+                  totalPages={pageData.totalPages}
+                  totalElements={pageData.totalElements}
+                  count={visibleOrders.length}
+                  itemLabel="production orders"
+                  pageSize={pageSize}
+                  onPageSizeChange={(nextSize) => {
+                    setIsLoading(true)
+                    setPageSize(nextSize)
+                  }}
+                  onPageChange={(nextPage) => {
+                    setIsLoading(true)
+                    loadOrders(nextPage)
+                  }}
+                />
+              )}
+              </TableDetailLayout>
           </>
         )}
       </div>
@@ -574,19 +597,6 @@ export function ProductionOrdersPage({
         }}
       />
 
-      <ProductionOrderDetailsModal
-        isOpen={isDetailsModalOpen}
-        order={selectedOrder}
-        onClose={() => {
-          setIsDetailsModalOpen(false)
-          setSelectedOrder(null)
-        }}
-        onEdit={handleOpenEdit}
-        onRelease={handleReleaseOrder}
-        onCancel={handleCancelOrder}
-        onDelete={handleDeleteDraftOrder}
-        onOrderUpdated={() => loadOrders(currentPage)}
-      />
     </ListPageShell>
   )
 }

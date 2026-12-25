@@ -21,3 +21,38 @@ export interface CreateOrganizationPayload {
   flowPreset?: string
   allowOrgAdminCustomization?: boolean
 }
+
+export type SalesInquiryStatus = 'NEW' | 'CONTACTED' | 'QUALIFIED' | 'CONVERTED' | 'CLOSED'
+
+export interface SalesInquiryItem {
+  id: number
+  fullName: string
+  workEmail: string
+  company: string
+  phone: string | null
+  workflow: string | null
+  teamSize: string | null
+  notes: string | null
+  status: SalesInquiryStatus
+  ownerName: string | null
+  internalNotes: string | null
+  contactedAt: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface CreateSalesInquiryPayload {
+  fullName: string
+  workEmail: string
+  company: string
+  phone?: string
+  workflow?: string
+  teamSize?: string
+  notes?: string
+}
+
+export interface UpdateSalesInquiryPayload {
+  status?: SalesInquiryStatus
+  ownerName?: string
+  internalNotes?: string
+}

@@ -7,6 +7,7 @@ import { Badge } from '../../components/ui/Badge'
 import { SummaryStrip } from '../../components/ui/SummaryStrip'
 import {
   Table,
+  TableDetailLayout,
   THead,
   TBody,
   TR,
@@ -195,113 +196,134 @@ export function MaintenancePlansPage({
         ]}
       />
 
-      <Table variant="list" bare>
-        <THead>
-          <tr>
-            <TH className="w-[30%]">Activity</TH>
-            <TH className="w-[26%]">Equipment</TH>
-            <TH className="w-[12%]">Frequency</TH>
-            <TH className="w-[10%]">Next due</TH>
-            <TH className="w-[12%]">Schedule</TH>
-            <TH className="w-[10%] text-right" aria-label="Actions" />
-          </tr>
-        </THead>
-        <TBody>
-          {isLoading && plans.length === 0 ? (
-            <TR>
-              <TD colSpan={6} className="py-16 text-center text-ink-subtle">
-                Loading maintenance plans...
-              </TD>
-            </TR>
-          ) : plans.length === 0 ? (
-            <TR className="hover:bg-transparent">
-              <TD colSpan={6} className="p-0">
-                <TableEmptyState
-                  icon={<CalendarClock className="h-5 w-5" />}
-                  title="No maintenance plans found"
-                  description="Configure recurring maintenance activities for your equipment."
-                />
-              </TD>
-            </TR>
-          ) : (
-            plans.map((plan) => (
-              <TR
-                key={plan.id}
-                clickable
-                onClick={() => openDetails(plan)}
-              >
-                  <TD>
-                    <p className="truncate">
-                      <RefLink className="mr-1.5">{plan.planNumber}</RefLink>
-                      <span className="font-medium text-ink">{plan.planName}</span>
-                    </p>
-                  </TD>
-                  <TD>
-                    <p className="truncate">
-                      <span className="font-medium text-ink">{plan.equipmentName}</span>
-                      <span className="ml-1.5 text-xs text-ink-subtle tabular-nums">
-                        {plan.equipmentCode}
-                      </span>
-                    </p>
-                  </TD>
-                  <TD className="tabular-nums text-ink-subtle">{plan.frequencyDays} days</TD>
-                  <TD className="tabular-nums text-ink-subtle">
-                    {formatDueDate(plan.nextDueDate)}
-                  </TD>
-                  <TD>
-                    {plan.status === 'ACTIVE' ? (
-                      scheduleBadge(plan.scheduleStatus)
-                    ) : (
-                      <Badge variant="neutral" size="sm">Inactive</Badge>
-                    )}
-                  </TD>
-                  <TD className="text-right">
-                    <div
-                      className="inline-flex items-center gap-1"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <button
-                        type="button"
-                        title="View"
-                        onClick={() => openDetails(plan)}
-                        className="rounded-md p-1.5 text-ink-subtle hover:bg-surface-2 hover:text-ink cursor-pointer"
-                      >
-                        <Eye className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        title="Edit"
-                        onClick={() => {
-                          setPlanToEdit(plan)
-                          setIsCreateOpen(true)
-                        }}
-                        className="rounded-md p-1.5 text-ink-subtle hover:bg-surface-2 hover:text-ink cursor-pointer"
-                      >
-                        <Edit className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </TD>
-                </TR>
-              ))
-            )}
-          </TBody>
-        </Table>
-
-        {pageData && (
-          <TablePagination
-            page={currentPage}
-            totalPages={pageData.totalPages}
-            totalElements={pageData.totalElements}
-            count={plans.length}
-            itemLabel="plans"
-            pageSize={pageSize}
-            onPageSizeChange={(sz) => {
-              setPageSize(sz)
-              setCurrentPage(0)
+      <TableDetailLayout
+        open={isDetailsOpen && !!selected}
+        detail={
+          <MaintenancePlanDetailsModal
+            isOpen={isDetailsOpen}
+            plan={selected}
+            onClose={() => {
+              setIsDetailsOpen(false)
+              setSelected(null)
             }}
-            onPageChange={load}
+            onEdit={(plan) => {
+              setPlanToEdit(plan)
+              setIsCreateOpen(true)
+            }}
+            onChanged={() => load(currentPage)}
           />
-        )}
+        }
+      >
+        <Table variant="list" bare>
+          <THead>
+            <tr>
+              <TH className="w-[30%]">Activity</TH>
+              <TH className="w-[26%]">Equipment</TH>
+              <TH data-detail-secondary className="w-[12%]">Frequency</TH>
+              <TH className="w-[10%]">Next due</TH>
+              <TH data-detail-secondary className="w-[12%]">Schedule</TH>
+              <TH className="w-[10%] text-right" aria-label="Actions" />
+            </tr>
+          </THead>
+          <TBody>
+            {isLoading && plans.length === 0 ? (
+              <TR>
+                <TD colSpan={6} className="py-16 text-center text-ink-subtle">
+                  Loading maintenance plans...
+                </TD>
+              </TR>
+            ) : plans.length === 0 ? (
+              <TR className="hover:bg-transparent">
+                <TD colSpan={6} className="p-0">
+                  <TableEmptyState
+                    icon={<CalendarClock className="h-5 w-5" />}
+                    title="No maintenance plans found"
+                    description="Configure recurring maintenance activities for your equipment."
+                  />
+                </TD>
+              </TR>
+            ) : (
+              plans.map((plan) => (
+                <TR
+                  key={plan.id}
+                  clickable
+                  selected={isDetailsOpen && selected?.id === plan.id}
+                  aria-expanded={isDetailsOpen && selected?.id === plan.id}
+                  onClick={() => openDetails(plan)}
+                >
+                    <TD>
+                      <p className="truncate">
+                        <RefLink className="mr-1.5">{plan.planNumber}</RefLink>
+                        <span className="font-medium text-ink">{plan.planName}</span>
+                      </p>
+                    </TD>
+                    <TD>
+                      <p className="truncate">
+                        <span className="font-medium text-ink">{plan.equipmentName}</span>
+                        <span className="ml-1.5 text-xs text-ink-subtle tabular-nums">
+                          {plan.equipmentCode}
+                        </span>
+                      </p>
+                    </TD>
+                    <TD data-detail-secondary className="tabular-nums text-ink-subtle">{plan.frequencyDays} days</TD>
+                    <TD className="tabular-nums text-ink-subtle">
+                      {formatDueDate(plan.nextDueDate)}
+                    </TD>
+                    <TD data-detail-secondary>
+                      {plan.status === 'ACTIVE' ? (
+                        scheduleBadge(plan.scheduleStatus)
+                      ) : (
+                        <Badge variant="neutral" size="sm">Inactive</Badge>
+                      )}
+                    </TD>
+                    <TD className="text-right">
+                      <div
+                        className="inline-flex items-center gap-1"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <button
+                          type="button"
+                          title="View"
+                          onClick={() => openDetails(plan)}
+                          className="rounded-md p-1.5 text-ink-subtle hover:bg-surface-2 hover:text-ink cursor-pointer"
+                        >
+                          <Eye className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          title="Edit"
+                          onClick={() => {
+                            setPlanToEdit(plan)
+                            setIsCreateOpen(true)
+                          }}
+                          className="rounded-md p-1.5 text-ink-subtle hover:bg-surface-2 hover:text-ink cursor-pointer"
+                        >
+                          <Edit className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </TD>
+                  </TR>
+                ))
+              )}
+            </TBody>
+          </Table>
+
+          {pageData && (
+            <TablePagination
+              page={currentPage}
+              totalPages={pageData.totalPages}
+              totalElements={pageData.totalElements}
+              count={plans.length}
+              itemLabel="plans"
+              pageSize={pageSize}
+              onPageSizeChange={(sz) => {
+                setPageSize(sz)
+                setCurrentPage(0)
+              }}
+              onPageChange={load}
+            />
+          )}
+      </TableDetailLayout>
 
       <CreateMaintenancePlanModal
         isOpen={isCreateOpen}
@@ -313,19 +335,6 @@ export function MaintenancePlansPage({
         onSuccess={() => load(currentPage)}
       />
 
-      <MaintenancePlanDetailsModal
-        isOpen={isDetailsOpen}
-        plan={selected}
-        onClose={() => {
-          setIsDetailsOpen(false)
-          setSelected(null)
-        }}
-        onEdit={(plan) => {
-          setPlanToEdit(plan)
-          setIsCreateOpen(true)
-        }}
-        onChanged={() => load(currentPage)}
-      />
     </div>
   )
 }

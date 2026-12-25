@@ -1,6 +1,7 @@
 import type { HTMLAttributes, ReactNode, TdHTMLAttributes, ThHTMLAttributes } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { cn } from '../../lib/cn'
+import { RecordPaneContext } from './recordPaneContext'
 
 /**
  * Mercury list table — airy rows, muted headers.
@@ -65,10 +66,26 @@ export function TBody({
   )
 }
 
+export function TableDetailLayout({ children, detail, open }: { children: ReactNode; detail: ReactNode; open: boolean }) {
+  return (
+    <div className={cn('min-w-0', open && 'lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(320px,39%)] lg:items-start lg:gap-4')}>
+      <div className={cn('min-w-0', open && 'lg:[&_.table-detail-optional]:hidden lg:[&_[data-detail-secondary]]:hidden lg:[&_.table-wrapper]:overflow-x-auto')}>
+        {children}
+      </div>
+      <div className="min-w-0 lg:sticky lg:top-20">
+        <RecordPaneContext.Provider value={open}>{detail}</RecordPaneContext.Provider>
+      </div>
+    </div>
+  )
+}
+
 export function TR({
   className,
   clickable,
   selected,
+  onClick,
+  onKeyDown,
+  tabIndex,
   ...props
 }: HTMLAttributes<HTMLTableRowElement> & {
   clickable?: boolean
@@ -77,13 +94,40 @@ export function TR({
   return (
     <tr
       className={cn(
-        'group relative transition-colors hover:z-30 hover:bg-surface-2/65 focus-within:z-30',
-        selected && 'bg-primary-soft hover:bg-primary-soft',
-        clickable && 'cursor-pointer',
+        'group relative transition-colors motion-reduce:transition-none hover:z-30 hover:bg-surface-2/65 focus-within:z-30',
+        selected && 'bg-surface-2 hover:bg-surface-2 [&>td:first-child]:shadow-[inset_2px_0_var(--primary)]',
+        clickable && 'cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary',
         className
       )}
+      tabIndex={tabIndex ?? (clickable && onClick ? 0 : undefined)}
+      onClick={onClick}
+      onKeyDown={(event) => {
+        onKeyDown?.(event)
+        if (!clickable || !onClick || event.defaultPrevented || event.target !== event.currentTarget) return
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault()
+          event.currentTarget.click()
+        }
+      }}
       {...props}
     />
+  )
+}
+
+export function TableLoadingRows({ columns, message = 'Loading records' }: { columns: number; message?: string }) {
+  return (
+    <>
+      <tr className="sr-only"><td colSpan={columns}><span role="status">{message}</span></td></tr>
+      {Array.from({ length: 5 }, (_, row) => (
+        <tr key={row} aria-hidden="true">
+          {Array.from({ length: columns }, (_, column) => (
+            <td key={column} className="h-12 px-3">
+              <div className={cn('h-2.5 rounded-full bg-surface-3', column % 2 ? 'w-3/4 max-w-32' : 'w-3/5 max-w-20')} />
+            </td>
+          ))}
+        </tr>
+      ))}
+    </>
   )
 }
 
@@ -272,6 +316,7 @@ export function RowActions({
       onClick={(e) => e.stopPropagation()}
       className={cn(
         'inline-flex items-center justify-end gap-0.5 text-ink-tertiary',
+        '[@media(hover:hover)_and_(pointer:fine)]:group-[tr]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity motion-reduce:transition-none',
         className
       )}
     >

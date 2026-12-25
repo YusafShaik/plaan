@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, type FormEvent } from 'react'
-import { X } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
+import { DocumentWorkspace } from '../../components/ui/DocumentWorkspace'
 import { Input, ReadOnlyField, Textarea } from '../../components/ui/Input'
 import { Select } from '../../components/ui/Select'
 import { DateField } from '../../components/ui/DateField'
@@ -74,20 +74,6 @@ export function CreateSalesInvoiceModal({
   const [isLoading, setIsLoading] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
-
-  useEffect(() => {
-    if (!isOpen) return
-    const prevOverflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !isSubmitting) onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => {
-      document.body.style.overflow = prevOverflow
-      window.removeEventListener('keydown', onKey)
-    }
-  }, [isOpen, isSubmitting, onClose])
 
   useEffect(() => {
     if (!isOpen) return
@@ -335,37 +321,12 @@ export function CreateSalesInvoiceModal({
   const billAddress = selectedDispatch?.billingAddress || selectedDispatch?.shippingAddress
 
   return (
-    <div className="fixed inset-0 z-[200] flex items-center justify-center p-3 sm:p-6">
-      <div
-        className="fixed inset-0 bg-ink/[0.16] backdrop-blur-[8px] animate-mercury-overlay"
-        onClick={() => !isSubmitting && onClose()}
-        aria-hidden="true"
-      />
-
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={isEditing ? `Edit ${invoiceNumber}` : 'Create sales invoice'}
-        className="relative z-10 flex flex-col lg:flex-row w-full max-w-[1040px] max-h-[88vh] rounded-2xl border border-hairline bg-surface-1 text-ink shadow-panel overflow-hidden animate-mercury-modal"
-      >
+    <DocumentWorkspace title={isEditing ? `Edit ${invoiceNumber}` : 'Create sales invoice'} onClose={onClose} busy={isSubmitting}>
         {/* Left pane — form */}
         <div className="flex flex-1 flex-col min-h-0 bg-surface-1 lg:w-[56%]">
-          <div className="flex items-center justify-between px-6 pt-5 lg:hidden">
-            <span className="text-[13px] text-ink-tertiary tabular-nums">{invoiceNumber}</span>
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={isSubmitting}
-              aria-label="Close"
-              className="flex h-8 w-8 items-center justify-center rounded-full text-ink-tertiary hover:bg-surface-2 hover:text-ink cursor-pointer"
-            >
-              <X className="h-4 w-4 stroke-[1.6]" />
-            </button>
-          </div>
-
           <div className="flex-1 overflow-y-auto px-6 sm:px-8 py-6 sm:py-8">
             <form onSubmit={(e) => handleSubmit('DRAFT', e)} className="mx-auto w-full max-w-[520px] space-y-5">
-              <h2 className="text-[22px] leading-[1.25] font-normal tracking-[-0.02em] text-ink">
+              <h2 data-entry-title className="text-ink">
                 {isEditing ? `Edit ${invoiceNumber}` : 'Create sales invoice'}
               </h2>
 
@@ -505,24 +466,27 @@ export function CreateSalesInvoiceModal({
 
                   {taxEnabled && (
                     <div className="flex items-center justify-between gap-4 text-ink-subtle">
-                      <span className="truncate">
+                      <span className="min-w-0">
                         {defaultGstPercent != null ? `Tax (${Number(defaultGstPercent)}%)` : 'Tax'}
                         {gstBreakdown.mode !== 'UNKNOWN'
                           ? ` · ${formatGstBreakdownLine(gstBreakdown, (n) => formatMoney(n, currency, 2))}`
                           : ''}
                       </span>
-                      <Input
-                        dense
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        value={taxAmountInput}
-                        onChange={(e) => {
-                          setTaxManual(true)
-                          setTaxAmountInput(e.target.value)
-                        }}
-                        className="w-28 [&_input]:text-right [&_input]:tabular-nums"
-                      />
+                      <div className="w-28 shrink-0">
+                        <Input
+                          dense
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value={taxAmountInput}
+                          onChange={(e) => {
+                            setTaxManual(true)
+                            setTaxAmountInput(e.target.value)
+                          }}
+                          aria-label="Tax amount"
+                          className="text-right tabular-nums"
+                        />
+                      </div>
                     </div>
                   )}
 
@@ -574,17 +538,6 @@ export function CreateSalesInvoiceModal({
 
         {/* Right pane — Live Mercury Invoice Sheet Preview */}
         <div className="hidden lg:flex lg:w-[44%] flex-col bg-surface-2 p-6 overflow-y-auto border-l border-hairline/60">
-          <div className="flex justify-end pb-3">
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={isSubmitting}
-              aria-label="Close"
-              className="flex h-8 w-8 items-center justify-center rounded-full text-ink-subtle hover:bg-surface-3 hover:text-ink transition-colors cursor-pointer"
-            >
-              <X className="h-4 w-4 stroke-[1.6]" />
-            </button>
-          </div>
 
           <div className="mx-auto w-full rounded-xl border border-hairline bg-surface-1 p-7 shadow-xs space-y-6">
             <h3 className="text-[24px] leading-tight font-normal tracking-[-0.02em] text-ink">
@@ -594,7 +547,7 @@ export function CreateSalesInvoiceModal({
             <div className="grid grid-cols-3 gap-4 text-[11.5px] leading-relaxed">
               <div>
                 <p className="text-ink-tertiary mb-1">From</p>
-                <p className="font-medium text-ink">{organization?.name || 'Plaan'}</p>
+                <p className="font-medium text-ink">{organization?.name || 'Mandren'}</p>
                 {orgGstin && <p className="text-ink-subtle mt-0.5 tabular-nums">{orgGstin}</p>}
               </div>
               <div>
@@ -711,7 +664,6 @@ export function CreateSalesInvoiceModal({
             )}
           </div>
         </div>
-      </div>
-    </div>
+    </DocumentWorkspace>
   )
 }

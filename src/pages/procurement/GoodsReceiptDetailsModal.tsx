@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Download, Ban, PackageCheck } from 'lucide-react'
-import { Drawer, DrawerCloseButton } from '../../components/ui/Drawer'
+import { Drawer, DrawerIconButton } from '../../components/ui/Drawer'
+import { RecordFacts, RecordHero } from '../../components/ui/RecordDetails'
 import { Button } from '../../components/ui/Button'
 import { Badge, type BadgeVariant } from '../../components/ui/Badge'
 import { Table, THead, TBody, TR, TH, TD } from '../../components/ui/Table'
@@ -92,48 +93,31 @@ export function GoodsReceiptDetailsModal({
   }
 
   return (
-    <Drawer isOpen={isOpen} onClose={onClose} width="md">
-      <div className="space-y-6">
-        {/* Top bar */}
-        <div className="flex items-center justify-between gap-3">
-          <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium uppercase tracking-[0.04em] text-ink-tertiary">
-            <PackageCheck className="h-3.5 w-3.5" strokeWidth={1.6} />
-            Goods receipt
-          </span>
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={handleDownloadPdf}
-              disabled={isProcessing}
-              title="Download PDF"
-              aria-label="Download PDF"
-              className="flex h-7 w-7 items-center justify-center rounded-full text-ink-tertiary hover:bg-surface-2 hover:text-ink transition-colors cursor-pointer"
-            >
-              <Download className="h-3.5 w-3.5 stroke-[1.6]" />
-            </button>
-            <DrawerCloseButton onClick={onClose} />
-          </div>
-        </div>
-
-        {/* Hero block */}
+    <Drawer
+      isOpen={isOpen}
+      onClose={onClose}
+      width="md"
+      recordKey={receipt.id}
+      title={`Goods receipt · ${receipt.grnNumber}`}
+      headerActions={
+        <DrawerIconButton onClick={handleDownloadPdf} disabled={isProcessing} title="Download PDF" aria-label="Download PDF">
+          <Download aria-hidden className="size-4" />
+        </DrawerIconButton>
+      }
+    >
+      <div className="space-y-4">
         <div className="space-y-3">
-          <div className="space-y-1.5">
-            <Badge variant={badge.variant}>{badge.label}</Badge>
-            <div className="flex items-baseline justify-between gap-3">
-              <h2 className="tabular-nums text-[26px] leading-[1.2] font-normal tracking-[-0.025em] text-ink">
-                {receipt.grnNumber}
-              </h2>
-              <span className="tabular-nums text-[13px] text-ink-tertiary">
-                {receipt.poNumber}
-              </span>
-            </div>
-            <p className="text-[13.5px] text-ink-subtle">
-              {receipt.supplierName}
-              {receipt.supplierCode ? ` · ${receipt.supplierCode}` : ''}
-            </p>
-          </div>
+          <RecordHero
+            title={receipt.supplierName}
+            secondary={receipt.supplierCode}
+            status={<Badge variant={badge.variant}>{badge.label}</Badge>}
+          />
+          <RecordFacts emphasized items={[
+            { label: 'Received at', value: receipt.warehouseName },
+            { label: 'Receipt date', value: formatShortDate(receipt.receiptDate) },
+          ]} />
 
-          <div className="flex flex-wrap items-center gap-2 pt-0.5">
+          <div className="flex flex-wrap items-center gap-2 pt-0.5 empty:hidden">
             {receipt.status === 'DRAFT' && (
               <>
                 {!isPendingApproval && (
@@ -160,15 +144,6 @@ export function GoodsReceiptDetailsModal({
               </>
             )}
 
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={handleDownloadPdf}
-              disabled={isProcessing}
-            >
-              <Download className="h-3.5 w-3.5 text-ink-subtle" />
-              Download PDF
-            </Button>
           </div>
         </div>
 
@@ -177,50 +152,23 @@ export function GoodsReceiptDetailsModal({
           isPendingFallback={isPendingApproval}
         />
 
-        {/* Key-value details */}
-        <dl className="grid grid-cols-2 gap-x-6 gap-y-4 border-t border-hairline/70 pt-5 text-[13px]">
-          <div>
-            <dt className="text-[12px] text-ink-tertiary">GRN number</dt>
-            <dd className="mt-1 tabular-nums text-ink">{receipt.grnNumber}</dd>
-          </div>
-          <div>
-            <dt className="text-[12px] text-ink-tertiary">Purchase order</dt>
-            <dd className="mt-1 tabular-nums text-ink">{receipt.poNumber}</dd>
-          </div>
-          <div>
-            <dt className="text-[12px] text-ink-tertiary">Supplier</dt>
-            <dd className="mt-1 text-ink truncate">{receipt.supplierName}</dd>
-          </div>
-          <div>
-            <dt className="text-[12px] text-ink-tertiary">Receiving warehouse</dt>
-            <dd className="mt-1 text-ink truncate">{receipt.warehouseName}</dd>
-          </div>
-          <div>
-            <dt className="text-[12px] text-ink-tertiary">Receipt date</dt>
-            <dd className="mt-1 tabular-nums text-ink">
-              {formatShortDate(receipt.receiptDate)}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-[12px] text-ink-tertiary">Delivery note</dt>
-            <dd className="mt-1 tabular-nums text-ink truncate">
-              {receipt.deliveryNoteNumber || '—'}
-            </dd>
-          </div>
-        </dl>
+        <RecordFacts items={[
+          { label: 'Purchase order', value: receipt.poNumber },
+          { label: 'Delivery note', value: receipt.deliveryNoteNumber || '—' },
+        ]} />
 
         {/* Received items */}
         <section className="space-y-2">
           <h3 className="text-[12px] text-ink-tertiary">
             Received items ({receipt.itemsCount})
           </h3>
-          <Table variant="list" bare tableClassName="table-fixed">
+          <Table variant="list" bare aria-label="Received items" tableClassName="table-fixed [&_:is(th,td)]:px-1 [&_:is(th,td)]:[overflow-wrap:anywhere]">
             <THead>
               <tr>
-                <TH className="w-[46%]">Item</TH>
-                <TH className="w-[18%] text-right">Ordered</TH>
-                <TH className="w-[18%] text-right">Received</TH>
-                <TH className="w-[18%] text-right">Remaining</TH>
+                <TH className="w-[34%]">Item</TH>
+                <TH className="w-[22%] text-right">Ordered</TH>
+                <TH className="w-[22%] text-right">Received</TH>
+                <TH className="w-[22%] text-right">Remaining</TH>
               </tr>
             </THead>
             <TBody>
@@ -228,7 +176,7 @@ export function GoodsReceiptDetailsModal({
                 receipt.items.map((item) => (
                   <TR key={item.id}>
                     <TD className="py-2.5">
-                      <p className="text-[13px] text-ink truncate">{item.itemName}</p>
+                      <p className="text-[13px] font-medium text-ink [overflow-wrap:anywhere]">{item.itemName}</p>
                       <p className="text-[11.5px] text-ink-tertiary">
                         {item.itemCode} · {item.unitOfMeasure}
                       </p>

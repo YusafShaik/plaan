@@ -1,17 +1,25 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, startTransition, Suspense, useEffect, useState } from 'react'
 import { Palette, ShieldCheck, UserRound } from 'lucide-react'
 import { AuthProvider } from './context/AuthContext'
 import { useAuth } from './hooks/useAuth'
 import { LoginPage } from './pages/LoginPage'
-import { AppLayout } from './components/layout/AppLayout'
 import { PlatformSidebar } from './components/layout/PlatformSidebar'
 import { ContentCanvas } from './components/layout/ContentCanvas'
 import { PageHeader } from './components/ui/PageHeader'
 import { Badge } from './components/ui/Badge'
-import { OrganizationsPage } from './pages/platform/OrganizationsPage'
 import { FeedbackHost } from './components/ui/FeedbackHost'
+import { PanelLoading } from './components/ui/Panel'
 import { cn } from './lib/cn'
 
+const AppLayout = lazy(() =>
+  import('./components/layout/AppLayout').then((m) => ({ default: m.AppLayout }))
+)
+const OrganizationsPage = lazy(() =>
+  import('./pages/platform/OrganizationsPage').then((m) => ({ default: m.OrganizationsPage }))
+)
+const SalesInquiriesPage = lazy(() =>
+  import('./pages/platform/SalesInquiriesPage').then((m) => ({ default: m.SalesInquiriesPage }))
+)
 const ShopFloorKioskPage = lazy(() =>
   import('./pages/kiosk/ShopFloorKioskPage').then((m) => ({ default: m.ShopFloorKioskPage }))
 )
@@ -20,6 +28,18 @@ const MobilePosPage = lazy(() =>
 )
 const ExternalPortalPage = lazy(() =>
   import('./pages/portal/ExternalPortalPage').then((m) => ({ default: m.ExternalPortalPage }))
+)
+const LandingPage = lazy(() =>
+  import('./pages/landing/LandingPage').then((m) => ({ default: m.LandingPage }))
+)
+const ContactSalesPage = lazy(() =>
+  import('./pages/landing/ContactSalesPage').then((m) => ({ default: m.ContactSalesPage }))
+)
+const PlatformModulePage = lazy(() =>
+  import('./pages/landing/PlatformModulePage').then((m) => ({ default: m.PlatformModulePage }))
+)
+const LegalPage = lazy(() =>
+  import('./pages/landing/LegalPage').then((m) => ({ default: m.LegalPage }))
 )
 function PlatformSettingsView() {
   const { user } = useAuth()
@@ -163,16 +183,23 @@ function PlatformSettingsView() {
 }
 
 function PlatformLayout() {
-  const [activeTab, setActiveTab] = useState<string>(() =>
-    window.location.hash.includes('settings') ? 'settings' : 'organizations'
-  )
+  const [activeTab, setActiveTab] = useState<string>(() => {
+    if (window.location.hash.includes('settings')) return 'settings'
+    if (window.location.hash.includes('sales')) return 'sales'
+    return 'organizations'
+  })
 
   useEffect(() => {
     const targetHash = `#/${activeTab}`
     if (window.location.hash !== targetHash) {
       window.history.replaceState(null, '', targetHash)
     }
-    document.title = activeTab === 'organizations' ? 'Organizations' : 'Platform settings'
+    document.title =
+      activeTab === 'organizations'
+        ? 'Organizations · Mandren'
+        : activeTab === 'sales'
+          ? 'Sales inquiries · Mandren'
+          : 'Platform settings · Mandren'
   }, [activeTab])
 
   return (
@@ -183,6 +210,8 @@ function PlatformLayout() {
         <section className="flex-1 px-4 sm:px-6 lg:px-8 pt-7 pb-8 w-full min-w-0">
           {activeTab === 'organizations' ? (
             <OrganizationsPage />
+          ) : activeTab === 'sales' ? (
+            <SalesInquiriesPage />
           ) : (
             <PlatformSettingsView />
           )}
@@ -192,44 +221,79 @@ function PlatformLayout() {
   )
 }
 
-function MainContent() {
+function subscribeToLocation(update: () => void) {
+  window.addEventListener('plaan_pathchange', update)
+  window.addEventListener('popstate', update)
+  window.addEventListener('hashchange', update)
+  return () => {
+    window.removeEventListener('plaan_pathchange', update)
+    window.removeEventListener('popstate', update)
+    window.removeEventListener('hashchange', update)
+  }
+}
+
+function readLocation() {
+  return window.location.pathname + window.location.hash
+}
+
+function RoutedContent({ location }: { location: string }) {
   const { isAuthenticated, user } = useAuth()
-  const pathname = window.location.pathname
+  const [pathname, hash = ''] = location.split('#')
+  const signedIn = Boolean(isAuthenticated && user)
+  const isLanding = pathname.replace(/\/$/, '') === '/landing' ||
+    (pathname === '/' && !signedIn && !hash.startsWith('/'))
+  const isContactSales = pathname.replace(/\/$/, '') === '/contact-sales'
+  const legalPath = pathname.replace(/\/$/, '')
+  const platformMatch = pathname.replace(/\/$/, '').match(/^\/platform(?:\/([^/]+))?$/)
+  const isPlatformPage = Boolean(platformMatch)
+  const platformModuleId = platformMatch?.[1]
   const isVendorPortal = pathname.startsWith('/portal/vendor')
   const isCustomerPortal = pathname.startsWith('/portal/customer')
   const isKiosk =
     isAuthenticated &&
     user &&
     user.role !== 'ROLE_PLATFORM_ADMIN' &&
-    (pathname.startsWith('/kiosk') || window.location.hash.startsWith('#/kiosk'))
+    (pathname.startsWith('/kiosk') || hash.startsWith('/kiosk'))
   const isMobilePos =
     isAuthenticated &&
     user &&
     user.role !== 'ROLE_PLATFORM_ADMIN' &&
     (pathname.startsWith('/pos') ||
       pathname.startsWith('/mobile-sales') ||
-      window.location.hash.startsWith('#/pos'))
+      hash.startsWith('/pos'))
 
   useEffect(() => {
-    if (isVendorPortal) document.title = 'Vendor portal'
-    else if (isCustomerPortal) document.title = 'Customer portal'
-    else if (isKiosk) document.title = 'Shop-floor kiosk'
-    else if (isMobilePos) document.title = 'Mobile POS'
+    if (isVendorPortal) document.title = 'Vendor portal · Mandren'
+    else if (isCustomerPortal) document.title = 'Customer portal · Mandren'
+    else if (isKiosk) document.title = 'Shop-floor kiosk · Mandren'
+    else if (isMobilePos) document.title = 'Mobile POS · Mandren'
   }, [isVendorPortal, isCustomerPortal, isKiosk, isMobilePos])
 
+  useEffect(() => {
+    if (signedIn && pathname === '/login') {
+      window.history.replaceState(window.history.state, '', `/${hash.startsWith('/') ? `#${hash}` : ''}`)
+      window.dispatchEvent(new Event('plaan_pathchange'))
+    }
+  }, [hash, pathname, signedIn])
+
+  if (isLanding) {
+    return <LandingPage signedIn={signedIn} />
+  }
+  if (isContactSales) {
+    return <ContactSalesPage signedIn={signedIn} />
+  }
+  if (legalPath === '/privacy' || legalPath === '/cookies') {
+    return <LegalPage path={legalPath} signedIn={signedIn} />
+  }
+  if (isPlatformPage) {
+    return <PlatformModulePage signedIn={signedIn} moduleId={platformModuleId} />
+  }
+
   if (isVendorPortal) {
-    return (
-      <Suspense fallback={null}>
-        <ExternalPortalPage portalType="vendor" />
-      </Suspense>
-    )
+    return <ExternalPortalPage portalType="vendor" />
   }
   if (isCustomerPortal) {
-    return (
-      <Suspense fallback={null}>
-        <ExternalPortalPage portalType="customer" />
-      </Suspense>
-    )
+    return <ExternalPortalPage portalType="customer" />
   }
 
   if (!isAuthenticated || !user) {
@@ -241,28 +305,34 @@ function MainContent() {
   }
 
   if (isKiosk) {
-    return (
-      <Suspense fallback={null}>
-        <ShopFloorKioskPage />
-      </Suspense>
-    )
+    return <ShopFloorKioskPage />
   }
 
   if (isMobilePos) {
-    return (
-      <Suspense fallback={null}>
-        <MobilePosPage />
-      </Suspense>
-    )
+    return <MobilePosPage />
   }
 
   return <AppLayout />
 }
 
+function MainContent() {
+  const [location, setLocation] = useState(readLocation)
+
+  useEffect(() => {
+    const update = () => startTransition(() => setLocation(readLocation()))
+    return subscribeToLocation(update)
+  }, [])
+
+  return (
+    <Suspense fallback={<div className="mx-auto max-w-2xl px-6 py-10"><PanelLoading message="Loading workspace…" /></div>}>
+      <RoutedContent location={location} />
+    </Suspense>
+  )
+}
+
 export default function App() {
   useEffect(() => {
     document.documentElement.classList.remove('dark')
-    localStorage.setItem('plaan_theme', 'light')
   }, [])
 
   return (

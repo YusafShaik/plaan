@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, CheckCircle2 } from 'lucide-react'
 import { ReportPageLayout, ReportSummaryCards } from './ReportPageLayout'
+import { useReportQuery } from './useReportQuery'
 import { DateField } from '../../components/ui/DateField'
 import { Select } from '../../components/ui/Select'
 import { Badge } from '../../components/ui/Badge'
-import { Alert } from '../../components/ui/Alert'
 import { UnderlineTabs } from '../../components/ui/Tabs'
 import { Table, THead, TBody, TR, TH, TD, RefLink, TablePagination } from '../../components/ui/Table'
 import { SalesOrderDetailsModal } from '../sales/SalesOrderDetailsModal'
@@ -15,7 +15,6 @@ import { useAuth } from '../../hooks/useAuth'
 import type { SalesOrder } from '../../types/sales'
 import type {
   DeliveryScheduleStatus,
-  PendingDispatchReport as PendingDispatchReportData,
   PendingDispatchRow,
   PendingDispatchStockFilter,
 } from '../../types/reports'
@@ -71,10 +70,7 @@ export function PendingDispatchesReport({ onBack }: PendingDispatchesReportProps
   const [customers, setCustomers] = useState<Customer[]>([])
   const [items, setItems] = useState<Item[]>([])
   const [warehouses, setWarehouses] = useState<Warehouse[]>([])
-  const [report, setReport] = useState<PendingDispatchReportData | null>(null)
-  const [isLoading, setIsLoading] = useState(true)
   const [isExporting, setIsExporting] = useState(false)
-  const [error, setError] = useState<string | null>(null)
 
   const [selectedOrder, setSelectedOrder] = useState<SalesOrder | null>(null)
   const [isDetailsOpen, setIsDetailsOpen] = useState(false)
@@ -97,7 +93,7 @@ export function PendingDispatchesReport({ onBack }: PendingDispatchesReportProps
       })
   }, [])
 
-  const filterParams = {
+  const filterParams = useMemo(() => ({
     customerId: customerId === '' ? undefined : customerId,
     itemId: itemId === '' ? undefined : itemId,
     warehouseId: warehouseId === '' ? undefined : warehouseId,
@@ -105,40 +101,17 @@ export function PendingDispatchesReport({ onBack }: PendingDispatchesReportProps
     expectedFrom: expectedFrom || undefined,
     expectedTo: expectedTo || undefined,
     stockAvailability: stockAvailability || undefined,
-  }
+  }), [customerId, itemId, warehouseId, deliveryStatus, expectedFrom, expectedTo, stockAvailability])
 
-  const load = useCallback(() => {
-    setIsLoading(true)
-    setError(null)
-    reportsService
-      .getPendingDispatches({
-        ...filterParams,
-        page,
-        size: pageSize,
-      })
-      .then(setReport)
-      .catch((err: unknown) => {
-        setError(err instanceof Error ? err.message : 'Failed to load pending dispatches.')
-        setReport(null)
-      })
-      .finally(() => setIsLoading(false))
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- filter fields listed individually
-  }, [
-    customerId,
-    itemId,
-    warehouseId,
-    deliveryStatus,
-    expectedFrom,
-    expectedTo,
-    stockAvailability,
-    page,
-    pageSize,
-  ])
-
-  useEffect(() => {
-    const timer = setTimeout(load, 200)
-    return () => clearTimeout(timer)
-  }, [load])
+  const query = useCallback(
+    () => reportsService.getPendingDispatches({
+      ...filterParams,
+      page,
+      size: pageSize,
+    }),
+    [filterParams, page, pageSize],
+  )
+  const { report, isLoading, error, setError, load } = useReportQuery(query, 'Failed to load pending dispatches.')
 
   const currency = report?.currency || organization?.baseCurrency || 'INR'
 
@@ -167,6 +140,20 @@ export function PendingDispatchesReport({ onBack }: PendingDispatchesReportProps
   return (
     <>
       <ReportPageLayout
+        recordDetails={{
+          open: isDetailsOpen && !!selectedOrder,
+          content: (
+              <SalesOrderDetailsModal
+                isOpen={isDetailsOpen}
+                order={selectedOrder}
+                onClose={() => {
+                  setIsDetailsOpen(false)
+                  setSelectedOrder(null)
+                }}
+                onOrderUpdated={load}
+              />
+          ),
+        }}
         categoryLabel="Sales & Dispatch"
         title="Pending Dispatches"
         description="Customer order lines still awaiting dispatch, with stock readiness and delivery urgency."
@@ -174,6 +161,61 @@ export function PendingDispatchesReport({ onBack }: PendingDispatchesReportProps
         onExport={() => void handleExport()}
         exportDisabled={
           isExporting || isLoading || !report || report.summary.pendingSalesOrders === 0
+        }
+        filterCount={[customerId, itemId, warehouseId, deliveryStatus !== 'all', expectedFrom, expectedTo, stockAvailability].filter(Boolean).length}
+        onClearFilters={() => {
+          setCustomerId('')
+          setItemId('')
+          setWarehouseId('')
+          setDeliveryStatus('all')
+          setExpectedFrom('')
+          setExpectedTo('')
+          setStockAvailability('')
+          setPage(0)
+        }}
+        error={error}
+        isLoading={isLoading}
+        resultCount={report?.lines.totalElements}
+        breakdown={
+          report && report.lines.content.length > 0 && (
+            <div className="mt-5 space-y-3">
+              <h2 className="text-sm font-semibold text-ink">Dispatch readiness</h2>
+              <ul className="divide-y divide-hairline">
+                {report.lines.content.map((row) => (
+                  <li key={`ready-${row.salesOrderItemId}`}>
+                    <button
+                      type="button"
+                      onClick={() => void openSo(row)}
+                      className="flex w-full items-start gap-4 px-4 py-3.5 text-left hover:bg-surface-2 transition-colors cursor-pointer"
+                    >
+                      {row.readyForDispatch ? (
+                        <CheckCircle2 className="h-4 w-4 text-success shrink-0 mt-0.5" />
+                      ) : (
+                        <AlertTriangle className="h-4 w-4 text-warning shrink-0 mt-0.5" />
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <div className="text-sm font-medium text-ink">
+                          {row.orderNumber} — {row.itemName}
+                        </div>
+                        <div className="text-xs text-ink-subtle mt-0.5">
+                          Expected delivery: {formatDate(row.expectedDeliveryDate)}
+                        </div>
+                      </div>
+                      <div
+                        className={`text-xs font-medium shrink-0 ${
+                          row.readyForDispatch ? 'text-success' : 'text-warning'
+                        }`}
+                      >
+                        {row.readyForDispatch
+                          ? 'Ready for Dispatch'
+                          : `Shortage: ${formatQty(row.shortageQuantity)} ${row.unitOfMeasure}`}
+                      </div>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )
         }
         filters={
           <div className="space-y-4">
@@ -304,21 +346,19 @@ export function PendingDispatchesReport({ onBack }: PendingDispatchesReportProps
           ) : null
         }
       >
-        {error && <Alert variant="destructive">{error}</Alert>}
-
         <Table variant="list" bare>
             <THead>
               <tr>
                 <TH>Order / Product</TH>
-                <TH>Warehouse</TH>
-                <TH>Ordered</TH>
-                <TH>Dispatched</TH>
+                <TH data-detail-secondary>Warehouse</TH>
+                <TH data-detail-secondary>Ordered</TH>
+                <TH data-detail-secondary>Dispatched</TH>
                 <TH>Pending</TH>
-                <TH>Available</TH>
-                <TH>Shortage</TH>
-                <TH>Pending Value</TH>
-                <TH>Expected</TH>
-                <TH>Days Overdue</TH>
+                <TH data-detail-secondary>Available</TH>
+                <TH data-detail-secondary>Shortage</TH>
+                <TH data-detail-secondary>Pending Value</TH>
+                <TH data-detail-secondary>Expected</TH>
+                <TH data-detail-secondary>Days Overdue</TH>
               </tr>
             </THead>
             <TBody>
@@ -338,7 +378,8 @@ export function PendingDispatchesReport({ onBack }: PendingDispatchesReportProps
                 report.lines.content.map((row) => (
                   <TR
                     key={row.salesOrderItemId}
-                    className="cursor-pointer"
+                    clickable
+                    selected={selectedOrder?.id === row.salesOrderId}
                     onClick={() => void openSo(row)}
                   >
                     <TD>
@@ -354,17 +395,17 @@ export function PendingDispatchesReport({ onBack }: PendingDispatchesReportProps
                         {row.itemCode}
                       </div>
                     </TD>
-                    <TD className="text-xs text-ink-subtle">{row.warehouseName}</TD>
-                    <TD className="tabular-nums text-xs tabular-nums">
+                    <TD data-detail-secondary className="text-xs text-ink-subtle">{row.warehouseName}</TD>
+                    <TD data-detail-secondary className="tabular-nums text-xs tabular-nums">
                       {formatQty(row.orderedQuantity)} {row.unitOfMeasure}
                     </TD>
-                    <TD className="tabular-nums text-xs tabular-nums">
+                    <TD data-detail-secondary className="tabular-nums text-xs tabular-nums">
                       {formatQty(row.dispatchedQuantity)} {row.unitOfMeasure}
                     </TD>
                     <TD className="tabular-nums text-xs tabular-nums font-medium text-ink">
                       {formatQty(row.pendingQuantity)} {row.unitOfMeasure}
                     </TD>
-                    <TD
+                    <TD data-detail-secondary
                       className={`tabular-nums text-xs tabular-nums ${
                         row.availableStock >= row.pendingQuantity
                           ? 'text-success'
@@ -373,20 +414,20 @@ export function PendingDispatchesReport({ onBack }: PendingDispatchesReportProps
                     >
                       {formatQty(row.availableStock)}
                     </TD>
-                    <TD
+                    <TD data-detail-secondary
                       className={`tabular-nums text-xs tabular-nums ${
                         row.shortageQuantity > 0 ? 'text-warning' : 'text-ink-subtle'
                       }`}
                     >
                       {row.shortageQuantity > 0 ? formatQty(row.shortageQuantity) : '—'}
                     </TD>
-                    <TD className="tabular-nums text-xs tabular-nums">
+                    <TD data-detail-secondary className="tabular-nums text-xs tabular-nums">
                       {formatMoney(row.pendingValue, currency)}
                     </TD>
-                    <TD className="text-xs text-ink-subtle">
+                    <TD data-detail-secondary className="text-xs text-ink-subtle">
                       {formatDate(row.expectedDeliveryDate)}
                     </TD>
-                    <TD className="tabular-nums text-xs tabular-nums text-ink-subtle">
+                    <TD data-detail-secondary className="tabular-nums text-xs tabular-nums text-ink-subtle">
                       {row.daysOverdue != null ? row.daysOverdue : '—'}
                     </TD>
                   </TR>
@@ -396,56 +437,8 @@ export function PendingDispatchesReport({ onBack }: PendingDispatchesReportProps
           </Table>
         
 
-        {report && report.lines.content.length > 0 && (
-          <div className="mt-5 space-y-3">
-            <h2 className="text-sm font-semibold text-ink">Dispatch readiness</h2>
-            <ul className="divide-y divide-hairline">
-              {report.lines.content.map((row) => (
-                <li key={`ready-${row.salesOrderItemId}`}>
-                  <button
-                    type="button"
-                    onClick={() => void openSo(row)}
-                    className="flex w-full items-start gap-4 px-4 py-3.5 text-left hover:bg-surface-2 transition-colors cursor-pointer"
-                  >
-                    {row.readyForDispatch ? (
-                      <CheckCircle2 className="h-4 w-4 text-success shrink-0 mt-0.5" />
-                    ) : (
-                      <AlertTriangle className="h-4 w-4 text-warning shrink-0 mt-0.5" />
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <div className="text-sm font-medium text-ink">
-                        {row.orderNumber} — {row.itemName}
-                      </div>
-                      <div className="text-xs text-ink-subtle mt-0.5">
-                        Expected delivery: {formatDate(row.expectedDeliveryDate)}
-                      </div>
-                    </div>
-                    <div
-                      className={`text-xs font-medium shrink-0 ${
-                        row.readyForDispatch ? 'text-success' : 'text-warning'
-                      }`}
-                    >
-                      {row.readyForDispatch
-                        ? 'Ready for Dispatch'
-                        : `Shortage: ${formatQty(row.shortageQuantity)} ${row.unitOfMeasure}`}
-                    </div>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
       </ReportPageLayout>
 
-      <SalesOrderDetailsModal
-        isOpen={isDetailsOpen}
-        order={selectedOrder}
-        onClose={() => {
-          setIsDetailsOpen(false)
-          setSelectedOrder(null)
-        }}
-        onOrderUpdated={load}
-      />
     </>
   )
 }

@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, type FormEvent } from 'react'
-import { ChevronDown, ChevronUp, Paperclip, Printer, QrCode, ScanLine } from 'lucide-react'
+import { Printer, QrCode, ScanLine } from 'lucide-react'
 import { Alert } from '../../components/ui/Alert'
 import { BarcodeLabelModal } from '../../components/ui/BarcodeLabelModal'
 import { BarcodeScannerModal } from '../../components/ui/BarcodeScannerModal'
@@ -12,9 +12,11 @@ import { Button } from '../../components/ui/Button'
 import { Checkbox } from '../../components/ui/Checkbox'
 import { CustomFieldsSection } from '../../components/ui/CustomFieldsSection'
 import { DocumentAttachmentsPanel } from '../../components/ui/DocumentAttachmentsPanel'
-import { Input } from '../../components/ui/Input'
-import { Modal, ModalHeader } from '../../components/ui/Modal'
+import { Input, Textarea } from '../../components/ui/Input'
+import { FormDisclosure, Modal, ModalFooter, ModalHeader } from '../../components/ui/Modal'
 import { Select } from '../../components/ui/Select'
+import { useAuth } from '../../hooks/useAuth'
+import { getCurrencySymbol } from '../../lib/format'
 import { masterDataService } from '../../services/masterDataService'
 import type {
   Item,
@@ -55,6 +57,8 @@ export function CreateItemModal({
   initialBarcode = '',
 }: CreateItemModalProps) {
   const isEditMode = Boolean(itemToEdit)
+  const { organization } = useAuth()
+  const currency = organization?.baseCurrency ?? 'INR'
   const [prefixes, setPrefixes] = useState<ItemPrefix[]>([])
   const [selectedPrefixId, setSelectedPrefixId] = useState<string>('')
   const [isNewPrefixMode, setIsNewPrefixMode] = useState(false)
@@ -70,6 +74,7 @@ export function CreateItemModal({
   const [customUom, setCustomUom] = useState('')
   const [isCustomUom, setIsCustomUom] = useState(false)
   const [showMoreDetails, setShowMoreDetails] = useState(false)
+  const [showTaxDetails, setShowTaxDetails] = useState(false)
   const [showDrawings, setShowDrawings] = useState(false)
   const [alternateUnitOfMeasure, setAlternateUnitOfMeasure] = useState('')
   const [unitsPerAlternate, setUnitsPerAlternate] = useState('')
@@ -93,72 +98,63 @@ export function CreateItemModal({
 
   useEffect(() => {
     if (!isOpen) return
-    if (itemToEdit) {
-      setName(itemToEdit.name)
-      setSelectedTypeId(String(itemToEdit.itemType.id))
+    let cancelled = false
+
+    Promise.resolve().then(async () => {
+      if (cancelled) return
+      const savedUom = itemToEdit?.unitOfMeasure || 'kg'
+      const isStandardUom = COMMON_UOM_OPTIONS.some((option) => option.value === savedUom)
+
+      setName(itemToEdit?.name ?? '')
+      setSelectedTypeId(itemToEdit ? String(itemToEdit.itemType.id) : '')
       setIsCreatingNewType(false)
       setNewItemTypeName('')
-      setIsManualCodeEdit(true)
-      setManualItemCode(itemToEdit.itemCode)
-      const isStdUom = COMMON_UOM_OPTIONS.some((o) => o.value === itemToEdit.unitOfMeasure)
-      setIsCustomUom(!isStdUom)
-      setUnitOfMeasure(isStdUom ? itemToEdit.unitOfMeasure : 'kg')
-      setCustomUom(!isStdUom ? itemToEdit.unitOfMeasure : '')
-      setAlternateUnitOfMeasure(itemToEdit.alternateUnitOfMeasure || '')
-      setUnitsPerAlternate(
-        itemToEdit.unitsPerAlternate != null ? String(itemToEdit.unitsPerAlternate) : ''
-      )
-      setHsnCode(itemToEdit.hsnCode || '')
-      setDefaultGstPercent(
-        itemToEdit.defaultGstPercent != null ? String(itemToEdit.defaultGstPercent) : ''
-      )
-      setBarcode(itemToEdit.barcode || '')
-      setDescription(itemToEdit.description || '')
-      setReorderLevel(itemToEdit.reorderLevel != null ? String(itemToEdit.reorderLevel) : '')
-      setSafetyStock(itemToEdit.safetyStock != null ? String(itemToEdit.safetyStock) : '')
-      setMaxStockLevel(itemToEdit.maxStockLevel != null ? String(itemToEdit.maxStockLevel) : '')
-      setLeadTimeDays(itemToEdit.leadTimeDays != null ? String(itemToEdit.leadTimeDays) : '')
-      setTrackingMode(itemToEdit.trackingMode || 'NONE')
-      setActive(itemToEdit.active)
-      setSellingPrice(itemToEdit.sellingPrice != null ? String(itemToEdit.sellingPrice) : '')
-      setSellable(itemToEdit.sellable !== false)
-      setCustomFields(itemToEdit.customFields || {})
+      setIsManualCodeEdit(Boolean(itemToEdit))
+      setManualItemCode(itemToEdit?.itemCode ?? '')
+      setUnitOfMeasure(isStandardUom ? savedUom : 'kg')
+      setIsCustomUom(!isStandardUom)
+      setCustomUom(isStandardUom ? '' : savedUom)
+      setAlternateUnitOfMeasure(itemToEdit?.alternateUnitOfMeasure ?? '')
+      setUnitsPerAlternate(String(itemToEdit?.unitsPerAlternate ?? ''))
+      setHsnCode(itemToEdit?.hsnCode ?? '')
+      setDefaultGstPercent(String(itemToEdit?.defaultGstPercent ?? ''))
+      setBarcode(itemToEdit ? itemToEdit.barcode ?? '' : initialBarcode)
+      setDescription(itemToEdit?.description ?? '')
+      setReorderLevel(String(itemToEdit?.reorderLevel ?? ''))
+      setSafetyStock(String(itemToEdit?.safetyStock ?? ''))
+      setMaxStockLevel(String(itemToEdit?.maxStockLevel ?? ''))
+      setLeadTimeDays(String(itemToEdit?.leadTimeDays ?? ''))
+      setTrackingMode(itemToEdit?.trackingMode || 'NONE')
+      setActive(itemToEdit?.active ?? true)
+      setSellingPrice(String(itemToEdit?.sellingPrice ?? ''))
+      setSellable(itemToEdit?.sellable !== false)
+      setCustomFields(itemToEdit?.customFields ?? {})
       setShowDrawings(false)
-      setShowMoreDetails(
-        Boolean(
-          itemToEdit.reorderLevel != null ||
-            itemToEdit.safetyStock != null ||
-            itemToEdit.maxStockLevel != null ||
-            itemToEdit.leadTimeDays != null ||
-            itemToEdit.hsnCode ||
-            itemToEdit.barcode ||
-            itemToEdit.alternateUnitOfMeasure ||
-            (itemToEdit.trackingMode && itemToEdit.trackingMode !== 'NONE')
-        )
-      )
+      setShowMoreDetails(false)
+      setShowTaxDetails(!itemToEdit && Boolean(initialBarcode))
       setError(null)
-      return
-    } else {
-      setTrackingMode('NONE')
-      setSellingPrice('')
-      setSellable(true)
-      if (initialBarcode) {
-        setBarcode(initialBarcode)
-        setShowMoreDetails(true)
-      }
-    }
-    masterDataService
-      .getItemPrefixes()
-      .then((data) => {
+
+      if (itemToEdit) return
+
+      setPrefixes([])
+      setSelectedPrefixId('')
+      setIsNewPrefixMode(false)
+      setNewPrefixString('ITM-')
+      setNewPrefixInitialNumber(0)
+      try {
+        const data = await masterDataService.getItemPrefixes()
+        if (cancelled) return
         setPrefixes(data)
-        if (data.length > 0) {
-          setSelectedPrefixId(String(data[0].id))
-          setIsNewPrefixMode(false)
-        } else {
-          setIsNewPrefixMode(true)
-        }
-      })
-      .catch((err) => console.error('Failed to load item prefixes', err))
+        setSelectedPrefixId(data.length ? String(data[0].id) : '')
+        setIsNewPrefixMode(data.length === 0)
+      } catch {
+        if (!cancelled) setError('Unable to load item code prefixes.')
+      }
+    })
+
+    return () => {
+      cancelled = true
+    }
   }, [isOpen, itemToEdit, initialBarcode])
 
   const activePrefix = prefixes.find((p) => String(p.id) === selectedPrefixId)
@@ -201,7 +197,8 @@ export function CreateItemModal({
     const finalCode = computedItemCode.trim().toUpperCase()
 
     if (!finalCode || !name.trim()) {
-      setError('Item code and Item name are required.')
+      if (!finalCode) setShowMoreDetails(true)
+      setError('Item code and item name are required.')
       return
     }
 
@@ -217,6 +214,7 @@ export function CreateItemModal({
 
     const finalUom = isCustomUom ? customUom.trim() : unitOfMeasure
     if (!finalUom) {
+      setShowMoreDetails(true)
       setError('Unit of measure is required.')
       return
     }
@@ -224,10 +222,12 @@ export function CreateItemModal({
     const altUom = alternateUnitOfMeasure.trim()
     const factorRaw = unitsPerAlternate.trim()
     if (altUom && (!factorRaw || Number(factorRaw) <= 0)) {
+      setShowMoreDetails(true)
       setError('Enter how many base units are in one alternate unit (e.g. 12).')
       return
     }
     if (factorRaw && !altUom) {
+      setShowMoreDetails(true)
       setError('Enter an alternate unit of measure (e.g. Case).')
       return
     }
@@ -327,6 +327,7 @@ export function CreateItemModal({
       setIsManualCodeEdit(false)
       setManualItemCode('')
       setShowMoreDetails(false)
+      setShowTaxDetails(false)
       onClose()
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to save item.')
@@ -339,503 +340,429 @@ export function CreateItemModal({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      className="!max-w-[780px] max-h-[90vh] overflow-y-auto p-6 sm:p-7"
+      focused
+      busy={isLoading}
     >
       <div className="space-y-5">
         <ModalHeader
           title={isEditMode ? 'Edit item' : 'Add item'}
-          subtitle={
-            isEditMode
-              ? 'Update item master details and reorder thresholds.'
-              : "Define a new item in your organization's item master."
-          }
           onClose={onClose}
           disabled={isLoading}
         />
 
         {error && <Alert variant="destructive">{error}</Alert>}
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {isEditMode ? (
-            <div className="grid grid-cols-1 sm:grid-cols-[1fr_144px_1fr] gap-3.5 items-end">
-              <Input
-                id="name"
-                label="Item name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                disabled={isLoading}
-              />
-
-              <Input
-                id="itemCode"
-                label="Item code"
-                value={itemToEdit?.itemCode || ''}
-                disabled
-                className="[&_input]:tabular-nums"
-              />
-
-              {isCreatingNewType ? (
-                <Input
-                  id="newItemTypeName"
-                  label="Item type"
-                  value={newItemTypeName}
-                  onChange={(e) => setNewItemTypeName(e.target.value)}
-                  disabled={isLoading}
-                  autoFocus
-                  rightElement={
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsCreatingNewType(false)
-                        setSelectedTypeId('')
-                      }}
-                      className="text-[11.5px] font-medium text-primary hover:underline cursor-pointer"
-                    >
-                      Existing
-                    </button>
-                  }
-                />
-              ) : (
-                <Select
-                  label="Item type"
-                  options={typeOptions}
-                  value={selectedTypeId}
-                  onChange={setSelectedTypeId}
-                  placeholder={itemTypes.length === 0 ? 'Add new type' : 'Select type'}
-                  disabled={isLoading || itemTypes.length === 0}
-                  rightElement={
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsCreatingNewType(true)
-                        setSelectedTypeId('')
-                      }}
-                      className="text-[11.5px] font-medium text-primary hover:underline cursor-pointer"
-                    >
-                      + New type
-                    </button>
-                  }
-                />
-              )}
-            </div>
-          ) : (
-            <>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-end">
-                <Input
-                  id="name"
-                  label="Item name"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  disabled={isLoading}
-                />
-
-                {isCreatingNewType ? (
-                  <Input
-                    id="newItemTypeName"
-                    label="Item type"
-                    value={newItemTypeName}
-                    onChange={(e) => setNewItemTypeName(e.target.value)}
-                    disabled={isLoading}
-                    autoFocus
-                    rightElement={
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsCreatingNewType(false)
-                          setSelectedTypeId('')
-                        }}
-                        className="text-[11.5px] font-medium text-primary hover:underline cursor-pointer"
-                      >
-                        Existing
-                      </button>
-                    }
-                  />
-                ) : (
-                  <Select
-                    label="Item type"
-                    options={typeOptions}
-                    value={selectedTypeId}
-                    onChange={setSelectedTypeId}
-                    placeholder={itemTypes.length === 0 ? 'Add new type' : 'Select type'}
-                    disabled={isLoading || itemTypes.length === 0}
-                    rightElement={
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsCreatingNewType(true)
-                          setSelectedTypeId('')
-                        }}
-                        className="text-[11.5px] font-medium text-primary hover:underline cursor-pointer"
-                      >
-                        + New type
-                      </button>
-                    }
-                  />
-                )}
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                {isNewPrefixMode ? (
-                  <div className="grid grid-cols-[1fr_84px] gap-2">
-                    <Input
-                      id="newPrefixInput"
-                      label="New prefix"
-                      placeholder="RAW-"
-                      value={newPrefixString}
-                      onChange={(e) => setNewPrefixString(e.target.value.toUpperCase())}
-                      disabled={isLoading}
-                      rightElement={
-                        prefixes.length > 0 ? (
-                          <button
-                            type="button"
-                            onClick={() => setIsNewPrefixMode(false)}
-                            className="text-[11px] font-medium text-primary hover:underline cursor-pointer"
-                          >
-                            Existing
-                          </button>
-                        ) : undefined
-                      }
-                    />
-                    <Input
-                      id="newPrefixStart"
-                      label="Start #"
-                      type="number"
-                      min="0"
-                      placeholder="0"
-                      value={newPrefixInitialNumber}
-                      onChange={(e) =>
-                        setNewPrefixInitialNumber(Math.max(0, parseInt(e.target.value, 10) || 0))
-                      }
-                      disabled={isLoading}
-                      className="[&_input]:tabular-nums"
-                    />
-                  </div>
-                ) : (
-                  <Select
-                    label="Code prefix"
-                    options={prefixOptions}
-                    value={selectedPrefixId}
-                    onChange={setSelectedPrefixId}
-                    placeholder="Select prefix"
-                    disabled={isLoading || prefixes.length === 0}
-                    rightElement={
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsNewPrefixMode(true)
-                          setNewPrefixString('ITM-')
-                          setNewPrefixInitialNumber(0)
-                        }}
-                        className="text-[11.5px] font-medium text-primary hover:underline cursor-pointer"
-                      >
-                        + New prefix
-                      </button>
-                    }
-                  />
-                )}
-
-                <Input
-                  id="itemCode"
-                  label="Item code"
-                  value={computedItemCode}
-                  onChange={(e) => {
-                    setManualItemCode(e.target.value.toUpperCase())
-                    setIsManualCodeEdit(true)
+        <form onSubmit={handleSubmit} className="space-y-5 sm:space-y-6">
+          <Input
+            id="name"
+            label="Item name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            disabled={isLoading}
+            required
+          />
+          {isCreatingNewType ? (
+            <Input
+              id="newItemTypeName"
+              label="Item type"
+              value={newItemTypeName}
+              onChange={(e) => setNewItemTypeName(e.target.value)}
+              disabled={isLoading}
+              autoFocus
+              rightElement={
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsCreatingNewType(false)
+                    setSelectedTypeId('')
                   }}
-                  disabled={
-                    isLoading || (!isManualCodeEdit && !isNewPrefixMode && prefixes.length > 0)
-                  }
-                  className="[&_input]:tabular-nums"
-                  rightElement={
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (!isManualCodeEdit) setManualItemCode(computedItemCode)
-                        setIsManualCodeEdit(!isManualCodeEdit)
-                      }}
-                      className="text-[11.5px] font-medium text-primary hover:underline cursor-pointer"
-                    >
-                      {isManualCodeEdit ? 'Auto' : 'Custom'}
-                    </button>
-                  }
-                />
-              </div>
-            </>
+                  className="text-[11.5px] font-medium text-primary hover:underline cursor-pointer"
+                >
+                  Existing
+                </button>
+              }
+            />
+          ) : (
+            <Select
+              label="Item type"
+              options={typeOptions}
+              value={selectedTypeId}
+              onChange={setSelectedTypeId}
+              placeholder={itemTypes.length === 0 ? 'Add new type' : 'Select type'}
+              disabled={isLoading || itemTypes.length === 0}
+              rightElement={
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsCreatingNewType(true)
+                    setSelectedTypeId('')
+                  }}
+                  className="text-[11.5px] font-medium text-primary hover:underline cursor-pointer"
+                >
+                  + New type
+                </button>
+              }
+            />
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_132px] gap-3.5 items-end">
-            {isCustomUom ? (
-              <Input
-                id="customUom"
-                label="Unit of measure"
-                value={customUom}
-                onChange={(e) => setCustomUom(e.target.value)}
-                disabled={isLoading}
-                rightElement={
-                  <button
-                    type="button"
-                    onClick={() => setIsCustomUom(false)}
-                    className="text-[11.5px] font-medium text-primary hover:underline cursor-pointer"
-                  >
-                    Standard
-                  </button>
-                }
-              />
-            ) : (
-              <Select
-                label="Unit of measure"
-                options={COMMON_UOM_OPTIONS}
-                value={unitOfMeasure}
-                onChange={setUnitOfMeasure}
-                disabled={isLoading}
-                rightElement={
-                  <button
-                    type="button"
-                    onClick={() => setIsCustomUom(true)}
-                    className="text-[11.5px] font-medium text-primary hover:underline cursor-pointer"
-                  >
-                    Custom
-                  </button>
-                }
-              />
-            )}
+          <Input
+            id="sellingPrice"
+            label="Sales price (optional)"
+            type="number"
+            min="0"
+            step="0.01"
+            placeholder="0.00"
+            leftElement={getCurrencySymbol(currency)}
+            value={sellingPrice}
+            onChange={(e) => setSellingPrice(e.target.value)}
+            disabled={isLoading}
+            className="tabular-nums"
+          />
+          <Textarea
+            id="description"
+            label="Description (optional)"
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            disabled={isLoading}
+            rows={2}
+          />
 
-            <Select
-              label="Traceability / Tracking"
-              value={trackingMode}
-              onChange={(v) => setTrackingMode(v as ItemTrackingMode)}
-              disabled={isLoading}
-              searchable={false}
-              options={[
-                { value: 'NONE', label: 'Standard (No Lot / Expiry)' },
-                { value: 'LOT', label: 'Lot / Batch only (Lot required)' },
-                { value: 'EXPIRY', label: 'Expiry date only (Expiry required)' },
-                { value: 'LOT_EXPIRY', label: 'Lot & Expiry (Both required)' },
-                { value: 'OPTIONAL', label: 'Optional Lot & Expiry (Neither required)' },
-                { value: 'SERIAL', label: 'Serialized (Individual Units)' },
-              ]}
-            />
+          <div className="space-y-2">
+            <FormDisclosure
+              label="Inventory settings"
+              summary={[computedItemCode, isCustomUom ? customUom : unitOfMeasure].filter(Boolean).join(' · ')}
+              open={showMoreDetails}
+              onToggle={() => setShowMoreDetails((open) => !open)}
+            >
+              {isEditMode ? (
+                <Input id="itemCode" label="Item code" value={itemToEdit?.itemCode || ''} disabled className="tabular-nums" />
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  {isNewPrefixMode ? (
+                    <div className="grid grid-cols-[1fr_84px] gap-2">
+                      <Input
+                        id="newPrefixInput"
+                        label="New prefix"
+                        placeholder="RAW-"
+                        value={newPrefixString}
+                        onChange={(e) => setNewPrefixString(e.target.value.toUpperCase())}
+                        disabled={isLoading}
+                        rightElement={
+                          prefixes.length > 0 ? (
+                            <button
+                              type="button"
+                              onClick={() => setIsNewPrefixMode(false)}
+                              className="text-[11px] font-medium text-primary hover:underline cursor-pointer"
+                            >
+                              Existing
+                            </button>
+                          ) : undefined
+                        }
+                      />
+                      <Input
+                        id="newPrefixStart"
+                        label="Start #"
+                        type="number"
+                        min="0"
+                        placeholder="0"
+                        value={newPrefixInitialNumber}
+                        onChange={(e) =>
+                          setNewPrefixInitialNumber(Math.max(0, parseInt(e.target.value, 10) || 0))
+                        }
+                        disabled={isLoading}
+                        className="[&_input]:tabular-nums"
+                      />
+                    </div>
+                  ) : (
+                    <Select
+                      label="Code prefix"
+                      options={prefixOptions}
+                      value={selectedPrefixId}
+                      onChange={setSelectedPrefixId}
+                      placeholder="Select prefix"
+                      disabled={isLoading || prefixes.length === 0}
+                      rightElement={
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsNewPrefixMode(true)
+                            setNewPrefixString('ITM-')
+                            setNewPrefixInitialNumber(0)
+                          }}
+                          className="text-[11.5px] font-medium text-primary hover:underline cursor-pointer"
+                        >
+                          + New prefix
+                        </button>
+                      }
+                    />
+                  )}
 
-            <Select
-              label="Status"
-              value={active ? 'active' : 'inactive'}
-              onChange={(v) => setActive(v === 'active')}
-              disabled={isLoading}
-              options={[
-                { value: 'active', label: 'Active' },
-                { value: 'inactive', label: 'Inactive' },
-              ]}
-            />
-          </div>
+                  <Input
+                    id="itemCode"
+                    label="Item code"
+                    value={computedItemCode}
+                    onChange={(e) => {
+                      setManualItemCode(e.target.value.toUpperCase())
+                      setIsManualCodeEdit(true)
+                    }}
+                    disabled={
+                      isLoading || (!isManualCodeEdit && !isNewPrefixMode && prefixes.length > 0)
+                    }
+                    className="[&_input]:tabular-nums"
+                    rightElement={
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!isManualCodeEdit) setManualItemCode(computedItemCode)
+                          setIsManualCodeEdit(!isManualCodeEdit)
+                        }}
+                        className="text-[11.5px] font-medium text-primary hover:underline cursor-pointer"
+                      >
+                        {isManualCodeEdit ? 'Auto' : 'Custom'}
+                      </button>
+                    }
+                  />
+                </div>
+              )}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-end">
+                {isCustomUom ? (
+                  <Input
+                    id="customUom"
+                    label="Unit of measure"
+                    value={customUom}
+                    onChange={(e) => setCustomUom(e.target.value)}
+                    disabled={isLoading}
+                    rightElement={
+                      <button
+                        type="button"
+                        onClick={() => setIsCustomUom(false)}
+                        className="text-[11.5px] font-medium text-primary hover:underline cursor-pointer"
+                      >
+                        Standard
+                      </button>
+                    }
+                  />
+                ) : (
+                  <Select
+                    label="Unit of measure"
+                    options={COMMON_UOM_OPTIONS}
+                    value={unitOfMeasure}
+                    onChange={setUnitOfMeasure}
+                    disabled={isLoading}
+                    rightElement={
+                      <button
+                        type="button"
+                        onClick={() => setIsCustomUom(true)}
+                        className="text-[11.5px] font-medium text-primary hover:underline cursor-pointer"
+                      >
+                        Custom
+                      </button>
+                    }
+                  />
+                )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-[1fr_160px_auto] gap-3.5 items-end">
-            <Input
-              id="description"
-              label="Description (optional)"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              disabled={isLoading}
-            />
-            <Input
-              id="sellingPrice"
-              label="Sales price (optional)"
-              type="number"
-              min="0"
-              step="0.01"
-              placeholder="0.00"
-              value={sellingPrice}
-              onChange={(e) => setSellingPrice(e.target.value)}
-              disabled={isLoading}
-              className="[&_input]:tabular-nums"
-            />
-            <div className="pb-2.5 sm:pl-1">
+                <Select
+                  label="Traceability"
+                  value={trackingMode}
+                  onChange={(v) => setTrackingMode(v as ItemTrackingMode)}
+                  disabled={isLoading}
+                  searchable={false}
+                  options={[
+                    { value: 'NONE', label: 'Standard (No Lot / Expiry)' },
+                    { value: 'LOT', label: 'Lot / Batch only (Lot required)' },
+                    { value: 'EXPIRY', label: 'Expiry date only (Expiry required)' },
+                    { value: 'LOT_EXPIRY', label: 'Lot & Expiry (Both required)' },
+                    { value: 'OPTIONAL', label: 'Optional Lot & Expiry (Neither required)' },
+                    { value: 'SERIAL', label: 'Serialized (Individual Units)' },
+                  ]}
+                />
+
+                <Select
+                  label="Status"
+                  value={active ? 'active' : 'inactive'}
+                  onChange={(v) => setActive(v === 'active')}
+                  disabled={isLoading}
+                  options={[
+                    { value: 'active', label: 'Active' },
+                    { value: 'inactive', label: 'Inactive' },
+                  ]}
+                />
+              </div>
               <Checkbox
                 checked={sellable}
                 onChange={(e) => setSellable(e.target.checked)}
                 disabled={isLoading}
                 label="Sellable in POS & Sales"
               />
-            </div>
-          </div>
-
-          <div className="border-t border-hairline/70 pt-3.5">
-            <button
-              type="button"
-              onClick={() => setShowMoreDetails((prev) => !prev)}
-              className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-ink-subtle hover:text-ink transition-colors cursor-pointer"
-            >
-              {showMoreDetails ? (
-                <ChevronUp className="h-3.5 w-3.5" />
-              ) : (
-                <ChevronDown className="h-3.5 w-3.5" />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <Input
+                  label="Reorder level"
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={reorderLevel}
+                  onChange={(e) => setReorderLevel(e.target.value)}
+                  disabled={isLoading}
+                  className="[&_input]:tabular-nums"
+                />
+                <Input
+                  label="Safety stock"
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={safetyStock}
+                  onChange={(e) => setSafetyStock(e.target.value)}
+                  disabled={isLoading}
+                  className="[&_input]:tabular-nums"
+                />
+                <Input
+                  label="Max stock"
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={maxStockLevel}
+                  onChange={(e) => setMaxStockLevel(e.target.value)}
+                  disabled={isLoading}
+                  className="[&_input]:tabular-nums"
+                />
+                <Input
+                  label="Lead time (days)"
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={leadTimeDays}
+                  onChange={(e) => setLeadTimeDays(e.target.value)}
+                  disabled={isLoading}
+                  className="[&_input]:tabular-nums"
+                />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <Input
+                  label="Alternate UOM"
+                  value={alternateUnitOfMeasure}
+                  onChange={(e) => setAlternateUnitOfMeasure(e.target.value)}
+                  disabled={isLoading}
+                />
+                <Input
+                  label="Base units per alternate"
+                  type="number"
+                  min="0.0001"
+                  step="any"
+                  value={unitsPerAlternate}
+                  onChange={(e) => setUnitsPerAlternate(e.target.value)}
+                  disabled={isLoading}
+                  className="[&_input]:tabular-nums"
+                />
+              </div>
+              {(alternateUnitOfMeasure.trim() || unitsPerAlternate.trim()) && (
+                <p className="text-xs text-ink-tertiary">
+                  Stock stays in base UOM
+                  {alternateUnitOfMeasure.trim() &&
+                  unitsPerAlternate.trim() &&
+                  Number(unitsPerAlternate) > 0
+                    ? ` · 1 ${alternateUnitOfMeasure.trim()} = ${unitsPerAlternate.trim()} ${isCustomUom ? customUom || 'units' : unitOfMeasure}`
+                    : ''}
+                </p>
               )}
-              <span>Reorder levels, tax code, barcode &amp; alternate UOM (optional)</span>
-            </button>
+            </FormDisclosure>
 
-            {showMoreDetails && (
-              <div className="mt-3 space-y-3">
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <FormDisclosure
+              label="Tax and barcode"
+              summary={barcode.trim() || hsnCode.trim() || undefined}
+              open={showTaxDetails}
+              onToggle={() => setShowTaxDetails((open) => !open)}
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <Input
+                  label="HSN / SAC code"
+                  value={hsnCode}
+                  onChange={(e) => setHsnCode(e.target.value)}
+                  disabled={isLoading}
+                  className="[&_input]:tabular-nums"
+                />
+                <Select
+                  label="Default GST %"
+                  value={defaultGstPercent}
+                  onChange={setDefaultGstPercent}
+                  disabled={isLoading}
+                  options={[
+                    { value: '', label: 'Org default' },
+                    { value: '0', label: '0% GST' },
+                    { value: '5', label: '5% GST' },
+                    { value: '12', label: '12% GST' },
+                    { value: '18', label: '18% GST' },
+                    { value: '28', label: '28% GST' },
+                  ]}
+                />
+                <div className="space-y-2 sm:col-span-2">
                   <Input
-                    label="Reorder level"
-                    type="number"
-                    min="0"
-                    step="any"
-                    value={reorderLevel}
-                    onChange={(e) => setReorderLevel(e.target.value)}
+                    label="Barcode / EAN"
+                    value={barcode}
+                    onChange={(e) => setBarcode(e.target.value)}
                     disabled={isLoading}
-                    className="[&_input]:tabular-nums"
-                  />
-                  <Input
-                    label="Safety stock"
-                    type="number"
-                    min="0"
-                    step="any"
-                    value={safetyStock}
-                    onChange={(e) => setSafetyStock(e.target.value)}
-                    disabled={isLoading}
-                    className="[&_input]:tabular-nums"
-                  />
-                  <Input
-                    label="Max stock"
-                    type="number"
-                    min="0"
-                    step="any"
-                    value={maxStockLevel}
-                    onChange={(e) => setMaxStockLevel(e.target.value)}
-                    disabled={isLoading}
-                    className="[&_input]:tabular-nums"
-                  />
-                  <Input
-                    label="Lead time (days)"
-                    type="number"
-                    min="0"
-                    step="1"
-                    value={leadTimeDays}
-                    onChange={(e) => setLeadTimeDays(e.target.value)}
-                    disabled={isLoading}
-                    className="[&_input]:tabular-nums"
-                  />
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                  <Input
-                    label="Alternate UOM"
-                    value={alternateUnitOfMeasure}
-                    onChange={(e) => setAlternateUnitOfMeasure(e.target.value)}
-                    disabled={isLoading}
-                  />
-                  <Input
-                    label="Base units per alternate"
-                    type="number"
-                    min="0.0001"
-                    step="any"
-                    value={unitsPerAlternate}
-                    onChange={(e) => setUnitsPerAlternate(e.target.value)}
-                    disabled={isLoading}
-                    className="[&_input]:tabular-nums"
-                  />
-                </div>
-                {(alternateUnitOfMeasure.trim() || unitsPerAlternate.trim()) && (
-                  <p className="text-xs text-ink-tertiary">
-                    Stock stays in base UOM
-                    {alternateUnitOfMeasure.trim() &&
-                    unitsPerAlternate.trim() &&
-                    Number(unitsPerAlternate) > 0
-                      ? ` · 1 ${alternateUnitOfMeasure.trim()} = ${unitsPerAlternate.trim()} ${isCustomUom ? customUom || 'units' : unitOfMeasure}`
-                      : ''}
-                  </p>
-                )}
-                <div className="grid grid-cols-1 sm:grid-cols-[148px_148px_1fr] gap-3.5">
-                  <Input
-                    label="HSN / SAC code"
-                    value={hsnCode}
-                    onChange={(e) => setHsnCode(e.target.value)}
-                    disabled={isLoading}
-                    className="[&_input]:tabular-nums"
-                  />
-                  <Select
-                    label="Default GST %"
-                    value={defaultGstPercent}
-                    onChange={setDefaultGstPercent}
-                    disabled={isLoading}
-                    options={[
-                      { value: '', label: 'Org default' },
-                      { value: '0', label: '0% GST' },
-                      { value: '5', label: '5% GST' },
-                      { value: '12', label: '12% GST' },
-                      { value: '18', label: '18% GST' },
-                      { value: '28', label: '28% GST' },
-                    ]}
-                  />
-                  <div className="space-y-2">
-                    <Input
-                      label="Barcode / EAN"
-                      value={barcode}
-                      onChange={(e) => setBarcode(e.target.value)}
-                      disabled={isLoading}
-                      className="[&_input]:tabular-nums pr-24"
-                      rightElement={
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => setBarcode(generateInternalBarcode())}
-                            disabled={isLoading}
-                            title="Generate barcode for unlabeled item"
-                            className="text-[11.5px] font-medium text-primary hover:underline cursor-pointer disabled:opacity-40"
-                          >
-                            Generate
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setIsScannerOpen(true)}
-                            disabled={isLoading}
-                            title="Scan barcode with camera"
-                            aria-label="Scan barcode with camera"
-                            className="text-ink-subtle hover:text-ink transition-colors cursor-pointer disabled:opacity-40"
-                          >
-                            <ScanLine className="h-4 w-4" />
-                          </button>
-                        </div>
-                      }
-                    />
-                    {barcode.trim() && (
-                      <div className="flex items-center justify-between gap-3 rounded-lg border border-hairline bg-surface-1 px-3 py-2">
-                        <div
-                          className="h-9 flex-1 max-w-[180px]"
-                          dangerouslySetInnerHTML={{
-                            __html: buildCode128Svg(barcode.trim(), 36),
-                          }}
-                        />
-                        <div className="flex items-center gap-3 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => setIsLabelModalOpen(true)}
-                            className="inline-flex items-center gap-1 text-[12px] font-medium text-ink-subtle hover:text-ink cursor-pointer"
-                          >
-                            <QrCode className="h-3.5 w-3.5" />
-                            Show QR
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              printBarcodeLabel({
-                                code: barcode.trim(),
-                                itemName: name.trim() || 'Item label',
-                                itemCode:
-                                  itemToEdit?.itemCode || manualItemCode.trim() || undefined,
-                              })
-                            }
-                            className="inline-flex items-center gap-1 text-[12px] font-medium text-ink-subtle hover:text-ink cursor-pointer"
-                          >
-                            <Printer className="h-3.5 w-3.5" />
-                            Print
-                          </button>
-                        </div>
+                    className="[&_input]:tabular-nums pr-24"
+                    rightElement={
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setBarcode(generateInternalBarcode())}
+                          disabled={isLoading}
+                          title="Generate barcode for unlabeled item"
+                          className="text-[11.5px] font-medium text-primary hover:underline cursor-pointer disabled:opacity-40"
+                        >
+                          Generate
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setIsScannerOpen(true)}
+                          disabled={isLoading}
+                          title="Scan barcode with camera"
+                          aria-label="Scan barcode with camera"
+                          className="text-ink-subtle hover:text-ink transition-colors cursor-pointer disabled:opacity-40"
+                        >
+                          <ScanLine className="h-4 w-4" />
+                        </button>
                       </div>
-                    )}
-                  </div>
+                    }
+                  />
+                  {barcode.trim() && (
+                    <div className="flex items-center justify-between gap-3 rounded-lg border border-hairline bg-surface-1 px-3 py-2">
+                      <div
+                        className="h-9 flex-1 max-w-[180px]"
+                        dangerouslySetInnerHTML={{
+                          __html: buildCode128Svg(barcode.trim(), 36),
+                        }}
+                      />
+                      <div className="flex items-center gap-3 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setIsLabelModalOpen(true)}
+                          className="inline-flex items-center gap-1 text-[12px] font-medium text-ink-subtle hover:text-ink cursor-pointer"
+                        >
+                          <QrCode className="h-3.5 w-3.5" />
+                          Show QR
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            printBarcodeLabel({
+                              code: barcode.trim(),
+                              itemName: name.trim() || 'Item label',
+                              itemCode:
+                                itemToEdit?.itemCode || manualItemCode.trim() || undefined,
+                            })
+                          }
+                          className="inline-flex items-center gap-1 text-[12px] font-medium text-ink-subtle hover:text-ink cursor-pointer"
+                        >
+                          <Printer className="h-3.5 w-3.5" />
+                          Print
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
-            )}
+            </FormDisclosure>
           </div>
 
           <CustomFieldsSection
@@ -845,41 +772,35 @@ export function CreateItemModal({
           />
 
           {isEditMode && itemToEdit && (
-            <div className="border-t border-hairline/70 pt-3.5">
-              <button
-                type="button"
-                onClick={() => setShowDrawings((prev) => !prev)}
-                className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-ink-subtle hover:text-ink transition-colors cursor-pointer"
-              >
-                {showDrawings ? (
-                  <ChevronUp className="h-3.5 w-3.5" />
-                ) : (
-                  <ChevronDown className="h-3.5 w-3.5" />
-                )}
-                <Paperclip className="h-3.5 w-3.5" />
-                <span>Engineering drawings &amp; specs</span>
-              </button>
+            <FormDisclosure
+              label="Drawings and specifications"
+              open={showDrawings}
+              onToggle={() => setShowDrawings((open) => !open)}
+            >
               {showDrawings && (
-                <div className="mt-3">
-                  <DocumentAttachmentsPanel
-                    entityType="ITEM"
-                    entityId={itemToEdit.id}
-                    drawingMode
-                    title="Engineering drawings & specs"
-                  />
-                </div>
+                <DocumentAttachmentsPanel
+                  entityType="ITEM"
+                  entityId={itemToEdit.id}
+                  drawingMode
+                  title="Engineering drawings & specs"
+                />
               )}
-            </div>
+            </FormDisclosure>
           )}
 
-          <div className="flex items-center justify-end gap-2 border-t border-hairline/70 pt-4">
+          <ModalFooter>
             <Button type="button" variant="secondary" onClick={onClose} disabled={isLoading}>
-              Cancel
+              Go back
             </Button>
-            <Button type="submit" variant="primary" isLoading={isLoading}>
-              Save item
+            <Button
+              type="submit"
+              variant="primary"
+              isLoading={isLoading}
+              disabled={!name.trim() || (isCreatingNewType ? !newItemTypeName.trim() : !selectedTypeId)}
+            >
+              {isEditMode ? 'Save changes' : 'Create item'}
             </Button>
-          </div>
+          </ModalFooter>
         </form>
       </div>
       <BarcodeScannerModal

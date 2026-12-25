@@ -1,0 +1,17 @@
+package com.mandren.entity;
+
+public enum JournalSourceType {
+    MANUAL,
+    SALES_INVOICE,
+    PURCHASE_INVOICE,
+    CUSTOMER_RECEIPT,
+    SUPPLIER_PAYMENT,
+    SALES_CREDIT_NOTE,
+    PURCHASE_DEBIT_NOTE,
+    EXPENSE,
+    GRN_RECEIPT,
+    WIP_ISSUE,
+    WIP_COMPLETION,
+    COGS_OUTBOUND,
+    MAINTENANCE_SPARE_ISSUE
+}

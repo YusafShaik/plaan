@@ -1,9 +1,9 @@
 import { useState, useEffect, useMemo, useCallback } from 'react'
-import { createPortal } from 'react-dom'
-import { Layers, Plus, Trash2, X } from 'lucide-react'
+import { Layers, Plus, Trash2 } from 'lucide-react'
 import { Alert } from '../../components/ui/Alert'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
+import { DocumentWorkspace } from '../../components/ui/DocumentWorkspace'
 import { Input, Textarea } from '../../components/ui/Input'
 import { Select } from '../../components/ui/Select'
 import { useAuth } from '../../hooks/useAuth'
@@ -69,15 +69,6 @@ export function CreateBomModal({
     resetForm()
     onClose()
   }, [isSubmitting, onClose, resetForm])
-
-  useEffect(() => {
-    if (!isOpen) return
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') handleClose()
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [isOpen, handleClose])
 
   useEffect(() => {
     if (!isOpen) return
@@ -270,38 +261,13 @@ export function CreateBomModal({
 
   const previewRows = rows.filter((r) => r.materialId !== null)
 
-  return createPortal(
-    <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 sm:p-8">
-      <div
-        className="fixed inset-0 bg-ink/25 backdrop-blur-[3px] animate-mercury-overlay"
-        onClick={handleClose}
-        aria-hidden="true"
-      />
-
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={initialDraft ? 'Edit bill of materials' : 'Create bill of materials'}
-        className="relative z-10 flex flex-col lg:flex-row w-full max-w-[1040px] max-h-[88vh] rounded-2xl border border-hairline bg-surface-1 text-ink shadow-panel overflow-hidden animate-mercury-modal"
-      >
+  return (
+    <DocumentWorkspace title={initialDraft ? 'Edit bill of materials' : 'Create bill of materials'} onClose={handleClose} busy={isSubmitting}>
         {/* Left pane — BOM Form */}
         <div className="flex flex-1 flex-col min-h-0 bg-surface-1 lg:w-[56%]">
-          <div className="flex items-center justify-between px-6 pt-5 lg:hidden">
-            <span className="text-[13px] tabular-nums text-ink-tertiary">{bomCode}</span>
-            <button
-              type="button"
-              onClick={handleClose}
-              disabled={isSubmitting}
-              aria-label="Close"
-              className="flex h-8 w-8 items-center justify-center rounded-full text-ink-tertiary hover:bg-surface-2 hover:text-ink cursor-pointer"
-            >
-              <X className="h-4 w-4 stroke-[1.6]" />
-            </button>
-          </div>
-
           <div className="flex-1 overflow-y-auto px-6 sm:px-8 py-6 sm:py-8">
             <div className="mx-auto w-full max-w-[520px] space-y-5">
-              <h2 className="text-[22px] leading-[1.25] font-normal tracking-[-0.02em] text-ink">
+              <h2 data-entry-title className="text-ink">
                 {initialDraft ? `Edit bill of materials (${bomCode})` : 'Create bill of materials'}
               </h2>
 
@@ -525,17 +491,6 @@ export function CreateBomModal({
 
         {/* Right pane — Live BOM Preview */}
         <div className="hidden lg:flex lg:w-[44%] flex-col bg-surface-2 p-6 overflow-y-auto border-l border-hairline/60">
-          <div className="flex justify-end pb-3">
-            <button
-              type="button"
-              onClick={handleClose}
-              disabled={isSubmitting}
-              aria-label="Close"
-              className="flex h-8 w-8 items-center justify-center rounded-full text-ink-subtle hover:bg-surface-3 hover:text-ink transition-colors cursor-pointer"
-            >
-              <X className="h-4 w-4 stroke-[1.6]" />
-            </button>
-          </div>
 
           <div className="mx-auto w-full rounded-xl border border-hairline bg-surface-1 p-6 shadow-xs space-y-6">
             <div className="flex items-start justify-between gap-3">
@@ -561,7 +516,7 @@ export function CreateBomModal({
               </div>
               <div>
                 <p className="text-ink-tertiary mb-1">Organization</p>
-                <p className="font-medium text-ink">{organization?.name || 'Plaan'}</p>
+                <p className="font-medium text-ink">{organization?.name || 'Mandren'}</p>
                 <p className="text-ink-subtle tabular-nums mt-0.5">
                   Yield {expectedYieldPercent || 100}%
                 </p>
@@ -646,8 +601,6 @@ export function CreateBomModal({
             )}
           </div>
         </div>
-      </div>
-    </div>,
-    document.body
+    </DocumentWorkspace>
   )
 }

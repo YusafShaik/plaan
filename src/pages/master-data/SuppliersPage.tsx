@@ -16,6 +16,7 @@ import { SummaryStrip } from '../../components/ui/SummaryStrip'
 import { Badge } from '../../components/ui/Badge'
 import {
   Table,
+  TableDetailLayout,
   THead,
   TBody,
   TR,
@@ -274,137 +275,145 @@ export function SuppliersPage({
         </div>
       </div>
 
-      <Table variant="list" bare tableClassName="table-fixed">
-        <THead>
-          <tr>
-            <TH className="w-[92px] whitespace-nowrap">Code</TH>
-            <TH>Supplier name</TH>
-            <TH>Contact person</TH>
-            <TH>Contact info</TH>
-            <TH>Tax ID</TH>
-            <TH className="w-[84px] text-right">Status</TH>
-            <TH className="w-[108px] text-right" aria-label="Actions" />
-          </tr>
-        </THead>
-        <TBody>
-          {isLoading ? (
-            <TR>
-              <TD colSpan={7} className="py-16 text-center font-normal text-ink-subtle">
-                Loading suppliers...
-              </TD>
-            </TR>
-          ) : error ? (
-            <TR>
-              <TD colSpan={7} className="py-16 text-center font-normal text-destructive">
-                {error}
-              </TD>
-            </TR>
-          ) : suppliers.length === 0 ? (
-            <TR>
-              <TD colSpan={7} className="p-0">
-                <TableEmptyState
-                  icon={<Building2 className="h-5 w-5" />}
-                  title="No suppliers found"
-                  description={
-                    hasActiveFilters
-                      ? 'Try clearing your filters or changing your search terms.'
-                      : 'Register your first vendor or raw material supplier.'
-                  }
-                  action={
-                    hasActiveFilters ? (
-                      <Button variant="secondary" size="sm" onClick={clearAllFilters}>
-                        <RotateCcw className="h-3.5 w-3.5" />
-                        Reset filters
-                      </Button>
-                    ) : (
-                      <Button variant="primary" size="sm" onClick={handleOpenAdd}>
-                        <Plus className="h-3.5 w-3.5" />
-                        Add supplier
-                      </Button>
-                    )
-                  }
-                />
-              </TD>
-            </TR>
-          ) : (
-            suppliers.map((supplier) => (
-              <TR
-                key={supplier.id}
-                clickable
-                className="group"
-                onClick={() => setSelectedSupplier(supplier)}
-              >
-                <TD className="whitespace-nowrap">
-                  <span className="text-ref-link">{supplier.supplierCode}</span>
+      <TableDetailLayout
+        open={!!selectedSupplier}
+        detail={
+          <SupplierDetailsDrawer
+            supplier={selectedSupplier}
+            onClose={() => setSelectedSupplier(null)}
+            onEdit={handleOpenEdit}
+            onToggleStatus={handleToggleStatus}
+          />
+        }
+      >
+        <Table variant="list" bare tableClassName="table-fixed">
+          <THead>
+            <tr>
+              <TH className="w-[92px] whitespace-nowrap">Code</TH>
+              <TH>Supplier name</TH>
+              <TH data-detail-secondary>Contact person</TH>
+              <TH data-detail-secondary>Contact info</TH>
+              <TH data-detail-secondary>Tax ID</TH>
+              <TH className="w-[84px] text-right">Status</TH>
+              <TH className="w-[108px] text-right" aria-label="Actions" />
+            </tr>
+          </THead>
+          <TBody>
+            {isLoading ? (
+              <TR>
+                <TD colSpan={7} className="py-16 text-center font-normal text-ink-subtle">
+                  Loading suppliers...
                 </TD>
-
-                  <TD className="font-medium text-ink truncate">
-                    {supplier.name}
+              </TR>
+            ) : error ? (
+              <TR>
+                <TD colSpan={7} className="py-16 text-center font-normal text-destructive">
+                  {error}
+                </TD>
+              </TR>
+            ) : suppliers.length === 0 ? (
+              <TR>
+                <TD colSpan={7} className="p-0">
+                  <TableEmptyState
+                    icon={<Building2 className="h-5 w-5" />}
+                    title="No suppliers found"
+                    description={
+                      hasActiveFilters
+                        ? 'Try clearing your filters or changing your search terms.'
+                        : 'Register your first vendor or raw material supplier.'
+                    }
+                    action={
+                      hasActiveFilters ? (
+                        <Button variant="secondary" size="sm" onClick={clearAllFilters}>
+                          <RotateCcw className="h-3.5 w-3.5" />
+                          Reset filters
+                        </Button>
+                      ) : (
+                        <Button variant="primary" size="sm" onClick={handleOpenAdd}>
+                          <Plus className="h-3.5 w-3.5" />
+                          Add supplier
+                        </Button>
+                      )
+                    }
+                  />
+                </TD>
+              </TR>
+            ) : (
+              suppliers.map((supplier) => (
+                <TR
+                  key={supplier.id}
+                  clickable
+                  selected={selectedSupplier?.id === supplier.id}
+                  aria-expanded={selectedSupplier?.id === supplier.id}
+                  className="group"
+                  onClick={() => setSelectedSupplier(supplier)}
+                >
+                  <TD className="whitespace-nowrap">
+                    <span className="text-ref-link">{supplier.supplierCode}</span>
                   </TD>
 
-                  <TD className="font-normal truncate">
-                    {supplier.contactPerson || '—'}
-                  </TD>
+                    <TD className="font-medium text-ink truncate">
+                      {supplier.name}
+                    </TD>
 
-                  <TD className="font-normal">
-                    <p className="truncate text-ink-subtle">
-                      {[supplier.phone, supplier.email].filter(Boolean).join(' · ') || '—'}
-                    </p>
-                  </TD>
+                    <TD data-detail-secondary className="font-normal truncate">
+                      {supplier.contactPerson || '—'}
+                    </TD>
 
-                  <TD className="text-ref text-ink-subtle font-normal truncate">
-                    {supplier.taxId || '—'}
-                  </TD>
+                    <TD data-detail-secondary className="font-normal">
+                      <p className="truncate text-ink-subtle">
+                        {[supplier.phone, supplier.email].filter(Boolean).join(' · ') || '—'}
+                      </p>
+                    </TD>
 
-                  <TD className="whitespace-nowrap text-right">
-                    <Badge variant={supplier.active ? 'success' : 'neutral'} size="sm">
-                      {supplier.active ? 'Active' : 'Inactive'}
-                    </Badge>
-                  </TD>
+                    <TD data-detail-secondary className="text-ref text-ink-subtle font-normal truncate">
+                      {supplier.taxId || '—'}
+                    </TD>
 
-                  <TD className="w-[1%] whitespace-nowrap text-right">
-                    <RowActions>
-                      <RowActionButton
-                        label="Edit supplier"
-                        icon={<Pencil />}
-                        onClick={() => handleOpenEdit(supplier)}
-                      />
-                      <RowActionButton
-                        label={supplier.active ? 'Deactivate supplier' : 'Activate supplier'}
-                        icon={supplier.active ? <Archive /> : <ArchiveRestore />}
-                        tone={supplier.active ? 'destructive' : 'success'}
-                        onClick={() => handleToggleStatus(supplier)}
-                      />
-                    </RowActions>
-                  </TD>
-                </TR>
-              ))
-          )}
-        </TBody>
-      </Table>
+                    <TD className="whitespace-nowrap text-right">
+                      <Badge variant={supplier.active ? 'success' : 'neutral'} size="sm">
+                        {supplier.active ? 'Active' : 'Inactive'}
+                      </Badge>
+                    </TD>
 
-      {pageData && (
-        <TablePagination
-          page={currentPage}
-          totalPages={pageData.totalPages}
-          totalElements={pageData.totalElements}
-          count={suppliers.length}
-          itemLabel="suppliers"
-          pageSize={pageSize}
-          onPageSizeChange={(sz) => {
-            setPageSize(sz)
-            setCurrentPage(0)
-          }}
-          onPageChange={loadSuppliers}
-        />
-      )}
+                    <TD className="w-[1%] whitespace-nowrap text-right">
+                      <RowActions>
+                        <RowActionButton
+                          label="Edit supplier"
+                          icon={<Pencil />}
+                          onClick={() => handleOpenEdit(supplier)}
+                        />
+                        <RowActionButton
+                          label={supplier.active ? 'Deactivate supplier' : 'Activate supplier'}
+                          icon={supplier.active ? <Archive /> : <ArchiveRestore />}
+                          tone={supplier.active ? 'destructive' : 'success'}
+                          onClick={() => handleToggleStatus(supplier)}
+                        />
+                      </RowActions>
+                    </TD>
+                  </TR>
+                ))
+            )}
+          </TBody>
+        </Table>
 
-      <SupplierDetailsDrawer
-        supplier={selectedSupplier}
-        onClose={() => setSelectedSupplier(null)}
-        onEdit={handleOpenEdit}
-        onToggleStatus={handleToggleStatus}
-      />
+        {pageData && (
+          <TablePagination
+            page={currentPage}
+            totalPages={pageData.totalPages}
+            totalElements={pageData.totalElements}
+            count={suppliers.length}
+            itemLabel="suppliers"
+            pageSize={pageSize}
+            onPageSizeChange={(sz) => {
+              setPageSize(sz)
+              setCurrentPage(0)
+            }}
+            onPageChange={loadSuppliers}
+          />
+        )}
+      </TableDetailLayout>
+
 
       <CreateSupplierModal
         isOpen={isModalOpen}

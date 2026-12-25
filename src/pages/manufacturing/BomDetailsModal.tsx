@@ -7,7 +7,7 @@ import {
   Trash2,
   PackageCheck,
 } from 'lucide-react'
-import { Drawer, DrawerCloseButton } from '../../components/ui/Drawer'
+import { Drawer } from '../../components/ui/Drawer'
 import { DocumentAttachmentsPanel } from '../../components/ui/DocumentAttachmentsPanel'
 import { Button } from '../../components/ui/Button'
 import { Input } from '../../components/ui/Input'
@@ -83,13 +83,8 @@ export function BomDetailsModal({
   const outputQty = bom.outputQuantity > 0 ? bom.outputQuantity : 1
 
   return (
-    <Drawer isOpen={isOpen} onClose={onClose} width="lg">
+    <Drawer isOpen={isOpen} onClose={onClose} width="lg" recordKey={bom.id} title={`Bill of materials · ${bom.bomCode}`}>
       <div className="space-y-6 pb-2">
-        <div className="flex items-center justify-between">
-          <span className="text-[12px] text-ink-tertiary">Bill of materials</span>
-          <DrawerCloseButton onClick={onClose} />
-        </div>
-
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2.5">
             <div className="flex flex-wrap items-center gap-2">

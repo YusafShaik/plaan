@@ -8,6 +8,7 @@ import { PanelError, PanelLoading } from '../../components/ui/Panel'
 import { SummaryStrip } from '../../components/ui/SummaryStrip'
 import {
   Table,
+  TableDetailLayout,
   TBody,
   TD,
   TH,
@@ -102,7 +103,7 @@ export function QuotationsPage({
   )
 
   useEffect(() => {
-    const t = setTimeout(() => void loadData(0), 200)
+    const t = setTimeout(() => void loadData(0), search.trim() ? 200 : 0)
     return () => clearTimeout(t)
   }, [search, statusFilter, pageSize]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -155,98 +156,115 @@ export function QuotationsPage({
         <PanelError message={error} onRetry={() => void loadData(0)} />
       ) : (
         <div>
-          <Table variant="list" bare>
-            <THead>
-              <tr>
-                <TH>Quote #</TH>
-                <TH>Customer</TH>
-                <TH>Quote date</TH>
-                <TH>Valid until</TH>
-                <TH>Status</TH>
-                <TH className="text-right">Total</TH>
-                <TH className="text-right" aria-label="Actions" />
-              </tr>
-            </THead>
-            <TBody>
-              {quotes.length === 0 ? (
-                <TR className="hover:bg-transparent">
-                  <TD colSpan={7} className="p-0">
-                    <TableEmptyState
-                      icon={<FileSpreadsheet className="h-5 w-5" />}
-                      title="No quotations yet"
-                      description="Create multi-revision commercial quotes with line-level GST and convert accepted offers into Sales Orders."
-                      action={
-                        <Button variant="primary" size="sm" onClick={() => setIsModalOpen(true)}>
-                          <Plus className="h-3.5 w-3.5" />
-                          New quotation
-                        </Button>
-                      }
-                    />
-                  </TD>
-                </TR>
-              ) : (
-                quotes.map((q) => (
-                  <TR key={q.id} clickable onClick={() => setSelectedQuote(q)}>
-                    <TD className="whitespace-nowrap">
-                      <span className="font-medium text-ref-link tabular-nums">
-                        {q.quoteNumber}
-                      </span>
-                      <Badge variant="neutral" size="sm" className="ml-2">
-                        Rev {q.revisionNumber}
-                      </Badge>
-                    </TD>
-                    <TD>
-                      <p className="font-medium text-ink truncate">{q.customerName}</p>
-                      <p className="text-xs text-ink-tertiary">{q.customerCode}</p>
-                    </TD>
-                    <TD className="tabular-nums text-ink-subtle">
-                      {formatShortDate(q.quoteDate)}
-                    </TD>
-                    <TD className="tabular-nums text-ink-subtle">
-                      {q.validUntil ? formatShortDate(q.validUntil) : '—'}
-                    </TD>
-                    <TD>
-                      <Badge variant={STATUS_VARIANT[q.status]} size="sm">
-                        {q.status}
-                      </Badge>
-                    </TD>
-                    <TD className="text-right tabular-nums font-medium text-ink">
-                      {formatMoney(q.totalAmount, q.currency || currency)}
-                    </TD>
-                    <TD className="text-right" onClick={(e) => e.stopPropagation()}>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          void salesService.downloadQuotationPdf(
-                            q.id,
-                            q.quoteNumber,
-                            q.revisionNumber
-                          )
+          <TableDetailLayout
+            open={selectedQuote != null}
+            detail={
+              <QuotationDetailsModal
+                isOpen={selectedQuote != null}
+                quotation={selectedQuote}
+                onClose={() => setSelectedQuote(null)}
+                onEdit={(q) => setQuoteToEdit(q)}
+                onUpdated={(next) => {
+                  void loadData(page)
+                  setSelectedQuote(next ?? null)
+                }}
+                onConverted={onOpenConvertedOrder}
+              />
+            }
+          >
+            <Table variant="list" bare>
+              <THead>
+                <tr>
+                  <TH>Quote #</TH>
+                  <TH>Customer</TH>
+                  <TH data-detail-secondary>Quote date</TH>
+                  <TH data-detail-secondary>Valid until</TH>
+                  <TH>Status</TH>
+                  <TH className="text-right">Total</TH>
+                  <TH className="text-right" aria-label="Actions" />
+                </tr>
+              </THead>
+              <TBody>
+                {quotes.length === 0 ? (
+                  <TR className="hover:bg-transparent">
+                    <TD colSpan={7} className="p-0">
+                      <TableEmptyState
+                        icon={<FileSpreadsheet className="h-5 w-5" />}
+                        title="No quotations yet"
+                        description="Create multi-revision commercial quotes with line-level GST and convert accepted offers into Sales Orders."
+                        action={
+                          <Button variant="primary" size="sm" onClick={() => setIsModalOpen(true)}>
+                            <Plus className="h-3.5 w-3.5" />
+                            New quotation
+                          </Button>
                         }
-                        className="inline-flex h-7 w-7 items-center justify-center rounded-md text-ink-tertiary hover:bg-surface-2 hover:text-ink cursor-pointer"
-                        title="Download PDF"
-                        aria-label="Download PDF"
-                      >
-                        <Download className="h-3.5 w-3.5" />
-                      </button>
+                      />
                     </TD>
                   </TR>
-                ))
-              )}
-            </TBody>
-          </Table>
-          {pageData && (
-            <TablePagination
-              page={page}
-              totalPages={pageData.totalPages}
-              totalElements={pageData.totalElements}
-              count={quotes.length}
-              itemLabel="quotations"
-              pageSize={pageSize}
-              onPageSizeChange={setPageSize}
-              onPageChange={(p) => void loadData(p)}
-            />
-          )}
+                ) : (
+                  quotes.map((q) => (
+                    <TR key={q.id} clickable selected={selectedQuote?.id === q.id} aria-expanded={selectedQuote?.id === q.id} onClick={() => setSelectedQuote(q)}>
+                      <TD className="whitespace-nowrap">
+                        <span className="font-medium text-ref-link tabular-nums">
+                          {q.quoteNumber}
+                        </span>
+                        <Badge variant="neutral" size="sm" className="ml-2">
+                          Rev {q.revisionNumber}
+                        </Badge>
+                      </TD>
+                      <TD>
+                        <p className="font-medium text-ink truncate">{q.customerName}</p>
+                        <p className="text-xs text-ink-tertiary">{q.customerCode}</p>
+                      </TD>
+                      <TD data-detail-secondary className="tabular-nums text-ink-subtle">
+                        {formatShortDate(q.quoteDate)}
+                      </TD>
+                      <TD data-detail-secondary className="tabular-nums text-ink-subtle">
+                        {q.validUntil ? formatShortDate(q.validUntil) : '—'}
+                      </TD>
+                      <TD>
+                        <Badge variant={STATUS_VARIANT[q.status]} size="sm">
+                          {q.status}
+                        </Badge>
+                      </TD>
+                      <TD className="text-right tabular-nums font-medium text-ink">
+                        {formatMoney(q.totalAmount, q.currency || currency)}
+                      </TD>
+                      <TD className="text-right" onClick={(e) => e.stopPropagation()}>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void salesService.downloadQuotationPdf(
+                              q.id,
+                              q.quoteNumber,
+                              q.revisionNumber
+                            )
+                          }
+                          className="inline-flex h-7 w-7 items-center justify-center rounded-md text-ink-tertiary hover:bg-surface-2 hover:text-ink cursor-pointer"
+                          title="Download PDF"
+                          aria-label="Download PDF"
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                        </button>
+                      </TD>
+                    </TR>
+                  ))
+                )}
+              </TBody>
+            </Table>
+            {pageData && (
+              <TablePagination
+                page={page}
+                totalPages={pageData.totalPages}
+                totalElements={pageData.totalElements}
+                count={quotes.length}
+                itemLabel="quotations"
+                pageSize={pageSize}
+                onPageSizeChange={setPageSize}
+                onPageChange={(p) => void loadData(p)}
+              />
+            )}
+          </TableDetailLayout>
         </div>
       )}
 
@@ -260,17 +278,6 @@ export function QuotationsPage({
         onSuccess={() => void loadData(0)}
       />
 
-      <QuotationDetailsModal
-        isOpen={selectedQuote != null}
-        quotation={selectedQuote}
-        onClose={() => setSelectedQuote(null)}
-        onEdit={(q) => setQuoteToEdit(q)}
-        onUpdated={(next) => {
-          void loadData(page)
-          setSelectedQuote(next ?? null)
-        }}
-        onConverted={onOpenConvertedOrder}
-      />
     </div>
   )
 }

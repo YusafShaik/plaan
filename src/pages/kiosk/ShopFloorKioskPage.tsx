@@ -1,14 +1,16 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowLeft, Camera, CheckCircle2, Pause, Play, RefreshCw, ScanBarcode, Truck, Wifi, WifiOff } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { Badge } from '../../components/ui/Badge'
 import { Input } from '../../components/ui/Input'
+import { MandrenMark } from '../../components/ui/MandrenLogo'
 import { Alert } from '../../components/ui/Alert'
 import { useAuth } from '../../hooks/useAuth'
 import { manufacturingService } from '../../services/manufacturingService'
 import { dispatchService } from '../../services/dispatchService'
 import { enqueueKioskAction, flushKioskQueue, readKioskQueue, type KioskQueuedAction } from '../../lib/kioskOfflineQueue'
 import { toast } from '../../lib/feedback'
+import { navigatePlaanPath } from '../../lib/navigate'
 import type { ProductionOrder } from '../../types/manufacturing'
 import type { DispatchOrder } from '../../types/dispatch'
 
@@ -25,6 +27,32 @@ export function ShopFloorKioskPage() {
   const [cameraActive, setCameraActive] = useState(false)
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const scanInputRef = useRef<HTMLInputElement | null>(null)
+  const cameraStreamRef = useRef<MediaStream | null>(null)
+  const cameraRafRef = useRef<number | null>(null)
+
+  const stopCameraScan = useCallback(() => {
+    if (cameraRafRef.current !== null) {
+      cancelAnimationFrame(cameraRafRef.current)
+      cameraRafRef.current = null
+    }
+    if (cameraStreamRef.current) {
+      cameraStreamRef.current.getTracks().forEach((t) => t.stop())
+      cameraStreamRef.current = null
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null
+    }
+    setCameraActive(false)
+  }, [])
+
+  useEffect(() => stopCameraScan, [stopCameraScan])
+
+  const handleSyncQueue = useCallback(async () => {
+    if (readKioskQueue().length === 0) return
+    const res = await flushKioskQueue()
+    setQueue(res.remaining)
+    if (res.synced > 0) toast.success(`Synced ${res.synced} queued shop-floor action(s)`)
+  }, [])
 
   useEffect(() => {
     const onOnline = () => {
@@ -38,14 +66,7 @@ export function ShopFloorKioskPage() {
       window.removeEventListener('online', onOnline)
       window.removeEventListener('offline', onOffline)
     }
-  }, [])
-
-  const handleSyncQueue = async () => {
-    if (readKioskQueue().length === 0) return
-    const res = await flushKioskQueue()
-    setQueue(res.remaining)
-    if (res.synced > 0) toast.success(`Synced ${res.synced} queued shop-floor action(s)`)
-  }
+  }, [handleSyncQueue])
 
   const resolveScan = async (raw: string) => {
     const code = raw.trim()
@@ -148,9 +169,11 @@ export function ShopFloorKioskPage() {
       setError('Camera BarcodeDetector is not supported in this browser. Use a USB/Bluetooth scanner or type the code.')
       return
     }
+    stopCameraScan()
     setCameraActive(true)
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } })
+      cameraStreamRef.current = stream
       if (videoRef.current) {
         videoRef.current.srcObject = stream
         await videoRef.current.play()
@@ -158,44 +181,41 @@ export function ShopFloorKioskPage() {
       const DetectorCtor = (window as unknown as { BarcodeDetector: new () => { detect: (v: HTMLVideoElement) => Promise<Array<{ rawValue: string }>> } }).BarcodeDetector
       const detector = new DetectorCtor()
       const poll = async () => {
-        if (!videoRef.current) return
+        if (!videoRef.current || !cameraStreamRef.current) return
         const codes = await detector.detect(videoRef.current)
         if (codes.length > 0 && codes[0].rawValue) {
-          stream.getTracks().forEach((t) => t.stop())
-          setCameraActive(false)
+          stopCameraScan()
           void resolveScan(codes[0].rawValue)
           return
         }
-        requestAnimationFrame(() => void poll())
+        cameraRafRef.current = requestAnimationFrame(() => void poll())
       }
       void poll()
     } catch {
-      setCameraActive(false)
+      stopCameraScan()
       setError('Unable to access camera. Check browser permissions.')
     }
   }
 
   return (
-    <div className="min-h-screen bg-canvas text-ink">
+    <div className="min-h-screen bg-canvas text-ink animate-workspace-enter">
       <header className="border-b border-hairline bg-surface-0 px-4 py-3 sm:px-6">
-        <div className="mx-auto flex max-w-4xl items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
+        <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-2.5">
             <Button
               type="button"
               variant="secondary"
               size="sm"
-              onClick={() => {
-                window.history.pushState(null, '', '/')
-                window.location.reload()
-              }}
+              onClick={() => navigatePlaanPath('/')}
             >
               <ArrowLeft className="h-4 w-4" />
               ERP
             </Button>
-            <div>
+            <MandrenMark className="h-4 sm:h-5" />
+            <div className="min-w-0">
               <h1 className="text-[15px] font-medium text-ink">Shop-Floor Kiosk</h1>
-              <p className="text-[12px] text-ink-subtle">
-                {organization?.name || 'Plaan'} · {user?.email}
+              <p className="truncate text-[12px] text-ink-subtle">
+                {[organization?.name, user?.email].filter(Boolean).join(' · ')}
               </p>
             </div>
           </div>

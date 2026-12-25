@@ -3,21 +3,27 @@ import type { Organization, User, LoginPayload, SignupPayload, AuthResponse } fr
 import type { OrgConfig } from "../types/config";
 import { authService } from "../services/authService";
 import { orgConfigService } from "../services/orgConfigService";
+import { clearKioskQueue } from "../lib/kioskOfflineQueue";
 import { AuthContext } from "./authContextDef";
 
+function safeParseJson<T>(key: string): T | null {
+  try {
+    const saved = localStorage.getItem(key);
+    return saved ? (JSON.parse(saved) as T) : null;
+  } catch {
+    localStorage.removeItem(key);
+    return null;
+  }
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<User | null>(() => {
-    const saved = localStorage.getItem("plaan_user");
-    return saved ? JSON.parse(saved) : null;
-  });
-  const [organization, setOrganization] = useState<Organization | null>(() => {
-    const saved = localStorage.getItem("plaan_org");
-    return saved ? JSON.parse(saved) : null;
-  });
-  const [orgConfig, setOrgConfig] = useState<OrgConfig | null>(() => {
-    const saved = localStorage.getItem("plaan_org_config");
-    return saved ? JSON.parse(saved) : null;
-  });
+  const [user, setUser] = useState<User | null>(() => safeParseJson<User>("plaan_user"));
+  const [organization, setOrganization] = useState<Organization | null>(() =>
+    safeParseJson<Organization>("plaan_org"),
+  );
+  const [orgConfig, setOrgConfig] = useState<OrgConfig | null>(() =>
+    safeParseJson<OrgConfig>("plaan_org_config"),
+  );
   const [token, setToken] = useState<string | null>(() =>
     localStorage.getItem("plaan_token"),
   );
@@ -138,6 +144,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     localStorage.removeItem("plaan_user");
     localStorage.removeItem("plaan_org");
     localStorage.removeItem("plaan_org_config");
+    clearKioskQueue();
   };
 
   return (

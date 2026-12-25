@@ -23,6 +23,7 @@ import { Input, SearchInput, Textarea } from '../../components/ui/Input'
 import { Select } from '../../components/ui/Select'
 import {
   Table,
+  TableDetailLayout,
   THead,
   TBody,
   TR,
@@ -497,151 +498,327 @@ export function RequisitionsAndRfqsPage({
       ) : error ? (
         <PanelError message={error} onRetry={loadAll} />
       ) : activeTab === 'requisitions' ? (
-        <Table variant="list" bare>
-          <THead>
-            <tr>
-              <TH className="w-[13%]">PR #</TH>
-              <TH className="w-[24%]">Requester &amp; dept</TH>
-              <TH className="w-[17%]">Warehouse</TH>
-              <TH className="w-[13%] text-right pr-6">Est. total</TH>
-              <TH className="w-[12%]">Required by</TH>
-              <TH className="w-[15%] text-right">Status</TH>
-              <TH className="w-[6%] text-right" aria-label="Actions" />
-            </tr>
-          </THead>
-          <TBody>
-            {requisitions.length === 0 ? (
-              <TR className="hover:bg-transparent">
-                <TD colSpan={7} className="p-0">
-                  <TableEmptyState
-                    icon={<ClipboardList className="h-5 w-5" />}
-                    title="No purchase requisitions yet"
-                    description="Create an internal purchase requisition to route for approval and solicit multi-supplier RFQs."
-                    action={
-                      <Button variant="primary" size="sm" onClick={() => setIsPrModalOpen(true)}>
-                        <Plus className="h-3.5 w-3.5" />
-                        New requisition
+        <TableDetailLayout
+          open={Boolean(selectedPr)}
+          detail={
+            selectedPr && (
+              <Drawer isOpen onClose={() => setSelectedPr(null)} width="lg" recordKey={selectedPr?.id} title={selectedPr ? `Purchase requisition · ${selectedPr.prNumber}` : undefined}>
+                <div className="space-y-6 pb-2">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <h2 className="text-[22px] font-normal tracking-tight text-ink tabular-nums">
+                      {selectedPr.prNumber}
+                    </h2>
+                    <Badge variant={PR_STATUS_BADGE[selectedPr.status].variant} size="sm">
+                      {PR_STATUS_BADGE[selectedPr.status].label}
+                    </Badge>
+                  </div>
+
+                  {selectedPr.status !== 'ORDERED' && selectedPr.status !== 'CANCELLED' && (
+                    <div className="flex flex-wrap items-center justify-end gap-2 py-2 border-y border-hairline/60">
+                      {(selectedPr.status === 'DRAFT' || selectedPr.status === 'REJECTED') && (
+                        <>
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => {
+                              setSelectedPr(null)
+                              handleOpenEditPr(selectedPr)
+                            }}
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                            Edit
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="primary"
+                            size="sm"
+                            onClick={() => void handleSubmitPr(selectedPr.id)}
+                          >
+                            <Send className="h-3.5 w-3.5" />
+                            Submit
+                          </Button>
+                        </>
+                      )}
+                      {selectedPr.status === 'APPROVED' && (
+                        <Button
+                          type="button"
+                          variant="primary"
+                          size="sm"
+                          onClick={() => {
+                            setSelectedPr(null)
+                            openCreateRfq(selectedPr)
+                          }}
+                        >
+                          <FilePlus2 className="h-3.5 w-3.5" />
+                          Create RFQ
+                        </Button>
+                      )}
+                      {selectedPr.status === 'RFQ_SENT' && (() => {
+                        const linkedRfq = rfqs.find(
+                          (r) => r.requisitionId === selectedPr.id && r.status !== 'CLOSED'
+                        )
+                        return linkedRfq ? (
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => {
+                              setSelectedPr(null)
+                              void openRfqDrawer(linkedRfq)
+                            }}
+                          >
+                            <GitCompare className="h-3.5 w-3.5" />
+                            Open {linkedRfq.rfqNumber}
+                          </Button>
+                        ) : null
+                      })()}
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="text-destructive"
+                        onClick={() => void handleCancelPr(selectedPr)}
+                      >
+                        <Ban className="h-3.5 w-3.5" />
+                        Cancel
                       </Button>
-                    }
+                    </div>
+                  )}
+
+                  <ApprovalTimelineCard
+                    approvalRequest={prApprovals[selectedPr.id] ?? null}
+                    isPendingFallback={selectedPr.status === 'PENDING_APPROVAL'}
+                    orgUsers={orgUsers}
                   />
-                </TD>
-              </TR>
-            ) : (
-              requisitions.map((pr) => {
-                const badge = PR_STATUS_BADGE[pr.status]
-                const isEditable = pr.status === 'DRAFT' || pr.status === 'REJECTED'
-                const canCancel = pr.status !== 'ORDERED' && pr.status !== 'CANCELLED'
-                const existingRfq = rfqs.find(
-                  (r) => r.requisitionId === pr.id && r.status !== 'CLOSED'
-                )
-                const canCreateRfq = pr.status === 'APPROVED' && !existingRfq
-                const pendingPrReq =
-                  pr.status === 'PENDING_APPROVAL' ? prApprovals[pr.id] : undefined
-                const prApproverNames = pendingPrReq
-                  ? pendingPrReq.steps
-                      .filter(
-                        (s) =>
-                          s.stepOrder === pendingPrReq.currentStepOrder &&
-                          s.status === 'PENDING'
-                      )
-                      .map((s) => formatApprovalTarget(s, orgUsers))
-                  : []
-                return (
-                  <TR key={pr.id} clickable onClick={() => setSelectedPr(pr)}>
-                    <TD className="whitespace-nowrap">
-                      <span className="text-ref-link tabular-nums">{pr.prNumber}</span>
-                    </TD>
-                    <TD>
-                      <p className="font-medium text-ink truncate">{pr.requestedBy}</p>
-                      {pr.department && (
-                        <p className="text-xs text-ink-tertiary truncate">{pr.department}</p>
-                      )}
-                    </TD>
-                    <TD className="text-ink-subtle truncate">{pr.warehouseName}</TD>
-                    <TD className="text-right pr-6 tabular-nums font-medium text-ink whitespace-nowrap">
-                      {formatMoney(pr.estimatedTotal, currency)}
-                    </TD>
-                    <TD className="tabular-nums text-ink-subtle whitespace-nowrap">
-                      {pr.requiredByDate ? formatShortDate(pr.requiredByDate) : '—'}
-                    </TD>
-                    <TD className="whitespace-nowrap text-right">
-                      <Badge variant={badge.variant} size="sm">
-                        {badge.label}
-                      </Badge>
-                      {prApproverNames.length > 0 && (
-                        <p className="mt-0.5 text-[11px] text-ink-tertiary truncate max-w-[200px] ml-auto">
-                          Awaiting {prApproverNames.join(', ')}
-                        </p>
-                      )}
-                    </TD>
-                    <TD className="w-[1%] whitespace-nowrap text-right">
-                      {(isEditable || canCreateRfq || existingRfq || canCancel) && (
-                        <RowActions>
-                          {isEditable ? (
-                            <>
-                              <RowActionButton
-                                label="Edit requisition"
-                                icon={<Pencil />}
-                                onClick={() => handleOpenEditPr(pr)}
-                              />
-                              <RowActionButton
-                                label="Submit requisition"
-                                icon={<Send />}
-                                tone="primary"
-                                onClick={() => void handleSubmitPr(pr.id)}
-                              />
-                            </>
-                          ) : canCreateRfq ? (
-                            <>
-                              <RowActionButton
-                                label="Create RFQ"
-                                icon={<FilePlus2 />}
-                                tone="primary"
-                                onClick={() => openCreateRfq(pr)}
-                              />
-                              {canCancel && (
+
+                  <dl className="grid grid-cols-2 sm:grid-cols-4 gap-x-5 gap-y-4 border-b border-hairline/70 pb-4 text-xs">
+                    <div>
+                      <dt className="text-ink-tertiary">Requested by</dt>
+                      <dd className="mt-1 font-medium text-ink truncate">{selectedPr.requestedBy}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-ink-tertiary">Department</dt>
+                      <dd className="mt-1 text-ink truncate">{selectedPr.department || '—'}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-ink-tertiary">Required by</dt>
+                      <dd className="mt-1 text-ink tabular-nums">
+                        {selectedPr.requiredByDate ? formatShortDate(selectedPr.requiredByDate) : '—'}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-ink-tertiary">Est. total</dt>
+                      <dd className="mt-1 font-medium text-ink tabular-nums">
+                        {formatMoney(selectedPr.estimatedTotal, currency)}
+                      </dd>
+                    </div>
+                    <div className="col-span-2">
+                      <dt className="text-ink-tertiary">Receiving warehouse</dt>
+                      <dd className="mt-1 text-ink truncate">
+                        {selectedPr.warehouseName}{' '}
+                        <span className="text-ink-tertiary">({selectedPr.warehouseCode})</span>
+                      </dd>
+                    </div>
+                    <div className="col-span-2">
+                      <dt className="text-ink-tertiary">Last updated</dt>
+                      <dd className="mt-1 text-ink tabular-nums">{formatShortDate(selectedPr.updatedAt)}</dd>
+                    </div>
+                    {selectedPr.notes && (
+                      <div className="col-span-2 sm:col-span-4 border-t border-hairline/60 pt-3">
+                        <dt className="text-ink-tertiary">Notes</dt>
+                        <dd className="mt-0.5 text-ink whitespace-pre-wrap">{selectedPr.notes}</dd>
+                      </div>
+                    )}
+                  </dl>
+
+                  <div className="space-y-2">
+                    <h3 className="text-xs font-medium uppercase tracking-wide text-ink-subtle">
+                      Requested items ({selectedPr.items.length})
+                    </h3>
+                    <Table variant="list" bare>
+                      <THead>
+                        <tr>
+                          <TH>Item</TH>
+                          <TH className="text-right">Qty</TH>
+                          <TH className="text-right">Est. price</TH>
+                          <TH className="text-right">Line total</TH>
+                        </tr>
+                      </THead>
+                      <TBody>
+                        {selectedPr.items.map((line) => (
+                          <TR key={line.id}>
+                            <TD>
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span className="text-ref text-ink-subtle shrink-0">{line.itemCode}</span>
+                                <span className="text-ink truncate">{line.itemName}</span>
+                              </div>
+                            </TD>
+                            <TD className="text-right tabular-nums">
+                              {formatQuantity(line.quantity)} {line.unitOfMeasure || ''}
+                            </TD>
+                            <TD className="text-right tabular-nums">
+                              {formatMoney(line.estimatedUnitPrice, currency)}
+                            </TD>
+                            <TD className="text-right tabular-nums font-medium text-ink">
+                              {formatMoney(line.quantity * (line.estimatedUnitPrice || 0), currency)}
+                            </TD>
+                          </TR>
+                        ))}
+                      </TBody>
+                    </Table>
+                  </div>
+                </div>
+              </Drawer>
+            )
+          }
+        >
+          <Table variant="list" bare>
+            <THead>
+              <tr>
+                <TH className="w-[13%]">PR #</TH>
+                <TH className="w-[24%]">Requester &amp; dept</TH>
+                <TH data-detail-secondary className="w-[17%]">Warehouse</TH>
+                <TH className="w-[13%] text-right pr-6">Est. total</TH>
+                <TH data-detail-secondary className="w-[12%]">Required by</TH>
+                <TH className="w-[15%] text-right">Status</TH>
+                <TH className="w-[6%] text-right" aria-label="Actions" />
+              </tr>
+            </THead>
+            <TBody>
+              {requisitions.length === 0 ? (
+                <TR className="hover:bg-transparent">
+                  <TD colSpan={7} className="p-0">
+                    <TableEmptyState
+                      icon={<ClipboardList className="h-5 w-5" />}
+                      title="No purchase requisitions yet"
+                      description="Create an internal purchase requisition to route for approval and solicit multi-supplier RFQs."
+                      action={
+                        <Button variant="primary" size="sm" onClick={() => setIsPrModalOpen(true)}>
+                          <Plus className="h-3.5 w-3.5" />
+                          New requisition
+                        </Button>
+                      }
+                    />
+                  </TD>
+                </TR>
+              ) : (
+                requisitions.map((pr) => {
+                  const badge = PR_STATUS_BADGE[pr.status]
+                  const isEditable = pr.status === 'DRAFT' || pr.status === 'REJECTED'
+                  const canCancel = pr.status !== 'ORDERED' && pr.status !== 'CANCELLED'
+                  const existingRfq = rfqs.find(
+                    (r) => r.requisitionId === pr.id && r.status !== 'CLOSED'
+                  )
+                  const canCreateRfq = pr.status === 'APPROVED' && !existingRfq
+                  const pendingPrReq =
+                    pr.status === 'PENDING_APPROVAL' ? prApprovals[pr.id] : undefined
+                  const prApproverNames = pendingPrReq
+                    ? pendingPrReq.steps
+                        .filter(
+                          (s) =>
+                            s.stepOrder === pendingPrReq.currentStepOrder &&
+                            s.status === 'PENDING'
+                        )
+                        .map((s) => formatApprovalTarget(s, orgUsers))
+                    : []
+                  return (
+                    <TR key={pr.id} clickable selected={selectedPr?.id === pr.id} aria-expanded={selectedPr?.id === pr.id} onClick={() => setSelectedPr(pr)}>
+                      <TD className="whitespace-nowrap">
+                        <span className="text-ref-link tabular-nums">{pr.prNumber}</span>
+                      </TD>
+                      <TD>
+                        <p className="font-medium text-ink truncate">{pr.requestedBy}</p>
+                        {pr.department && (
+                          <p className="text-xs text-ink-tertiary truncate">{pr.department}</p>
+                        )}
+                      </TD>
+                      <TD data-detail-secondary className="text-ink-subtle truncate">{pr.warehouseName}</TD>
+                      <TD className="text-right pr-6 tabular-nums font-medium text-ink whitespace-nowrap">
+                        {formatMoney(pr.estimatedTotal, currency)}
+                      </TD>
+                      <TD data-detail-secondary className="tabular-nums text-ink-subtle whitespace-nowrap">
+                        {pr.requiredByDate ? formatShortDate(pr.requiredByDate) : '—'}
+                      </TD>
+                      <TD className="whitespace-nowrap text-right">
+                        <Badge variant={badge.variant} size="sm">
+                          {badge.label}
+                        </Badge>
+                        {prApproverNames.length > 0 && (
+                          <p className="mt-0.5 text-[11px] text-ink-tertiary truncate max-w-[200px] ml-auto">
+                            Awaiting {prApproverNames.join(', ')}
+                          </p>
+                        )}
+                      </TD>
+                      <TD className="w-[1%] whitespace-nowrap text-right">
+                        {(isEditable || canCreateRfq || existingRfq || canCancel) && (
+                          <RowActions>
+                            {isEditable ? (
+                              <>
                                 <RowActionButton
-                                  label="Cancel requisition"
-                                  icon={<Ban />}
-                                  tone="destructive"
-                                  onClick={() => void handleCancelPr(pr)}
+                                  label="Edit requisition"
+                                  icon={<Pencil />}
+                                  onClick={() => handleOpenEditPr(pr)}
                                 />
-                              )}
-                            </>
-                          ) : existingRfq ? (
-                            <>
-                              <RowActionButton
-                                label={`Open ${existingRfq.rfqNumber}`}
-                                icon={<GitCompare />}
-                                tone="primary"
-                                onClick={() => void openRfqDrawer(existingRfq)}
-                              />
-                              {canCancel && (
                                 <RowActionButton
-                                  label="Cancel requisition"
-                                  icon={<Ban />}
-                                  tone="destructive"
-                                  onClick={() => void handleCancelPr(pr)}
+                                  label="Submit requisition"
+                                  icon={<Send />}
+                                  tone="primary"
+                                  onClick={() => void handleSubmitPr(pr.id)}
                                 />
-                              )}
-                            </>
-                          ) : canCancel ? (
-                            <RowActionButton
-                              label="Cancel requisition"
-                              icon={<Ban />}
-                              tone="destructive"
-                              onClick={() => void handleCancelPr(pr)}
-                            />
-                          ) : null}
-                        </RowActions>
-                      )}
-                    </TD>
-                  </TR>
-                )
-              })
-            )}
-          </TBody>
-        </Table>
+                              </>
+                            ) : canCreateRfq ? (
+                              <>
+                                <RowActionButton
+                                  label="Create RFQ"
+                                  icon={<FilePlus2 />}
+                                  tone="primary"
+                                  onClick={() => openCreateRfq(pr)}
+                                />
+                                {canCancel && (
+                                  <RowActionButton
+                                    label="Cancel requisition"
+                                    icon={<Ban />}
+                                    tone="destructive"
+                                    onClick={() => void handleCancelPr(pr)}
+                                  />
+                                )}
+                              </>
+                            ) : existingRfq ? (
+                              <>
+                                <RowActionButton
+                                  label={`Open ${existingRfq.rfqNumber}`}
+                                  icon={<GitCompare />}
+                                  tone="primary"
+                                  onClick={() => void openRfqDrawer(existingRfq)}
+                                />
+                                {canCancel && (
+                                  <RowActionButton
+                                    label="Cancel requisition"
+                                    icon={<Ban />}
+                                    tone="destructive"
+                                    onClick={() => void handleCancelPr(pr)}
+                                  />
+                                )}
+                              </>
+                            ) : canCancel ? (
+                              <RowActionButton
+                                label="Cancel requisition"
+                                icon={<Ban />}
+                                tone="destructive"
+                                onClick={() => void handleCancelPr(pr)}
+                              />
+                            ) : null}
+                          </RowActions>
+                        )}
+                      </TD>
+                    </TR>
+                  )
+                })
+              )}
+            </TBody>
+          </Table>
+        </TableDetailLayout>
       ) : (
         <Table variant="list" bare>
           <THead>
@@ -819,181 +996,6 @@ export function RequisitionsAndRfqsPage({
         </form>
       </Modal>
 
-      {selectedPr && (
-        <Drawer isOpen onClose={() => setSelectedPr(null)} width="lg">
-          <div className="space-y-6 pb-2">
-            <div className="flex items-center justify-between">
-              <span className="text-[12px] text-ink-tertiary">Purchase requisition</span>
-              <DrawerCloseButton onClick={() => setSelectedPr(null)} />
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h2 className="text-[22px] font-normal tracking-tight text-ink tabular-nums">
-                {selectedPr.prNumber}
-              </h2>
-              <Badge variant={PR_STATUS_BADGE[selectedPr.status].variant} size="sm">
-                {PR_STATUS_BADGE[selectedPr.status].label}
-              </Badge>
-            </div>
-
-            {selectedPr.status !== 'ORDERED' && selectedPr.status !== 'CANCELLED' && (
-              <div className="flex flex-wrap items-center justify-end gap-2 py-2 border-y border-hairline/60">
-                {(selectedPr.status === 'DRAFT' || selectedPr.status === 'REJECTED') && (
-                  <>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => {
-                        setSelectedPr(null)
-                        handleOpenEditPr(selectedPr)
-                      }}
-                    >
-                      <Pencil className="h-3.5 w-3.5" />
-                      Edit
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="primary"
-                      size="sm"
-                      onClick={() => void handleSubmitPr(selectedPr.id)}
-                    >
-                      <Send className="h-3.5 w-3.5" />
-                      Submit
-                    </Button>
-                  </>
-                )}
-                {selectedPr.status === 'APPROVED' && (
-                  <Button
-                    type="button"
-                    variant="primary"
-                    size="sm"
-                    onClick={() => {
-                      setSelectedPr(null)
-                      openCreateRfq(selectedPr)
-                    }}
-                  >
-                    <FilePlus2 className="h-3.5 w-3.5" />
-                    Create RFQ
-                  </Button>
-                )}
-                {selectedPr.status === 'RFQ_SENT' && (() => {
-                  const linkedRfq = rfqs.find(
-                    (r) => r.requisitionId === selectedPr.id && r.status !== 'CLOSED'
-                  )
-                  return linkedRfq ? (
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => {
-                        setSelectedPr(null)
-                        void openRfqDrawer(linkedRfq)
-                      }}
-                    >
-                      <GitCompare className="h-3.5 w-3.5" />
-                      Open {linkedRfq.rfqNumber}
-                    </Button>
-                  ) : null
-                })()}
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="text-destructive"
-                  onClick={() => void handleCancelPr(selectedPr)}
-                >
-                  <Ban className="h-3.5 w-3.5" />
-                  Cancel
-                </Button>
-              </div>
-            )}
-
-            <ApprovalTimelineCard
-              approvalRequest={prApprovals[selectedPr.id] ?? null}
-              isPendingFallback={selectedPr.status === 'PENDING_APPROVAL'}
-              orgUsers={orgUsers}
-            />
-
-            <dl className="grid grid-cols-2 sm:grid-cols-4 gap-x-5 gap-y-4 border-b border-hairline/70 pb-4 text-xs">
-              <div>
-                <dt className="text-ink-tertiary">Requested by</dt>
-                <dd className="mt-1 font-medium text-ink truncate">{selectedPr.requestedBy}</dd>
-              </div>
-              <div>
-                <dt className="text-ink-tertiary">Department</dt>
-                <dd className="mt-1 text-ink truncate">{selectedPr.department || '—'}</dd>
-              </div>
-              <div>
-                <dt className="text-ink-tertiary">Required by</dt>
-                <dd className="mt-1 text-ink tabular-nums">
-                  {selectedPr.requiredByDate ? formatShortDate(selectedPr.requiredByDate) : '—'}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-ink-tertiary">Est. total</dt>
-                <dd className="mt-1 font-medium text-ink tabular-nums">
-                  {formatMoney(selectedPr.estimatedTotal, currency)}
-                </dd>
-              </div>
-              <div className="col-span-2">
-                <dt className="text-ink-tertiary">Receiving warehouse</dt>
-                <dd className="mt-1 text-ink truncate">
-                  {selectedPr.warehouseName}{' '}
-                  <span className="text-ink-tertiary">({selectedPr.warehouseCode})</span>
-                </dd>
-              </div>
-              <div className="col-span-2">
-                <dt className="text-ink-tertiary">Last updated</dt>
-                <dd className="mt-1 text-ink tabular-nums">{formatShortDate(selectedPr.updatedAt)}</dd>
-              </div>
-              {selectedPr.notes && (
-                <div className="col-span-2 sm:col-span-4 border-t border-hairline/60 pt-3">
-                  <dt className="text-ink-tertiary">Notes</dt>
-                  <dd className="mt-0.5 text-ink whitespace-pre-wrap">{selectedPr.notes}</dd>
-                </div>
-              )}
-            </dl>
-
-            <div className="space-y-2">
-              <h3 className="text-xs font-medium uppercase tracking-wide text-ink-subtle">
-                Requested items ({selectedPr.items.length})
-              </h3>
-              <Table variant="list" bare>
-                <THead>
-                  <tr>
-                    <TH>Item</TH>
-                    <TH className="text-right">Qty</TH>
-                    <TH className="text-right">Est. price</TH>
-                    <TH className="text-right">Line total</TH>
-                  </tr>
-                </THead>
-                <TBody>
-                  {selectedPr.items.map((line) => (
-                    <TR key={line.id}>
-                      <TD>
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span className="text-ref text-ink-subtle shrink-0">{line.itemCode}</span>
-                          <span className="text-ink truncate">{line.itemName}</span>
-                        </div>
-                      </TD>
-                      <TD className="text-right tabular-nums">
-                        {formatQuantity(line.quantity)} {line.unitOfMeasure || ''}
-                      </TD>
-                      <TD className="text-right tabular-nums">
-                        {formatMoney(line.estimatedUnitPrice, currency)}
-                      </TD>
-                      <TD className="text-right tabular-nums font-medium text-ink">
-                        {formatMoney(line.quantity * (line.estimatedUnitPrice || 0), currency)}
-                      </TD>
-                    </TR>
-                  ))}
-                </TBody>
-              </Table>
-            </div>
-          </div>
-        </Drawer>
-      )}
 
       {/* Create RFQ Modal */}
       <Modal

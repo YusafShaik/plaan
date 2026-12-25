@@ -26,7 +26,7 @@ export function ComingSoonReport({ report, onBack }: ComingSoonReportProps) {
         </div>
         <h2 className="mt-4 text-base font-medium text-ink">Coming soon</h2>
         <p className="mt-1.5 text-sm text-ink-subtle max-w-md mx-auto">
-          {report.name} will summarize live data from your existing Plaan records.
+          {report.name} will summarize live data from your existing Mandren records.
           Filters, summary metrics and CSV export will appear here when this report is
           enabled.
         </p>

@@ -4,7 +4,7 @@ plugins {
 	id 'io.spring.dependency-management' version '1.1.7'
 }
 
-group = 'si.plaan'
+group = 'com.mandren'
 version = '0.0.1-SNAPSHOT'
 
 java {
@@ -28,6 +28,8 @@ dependencies {
 	implementation 'org.flywaydb:flyway-database-postgresql'
 	implementation 'com.fasterxml.jackson.core:jackson-databind'
 	implementation 'com.github.librepdf:openpdf:2.2.2'
+	implementation 'jakarta.mail:jakarta.mail-api'
+	runtimeOnly 'org.eclipse.angus:angus-mail'
 
 	// JWT
 	implementation 'io.jsonwebtoken:jjwt-api:0.12.6'
@@ -50,4 +52,8 @@ dependencies {
 tasks.named('test') {
 	useJUnitPlatform()
 	systemProperty 'spring.profiles.active', 'test'
+}
+
+tasks.named('bootRun') {
+	environment 'SPRING_PROFILES_ACTIVE', System.getenv('SPRING_PROFILES_ACTIVE') ?: 'dev'
 }

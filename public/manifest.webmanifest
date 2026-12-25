@@ -1,15 +1,26 @@
 {
-  "name": "plaan Shop-Floor Kiosk",
-  "short_name": "plaan Kiosk",
+  "id": "/",
+  "name": "Mandren",
+  "short_name": "Mandren",
   "start_url": "/kiosk",
   "display": "standalone",
   "background_color": "#f8f9fb",
   "theme_color": "#5266eb",
   "icons": [
     {
-      "src": "/favicon.svg",
+      "src": "/brand/app-icon-black.svg",
       "sizes": "any",
       "type": "image/svg+xml"
+    },
+    {
+      "src": "/brand/app-icon-black-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/brand/app-icon-black-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
     }
   ]
 }

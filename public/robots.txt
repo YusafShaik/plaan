@@ -1,0 +1,4 @@
+User-agent: *
+Disallow: /api/
+Disallow: /actuator/
+Sitemap: https://mandren.com/sitemap.xml

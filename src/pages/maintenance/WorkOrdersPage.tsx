@@ -11,6 +11,7 @@ import { FilterToolbar } from '../../components/ui/FilterToolbar'
 import { Badge } from '../../components/ui/Badge'
 import {
   Table,
+  TableDetailLayout,
   THead,
   TBody,
   TR,
@@ -215,107 +216,124 @@ export function WorkOrdersPage({
         ]}
       />
 
-      <Table variant="list" bare>
-        <THead>
-          <tr>
-            <TH className="w-[15%]">Reference</TH>
-            <TH className="w-[27%]">Activity &amp; asset</TH>
-            <TH className="w-[22%]">Equipment</TH>
-            <TH className="w-[14%]">Type</TH>
-            <TH className="w-[12%]">Status</TH>
-            <TH className="w-[10%] text-right" aria-label="Actions" />
-          </tr>
-        </THead>
-        <TBody>
-          {isLoading && orders.length === 0 ? (
-            <TR>
-              <TD colSpan={6} className="py-16 text-center text-ink-subtle">
-                Loading work orders...
-              </TD>
-            </TR>
-          ) : orders.length === 0 ? (
-            <TR className="hover:bg-transparent">
-              <TD colSpan={6} className="p-0">
-                <TableEmptyState
-                  icon={<Wrench className="h-5 w-5" />}
-                  title="No work orders found"
-                  description={
-                    hasFilters
-                      ? 'No work orders match your current search or filter criteria.'
-                      : 'Create a breakdown work order or start one from a maintenance plan.'
-                  }
-                  action={
-                    hasFilters ? (
-                      <Button variant="secondary" size="sm" onClick={clearFilters}>
-                        <RotateCcw className="h-3.5 w-3.5" />
-                        Reset filters
-                      </Button>
-                    ) : (
-                      <Button
-                        variant="primary"
-                        size="sm"
-                        onClick={() => setIsCreateOpen(true)}
-                      >
-                        <Plus className="h-3.5 w-3.5" />
-                        New work order
-                      </Button>
-                    )
-                  }
-                />
-              </TD>
-            </TR>
-          ) : (
-            orders.map((wo) => (
-              <TR
-                key={wo.id}
-                clickable
-                onClick={() => openDetails(wo)}
-              >
-                <TD className="whitespace-nowrap">
-                  <RefLink>{wo.workOrderNumber}</RefLink>
-                </TD>
-                  <TD className="font-medium text-ink truncate">{wo.activityName}</TD>
-                  <TD className="text-ink-muted truncate">{wo.equipmentName}</TD>
-                  <TD className="text-ink-subtle">
-                    {TYPE_LABEL[wo.maintenanceType]}
-                  </TD>
-                  <TD>{statusBadge(wo.status)}</TD>
-                  <TD className="text-right">
-                    <div
-                      className="inline-flex items-center gap-1"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <button
-                        type="button"
-                        title="View"
-                        onClick={() => openDetails(wo)}
-                        className="rounded-md p-1.5 text-ink-subtle hover:bg-surface-2 hover:text-ink cursor-pointer"
-                      >
-                        <Eye className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </TD>
-                </TR>
-              ))
-            )}
-          </TBody>
-        </Table>
-
-        {pageData && (
-          <TablePagination
-            page={currentPage}
-            totalPages={pageData.totalPages}
-            totalElements={pageData.totalElements}
-            count={orders.length}
-            itemLabel="work orders"
-            pageSize={pageSize}
-            onPageSizeChange={(sz) => {
-              setPageSize(sz)
-              setCurrentPage(0)
+      <TableDetailLayout
+        open={isDetailsOpen && !!selected}
+        detail={
+          <MaintenanceWorkOrderDetailsModal
+            isOpen={isDetailsOpen}
+            workOrder={selected}
+            onClose={() => {
+              setIsDetailsOpen(false)
+              setSelected(null)
             }}
-            onPageChange={load}
+            onChanged={refreshAll}
           />
-        )}
+        }
+      >
+        <Table variant="list" bare>
+          <THead>
+            <tr>
+              <TH className="w-[15%]">Reference</TH>
+              <TH className="w-[27%]">Activity &amp; asset</TH>
+              <TH data-detail-secondary className="w-[22%]">Equipment</TH>
+              <TH data-detail-secondary className="w-[14%]">Type</TH>
+              <TH className="w-[12%]">Status</TH>
+              <TH className="w-[10%] text-right" aria-label="Actions" />
+            </tr>
+          </THead>
+          <TBody>
+            {isLoading && orders.length === 0 ? (
+              <TR>
+                <TD colSpan={6} className="py-16 text-center text-ink-subtle">
+                  Loading work orders...
+                </TD>
+              </TR>
+            ) : orders.length === 0 ? (
+              <TR className="hover:bg-transparent">
+                <TD colSpan={6} className="p-0">
+                  <TableEmptyState
+                    icon={<Wrench className="h-5 w-5" />}
+                    title="No work orders found"
+                    description={
+                      hasFilters
+                        ? 'No work orders match your current search or filter criteria.'
+                        : 'Create a breakdown work order or start one from a maintenance plan.'
+                    }
+                    action={
+                      hasFilters ? (
+                        <Button variant="secondary" size="sm" onClick={clearFilters}>
+                          <RotateCcw className="h-3.5 w-3.5" />
+                          Reset filters
+                        </Button>
+                      ) : (
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          onClick={() => setIsCreateOpen(true)}
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                          New work order
+                        </Button>
+                      )
+                    }
+                  />
+                </TD>
+              </TR>
+            ) : (
+              orders.map((wo) => (
+                <TR
+                  key={wo.id}
+                  clickable
+                  selected={isDetailsOpen && selected?.id === wo.id}
+                  aria-expanded={isDetailsOpen && selected?.id === wo.id}
+                  onClick={() => openDetails(wo)}
+                >
+                  <TD className="whitespace-nowrap">
+                    <RefLink>{wo.workOrderNumber}</RefLink>
+                  </TD>
+                    <TD className="font-medium text-ink truncate">{wo.activityName}</TD>
+                    <TD data-detail-secondary className="text-ink-muted truncate">{wo.equipmentName}</TD>
+                    <TD data-detail-secondary className="text-ink-subtle">
+                      {TYPE_LABEL[wo.maintenanceType]}
+                    </TD>
+                    <TD>{statusBadge(wo.status)}</TD>
+                    <TD className="text-right">
+                      <div
+                        className="inline-flex items-center gap-1"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <button
+                          type="button"
+                          title="View"
+                          onClick={() => openDetails(wo)}
+                          className="rounded-md p-1.5 text-ink-subtle hover:bg-surface-2 hover:text-ink cursor-pointer"
+                        >
+                          <Eye className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </TD>
+                  </TR>
+                ))
+              )}
+            </TBody>
+          </Table>
+
+          {pageData && (
+            <TablePagination
+              page={currentPage}
+              totalPages={pageData.totalPages}
+              totalElements={pageData.totalElements}
+              count={orders.length}
+              itemLabel="work orders"
+              pageSize={pageSize}
+              onPageSizeChange={(sz) => {
+                setPageSize(sz)
+                setCurrentPage(0)
+              }}
+              onPageChange={load}
+            />
+          )}
+      </TableDetailLayout>
 
       <CreateMaintenanceWorkOrderModal
         isOpen={isCreateOpen}
@@ -331,15 +349,6 @@ export function WorkOrdersPage({
         }}
       />
 
-      <MaintenanceWorkOrderDetailsModal
-        isOpen={isDetailsOpen}
-        workOrder={selected}
-        onClose={() => {
-          setIsDetailsOpen(false)
-          setSelected(null)
-        }}
-        onChanged={refreshAll}
-      />
     </div>
   )
 }

@@ -19,9 +19,16 @@ export function Panel({
 
 export function PanelLoading({ message = 'Loading...' }: { message?: string }) {
   return (
-    <div className="py-20 text-center rounded-lg border border-hairline bg-surface-1">
-      <div className="mx-auto h-5 w-5 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-      <p className="mt-3 text-xs text-ink-subtle">{message}</p>
+    <div role="status" className="divide-y divide-hairline/45 border-y border-hairline/60">
+      <span className="sr-only">{message}</span>
+      {Array.from({ length: 5 }, (_, row) => (
+        <div key={row} aria-hidden="true" className="grid h-12 grid-cols-3 items-center gap-6 px-3 sm:grid-cols-4">
+          <span className="h-2.5 w-3/4 max-w-32 rounded-full bg-surface-3" />
+          <span className="h-2.5 w-2/3 max-w-40 rounded-full bg-surface-3" />
+          <span className="hidden h-2.5 w-1/2 max-w-24 rounded-full bg-surface-3 sm:block" />
+          <span className="ml-auto h-2.5 w-2/3 max-w-20 rounded-full bg-surface-3" />
+        </div>
+      ))}
     </div>
   )
 }

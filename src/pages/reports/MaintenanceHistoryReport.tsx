@@ -1,18 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { ReportPageLayout, ReportSummaryCards } from './ReportPageLayout'
+import { useReportQuery } from './useReportQuery'
 import { DateField } from '../../components/ui/DateField'
 import { Select } from '../../components/ui/Select'
 import { Button } from '../../components/ui/Button'
 import { Badge } from '../../components/ui/Badge'
-import { Alert } from '../../components/ui/Alert'
 import { Table, THead, TBody, TR, TH, TD, RefLink } from '../../components/ui/Table'
 import { MaintenanceWorkOrderDetailsModal } from '../maintenance/MaintenanceWorkOrderDetailsModal'
 import { maintenanceService } from '../../services/maintenanceService'
 import { reportsService } from '../../services/reportsService'
 import type { Equipment, MaintenanceWorkOrder } from '../../types/maintenance'
 import type {
-  MaintenanceHistoryReport as MaintenanceHistoryReportData,
   MaintenanceHistoryRow,
   MaintenanceHistoryTypeFilter,
 } from '../../types/reports'
@@ -87,10 +86,7 @@ export function MaintenanceHistoryReport({ onBack }: MaintenanceHistoryReportPro
   const [pageSize] = useState(20)
 
   const [equipment, setEquipment] = useState<Equipment[]>([])
-  const [report, setReport] = useState<MaintenanceHistoryReportData | null>(null)
-  const [isLoading, setIsLoading] = useState(true)
   const [isExporting, setIsExporting] = useState(false)
-  const [error, setError] = useState<string | null>(null)
 
   const [selectedWorkOrder, setSelectedWorkOrder] = useState<MaintenanceWorkOrder | null>(null)
   const [isDetailsOpen, setIsDetailsOpen] = useState(false)
@@ -102,7 +98,7 @@ export function MaintenanceHistoryReport({ onBack }: MaintenanceHistoryReportPro
       .catch(() => setEquipment([]))
   }, [])
 
-  const filterParams = {
+  const filterParams = useMemo(() => ({
     fromDate: fromDate || undefined,
     toDate: toDate || undefined,
     equipmentId: equipmentId === '' ? undefined : equipmentId,
@@ -110,39 +106,17 @@ export function MaintenanceHistoryReport({ onBack }: MaintenanceHistoryReportPro
     technician: technician || undefined,
     machineOperational:
       machineOperational === '' ? undefined : machineOperational === 'true',
-  }
+  }), [fromDate, toDate, equipmentId, maintenanceType, technician, machineOperational])
 
-  const load = useCallback(() => {
-    setIsLoading(true)
-    setError(null)
-    reportsService
-      .getMaintenanceHistory({
-        ...filterParams,
-        page,
-        size: pageSize,
-      })
-      .then(setReport)
-      .catch((err: unknown) => {
-        setError(err instanceof Error ? err.message : 'Failed to load maintenance history.')
-        setReport(null)
-      })
-      .finally(() => setIsLoading(false))
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- filter fields listed individually
-  }, [
-    fromDate,
-    toDate,
-    equipmentId,
-    maintenanceType,
-    technician,
-    machineOperational,
-    page,
-    pageSize,
-  ])
-
-  useEffect(() => {
-    const timer = setTimeout(load, 200)
-    return () => clearTimeout(timer)
-  }, [load])
+  const query = useCallback(
+    () => reportsService.getMaintenanceHistory({
+      ...filterParams,
+      page,
+      size: pageSize,
+    }),
+    [filterParams, page, pageSize],
+  )
+  const { report, isLoading, error, setError } = useReportQuery(query, 'Failed to load maintenance history.', 200)
 
   const maxEquipmentOrders = useMemo(() => {
     if (!report?.byEquipment.length) return 0
@@ -174,6 +148,19 @@ export function MaintenanceHistoryReport({ onBack }: MaintenanceHistoryReportPro
   return (
     <>
       <ReportPageLayout
+        recordDetails={{
+          open: isDetailsOpen && !!selectedWorkOrder,
+          content: (
+              <MaintenanceWorkOrderDetailsModal
+                isOpen={isDetailsOpen}
+                workOrder={selectedWorkOrder}
+                onClose={() => {
+                  setIsDetailsOpen(false)
+                  setSelectedWorkOrder(null)
+                }}
+              />
+          ),
+        }}
         categoryLabel="Maintenance"
         title="Maintenance History"
         description="Completed preventive and breakdown work orders, with duration and restoration outcome."
@@ -181,6 +168,87 @@ export function MaintenanceHistoryReport({ onBack }: MaintenanceHistoryReportPro
         onExport={() => void handleExport()}
         exportDisabled={
           isExporting || isLoading || !report || report.summary.completedWorkOrders === 0
+        }
+        period={{
+          from: fromDate,
+          to: toDate,
+          onChange: (from, to) => {
+            setFromDate(from)
+            setToDate(to)
+            setPage(0)
+          },
+        }}
+        filterCount={[equipmentId, maintenanceType, technician.trim(), machineOperational].filter(Boolean).length}
+        onClearFilters={() => {
+          setEquipmentId('')
+          setMaintenanceType('')
+          setTechnician('')
+          setMachineOperational('')
+          setPage(0)
+        }}
+        error={error}
+        isLoading={isLoading}
+        resultCount={report?.workOrders.totalElements}
+        breakdown={
+          report && report.byEquipment.length > 0 && (
+            <section className="space-y-3">
+              <h2 className="text-sm font-semibold text-ink">
+                Maintenance work orders by equipment
+              </h2>
+              <div className="space-y-4 py-1">
+                {report.byEquipment.map((item) => {
+                  const widthPct =
+                    maxEquipmentOrders > 0
+                      ? Math.max(8, Math.round((item.totalWorkOrders / maxEquipmentOrders) * 100))
+                      : 0
+                  const preventivePct =
+                    item.totalWorkOrders > 0
+                      ? (item.preventiveCount / item.totalWorkOrders) * 100
+                      : 0
+                  const breakdownPct =
+                    item.totalWorkOrders > 0
+                      ? (item.breakdownCount / item.totalWorkOrders) * 100
+                      : 0
+                  return (
+                    <div key={item.equipmentId} className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-4">
+                        <span className="text-sm font-medium text-ink">
+                          {item.equipmentName}
+                        </span>
+                        <span className="text-sm tabular-nums text-ink-subtle">
+                          {item.totalWorkOrders} work order
+                          {item.totalWorkOrders === 1 ? '' : 's'}
+                        </span>
+                      </div>
+                      <div
+                        className="h-2 rounded-md bg-surface-2 overflow-hidden flex"
+                        style={{ width: `${widthPct}%` }}
+                      >
+                        <div
+                          className="h-full bg-success"
+                          style={{ width: `${preventivePct}%` }}
+                        />
+                        <div
+                          className="h-full bg-warning"
+                          style={{ width: `${breakdownPct}%` }}
+                        />
+                      </div>
+                    </div>
+                  )
+                })}
+                <div className="flex items-center gap-4 pt-1 text-xs text-ink-subtle">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-2 w-2 rounded-md bg-success" />
+                    Preventive
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-2 w-2 rounded-md bg-warning" />
+                    Breakdown
+                  </span>
+                </div>
+              </div>
+            </section>
+          )
         }
         filters={
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -318,20 +386,18 @@ export function MaintenanceHistoryReport({ onBack }: MaintenanceHistoryReportPro
           ) : null
         }
       >
-        {error && <Alert variant="destructive">{error}</Alert>}
-
         <section className="space-y-2 mb-5">
           <h2 className="text-sm font-semibold text-ink">Maintenance records</h2>
           <Table variant="list" bare>
               <THead>
                 <tr>
                   <TH>Equipment / WO</TH>
-                  <TH>Type</TH>
-                  <TH>Priority</TH>
-                  <TH>Technician</TH>
-                  <TH>Start</TH>
+                  <TH data-detail-secondary>Type</TH>
+                  <TH data-detail-secondary>Priority</TH>
+                  <TH data-detail-secondary>Technician</TH>
+                  <TH data-detail-secondary>Start</TH>
                   <TH>Completed</TH>
-                  <TH>Duration</TH>
+                  <TH data-detail-secondary>Duration</TH>
                   <TH>Operational After Work</TH>
                 </tr>
               </THead>
@@ -352,7 +418,8 @@ export function MaintenanceHistoryReport({ onBack }: MaintenanceHistoryReportPro
                   report.workOrders.content.map((row) => (
                     <TR
                       key={row.workOrderId}
-                      className="cursor-pointer"
+                      clickable
+                      selected={selectedWorkOrder?.id === row.workOrderId}
                       onClick={() => void openWorkOrder(row)}
                     >
                       <TD>
@@ -368,18 +435,18 @@ export function MaintenanceHistoryReport({ onBack }: MaintenanceHistoryReportPro
                           {row.maintenancePlanName ? ` · ${row.maintenancePlanName}` : ''}
                         </div>
                       </TD>
-                      <TD>{typeBadge(row.maintenanceType)}</TD>
-                      <TD>{priorityBadge(row.priority)}</TD>
-                      <TD className="text-sm text-ink-subtle">
+                      <TD data-detail-secondary>{typeBadge(row.maintenanceType)}</TD>
+                      <TD data-detail-secondary>{priorityBadge(row.priority)}</TD>
+                      <TD data-detail-secondary className="text-sm text-ink-subtle">
                         {row.technician?.trim() ? row.technician : '—'}
                       </TD>
-                      <TD className="text-xs text-ink-subtle">
+                      <TD data-detail-secondary className="text-xs text-ink-subtle">
                         {formatDateTime(row.actualStartAt)}
                       </TD>
                       <TD className="text-xs text-ink-subtle">
                         {formatDateTime(row.actualEndAt)}
                       </TD>
-                      <TD className="tabular-nums text-xs tabular-nums">
+                      <TD data-detail-secondary className="tabular-nums text-xs tabular-nums">
                         {formatDuration(row.durationMinutes)}
                       </TD>
                       <TD
@@ -401,75 +468,8 @@ export function MaintenanceHistoryReport({ onBack }: MaintenanceHistoryReportPro
           
         </section>
 
-        {report && report.byEquipment.length > 0 && (
-          <section className="space-y-3">
-            <h2 className="text-sm font-semibold text-ink">
-              Maintenance work orders by equipment
-            </h2>
-            <div className="space-y-4 py-1">
-              {report.byEquipment.map((item) => {
-                const widthPct =
-                  maxEquipmentOrders > 0
-                    ? Math.max(8, Math.round((item.totalWorkOrders / maxEquipmentOrders) * 100))
-                    : 0
-                const preventivePct =
-                  item.totalWorkOrders > 0
-                    ? (item.preventiveCount / item.totalWorkOrders) * 100
-                    : 0
-                const breakdownPct =
-                  item.totalWorkOrders > 0
-                    ? (item.breakdownCount / item.totalWorkOrders) * 100
-                    : 0
-                return (
-                  <div key={item.equipmentId} className="space-y-1.5">
-                    <div className="flex items-center justify-between gap-4">
-                      <span className="text-sm font-medium text-ink">
-                        {item.equipmentName}
-                      </span>
-                      <span className="text-sm tabular-nums text-ink-subtle">
-                        {item.totalWorkOrders} work order
-                        {item.totalWorkOrders === 1 ? '' : 's'}
-                      </span>
-                    </div>
-                    <div
-                      className="h-2 rounded-md bg-surface-2 overflow-hidden flex"
-                      style={{ width: `${widthPct}%` }}
-                    >
-                      <div
-                        className="h-full bg-success"
-                        style={{ width: `${preventivePct}%` }}
-                      />
-                      <div
-                        className="h-full bg-warning"
-                        style={{ width: `${breakdownPct}%` }}
-                      />
-                    </div>
-                  </div>
-                )
-              })}
-              <div className="flex items-center gap-4 pt-1 text-xs text-ink-subtle">
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2 w-2 rounded-md bg-success" />
-                  Preventive
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2 w-2 rounded-md bg-warning" />
-                  Breakdown
-                </span>
-              </div>
-            </div>
-          </section>
-        )}
       </ReportPageLayout>
 
-      <MaintenanceWorkOrderDetailsModal
-        isOpen={isDetailsOpen}
-        workOrder={selectedWorkOrder}
-        onClose={() => {
-          setIsDetailsOpen(false)
-          setSelectedWorkOrder(null)
-        }}
-      />
     </>
   )
 }

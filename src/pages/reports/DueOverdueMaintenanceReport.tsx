@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useState, type MouseEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { ReportPageLayout, ReportSummaryCards } from './ReportPageLayout'
+import { useReportQuery } from './useReportQuery'
 import { DateField } from '../../components/ui/DateField'
 import { Select } from '../../components/ui/Select'
 import { Button } from '../../components/ui/Button'
 import { Badge } from '../../components/ui/Badge'
-import { Alert } from '../../components/ui/Alert'
 import { UnderlineTabs } from '../../components/ui/Tabs'
 import { Table, THead, TBody, TR, TH, TD, RefLink } from '../../components/ui/Table'
 import { MaintenancePlanDetailsModal } from '../maintenance/MaintenancePlanDetailsModal'
@@ -19,7 +19,6 @@ import type {
   MaintenanceWorkOrder,
 } from '../../types/maintenance'
 import type {
-  DueOverdueMaintenanceReport as DueOverdueMaintenanceReportData,
   DueOverdueMaintenanceRow,
   DueOverdueWorkOrderStatusFilter,
 } from '../../types/reports'
@@ -60,15 +59,13 @@ export function DueOverdueMaintenanceReport({ onBack }: DueOverdueMaintenanceRep
   const [pageSize] = useState(20)
 
   const [equipment, setEquipment] = useState<Equipment[]>([])
-  const [report, setReport] = useState<DueOverdueMaintenanceReportData | null>(null)
-  const [isLoading, setIsLoading] = useState(true)
   const [isExporting, setIsExporting] = useState(false)
-  const [error, setError] = useState<string | null>(null)
 
   const [selectedPlan, setSelectedPlan] = useState<MaintenancePlan | null>(null)
   const [isPlanOpen, setIsPlanOpen] = useState(false)
   const [selectedWorkOrder, setSelectedWorkOrder] = useState<MaintenanceWorkOrder | null>(null)
   const [isWorkOrderOpen, setIsWorkOrderOpen] = useState(false)
+  const latestDetailRequest = useRef(0)
 
   useEffect(() => {
     maintenanceService
@@ -77,44 +74,35 @@ export function DueOverdueMaintenanceReport({ onBack }: DueOverdueMaintenanceRep
       .catch(() => setEquipment([]))
   }, [])
 
-  const filterParams = {
+  const filterParams = useMemo(() => ({
     equipmentId: equipmentId === '' ? undefined : equipmentId,
     dueStatus: dueStatus === 'all' ? undefined : dueStatus,
     nextDueFrom: nextDueFrom || undefined,
     nextDueTo: nextDueTo || undefined,
     workOrderStatus: workOrderStatus || undefined,
-  }
+  }), [equipmentId, dueStatus, nextDueFrom, nextDueTo, workOrderStatus])
 
-  const load = useCallback(() => {
-    setIsLoading(true)
-    setError(null)
-    reportsService
-      .getDueOverdueMaintenance({
-        ...filterParams,
-        page,
-        size: pageSize,
-      })
-      .then(setReport)
-      .catch((err: unknown) => {
-        setError(err instanceof Error ? err.message : 'Failed to load due & overdue maintenance.')
-        setReport(null)
-      })
-      .finally(() => setIsLoading(false))
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- filter fields listed individually
-  }, [equipmentId, dueStatus, nextDueFrom, nextDueTo, workOrderStatus, page, pageSize])
-
-  useEffect(() => {
-    const timer = setTimeout(load, 200)
-    return () => clearTimeout(timer)
-  }, [load])
+  const query = useCallback(
+    () => reportsService.getDueOverdueMaintenance({
+      ...filterParams,
+      page,
+      size: pageSize,
+    }),
+    [filterParams, page, pageSize],
+  )
+  const { report, isLoading, error, setError, load } = useReportQuery(query, 'Failed to load due & overdue maintenance.')
 
   const openPlan = async (row: DueOverdueMaintenanceRow) => {
+    const request = ++latestDetailRequest.current
     try {
       const plan = await maintenanceService.getMaintenancePlanById(row.maintenancePlanId)
+      if (request !== latestDetailRequest.current) return
+      setIsWorkOrderOpen(false)
+      setSelectedWorkOrder(null)
       setSelectedPlan(plan)
       setIsPlanOpen(true)
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to open maintenance plan')
+      if (request === latestDetailRequest.current) setError(err instanceof Error ? err.message : 'Failed to open maintenance plan')
     }
   }
 
@@ -124,12 +112,16 @@ export function DueOverdueMaintenanceReport({ onBack }: DueOverdueMaintenanceRep
   ) => {
     event.stopPropagation()
     if (!row.workOrderId) return
+    const request = ++latestDetailRequest.current
     try {
       const workOrder = await maintenanceService.getWorkOrderById(row.workOrderId)
+      if (request !== latestDetailRequest.current) return
+      setIsPlanOpen(false)
+      setSelectedPlan(null)
       setSelectedWorkOrder(workOrder)
       setIsWorkOrderOpen(true)
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to open work order')
+      if (request === latestDetailRequest.current) setError(err instanceof Error ? err.message : 'Failed to open work order')
     }
   }
 
@@ -148,6 +140,33 @@ export function DueOverdueMaintenanceReport({ onBack }: DueOverdueMaintenanceRep
   return (
     <>
       <ReportPageLayout
+        recordDetails={{
+          open: isPlanOpen || isWorkOrderOpen,
+          content: (
+              <>
+                <MaintenancePlanDetailsModal
+                  isOpen={isPlanOpen}
+                  plan={selectedPlan}
+                  onClose={() => {
+                    latestDetailRequest.current += 1
+                    setIsPlanOpen(false)
+                    setSelectedPlan(null)
+                  }}
+                  onChanged={load}
+                />
+                <MaintenanceWorkOrderDetailsModal
+                  isOpen={isWorkOrderOpen}
+                  workOrder={selectedWorkOrder}
+                  onClose={() => {
+                    latestDetailRequest.current += 1
+                    setIsWorkOrderOpen(false)
+                    setSelectedWorkOrder(null)
+                  }}
+                  onChanged={load}
+                />
+              </>
+          ),
+        }}
         categoryLabel="Maintenance"
         title="Due & Overdue Maintenance"
         description="Active preventive maintenance plans with due status and linked open work orders."
@@ -156,6 +175,18 @@ export function DueOverdueMaintenanceReport({ onBack }: DueOverdueMaintenanceRep
         exportDisabled={
           isExporting || isLoading || !report || report.summary.maintenancePlans === 0
         }
+        filterCount={[equipmentId, dueStatus !== 'all', nextDueFrom, nextDueTo, workOrderStatus].filter(Boolean).length}
+        onClearFilters={() => {
+          setEquipmentId('')
+          setDueStatus('all')
+          setNextDueFrom('')
+          setNextDueTo('')
+          setWorkOrderStatus('')
+          setPage(0)
+        }}
+        error={error}
+        isLoading={isLoading}
+        resultCount={report?.plans.totalElements}
         filters={
           <div className="space-y-4">
             <div>
@@ -270,14 +301,12 @@ export function DueOverdueMaintenanceReport({ onBack }: DueOverdueMaintenanceRep
           ) : null
         }
       >
-        {error && <Alert variant="destructive">{error}</Alert>}
-
         <Table variant="list" bare>
             <THead>
               <tr>
                 <TH>Equipment / Plan</TH>
-                <TH>Frequency</TH>
-                <TH>Last Completed</TH>
+                <TH data-detail-secondary>Frequency</TH>
+                <TH data-detail-secondary>Last Completed</TH>
                 <TH>Next Due</TH>
                 <TH>Status</TH>
                 <TH>Work Order</TH>
@@ -300,7 +329,8 @@ export function DueOverdueMaintenanceReport({ onBack }: DueOverdueMaintenanceRep
                 report.plans.content.map((row) => (
                   <TR
                     key={row.maintenancePlanId}
-                    className="cursor-pointer"
+                    clickable
+                    selected={(isPlanOpen && selectedPlan?.id === row.maintenancePlanId) || (isWorkOrderOpen && selectedWorkOrder?.id === row.workOrderId)}
                     onClick={() => void openPlan(row)}
                   >
                     <TD>
@@ -313,10 +343,10 @@ export function DueOverdueMaintenanceReport({ onBack }: DueOverdueMaintenanceRep
                         </span>
                       </div>
                     </TD>
-                    <TD className="text-xs text-ink-subtle">
+                    <TD data-detail-secondary className="text-xs text-ink-subtle">
                       Every {row.frequencyDays} days
                     </TD>
-                    <TD className="text-xs text-ink-subtle">
+                    <TD data-detail-secondary className="text-xs text-ink-subtle">
                       {formatDate(row.lastCompletedDate)}
                     </TD>
                     <TD className="text-xs text-ink-subtle">
@@ -358,25 +388,7 @@ export function DueOverdueMaintenanceReport({ onBack }: DueOverdueMaintenanceRep
         
       </ReportPageLayout>
 
-      <MaintenancePlanDetailsModal
-        isOpen={isPlanOpen}
-        plan={selectedPlan}
-        onClose={() => {
-          setIsPlanOpen(false)
-          setSelectedPlan(null)
-        }}
-        onChanged={load}
-      />
 
-      <MaintenanceWorkOrderDetailsModal
-        isOpen={isWorkOrderOpen}
-        workOrder={selectedWorkOrder}
-        onClose={() => {
-          setIsWorkOrderOpen(false)
-          setSelectedWorkOrder(null)
-        }}
-        onChanged={load}
-      />
     </>
   )
 }

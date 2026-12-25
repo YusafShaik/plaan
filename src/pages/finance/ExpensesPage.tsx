@@ -12,6 +12,7 @@ import { SummaryStrip } from '../../components/ui/SummaryStrip'
 import { Badge } from '../../components/ui/Badge'
 import {
   Table,
+  TableDetailLayout,
   THead,
   TBody,
   TR,
@@ -291,120 +292,140 @@ export function ExpensesPage({
         ]}
       />
 
-      <Table variant="list" bare>
-        <THead>
-          <tr>
-            <TH className="w-[13%]">Reference</TH>
-            <TH className="w-[33%]">Category &amp; description</TH>
-            <TH className="w-[12%]">Date</TH>
-            <TH className="w-[14%]">Method</TH>
-            <TH className="w-[14%] text-right">Amount</TH>
-            <TH className="w-[14%] text-right">Status</TH>
-            <TH className="w-[1%] text-right" aria-label="Actions" />
-          </tr>
-        </THead>
-        <TBody>
-          {isLoading && expenses.length === 0 ? (
-            <TR>
-              <TD colSpan={7} className="py-16 text-center text-ink-subtle">
-                <RefreshCw className="h-4 w-4 animate-spin mx-auto mb-2 text-ink" />
-                Loading expenses...
-              </TD>
-            </TR>
-          ) : expenses.length === 0 ? (
-            <TR className="hover:bg-transparent">
-              <TD colSpan={7} className="p-0">
-                <TableEmptyState
-                  icon={<Receipt className="h-5 w-5" />}
-                  title="No expenses found"
-                  description={
-                    hasFilters
-                      ? 'No expenses match your current search, date range, or filters.'
-                      : 'Record paid operating costs like rent, utilities, and repairs.'
-                  }
-                  action={
-                    hasFilters ? (
-                      <Button variant="secondary" size="sm" onClick={clearFilters}>
-                        <RotateCcw className="h-3.5 w-3.5" />
-                        Reset filters
-                      </Button>
-                    ) : undefined
-                  }
-                />
-              </TD>
-            </TR>
-          ) : (
-            expenses.map((expense) => {
-              const isPosted = expense.status === 'POSTED'
-              const isBusy = processingId === expense.id
-
-              return (
-                <TR key={expense.id} clickable onClick={() => handleOpenDetails(expense)}>
-                  <TD className="whitespace-nowrap">
-                    <span className="text-ref-link">{expense.expenseNumber}</span>
-                  </TD>
-                    <TD>
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        <span className="font-medium text-ink truncate shrink-0">
-                          {expense.categoryName}
-                        </span>
-                        <span className="text-xs text-ink-tertiary truncate">
-                          · {expense.description}
-                        </span>
-                      </div>
-                    </TD>
-                    <TD className="text-ink-subtle tabular-nums">
-                      {formatShortDate(expense.expenseDate)}
-                    </TD>
-                    <TD className="text-ink-subtle">
-                      {PAYMENT_METHOD_LABELS[expense.paymentMethod]}
-                    </TD>
-                    <TD className="text-right tabular-nums font-medium text-ink">
-                      {formatMoney(expense.amount, currency, 2)}
-                    </TD>
-                    <TD className="whitespace-nowrap text-right">
-                      {isPosted ? (
-                        <Badge variant="success" size="sm">Posted</Badge>
-                      ) : (
-                        <Badge variant="neutral" size="sm">Draft</Badge>
-                      )}
-                    </TD>
-
-                    <TD className="w-[1%] whitespace-nowrap text-right">
-                      <RowActions>
-                        {!isPosted && (
-                          <RowActionButton
-                            label="Post expense"
-                            icon={<CheckCircle2 />}
-                            tone="primary"
-                            disabled={isBusy}
-                            onClick={() => void handlePost(expense)}
-                          />
-                        )}
-                      </RowActions>
-                    </TD>
-                  </TR>
-                )
-              })
-            )}
-          </TBody>
-        </Table>
-
-        {pageData && (
-          <TablePagination
-            page={currentPage}
-            totalPages={pageData.totalPages}
-            totalElements={pageData.totalElements}
-            count={expenses.length}
-            itemLabel="expenses"
-            pageSize={pageSize}
-            onPageSizeChange={(sz) => {
-              setPageSize(sz)
-              setCurrentPage(0)
+      <TableDetailLayout
+        open={isDetailsOpen && !!selectedExpense}
+        detail={
+          <ExpenseDetailsModal
+            isOpen={isDetailsOpen}
+            expense={selectedExpense}
+            onClose={() => {
+              setIsDetailsOpen(false)
+              setSelectedExpense(null)
             }}
-            onPageChange={(nextPage) => loadExpenses(nextPage)}
+            onEdit={(exp) => {
+              setExpenseToEdit(exp)
+              setIsCreateOpen(true)
+            }}
+            onDeleted={handleRefresh}
+            onPosted={handleRefresh}
           />
-        )}
+        }
+      >
+        <Table variant="list" bare>
+          <THead>
+            <tr>
+              <TH className="w-[13%]">Reference</TH>
+              <TH className="w-[33%]">Category &amp; description</TH>
+              <TH data-detail-secondary className="w-[12%]">Date</TH>
+              <TH data-detail-secondary className="w-[14%]">Method</TH>
+              <TH className="w-[14%] text-right">Amount</TH>
+              <TH className="w-[14%] text-right">Status</TH>
+              <TH className="w-[1%] text-right" aria-label="Actions" />
+            </tr>
+          </THead>
+          <TBody>
+            {isLoading && expenses.length === 0 ? (
+              <TR>
+                <TD colSpan={7} className="py-16 text-center text-ink-subtle">
+                  <RefreshCw className="h-4 w-4 animate-spin mx-auto mb-2 text-ink" />
+                  Loading expenses...
+                </TD>
+              </TR>
+            ) : expenses.length === 0 ? (
+              <TR className="hover:bg-transparent">
+                <TD colSpan={7} className="p-0">
+                  <TableEmptyState
+                    icon={<Receipt className="h-5 w-5" />}
+                    title="No expenses found"
+                    description={
+                      hasFilters
+                        ? 'No expenses match your current search, date range, or filters.'
+                        : 'Record paid operating costs like rent, utilities, and repairs.'
+                    }
+                    action={
+                      hasFilters ? (
+                        <Button variant="secondary" size="sm" onClick={clearFilters}>
+                          <RotateCcw className="h-3.5 w-3.5" />
+                          Reset filters
+                        </Button>
+                      ) : undefined
+                    }
+                  />
+                </TD>
+              </TR>
+            ) : (
+              expenses.map((expense) => {
+                const isPosted = expense.status === 'POSTED'
+                const isBusy = processingId === expense.id
+
+                return (
+                  <TR key={expense.id} clickable selected={isDetailsOpen && selectedExpense?.id === expense.id} aria-expanded={isDetailsOpen && selectedExpense?.id === expense.id} onClick={() => handleOpenDetails(expense)}>
+                    <TD className="whitespace-nowrap">
+                      <span className="text-ref-link">{expense.expenseNumber}</span>
+                    </TD>
+                      <TD>
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="font-medium text-ink truncate shrink-0">
+                            {expense.categoryName}
+                          </span>
+                          <span className="text-xs text-ink-tertiary truncate">
+                            · {expense.description}
+                          </span>
+                        </div>
+                      </TD>
+                      <TD data-detail-secondary className="text-ink-subtle tabular-nums">
+                        {formatShortDate(expense.expenseDate)}
+                      </TD>
+                      <TD data-detail-secondary className="text-ink-subtle">
+                        {PAYMENT_METHOD_LABELS[expense.paymentMethod]}
+                      </TD>
+                      <TD className="text-right tabular-nums font-medium text-ink">
+                        {formatMoney(expense.amount, currency, 2)}
+                      </TD>
+                      <TD className="whitespace-nowrap text-right">
+                        {isPosted ? (
+                          <Badge variant="success" size="sm">Posted</Badge>
+                        ) : (
+                          <Badge variant="neutral" size="sm">Draft</Badge>
+                        )}
+                      </TD>
+
+                      <TD className="w-[1%] whitespace-nowrap text-right">
+                        <RowActions>
+                          {!isPosted && (
+                            <RowActionButton
+                              label="Post expense"
+                              icon={<CheckCircle2 />}
+                              tone="primary"
+                              disabled={isBusy}
+                              onClick={() => void handlePost(expense)}
+                            />
+                          )}
+                        </RowActions>
+                      </TD>
+                    </TR>
+                  )
+                })
+              )}
+            </TBody>
+          </Table>
+
+          {pageData && (
+            <TablePagination
+              page={currentPage}
+              totalPages={pageData.totalPages}
+              totalElements={pageData.totalElements}
+              count={expenses.length}
+              itemLabel="expenses"
+              pageSize={pageSize}
+              onPageSizeChange={(sz) => {
+                setPageSize(sz)
+                setCurrentPage(0)
+              }}
+              onPageChange={(nextPage) => loadExpenses(nextPage)}
+            />
+          )}
+      </TableDetailLayout>
 
       {overview && overview.byCategory.length > 0 && (
         <section className="border-t border-hairline pt-6 space-y-4">
@@ -452,20 +473,6 @@ export function ExpensesPage({
         expenseToEdit={expenseToEdit}
       />
 
-      <ExpenseDetailsModal
-        isOpen={isDetailsOpen}
-        expense={selectedExpense}
-        onClose={() => {
-          setIsDetailsOpen(false)
-          setSelectedExpense(null)
-        }}
-        onEdit={(exp) => {
-          setExpenseToEdit(exp)
-          setIsCreateOpen(true)
-        }}
-        onDeleted={handleRefresh}
-        onPosted={handleRefresh}
-      />
 
       <ManageExpenseCategoriesModal
         isOpen={isManageOpen}

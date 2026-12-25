@@ -230,7 +230,7 @@ function ProjectDetail({ initial, currency, onBack }: {
   async function bill(id: number) {
     if (!await confirmAction({
       title: 'Complete and bill this milestone?',
-      description: 'Plaan will create and post a GST sales invoice for the customer.',
+      description: 'Mandren will create and post a GST sales invoice for the customer.',
       confirmLabel: 'Post invoice',
     })) return
     let invoiceNumber = ''

@@ -141,8 +141,10 @@ export function Sidebar({
   const isAdmin = isOrgAdminUser(user)
   const canCustomize = canAccessFlowStudio(user, orgConfig)
 
-  const orgName = organization?.name?.trim() || 'plaan'
-  const orgInitial = orgName.charAt(0).toUpperCase() || 'P'
+  const orgName = organization?.name?.trim() || 'Workspace'
+  const orgInitials = orgName.split(/\s+/).slice(0, 2)
+    .map((word) => Array.from(word)[0].toUpperCase())
+    .join('')
 
   const filterEntries = (entries: ModeNavEntry[]) =>
     entries.filter((entry) => {
@@ -253,23 +255,20 @@ export function Sidebar({
   const content = (
     <aside className="flex h-full w-[236px] shrink-0 flex-col border-r border-hairline/70 bg-[#fbfcfd] select-none">
       {/* Org Header — matches TopBar height (56px) so hairlines align cleanly */}
-      <div className="flex h-14 shrink-0 items-center justify-between gap-2 px-4">
-        <div className="flex min-w-0 flex-1 items-center gap-2.5">
-          <span
-            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-primary-soft text-[11px] font-semibold text-primary"
-            aria-hidden
-          >
-            {orgInitial}
+      <div className="flex h-14 shrink-0 items-center justify-between gap-2 px-3">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary-soft text-[11px] font-semibold text-primary-hover">
+            {orgInitials}
           </span>
-          <p className="truncate text-[13.5px] font-medium text-ink leading-tight">
+          <span title={orgName} className="truncate text-[14px] leading-5 font-semibold text-ink">
             {orgName}
-          </p>
+          </span>
         </div>
         {onMobileClose && (
           <button
             type="button"
             onClick={onMobileClose}
-            className="lg:hidden rounded-full p-1.5 text-ink-subtle hover:bg-surface-2 hover:text-ink cursor-pointer"
+            className="lg:hidden shrink-0 rounded-full p-1.5 text-ink-subtle hover:bg-surface-2 hover:text-ink cursor-pointer"
             aria-label="Close navigation"
           >
             <X className="h-4 w-4" />
@@ -288,7 +287,7 @@ export function Sidebar({
           >
             <span
               aria-hidden
-              className="pointer-events-none absolute top-[3px] bottom-[3px] left-[3px] rounded-[6px] bg-surface-1 shadow-[0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-hairline/70 transition-transform duration-200 ease-[cubic-bezier(0.2,0.8,0.2,1)]"
+              className="pointer-events-none absolute top-[3px] bottom-[3px] left-[3px] rounded-[6px] bg-surface-1 shadow-[0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-hairline/70 transition-transform motion-reduce:transition-none duration-200 ease-[cubic-bezier(0.2,0.8,0.2,1)]"
               style={{
                 width: `calc((100% - 6px) / ${availableModes.length})`,
                 transform: `translateX(${activeModeIndex * 100}%)`,
@@ -304,7 +303,7 @@ export function Sidebar({
                   aria-selected={selected}
                   onClick={() => setManualMode(mode.id)}
                   className={cn(
-                    'relative z-10 h-7 rounded-[6px] text-[12px] leading-none transition-colors duration-150 cursor-pointer',
+                    'relative z-10 h-7 rounded-[6px] text-[12px] leading-none transition-colors motion-reduce:transition-none duration-150 cursor-pointer',
                     selected
                       ? 'font-medium text-ink'
                       : 'font-normal text-ink-subtle hover:text-ink'
@@ -339,7 +338,7 @@ export function Sidebar({
         <div className="my-3 border-t border-hairline/70 mx-1" />
 
         {/* Active mode items */}
-        <div key={activeMode} className="space-y-0.5 animate-[mercuryOverlayIn_160ms_ease-out]">
+        <div key={activeMode} className="space-y-0.5 animate-workspace-enter">
           {currentModeItems.map((entry) => {
             const subItems = entry.hasAccordion ? SIDEBAR_SUB_ITEMS[entry.tabId] : undefined
             const hasSub = Boolean(subItems?.length)
@@ -373,7 +372,7 @@ export function Sidebar({
                 {hasSub && subItems && (
                   <div
                     className={cn(
-                      'grid transition-[grid-template-rows,opacity] duration-200 ease-[cubic-bezier(0.2,0.8,0.2,1)]',
+                      'grid transition-[grid-template-rows,opacity] motion-reduce:transition-none duration-200 ease-[cubic-bezier(0.2,0.8,0.2,1)]',
                       isExpanded ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
                     )}
                   >
@@ -388,7 +387,7 @@ export function Sidebar({
                         <span
                           aria-hidden
                           className={cn(
-                            'absolute left-[-0.5px] top-0 h-[18px] w-[2px] rounded-full bg-primary transition-[transform,opacity] duration-200 ease-[cubic-bezier(0.2,0.8,0.2,1)]',
+                            'absolute left-[-0.5px] top-0 h-[18px] w-[2px] rounded-full bg-primary transition-[transform,opacity] motion-reduce:transition-none duration-200 ease-[cubic-bezier(0.2,0.8,0.2,1)]',
                             activeSubIndex >= 0 ? 'opacity-100' : 'opacity-0'
                           )}
                           style={{
@@ -407,7 +406,7 @@ export function Sidebar({
                               onClick={() => handleSelectSection(entry.tabId, sub.id)}
                               className={cn(
                                 'flex h-8 w-full items-center pl-4 pr-2 text-left text-[13px] leading-5 cursor-pointer',
-                                'transition-[color,transform] duration-150 ease-[cubic-bezier(0.2,0.8,0.2,1)]',
+                                'transition-[color,transform] motion-reduce:transition-none duration-150 ease-[cubic-bezier(0.2,0.8,0.2,1)]',
                                 isSubActive
                                   ? 'font-medium text-ink'
                                   : 'font-normal text-ink-subtle hover:text-ink hover:translate-x-[1.5px]'

@@ -17,6 +17,7 @@ import { ListPageShell } from '../../components/ui/ListPageShell'
 import { Badge } from '../../components/ui/Badge'
 import {
   Table,
+  TableDetailLayout,
   THead,
   TBody,
   TR,
@@ -272,6 +273,7 @@ export function LeadsPage({
       />
 
       <ListPageShell
+        stickyContent
         toolbar={
           <>
             <SearchInput
@@ -376,165 +378,192 @@ export function LeadsPage({
           />
         ) : (
           <>
-            <Table variant="list" bare className="overflow-visible">
-              <THead>
-                <tr>
-                  <TH className="w-[11%]">Code</TH>
-                  <TH className="w-[26%]">Company &amp; contact</TH>
-                  <TH className="w-[13%]">Stage</TH>
-                  <TH className="w-[14%]">Owner</TH>
-                  <TH className="w-[19%]">Follow-up</TH>
-                  <TH className="w-[12%] text-right">Est. value</TH>
-                  <TH className="w-[11%] text-right" aria-label="Actions" />
-                </tr>
-              </THead>
-              <TBody>
-                {leads.length === 0 ? (
-                  <TR className="hover:bg-transparent">
-                    <TD colSpan={7} className="p-0">
-                      <TableEmptyState
-                        icon={<Target className="h-5 w-5" />}
-                        title="No leads found"
-                        description={
-                          hasFilters
-                            ? 'No leads match your current filters.'
-                            : 'Capture incoming inquiries, log follow-ups, and convert won deals to customers.'
-                        }
-                        action={
-                          hasFilters ? (
-                            <Button variant="secondary" size="sm" onClick={clearFilters}>
-                              <RotateCcw className="h-3.5 w-3.5" />
-                              Reset filters
-                            </Button>
-                          ) : (
-                            <Button
-                              variant="primary"
-                              size="sm"
-                              onClick={() => {
-                                setLeadToEdit(null)
-                                setIsCreateOpen(true)
-                              }}
-                            >
-                              <Plus className="h-3.5 w-3.5" />
-                              New lead
-                            </Button>
-                          )
-                        }
-                      />
-                    </TD>
-                  </TR>
-                ) : (
-                  leads.map((lead, idx) => {
-                    const badge = LEAD_STAGE_BADGE[lead.stage] ?? {
-                      variant: 'neutral',
-                      label: lead.stage,
-                    }
-                    const isClosed = lead.stage === 'WON' || lead.stage === 'LOST'
-                    const isOverdue =
-                      !isClosed && Boolean(lead.nextFollowUpDate && lead.nextFollowUpDate < todayIso)
-                    const isDueToday =
-                      !isClosed && Boolean(lead.nextFollowUpDate && lead.nextFollowUpDate === todayIso)
-
-                    return (
-                      <TR
-                        key={lead.id}
-                        clickable
-                        onClick={() => void handleOpenDetails(lead)}
-                        className={
-                          cursorIndex === idx
-                            ? 'bg-surface-2 ring-1 ring-inset ring-primary/40'
-                            : undefined
-                        }
-                      >
-                        <TD className="whitespace-nowrap">
-                          <span className="text-ref-link">{lead.leadCode}</span>
-                        </TD>
-                        <TD>
-                          <div className="min-w-0">
-                            <p className="font-medium text-ink truncate">{lead.companyName}</p>
-                            {lead.contactPerson && (
-                              <p className="text-xs text-ink-subtle truncate">{lead.contactPerson}</p>
-                            )}
-                          </div>
-                        </TD>
-                        <TD>
-                          <Badge variant={badge.variant} size="sm">
-                            {badge.label}
-                          </Badge>
-                        </TD>
-                        <TD className="truncate text-ink-muted">{lead.ownerName}</TD>
-                        <TD>
-                          <div className="min-w-0">
-                            <span
-                              className={cn(
-                                'text-xs tabular-nums font-medium',
-                                isOverdue
-                                  ? 'text-destructive'
-                                  : isDueToday
-                                    ? 'text-warning'
-                                    : 'text-ink-subtle'
-                              )}
-                            >
-                              {lead.nextFollowUpDate ? formatShortDate(lead.nextFollowUpDate) : '—'}
-                            </span>
-                            {lead.nextActionNote && (
-                              <p className="text-[11px] text-ink-tertiary truncate">
-                                {lead.nextActionNote}
-                              </p>
-                            )}
-                          </div>
-                        </TD>
-                        <TD className="text-right tabular-nums font-medium">
-                          {lead.estimatedValue != null
-                            ? formatMoney(lead.estimatedValue, lead.currency || baseCurrency)
-                            : '—'}
-                        </TD>
-                        <TD className="text-right">
-                          <div
-                            className="inline-flex items-center justify-end gap-1.5"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            {!isClosed ? (
-                              <Button
-                                type="button"
-                                variant="secondary"
-                                size="sm"
-                                onClick={() => void handleOpenConvert(lead)}
-                              >
-                                <CheckCircle2 className="h-3.5 w-3.5" />
-                                Convert
+            <TableDetailLayout
+              open={isDetailsOpen && !!selectedLead}
+              detail={
+                <LeadDetailsDrawer
+                  isOpen={isDetailsOpen}
+                  lead={selectedLead}
+                  onClose={() => {
+                    setIsDetailsOpen(false)
+                    setSelectedLead(null)
+                  }}
+                  onEdit={(lead) => {
+                    setLeadToEdit(lead)
+                    setIsCreateOpen(true)
+                  }}
+                  onConvert={(lead) => {
+                    void handleOpenConvert(lead)
+                  }}
+                  onLeadUpdated={(updated) => {
+                    setSelectedLead(updated)
+                    loadLeads(currentPage)
+                  }}
+                />
+              }
+            >
+              <Table variant="list" bare className="overflow-visible">
+                <THead>
+                  <tr>
+                    <TH className="w-[11%]">Code</TH>
+                    <TH className="w-[26%]">Company &amp; contact</TH>
+                    <TH className="w-[13%]">Stage</TH>
+                    <TH data-detail-secondary className="w-[14%]">Owner</TH>
+                    <TH data-detail-secondary className="w-[19%]">Follow-up</TH>
+                    <TH data-detail-secondary className="w-[12%] text-right">Est. value</TH>
+                    <TH className="w-[11%] text-right" aria-label="Actions" />
+                  </tr>
+                </THead>
+                <TBody>
+                  {leads.length === 0 ? (
+                    <TR className="hover:bg-transparent">
+                      <TD colSpan={7} className="p-0">
+                        <TableEmptyState
+                          icon={<Target className="h-5 w-5" />}
+                          title="No leads found"
+                          description={
+                            hasFilters
+                              ? 'No leads match your current filters.'
+                              : 'Capture incoming inquiries, log follow-ups, and convert won deals to customers.'
+                          }
+                          action={
+                            hasFilters ? (
+                              <Button variant="secondary" size="sm" onClick={clearFilters}>
+                                <RotateCcw className="h-3.5 w-3.5" />
+                                Reset filters
                               </Button>
                             ) : (
                               <Button
-                                type="button"
-                                variant="secondary"
+                                variant="primary"
                                 size="sm"
-                                onClick={() => void handleOpenDetails(lead)}
+                                onClick={() => {
+                                  setLeadToEdit(null)
+                                  setIsCreateOpen(true)
+                                }}
                               >
-                                View
+                                <Plus className="h-3.5 w-3.5" />
+                                New lead
                               </Button>
-                            )}
-                          </div>
-                        </TD>
-                      </TR>
-                    )
-                  })
-                )}
-              </TBody>
-            </Table>
+                            )
+                          }
+                        />
+                      </TD>
+                    </TR>
+                  ) : (
+                    leads.map((lead, idx) => {
+                      const badge = LEAD_STAGE_BADGE[lead.stage] ?? {
+                        variant: 'neutral',
+                        label: lead.stage,
+                      }
+                      const isClosed = lead.stage === 'WON' || lead.stage === 'LOST'
+                      const isOverdue =
+                        !isClosed && Boolean(lead.nextFollowUpDate && lead.nextFollowUpDate < todayIso)
+                      const isDueToday =
+                        !isClosed && Boolean(lead.nextFollowUpDate && lead.nextFollowUpDate === todayIso)
 
-            {pageData && (
-              <TablePagination
-                page={currentPage}
-                totalPages={pageData.totalPages}
-                totalElements={pageData.totalElements}
-                count={leads.length}
-                itemLabel="leads"
-                pageSize={pageSize}
-                onPageSizeChange={setPageSize}
-                onPageChange={(nextPage) => loadLeads(nextPage)}
-              />
-            )}
+                      return (
+                        <TR
+                          key={lead.id}
+                          clickable
+                          selected={isDetailsOpen && selectedLead?.id === lead.id}
+                          aria-expanded={isDetailsOpen && selectedLead?.id === lead.id}
+                          onClick={() => void handleOpenDetails(lead)}
+                          className={
+                            cursorIndex === idx
+                              ? 'bg-surface-2 ring-1 ring-inset ring-primary/40'
+                              : undefined
+                          }
+                        >
+                          <TD className="whitespace-nowrap">
+                            <span className="text-ref-link">{lead.leadCode}</span>
+                          </TD>
+                          <TD>
+                            <div className="min-w-0">
+                              <p className="font-medium text-ink truncate">{lead.companyName}</p>
+                              {lead.contactPerson && (
+                                <p className="text-xs text-ink-subtle truncate">{lead.contactPerson}</p>
+                              )}
+                            </div>
+                          </TD>
+                          <TD>
+                            <Badge variant={badge.variant} size="sm">
+                              {badge.label}
+                            </Badge>
+                          </TD>
+                          <TD data-detail-secondary className="truncate text-ink-muted">{lead.ownerName}</TD>
+                          <TD data-detail-secondary>
+                            <div className="min-w-0">
+                              <span
+                                className={cn(
+                                  'text-xs tabular-nums font-medium',
+                                  isOverdue
+                                    ? 'text-destructive'
+                                    : isDueToday
+                                      ? 'text-warning'
+                                      : 'text-ink-subtle'
+                                )}
+                              >
+                                {lead.nextFollowUpDate ? formatShortDate(lead.nextFollowUpDate) : '—'}
+                              </span>
+                              {lead.nextActionNote && (
+                                <p className="text-[11px] text-ink-tertiary truncate">
+                                  {lead.nextActionNote}
+                                </p>
+                              )}
+                            </div>
+                          </TD>
+                          <TD data-detail-secondary className="text-right tabular-nums font-medium">
+                            {lead.estimatedValue != null
+                              ? formatMoney(lead.estimatedValue, lead.currency || baseCurrency)
+                              : '—'}
+                          </TD>
+                          <TD className="text-right">
+                            <div
+                              className="inline-flex items-center justify-end gap-1.5"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              {!isClosed ? (
+                                <Button
+                                  type="button"
+                                  variant="secondary"
+                                  size="sm"
+                                  onClick={() => void handleOpenConvert(lead)}
+                                >
+                                  <CheckCircle2 className="h-3.5 w-3.5" />
+                                  Convert
+                                </Button>
+                              ) : (
+                                <Button
+                                  type="button"
+                                  variant="secondary"
+                                  size="sm"
+                                  onClick={() => void handleOpenDetails(lead)}
+                                >
+                                  View
+                                </Button>
+                              )}
+                            </div>
+                          </TD>
+                        </TR>
+                      )
+                    })
+                  )}
+                </TBody>
+              </Table>
+
+              {pageData && (
+                <TablePagination
+                  page={currentPage}
+                  totalPages={pageData.totalPages}
+                  totalElements={pageData.totalElements}
+                  count={leads.length}
+                  itemLabel="leads"
+                  pageSize={pageSize}
+                  onPageSizeChange={setPageSize}
+                  onPageChange={(nextPage) => loadLeads(nextPage)}
+                />
+              )}
+            </TableDetailLayout>
           </>
         )}
       </ListPageShell>
@@ -552,25 +581,6 @@ export function LeadsPage({
         leadToEdit={leadToEdit}
       />
 
-      <LeadDetailsDrawer
-        isOpen={isDetailsOpen}
-        lead={selectedLead}
-        onClose={() => {
-          setIsDetailsOpen(false)
-          setSelectedLead(null)
-        }}
-        onEdit={(lead) => {
-          setLeadToEdit(lead)
-          setIsCreateOpen(true)
-        }}
-        onConvert={(lead) => {
-          void handleOpenConvert(lead)
-        }}
-        onLeadUpdated={(updated) => {
-          setSelectedLead(updated)
-          loadLeads(currentPage)
-        }}
-      />
 
       <ConvertLeadModal
         isOpen={isConvertOpen}

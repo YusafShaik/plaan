@@ -1,4 +1,4 @@
-import { useEffect, type ComponentType } from 'react'
+import { useEffect, useState, type ComponentType } from 'react'
 import { CustomerOutstandingReport } from './CustomerOutstandingReport'
 import { SupplierOutstandingReport } from './SupplierOutstandingReport'
 import { PendingDispatchesReport } from './PendingDispatchesReport'
@@ -14,7 +14,8 @@ import { MaintenanceHistoryReport } from './MaintenanceHistoryReport'
 import { DueOverdueMaintenanceReport } from './DueOverdueMaintenanceReport'
 import { ExpenseReport } from './ExpenseReport'
 import { navigatePlaan } from '../../lib/navigate'
-import { DEFAULT_REPORT_ID, resolveReportId, saveLastReportId } from './reportCatalog'
+import { resolveReportId, saveLastReportId, type ReportCategoryId } from './reportCatalog'
+import { ReportsLibrary } from './ReportsLibrary'
 
 const REPORT_VIEWERS: Record<string, ComponentType<{ onBack: () => void }>> = {
   'customer-outstanding': CustomerOutstandingReport,
@@ -35,21 +36,26 @@ const REPORT_VIEWERS: Record<string, ComponentType<{ onBack: () => void }>> = {
 
 export interface ReportsPageProps {
   initialReportId?: string | null
-  onInitialReportConsumed?: () => void
 }
 
 export function ReportsPage({ initialReportId = null }: ReportsPageProps = {}) {
   const activeId = resolveReportId(initialReportId)
+  const [search, setSearch] = useState('')
+  const [category, setCategory] = useState<'all' | ReportCategoryId>('all')
 
   useEffect(() => {
-    saveLastReportId(activeId)
+    if (activeId) saveLastReportId(activeId)
   }, [activeId])
 
-  const ActiveReport = REPORT_VIEWERS[activeId] ?? CustomerOutstandingReport
+  const ActiveReport = activeId ? REPORT_VIEWERS[activeId] : undefined
+  if (!ActiveReport) {
+    return <ReportsLibrary search={search} onSearchChange={setSearch} category={category} onCategoryChange={setCategory} />
+  }
 
   return (
     <ActiveReport
-      onBack={() => navigatePlaan({ tab: 'reports', reportId: DEFAULT_REPORT_ID })}
+      key={activeId}
+      onBack={() => navigatePlaan({ tab: 'reports' })}
     />
   )
 }

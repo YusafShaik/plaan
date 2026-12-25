@@ -29,7 +29,8 @@ function isEditableTarget(target: EventTarget | null): boolean {
 }
 
 function hasOpenDialog(): boolean {
-  return document.querySelector('[role="dialog"]') !== null
+  return document.querySelector('[aria-modal="true"]') !== null ||
+    Boolean(document.activeElement?.closest('[data-record-panel]'))
 }
 
 /**
@@ -56,7 +57,7 @@ export function useWorkspaceHotkeys(enabled = true) {
     }
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey) return
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return
       if (isEditableTarget(e.target) || hasOpenDialog()) {
         clearChord()
         return
@@ -125,7 +126,7 @@ export function useTableCursor<T>(
     if (disabled || rows.length === 0) return
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey) return
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return
       if (isEditableTarget(e.target) || hasOpenDialog()) return
 
       if (e.key === 'j' || e.key === 'ArrowDown') {

@@ -4,7 +4,6 @@ export function useThemeMode() {
     isDark: false,
     toggle: () => {
       document.documentElement.classList.remove('dark')
-      localStorage.setItem('plaan_theme', 'light')
       window.dispatchEvent(new Event('plaan_theme_change'))
     },
   }

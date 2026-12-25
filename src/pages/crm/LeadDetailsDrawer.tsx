@@ -13,7 +13,7 @@ import {
   UserCheck,
   XCircle,
 } from 'lucide-react'
-import { Drawer, DrawerCloseButton } from '../../components/ui/Drawer'
+import { Drawer } from '../../components/ui/Drawer'
 import { Button } from '../../components/ui/Button'
 import { Badge } from '../../components/ui/Badge'
 import { Input } from '../../components/ui/Input'
@@ -189,16 +189,8 @@ export function LeadDetailsDrawer({
   }
 
   return (
-    <Drawer isOpen={isOpen} onClose={onClose} width="lg">
+    <Drawer isOpen={isOpen} onClose={onClose} width="lg" recordKey={currentLead.id} title={`Lead · ${currentLead.leadCode}`}>
       <div className="space-y-6 pb-2">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2 text-[12px] text-ink-tertiary">
-            <span className="tabular-nums">{currentLead.leadCode}</span>
-            {currentLead.source && <span>· {currentLead.source.replace('_', ' ')}</span>}
-          </div>
-          <DrawerCloseButton onClick={onClose} />
-        </div>
-
         <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-2.5">
             <h2 className="text-[22px] font-normal tracking-tight text-ink truncate">
@@ -206,6 +198,9 @@ export function LeadDetailsDrawer({
             </h2>
             <Badge variant={badge.variant} size="sm">{badge.label}</Badge>
           </div>
+          {currentLead.source && (
+            <p className="text-xs text-ink-subtle">{currentLead.source.replaceAll('_', ' ')}</p>
+          )}
           {currentLead.contactPerson && (
             <p className="text-xs text-ink-subtle">Contact: {currentLead.contactPerson}</p>
           )}

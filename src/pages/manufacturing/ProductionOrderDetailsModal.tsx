@@ -14,7 +14,7 @@ import {
   Play,
   Pause,
 } from 'lucide-react'
-import { Drawer, DrawerCloseButton } from '../../components/ui/Drawer'
+import { Drawer, DrawerIconButton } from '../../components/ui/Drawer'
 import { DocumentAttachmentsPanel } from '../../components/ui/DocumentAttachmentsPanel'
 import { Button } from '../../components/ui/Button'
 import { Input } from '../../components/ui/Input'
@@ -341,26 +341,24 @@ export function ProductionOrderDetailsModal({
 
   return (
     <>
-      <Drawer isOpen={isOpen} onClose={onClose} width="lg">
+      <Drawer
+        isOpen={isOpen}
+        onClose={onClose}
+        width="lg"
+        recordKey={effectiveOrder.id}
+        title={`Production order · ${effectiveOrder.orderNumber}`}
+        headerActions={
+          <DrawerIconButton
+            onClick={handleDownloadPdf}
+            disabled={isDownloadingPdf}
+            title="Download Job Traveler PDF"
+            aria-label="Download Job Traveler PDF"
+          >
+            <Download aria-hidden className="size-4" />
+          </DrawerIconButton>
+        }
+      >
         <div className="space-y-6 pb-2">
-          {/* Top utility bar — matches Mercury PurchaseOrderDetailsModal */}
-          <div className="flex items-center justify-between">
-            <span className="text-[12px] text-ink-tertiary">Production order</span>
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={handleDownloadPdf}
-                disabled={isDownloadingPdf}
-                title="Download Job Traveler PDF"
-                aria-label="Download Job Traveler PDF"
-                className="flex h-7 w-7 items-center justify-center rounded-full text-ink-tertiary hover:bg-surface-2 hover:text-ink transition-colors cursor-pointer disabled:opacity-40"
-              >
-                <Download className="h-3.5 w-3.5 stroke-[1.6]" />
-              </button>
-              <DrawerCloseButton onClick={onClose} />
-            </div>
-          </div>
-
           {/* Mercury hero block */}
           <div className="space-y-3">
             <div className="space-y-1.5">
@@ -373,9 +371,6 @@ export function ProductionOrderDetailsModal({
                     {effectiveOrder.unitOfMeasure}
                   </span>
                 </h2>
-                <span className="tabular-nums text-[13px] text-ink-tertiary shrink-0">
-                  {effectiveOrder.orderNumber}
-                </span>
               </div>
               <p className="text-[13.5px] text-ink-subtle">
                 <span className="text-ink font-medium">{effectiveOrder.productName}</span>

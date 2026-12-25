@@ -1,5 +1,5 @@
 import { PackageCheck, Ban } from 'lucide-react'
-import { Drawer, DrawerCloseButton } from '../../components/ui/Drawer'
+import { Drawer } from '../../components/ui/Drawer'
 import { Button } from '../../components/ui/Button'
 import { Badge, type BadgeVariant } from '../../components/ui/Badge'
 import { Table, THead, TBody, TR, TH, TD } from '../../components/ui/Table'
@@ -35,13 +35,8 @@ export function StockTransferDetailsModal({
   }
 
   return (
-    <Drawer isOpen={isOpen} onClose={onClose} width="md">
+    <Drawer isOpen={isOpen} onClose={onClose} width="md" recordKey={transfer.id} title={`Stock transfer · ${transfer.transferNumber}`}>
       <div className="space-y-6 pb-2">
-        <div className="flex items-center justify-between">
-          <span className="text-[12px] text-ink-tertiary">Stock transfer</span>
-          <DrawerCloseButton onClick={onClose} />
-        </div>
-
         <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-2.5">
             <h2 className="text-[22px] font-normal tracking-tight text-ink tabular-nums">

@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { ReportPageLayout, ReportSummaryCards } from './ReportPageLayout'
+import { useReportQuery } from './useReportQuery'
 import { DateField } from '../../components/ui/DateField'
 import { Select } from '../../components/ui/Select'
 import { Button } from '../../components/ui/Button'
 import { Badge } from '../../components/ui/Badge'
-import { Alert } from '../../components/ui/Alert'
 import { Table, THead, TBody, TR, TH, TD, RefLink } from '../../components/ui/Table'
 import { PurchaseOrderDetailsModal } from '../procurement/PurchaseOrderDetailsModal'
 import { masterDataService } from '../../services/masterDataService'
@@ -14,7 +14,6 @@ import { reportsService } from '../../services/reportsService'
 import { useAuth } from '../../hooks/useAuth'
 import type { PurchaseOrder, PurchaseOrderStatus } from '../../types/procurement'
 import type {
-  PurchaseSummaryReport as PurchaseSummaryReportData,
   PurchaseSummaryRow,
 } from '../../types/reports'
 import type { Supplier, Warehouse } from '../../types/masterData'
@@ -69,10 +68,7 @@ export function PurchaseSummaryReport({ onBack }: PurchaseSummaryReportProps) {
 
   const [suppliers, setSuppliers] = useState<Supplier[]>([])
   const [warehouses, setWarehouses] = useState<Warehouse[]>([])
-  const [report, setReport] = useState<PurchaseSummaryReportData | null>(null)
-  const [isLoading, setIsLoading] = useState(true)
   const [isExporting, setIsExporting] = useState(false)
-  const [error, setError] = useState<string | null>(null)
 
   const [selectedOrder, setSelectedOrder] = useState<PurchaseOrder | null>(null)
   const [isDetailsOpen, setIsDetailsOpen] = useState(false)
@@ -92,31 +88,19 @@ export function PurchaseSummaryReport({ onBack }: PurchaseSummaryReportProps) {
       })
   }, [])
 
-  const load = useCallback(() => {
-    setIsLoading(true)
-    setError(null)
-    reportsService
-      .getPurchaseSummary({
-        fromDate,
-        toDate,
-        supplierId: supplierId === '' ? undefined : supplierId,
-        warehouseId: warehouseId === '' ? undefined : warehouseId,
-        status: status || undefined,
-        page,
-        size: pageSize,
-      })
-      .then(setReport)
-      .catch((err: unknown) => {
-        setError(err instanceof Error ? err.message : 'Failed to load purchase summary.')
-        setReport(null)
-      })
-      .finally(() => setIsLoading(false))
-  }, [fromDate, toDate, supplierId, warehouseId, status, page, pageSize])
-
-  useEffect(() => {
-    const timer = setTimeout(load, 200)
-    return () => clearTimeout(timer)
-  }, [load])
+  const query = useCallback(
+    () => reportsService.getPurchaseSummary({
+      fromDate,
+      toDate,
+      supplierId: supplierId === '' ? undefined : supplierId,
+      warehouseId: warehouseId === '' ? undefined : warehouseId,
+      status: status || undefined,
+      page,
+      size: pageSize,
+    }),
+    [fromDate, toDate, supplierId, warehouseId, status, page, pageSize],
+  )
+  const { report, isLoading, error, setError } = useReportQuery(query, 'Failed to load purchase summary.')
 
   const currency = report?.currency || organization?.baseCurrency || 'INR'
   const maxSupplierValue = useMemo(() => {
@@ -155,12 +139,79 @@ export function PurchaseSummaryReport({ onBack }: PurchaseSummaryReportProps) {
   return (
     <>
       <ReportPageLayout
+        recordDetails={{
+          open: isDetailsOpen && !!selectedOrder,
+          content: (
+              <PurchaseOrderDetailsModal
+                isOpen={isDetailsOpen}
+                order={selectedOrder}
+                onClose={() => {
+                  setIsDetailsOpen(false)
+                  setSelectedOrder(null)
+                }}
+              />
+          ),
+        }}
         categoryLabel="Procurement"
         title="Purchase Summary"
         description="Purchase order volume, value and fulfillment status for the selected period."
         onBack={onBack}
         onExport={() => void handleExport()}
         exportDisabled={isExporting || isLoading || !report || report.summary.totalPurchaseOrders === 0}
+        period={{
+          from: fromDate,
+          to: toDate,
+          onChange: (from, to) => {
+            setFromDate(from)
+            setToDate(to)
+            setPage(0)
+          },
+        }}
+        filterCount={[supplierId, warehouseId, status].filter(Boolean).length}
+        onClearFilters={() => {
+          setSupplierId('')
+          setWarehouseId('')
+          setStatus('')
+          setPage(0)
+        }}
+        error={error}
+        isLoading={isLoading}
+        resultCount={report?.orders.totalElements}
+        breakdown={
+          report && report.bySupplier.length > 0 && (
+            <section className="space-y-3 pt-2">
+              <h2 className="text-sm font-semibold text-ink">
+                Purchase order value by supplier
+              </h2>
+              <div className="space-y-4 py-1">
+                {report.bySupplier.map((supplier) => {
+                  const pct =
+                    maxSupplierValue > 0
+                      ? Math.max(4, Math.round((supplier.orderValue / maxSupplierValue) * 100))
+                      : 0
+                  return (
+                    <div key={supplier.supplierId} className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-4">
+                        <span className="text-sm font-medium text-ink">
+                          {supplier.supplierName}
+                        </span>
+                        <span className="text-sm font-semibold tabular-nums text-ink">
+                          {formatMoney(supplier.orderValue, currency)}
+                        </span>
+                      </div>
+                      <div className="h-2 w-full rounded-full bg-surface-2 overflow-hidden">
+                        <div
+                          className="h-full rounded-md bg-success"
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            </section>
+          )
+        }
         filters={
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <DateField
@@ -277,18 +328,16 @@ export function PurchaseSummaryReport({ onBack }: PurchaseSummaryReportProps) {
           ) : null
         }
       >
-        {error && <Alert variant="destructive">{error}</Alert>}
-
         <section className="space-y-2">
           <h2 className="text-sm font-semibold text-ink">Purchase Order Details</h2>
           <Table variant="list" bare>
               <THead>
                 <tr>
                   <TH>PO Number</TH>
-                  <TH>PO Date</TH>
+                  <TH data-detail-secondary>PO Date</TH>
                   <TH>Supplier</TH>
-                  <TH>Warehouse</TH>
-                  <TH>Expected Delivery</TH>
+                  <TH data-detail-secondary>Warehouse</TH>
+                  <TH data-detail-secondary>Expected Delivery</TH>
                   <TH>Order Value</TH>
                   <TH>Status</TH>
                 </tr>
@@ -310,18 +359,20 @@ export function PurchaseSummaryReport({ onBack }: PurchaseSummaryReportProps) {
                   report.orders.content.map((row) => (
                     <TR
                       key={row.id}
-                      className="cursor-pointer"
+                      clickable
+                      selected={isDetailsOpen && selectedOrder?.id === row.id}
+                      aria-expanded={isDetailsOpen && selectedOrder?.id === row.id}
                       onClick={() => void openPo(row)}
                     >
                       <TD>
                         <RefLink>{row.poNumber}</RefLink>
                       </TD>
-                      <TD className="text-xs text-ink-subtle">
+                      <TD data-detail-secondary className="text-xs text-ink-subtle">
                         {formatDate(row.orderDate)}
                       </TD>
                       <TD className="text-sm text-ink">{row.supplierName}</TD>
-                      <TD className="text-xs text-ink-subtle">{row.warehouseName}</TD>
-                      <TD className="text-xs text-ink-subtle">
+                      <TD data-detail-secondary className="text-xs text-ink-subtle">{row.warehouseName}</TD>
+                      <TD data-detail-secondary className="text-xs text-ink-subtle">
                         {formatDate(row.expectedDeliveryDate)}
                       </TD>
                       <TD className="tabular-nums text-xs tabular-nums">
@@ -336,49 +387,8 @@ export function PurchaseSummaryReport({ onBack }: PurchaseSummaryReportProps) {
           
         </section>
 
-        {report && report.bySupplier.length > 0 && (
-          <section className="space-y-3 pt-2">
-            <h2 className="text-sm font-semibold text-ink">
-              Purchase order value by supplier
-            </h2>
-            <div className="space-y-4 py-1">
-              {report.bySupplier.map((supplier) => {
-                const pct =
-                  maxSupplierValue > 0
-                    ? Math.max(4, Math.round((supplier.orderValue / maxSupplierValue) * 100))
-                    : 0
-                return (
-                  <div key={supplier.supplierId} className="space-y-1.5">
-                    <div className="flex items-center justify-between gap-4">
-                      <span className="text-sm font-medium text-ink">
-                        {supplier.supplierName}
-                      </span>
-                      <span className="text-sm font-semibold tabular-nums text-ink">
-                        {formatMoney(supplier.orderValue, currency)}
-                      </span>
-                    </div>
-                    <div className="h-2 w-full rounded-full bg-surface-2 overflow-hidden">
-                      <div
-                        className="h-full rounded-md bg-success"
-                        style={{ width: `${pct}%` }}
-                      />
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          </section>
-        )}
       </ReportPageLayout>
 
-      <PurchaseOrderDetailsModal
-        isOpen={isDetailsOpen}
-        order={selectedOrder}
-        onClose={() => {
-          setIsDetailsOpen(false)
-          setSelectedOrder(null)
-        }}
-      />
     </>
   )
 }

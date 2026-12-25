@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { CheckCircle2, Download, Edit, QrCode, Trash2, Wallet, XCircle } from 'lucide-react'
-import { Drawer, DrawerCloseButton } from '../../components/ui/Drawer'
-import { SummaryStrip } from '../../components/ui/SummaryStrip'
+import { Drawer, DrawerIconButton } from '../../components/ui/Drawer'
+import { RecordFacts, RecordHero, RecordViews } from '../../components/ui/RecordDetails'
 import { Button } from '../../components/ui/Button'
 import { Badge } from '../../components/ui/Badge'
-import { Table, THead, TBody, TR, TH, TD, RefCode } from '../../components/ui/Table'
+import { InvoiceRecordActivity, InvoiceRecordItems } from './InvoiceRecordContent'
 import { useAuth } from '../../hooks/useAuth'
-import { formatMoney, formatQuantity, formatShortDate } from '../../lib/format'
+import { formatMoney, formatShortDate } from '../../lib/format'
 import { confirmAction, toast } from '../../lib/feedback'
 import { formatGstBreakdownLine, resolveGstBreakdown } from '../../lib/tax'
 import { financeService } from '../../services/financeService'
@@ -81,10 +81,6 @@ export function SalesInvoiceDetailsModal({
   const isMilestone = invoice.dispatchOrderId == null
   const paymentMeta = getPaymentStatusMeta(invoice.paymentStatus)
   const receiptHistory = invoice.receiptHistory || []
-  const percentReceived =
-    invoice.totalAmount > 0
-      ? Math.round((invoice.receivedAmount / invoice.totalAmount) * 1000) / 10
-      : 0
   const canRecordReceipt = isPosted && invoice.outstandingAmount > 0
   const canIssueCreditNote = isPosted && invoice.outstandingAmount > 0
   const gstBreakdown = resolveGstBreakdown(invoice.taxAmount, orgGstin, invoice.customerTaxId)
@@ -122,281 +118,201 @@ export function SalesInvoiceDetailsModal({
   }
 
   return (
-    <Drawer isOpen={isOpen} onClose={onClose} width="lg">
-      <div className="space-y-6 pb-2">
-        <div className="flex items-center justify-between">
-          <span className="text-[12px] text-ink-tertiary tabular-nums">
-            Sales invoice · {invoice.invoiceNumber}
-          </span>
-          <DrawerCloseButton onClick={onClose} />
-        </div>
-
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h2 className="tabular-nums text-[24px] font-normal tracking-tight text-ink">
-              {formatMoney(invoice.totalAmount, currency, 2)}
-            </h2>
-            <Badge variant={isPosted ? 'success' : 'neutral'} size="sm">
-              {isPosted ? 'Posted' : 'Draft'}
-            </Badge>
-            {isPosted && (
-              <Badge variant={paymentMeta.variant} size="sm">{paymentMeta.label}</Badge>
-            )}
-            {isEinvoiceGenerated && activeInvoice.signedQrCode?.startsWith('SANDBOX-NOT-VALID-FOR-TAX|') && (
-              <Badge variant="warning" size="sm">Sandbox IRN</Badge>
-            )}
-          </div>
-          <p className="text-sm text-ink-subtle">
-            <span className="font-medium text-ink">{invoice.customerName}</span>
-            {isMilestone ? ' · Project milestone' : <> · Order <span className="tabular-nums">{invoice.salesOrderNumber}</span></>}
-          </p>
-
-          <div className="flex flex-wrap items-center gap-2 pt-1">
-            {!isPosted && (
-              <>
-                {!isMilestone && <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  disabled={isProcessing}
-                  onClick={() => {
-                    onClose()
-                    onEdit?.(invoice)
-                  }}
-                >
-                  <Edit className="h-3.5 w-3.5" />
-                  Edit draft
-                </Button>}
-                <Button
-                  type="button"
-                  variant="primary"
-                  size="sm"
-                  disabled={isProcessing}
-                  onClick={() => void handlePost()}
-                >
-                  <CheckCircle2 className="h-3.5 w-3.5" />
-                  Post invoice
-                </Button>
-                {!isMilestone && <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  disabled={isProcessing}
-                  onClick={() => void handleDelete()}
-                  className="text-destructive hover:bg-destructive-soft"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  Delete
-                </Button>}
-              </>
-            )}
-
-            {canRecordReceipt && (
-              <Button
-                type="button"
-                variant="primary"
-                size="sm"
-                onClick={() => onRecordReceipt?.(invoice)}
-              >
-                <Wallet className="h-3.5 w-3.5" />
-                Record receipt
-              </Button>
-            )}
-
-            {canIssueCreditNote && onIssueCreditNote && (
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={() => onIssueCreditNote(invoice)}
-              >
-                Issue credit note
-              </Button>
-            )}
-
-            {isPosted && !isEinvoiceGenerated && (
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                disabled={isProcessing}
-                onClick={() => void handleGenerateEinvoice()}
-              >
-                <QrCode className="h-3.5 w-3.5" />
-                Generate IRN
-              </Button>
-            )}
-
-            {isPosted && isEinvoiceGenerated && (
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                disabled={isProcessing}
-                onClick={() => void handleCancelEinvoice()}
-                className="text-destructive hover:bg-destructive-soft"
-              >
-                <XCircle className="h-3.5 w-3.5" />
-                Cancel IRN
-              </Button>
-            )}
-
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              disabled={isProcessing}
-              onClick={() => void handleDownloadPdf()}
-            >
-              <Download className="h-3.5 w-3.5 text-ink-subtle" />
-              Download PDF
-            </Button>
-          </div>
-        </div>
-
-        <SummaryStrip
-          items={[
-            {
-              label: 'Invoice total',
-              value: formatMoney(invoice.totalAmount, currency, 2),
-              hint: `Sub ${formatMoney(invoice.subtotal, currency, 2)} · ${formatGstBreakdownLine(gstBreakdown, (n) => formatMoney(n, currency, 2))}`,
-            },
-            {
-              label: 'Received',
-              value: formatMoney(invoice.receivedAmount, currency, 2),
-              tone: invoice.receivedAmount > 0 ? 'success' : 'default',
-              hint: `${percentReceived}% settled`,
-            },
+    <Drawer
+      isOpen={isOpen}
+      onClose={onClose}
+      width="lg"
+      recordKey={invoice.id}
+      title={`Sales invoice · ${invoice.invoiceNumber}`}
+      headerActions={
+        <DrawerIconButton onClick={() => void handleDownloadPdf()} disabled={isProcessing} title="Download PDF" aria-label="Download PDF">
+          <Download aria-hidden className="size-4" />
+        </DrawerIconButton>
+      }
+    >
+      <div className="space-y-4">
+        <RecordHero
+          title={invoice.customerName}
+          secondary={isMilestone ? 'Project milestone' : undefined}
+          amount={{ label: 'Invoice total', value: formatMoney(invoice.totalAmount, currency) }}
+          status={
+            <div className="flex flex-wrap gap-1">
+              <Badge variant={isPosted ? paymentMeta.variant : 'neutral'} size="sm">
+                {isPosted ? paymentMeta.label : 'Draft'}
+              </Badge>
+              {isEinvoiceGenerated && activeInvoice.signedQrCode?.startsWith('SANDBOX-NOT-VALID-FOR-TAX|') && (
+                <Badge variant="warning" size="sm">Sandbox IRN</Badge>
+              )}
+            </div>
+          }
+        />
+        {isPosted && (
+          <RecordFacts emphasized items={[
+            { label: 'Received', value: formatMoney(invoice.receivedAmount, currency) },
             {
               label: 'Outstanding',
-              value: formatMoney(invoice.outstandingAmount, currency, 2),
-              tone: invoice.outstandingAmount > 0 && isPosted ? 'warning' : 'default',
-              hint: isPosted ? paymentMeta.label : 'Draft balance',
+              value: formatMoney(invoice.outstandingAmount, currency),
+              className: invoice.outstandingAmount > 0 ? 'text-warning' : undefined,
             },
+          ]} />
+        )}
+
+        {canRecordReceipt && onRecordReceipt && (
+          <Button
+            type="button"
+            variant="primary"
+            size="sm"
+            onClick={() => onRecordReceipt(invoice)}
+          >
+            <Wallet className="h-3.5 w-3.5" />
+            Record receipt
+          </Button>
+        )}
+
+        <RecordViews
+          key={invoice.id}
+          label="Invoice details"
+          views={[
+            {
+              id: 'overview',
+              label: 'Overview',
+              content: (
+                <div className="space-y-4">
+                  <RecordFacts items={[
+                    { label: 'Invoice date', value: formatShortDate(invoice.invoiceDate) },
+                    { label: 'Payment due', value: invoice.paymentDueDate ? formatShortDate(invoice.paymentDueDate) : 'Not set' },
+                    ...(!isMilestone ? [
+                      { label: 'Sales order', value: invoice.salesOrderNumber || '—' },
+                      { label: 'Dispatch', value: invoice.dispatchNumber || '—' },
+                    ] : []),
+                  ]} />
+                  <p className="border-t border-hairline pt-3 text-xs text-ink-subtle">
+                    Subtotal {formatMoney(invoice.subtotal, currency)} · {formatGstBreakdownLine(gstBreakdown, (amount) => formatMoney(amount, currency))}
+                  </p>
+                  {(invoice.billingAddress || invoice.shippingAddress || invoice.notes) && (
+                    <details className="rounded-lg border border-hairline px-3.5 py-2.5">
+                      <summary className="cursor-pointer text-sm font-medium text-ink">Addresses and notes</summary>
+                      <dl className="mt-3 space-y-3 text-sm">
+                        {[
+                          { label: 'Billing address', value: invoice.billingAddress },
+                          { label: 'Shipping address', value: invoice.shippingAddress },
+                          { label: 'Notes', value: invoice.notes },
+                        ].filter(({ value }) => value).map(({ label, value }) => (
+                          <div key={label}>
+                            <dt className="text-xs text-ink-subtle">{label}</dt>
+                            <dd className="mt-0.5 whitespace-pre-wrap [overflow-wrap:anywhere]">{value}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                    </details>
+                  )}
+                  <div className="flex flex-wrap gap-2 empty:hidden">
+                    {!isPosted && (onEdit || onPost || onDelete) && (
+                      <>
+                        {!isMilestone && onEdit && <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          disabled={isProcessing}
+                          onClick={() => {
+                            onClose()
+                            onEdit?.(invoice)
+                          }}
+                        >
+                          <Edit className="h-3.5 w-3.5" />
+                          Edit draft
+                        </Button>}
+                        {onPost && (
+                          <Button
+                            type="button"
+                            variant="primary"
+                            size="sm"
+                            disabled={isProcessing}
+                            onClick={() => void handlePost()}
+                          >
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            Post invoice
+                          </Button>
+                        )}
+                        {!isMilestone && onDelete && <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          disabled={isProcessing}
+                          onClick={() => void handleDelete()}
+                          className="text-destructive hover:bg-destructive-soft"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          Delete
+                        </Button>}
+                      </>
+                    )}
+
+                    {canIssueCreditNote && onIssueCreditNote && (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => onIssueCreditNote(invoice)}
+                      >
+                        Issue credit note
+                      </Button>
+                    )}
+
+                    {isPosted && !isEinvoiceGenerated && (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        disabled={isProcessing}
+                        onClick={() => void handleGenerateEinvoice()}
+                      >
+                        <QrCode className="h-3.5 w-3.5" />
+                        Generate IRN
+                      </Button>
+                    )}
+
+                    {isPosted && isEinvoiceGenerated && (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        disabled={isProcessing}
+                        onClick={() => void handleCancelEinvoice()}
+                        className="text-destructive hover:bg-destructive-soft"
+                      >
+                        <XCircle className="h-3.5 w-3.5" />
+                        Cancel IRN
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              ),
+            },
+            {
+              id: 'items',
+              label: 'Line items',
+              count: invoice.items.length,
+              content: <InvoiceRecordItems items={invoice.items} currency={currency} />,
+            },
+            ...(isPosted ? [{
+              id: 'activity',
+              label: 'Receipts',
+              count: receiptHistory.length,
+              content: <InvoiceRecordActivity
+                entries={receiptHistory.map((entry) => ({
+                  id: entry.id,
+                  reference: entry.receiptNumber,
+                  date: entry.receiptDate,
+                  method: PAYMENT_METHOD_LABELS[entry.paymentMethod],
+                  amount: entry.amount,
+                }))}
+                currency={currency}
+                emptyMessage="No receipts recorded yet."
+              />,
+            }] : []),
           ]}
         />
-
-        <div className="divide-y divide-hairline/60 border-y border-hairline/60 text-[13px]">
-          <div className="flex items-center justify-between py-2.5 gap-4">
-            <span className="text-ink-subtle">Invoice date</span>
-            <span className="tabular-nums text-ink">{formatShortDate(invoice.invoiceDate)}</span>
-          </div>
-          <div className="flex items-center justify-between py-2.5 gap-4">
-            <span className="text-ink-subtle">Payment due</span>
-            <span className="tabular-nums text-ink">
-              {invoice.paymentDueDate ? formatShortDate(invoice.paymentDueDate) : 'Not set'}
-            </span>
-          </div>
-          {!isMilestone && <div className="flex items-center justify-between py-2.5 gap-4">
-            <span className="text-ink-subtle">Dispatch</span>
-            <RefCode>{invoice.dispatchNumber}</RefCode>
-          </div>}
-          {!isMilestone && <div className="flex items-center justify-between py-2.5 gap-4">
-            <span className="text-ink-subtle">Sales order</span>
-            <RefCode>{invoice.salesOrderNumber}</RefCode>
-          </div>}
-          {invoice.billingAddress && (
-            <div className="flex items-start justify-between py-2.5 gap-4">
-              <span className="text-ink-subtle shrink-0">Billing address</span>
-              <span className="text-ink text-right whitespace-pre-wrap">{invoice.billingAddress}</span>
-            </div>
-          )}
-          {invoice.shippingAddress && (
-            <div className="flex items-start justify-between py-2.5 gap-4">
-              <span className="text-ink-subtle shrink-0">Shipping address</span>
-              <span className="text-ink text-right whitespace-pre-wrap">{invoice.shippingAddress}</span>
-            </div>
-          )}
-        </div>
-
-        {isPosted && (
-          <section className="space-y-2.5">
-            <h3 className="text-[12.5px] font-medium text-ink-subtle">Receipt history</h3>
-            {receiptHistory.length === 0 ? (
-              <p className="text-xs text-ink-subtle py-3">
-                No receipts recorded yet.
-              </p>
-            ) : (
-              <Table variant="list" bare>
-                <THead>
-                  <tr>
-                    <TH>Reference</TH>
-                    <TH>Date</TH>
-                    <TH>Method</TH>
-                    <TH className="text-right">Amount</TH>
-                  </tr>
-                </THead>
-                <TBody>
-                  {receiptHistory.map((r) => (
-                    <TR key={r.id}>
-                      <TD>
-                        <RefCode>{r.receiptNumber}</RefCode>
-                      </TD>
-                      <TD className="text-ink-subtle tabular-nums whitespace-nowrap">
-                        {formatShortDate(r.receiptDate)}
-                      </TD>
-                      <TD className="text-ink-subtle">
-                        {PAYMENT_METHOD_LABELS[r.paymentMethod]}
-                      </TD>
-                      <TD className="text-right tabular-nums font-medium whitespace-nowrap">
-                        {formatMoney(r.amount, currency, 2)}
-                      </TD>
-                    </TR>
-                  ))}
-                </TBody>
-              </Table>
-            )}
-          </section>
-        )}
-
-        <section className="space-y-2.5">
-          <h3 className="text-[12.5px] font-medium text-ink-subtle">Line items</h3>
-          <Table variant="list" bare>
-            <THead>
-              <tr>
-                <TH>Item</TH>
-                <TH className="text-right">Qty</TH>
-                <TH className="pl-4">UOM</TH>
-                <TH className="text-right">Unit price</TH>
-                <TH className="text-right">Amount</TH>
-              </tr>
-            </THead>
-            <TBody>
-              {invoice.items.map((it) => (
-                <TR key={it.id}>
-                  <TD>
-                    <p className="text-sm font-medium text-ink truncate">{it.itemName}</p>
-                    <p className="text-xs text-ref text-ink-tertiary">
-                      {it.itemCode}
-                      {it.hsnCode ? ` · HSN ${it.hsnCode}` : ''}
-                      {it.gstPercent ? ` · ${it.gstPercent}% GST` : ''}
-                      {it.discountAmount ? ` · Disc ${formatMoney(it.discountAmount, currency, 2)}` : ''}
-                    </p>
-                  </TD>
-                  <TD className="text-right tabular-nums text-sm font-medium whitespace-nowrap">
-                    {formatQuantity(it.quantity)}
-                  </TD>
-                  <TD className="pl-4 text-sm text-ink-subtle uppercase whitespace-nowrap">
-                    {it.unitOfMeasure}
-                  </TD>
-                  <TD className="text-right tabular-nums text-ink-subtle whitespace-nowrap">
-                    {formatMoney(it.unitPrice, currency, 2)}
-                  </TD>
-                  <TD className="text-right tabular-nums font-medium whitespace-nowrap">
-                    {formatMoney(it.lineTotal ?? it.lineAmount, currency, 2)}
-                  </TD>
-                </TR>
-              ))}
-            </TBody>
-          </Table>
-        </section>
-
-        {invoice.notes && (
-          <div className="space-y-1 pt-2 border-t border-hairline/60">
-            <p className="text-[12px] text-ink-tertiary">Notes</p>
-            <p className="text-[13px] text-ink whitespace-pre-wrap">{invoice.notes}</p>
-          </div>
-        )}
       </div>
     </Drawer>
   )

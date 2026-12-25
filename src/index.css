@@ -1,9 +1,30 @@
 @import "tailwindcss";
 
+@font-face {
+  font-family: "Geist";
+  src: url("/fonts/geist/Geist-Variable.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+.mandren-wordmark {
+  color: #000;
+  font-family: var(--font-sans);
+  font-weight: 500;
+  letter-spacing: -0.035em;
+  line-height: 1;
+}
+
+.mandren-wordmark .mandren-mark {
+  height: 0.73em;
+  height: 1cap;
+}
+
 /*
   Mercury Design System tokens (light only)
   Source of truth: /mercury.design.md
-  Mobbin collection: Plaan Mercury Migration
+  Mobbin collection: Mercury design references
   Paper canvas (#fbfcfd), white surfaces, ash hairlines, single indigo accent (#5266eb).
 */
 
@@ -206,7 +227,7 @@
   --duration-slow: 250ms;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 
-  --font-sans: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica Neue, system-ui,
+  --font-sans: Geist, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica Neue, system-ui,
     sans-serif;
   --font-mono: var(--font-sans);
 }
@@ -363,7 +384,7 @@ body {
 @keyframes mercuryDrawerIn {
   from {
     opacity: 0;
-    transform: translateX(20px);
+    transform: translateX(12px);
   }
   to {
     opacity: 1;
@@ -380,7 +401,79 @@ body {
 }
 
 .animate-mercury-drawer {
-  animation: mercuryDrawerIn 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: mercuryDrawerIn 180ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.animate-workspace-enter {
+  animation: mercuryOverlayIn 160ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes rampNavPanelIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-ramp-nav-panel {
+  animation: rampNavPanelIn 240ms cubic-bezier(0.45, 0.05, 0.55, 0.95) both;
+}
+
+.animate-ramp-nav-backdrop {
+  animation: mercuryOverlayIn 240ms cubic-bezier(0.45, 0.05, 0.55, 0.95) both;
+}
+
+@keyframes heroCardProgress {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes smFlow {
+  from {
+    stroke-dashoffset: 256;
+  }
+  to {
+    stroke-dashoffset: -256;
+  }
+}
+
+@keyframes smPulse {
+  0%,
+  100% {
+    opacity: 0.92;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.animate-sm-flow {
+  animation: smFlow 3.6s linear infinite;
+}
+
+.animate-sm-pulse {
+  animation: smPulse 3.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-mercury-overlay,
+  .animate-mercury-modal,
+  .animate-mercury-drawer,
+  .animate-workspace-enter,
+  .animate-ramp-nav-panel,
+  .animate-ramp-nav-backdrop,
+  .animate-sm-flow,
+  .animate-sm-pulse {
+    animation: none;
+  }
 }
 
 .table-grid th,
@@ -438,3 +531,48 @@ body {
 }
 
 /* Mercury Transactions: lists float on canvas — no auto card radii on .table-wrapper */
+
+:where([data-document-workspace]) [data-entry-heading] {
+  padding-bottom: 0.5rem;
+}
+
+:where([data-document-workspace]) [data-entry-heading] h2,
+:where([data-document-workspace]) [data-entry-title] {
+  font-size: clamp(1.625rem, 2.4vw, 1.875rem);
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+}
+
+:where([data-document-workspace]) [data-entry-heading] p {
+  margin-top: 0.625rem;
+  font-size: 0.875rem;
+}
+
+:where([data-document-workspace], [data-record-panel]) .entry-field-label {
+  font-size: 0.8125rem;
+  line-height: 1.35;
+}
+
+:where([data-document-workspace], [data-record-panel]) .entry-control {
+  min-height: 2.75rem;
+  border-radius: 0.5625rem;
+  font-size: 0.875rem;
+}
+
+:where([data-document-workspace], [data-record-panel]) textarea.entry-control {
+  min-height: 4.75rem;
+  resize: vertical;
+}
+
+:where([data-document-workspace]) [data-entry-footer] {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 0.625rem;
+  padding-top: 1.25rem;
+}
+
+:where([data-document-workspace]) [data-entry-footer] > button {
+  min-height: 2.5rem;
+  padding-inline: 1rem;
+}

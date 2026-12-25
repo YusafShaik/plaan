@@ -4,14 +4,14 @@ import {
   ChevronRight,
   Download,
   Factory,
-  FileText,
   Pencil,
   Plus,
   RefreshCw,
   Trash2,
   Truck,
 } from 'lucide-react'
-import { Drawer, DrawerCloseButton } from '../../components/ui/Drawer'
+import { Drawer, DrawerIconButton } from '../../components/ui/Drawer'
+import { RecordFacts, RecordHero } from '../../components/ui/RecordDetails'
 import { Button } from '../../components/ui/Button'
 import { Badge, type BadgeProps } from '../../components/ui/Badge'
 import { Alert } from '../../components/ui/Alert'
@@ -223,92 +223,51 @@ export function SalesOrderDetailsModal({
     }
   }
 
+  const handleDownloadPdf = async () => {
+    setIsSubmitting(true)
+    try {
+      if (onDownloadPdf) {
+        await onDownloadPdf(displayOrder.id, displayOrder.orderNumber)
+      } else {
+        await salesService.downloadSalesOrderPdf(
+          displayOrder.id,
+          displayOrder.orderNumber
+        )
+      }
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Failed to download PDF')
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
   return (
-    <Drawer isOpen={isOpen} onClose={onClose} width="md">
-      <div className="space-y-6">
-        {/* Top bar — eyebrow + quiet icon tools + close (Mercury ab396cd3) */}
-        <div className="flex items-center justify-between gap-3">
-          <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium uppercase tracking-[0.04em] text-ink-tertiary">
-            <FileText className="h-3.5 w-3.5" strokeWidth={1.6} />
-            Sales order
-          </span>
-          <div className="flex items-center gap-1">
-            {displayOrder.status === 'DRAFT' && onEdit && (
-              <button
-                type="button"
-                onClick={() => {
-                  onEdit(displayOrder)
-                  onClose()
-                }}
-                disabled={isSubmitting}
-                title="Edit draft"
-                aria-label="Edit draft"
-                className="flex h-7 w-7 items-center justify-center rounded-full text-ink-tertiary hover:bg-surface-2 hover:text-ink transition-colors cursor-pointer"
-              >
-                <Pencil className="h-3.5 w-3.5 stroke-[1.6]" />
-              </button>
-            )}
-            {displayOrder.status === 'DRAFT' && (
-              <button
-                type="button"
-                onClick={() => void handleDelete()}
-                disabled={isSubmitting}
-                title="Delete draft"
-                aria-label="Delete draft"
-                className="flex h-7 w-7 items-center justify-center rounded-full text-ink-tertiary hover:bg-destructive-soft hover:text-destructive transition-colors cursor-pointer"
-              >
-                <Trash2 className="h-3.5 w-3.5 stroke-[1.6]" />
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={async () => {
-                setIsSubmitting(true)
-                try {
-                  if (onDownloadPdf) {
-                    await onDownloadPdf(displayOrder.id, displayOrder.orderNumber)
-                  } else {
-                    await salesService.downloadSalesOrderPdf(
-                      displayOrder.id,
-                      displayOrder.orderNumber
-                    )
-                  }
-                } catch (err: unknown) {
-                  toast.error(err instanceof Error ? err.message : 'Failed to download PDF')
-                } finally {
-                  setIsSubmitting(false)
-                }
-              }}
-              disabled={isSubmitting}
-              title="Download PDF"
-              aria-label="Download PDF"
-              className="flex h-7 w-7 items-center justify-center rounded-full text-ink-tertiary hover:bg-surface-2 hover:text-ink transition-colors cursor-pointer"
-            >
-              <Download className="h-3.5 w-3.5 stroke-[1.6]" />
-            </button>
-            <DrawerCloseButton onClick={onClose} />
-          </div>
-        </div>
-
-        {/* Hero block — status, order number, amount, action pills (Mercury 0a95671a) */}
+    <Drawer
+      isOpen={isOpen}
+      onClose={onClose}
+      width="md"
+      recordKey={order.id}
+      title={`Sales order · ${order.orderNumber}`}
+      headerActions={
+        <DrawerIconButton onClick={handleDownloadPdf} disabled={isSubmitting} title="Download PDF" aria-label="Download PDF">
+          <Download aria-hidden className="size-4" />
+        </DrawerIconButton>
+      }
+    >
+      <div className="space-y-4">
         <div className="space-y-3">
-          <div className="space-y-1.5">
-            <Badge variant={badge.variant}>{badge.label}</Badge>
-            <div className="flex items-baseline justify-between gap-3">
-              <h2 className="tabular-nums text-[26px] leading-[1.2] font-normal tracking-[-0.025em] text-ink">
-                {formatMoney(displayOrder.totalAmount, orderCurrency)}
-              </h2>
-              <span className="tabular-nums text-[13px] text-ink-tertiary">
-                {displayOrder.orderNumber}
-              </span>
-            </div>
-            <p className="text-[13.5px] text-ink-subtle">
-              {displayOrder.customerName}
-              {displayOrder.customerCode ? ` · ${displayOrder.customerCode}` : ''}
-            </p>
-          </div>
+          <RecordHero
+            title={displayOrder.customerName}
+            secondary={displayOrder.customerCode}
+            status={<Badge variant={badge.variant}>{badge.label}</Badge>}
+            amount={{ label: 'Order total', value: formatMoney(displayOrder.totalAmount, orderCurrency) }}
+          />
+          <RecordFacts emphasized items={[
+            { label: 'Order date', value: formatShortDate(displayOrder.orderDate) },
+            { label: 'Dispatch warehouse', value: displayOrder.warehouseName },
+          ]} />
 
-          <div className="flex flex-wrap items-center gap-2 pt-0.5">
+          <div className="flex flex-wrap items-center gap-2 pt-0.5 empty:hidden">
             {displayOrder.status === 'DRAFT' && (
               <>
                 <Button
@@ -335,6 +294,17 @@ export function SalesOrderDetailsModal({
                     Edit
                   </Button>
                 )}
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={isSubmitting}
+                  className="text-destructive hover:bg-destructive-soft"
+                  onClick={() => void handleDelete()}
+                >
+                  <Trash2 className="size-3.5" />
+                  Delete draft
+                </Button>
               </>
             )}
 
@@ -369,33 +339,6 @@ export function SalesOrderDetailsModal({
                 Cancel order
               </Button>
             )}
-
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              disabled={isSubmitting}
-              onClick={async () => {
-                setIsSubmitting(true)
-                try {
-                  if (onDownloadPdf) {
-                    await onDownloadPdf(displayOrder.id, displayOrder.orderNumber)
-                  } else {
-                    await salesService.downloadSalesOrderPdf(
-                      displayOrder.id,
-                      displayOrder.orderNumber
-                    )
-                  }
-                } catch (err: unknown) {
-                  toast.error(err instanceof Error ? err.message : 'Failed to download PDF')
-                } finally {
-                  setIsSubmitting(false)
-                }
-              }}
-            >
-              <Download className="h-3.5 w-3.5 text-ink-subtle" />
-              PDF
-            </Button>
           </div>
         </div>
 
@@ -417,34 +360,7 @@ export function SalesOrderDetailsModal({
 
         {activeTab === 'details' ? (
           <div className="space-y-6">
-            {/* Clean 2-col Mercury key-value fields — no gray boxes (ab396cd3) */}
             <dl className="grid grid-cols-2 gap-x-6 gap-y-4 text-[13px]">
-              <div>
-                <dt className="text-[12px] text-ink-tertiary">Order number</dt>
-                <dd className="mt-1 tabular-nums text-ink">{displayOrder.orderNumber}</dd>
-              </div>
-              <div>
-                <dt className="text-[12px] text-ink-tertiary">Status</dt>
-                <dd className="mt-1">
-                  <Badge variant={badge.variant} size="sm">
-                    {badge.label}
-                  </Badge>
-                </dd>
-              </div>
-              <div>
-                <dt className="text-[12px] text-ink-tertiary">Customer</dt>
-                <dd className="mt-1 text-ink truncate">{displayOrder.customerName}</dd>
-              </div>
-              <div>
-                <dt className="text-[12px] text-ink-tertiary">Dispatch warehouse</dt>
-                <dd className="mt-1 text-ink truncate">{displayOrder.warehouseName}</dd>
-              </div>
-              <div>
-                <dt className="text-[12px] text-ink-tertiary">Order date</dt>
-                <dd className="mt-1 tabular-nums text-ink">
-                  {formatShortDate(displayOrder.orderDate)}
-                </dd>
-              </div>
               <div>
                 <dt className="text-[12px] text-ink-tertiary">Expected delivery</dt>
                 <dd className="mt-1 tabular-nums text-ink">
@@ -477,20 +393,19 @@ export function SalesOrderDetailsModal({
             {/* Line items */}
             <section className="space-y-2">
               <h3 className="text-[12px] text-ink-tertiary">Line items</h3>
-              <Table variant="list" bare tableClassName="table-fixed">
+              <Table variant="list" bare aria-label="Sales order line items" tableClassName="table-fixed [&_:is(th,td)]:px-1.5 [&_:is(th,td)]:[overflow-wrap:anywhere]">
                 <THead>
                   <tr>
-                    <TH className="w-[44%]">Item</TH>
-                    <TH className="w-[14%] text-right">Qty</TH>
-                    <TH className="w-[20%] text-right">Unit price</TH>
-                    <TH className="w-[22%] text-right">Amount</TH>
+                    <TH className="w-1/2">Item</TH>
+                    <TH className="w-1/5 text-right">Qty</TH>
+                    <TH className="w-[30%] text-right">Amount</TH>
                   </tr>
                 </THead>
                 <TBody>
                   {displayOrder.items.map((it) => (
                     <TR key={it.id}>
                       <TD className="py-2.5">
-                        <p className="text-[13px] text-ink truncate">{it.itemName}</p>
+                        <p className="text-[13px] font-medium text-ink">{it.itemName}</p>
                         <p className="text-[11.5px] text-ink-tertiary">
                           {it.itemCode} · {it.unitOfMeasure}
                         </p>
@@ -553,11 +468,9 @@ export function SalesOrderDetailsModal({
                       <TD className="py-2.5 text-right tabular-nums text-[13px] text-ink-subtle">
                         {formatQuantity(it.orderedQuantity)}
                       </TD>
-                      <TD className="py-2.5 text-right tabular-nums text-[13px] text-ink-subtle">
-                        {formatMoney(it.unitPrice, orderCurrency)}
-                      </TD>
                       <TD className="py-2.5 text-right tabular-nums text-[13px] text-ink">
                         {formatMoney(it.lineAmount, orderCurrency)}
+                        <p className="text-xs text-ink-subtle">{formatMoney(it.unitPrice, orderCurrency)} each</p>
                       </TD>
                     </TR>
                   ))}

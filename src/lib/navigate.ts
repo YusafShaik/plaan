@@ -10,6 +10,11 @@ export interface PlaanNavigateDetail {
 
 const NAV_INTENT_KEY = 'plaan_nav_intent'
 
+export function navigatePlaanPath(path: string) {
+  window.history.pushState(null, '', path)
+  window.dispatchEvent(new Event('plaan_pathchange'))
+}
+
 /** Cross-module navigation used by Dashboard, CommandPalette, and reports. */
 export function navigatePlaan(detail: PlaanNavigateDetail) {
   if (detail.action || detail.filter || detail.openId || detail.preselect) {

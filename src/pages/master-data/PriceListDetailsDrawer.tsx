@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { FileText, Pencil, Trash2 } from 'lucide-react'
-import { Drawer, DrawerCloseButton } from '../../components/ui/Drawer'
+import { Drawer } from '../../components/ui/Drawer'
 import { Button } from '../../components/ui/Button'
 import { Badge } from '../../components/ui/Badge'
 import { Table, THead, TBody, TR, TH, TD } from '../../components/ui/Table'
@@ -58,13 +58,8 @@ export function PriceListDetailsDrawer({
   const current = detail && detail.id === priceList.id ? detail : priceList
 
   return (
-    <Drawer isOpen onClose={onClose} width="md">
+    <Drawer isOpen onClose={onClose} width="md" recordKey={current.id} title={`Price list · ${current.code}`}>
       <div className="space-y-6 pb-2">
-        <div className="flex items-center justify-between">
-          <span className="text-[12px] text-ink-tertiary tabular-nums">{current.code}</span>
-          <DrawerCloseButton onClick={onClose} />
-        </div>
-
         <div className="flex flex-wrap items-center gap-2.5">
           <h2 className="text-[22px] font-normal tracking-tight text-ink truncate">{current.name}</h2>
           <Badge variant={current.active ? 'success' : 'neutral'} size="sm">

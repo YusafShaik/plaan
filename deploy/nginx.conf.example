@@ -1,0 +1,77 @@
+# Include this file from Nginx's http block. Replace certificate and deployment paths before use; Mandren is hosted at mandren.com.
+map "$request_method:$uri" $mandren_auth_limit_key {
+    default "";
+    ~^POST:/api/v1/auth/(login|forgot-password|reset-password)/?$ $binary_remote_addr;
+}
+
+map "$request_method:$uri" $mandren_inquiry_limit_key {
+    default "";
+    ~^POST:/api/v1/public/sales-inquiries/?$ $binary_remote_addr;
+}
+
+map $request_uri $mandren_robots {
+    default "noindex";
+    ~^/(\?.*)?$ "";
+    ~^/(landing|contact-sales|privacy|cookies|platform)(/[^/?]+)?/?(\?.*)?$ "";
+}
+
+map $uri $mandren_cache_control {
+    default "no-cache";
+    ~^/assets/ "public, max-age=31536000, immutable";
+    ~^/api/ "no-store";
+}
+
+limit_req_zone $mandren_auth_limit_key zone=mandren_auth:10m rate=12r/m;
+limit_req_zone $mandren_inquiry_limit_key zone=mandren_inquiries:10m rate=5r/m;
+
+server {
+    listen 80;
+    server_name mandren.com www.mandren.com;
+    return 308 https://mandren.com$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    server_name mandren.com www.mandren.com;
+    ssl_certificate /etc/letsencrypt/live/mandren.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/mandren.com/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+
+    root /srv/mandren/current/dist;
+    client_max_body_size 26m;
+    limit_req_status 429;
+
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header X-Content-Type-Options nosniff always;
+    add_header X-Frame-Options DENY always;
+    add_header Referrer-Policy strict-origin-when-cross-origin always;
+    add_header X-Robots-Tag $mandren_robots always;
+    add_header Cache-Control $mandren_cache_control;
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; frame-src 'self' blob: data:" always;
+
+    location ^~ /api/ {
+        limit_req zone=mandren_auth burst=8 nodelay;
+        limit_req zone=mandren_inquiries burst=3 nodelay;
+        proxy_pass http://127.0.0.1:8080;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_hide_header Cache-Control;
+        proxy_hide_header Pragma;
+        proxy_hide_header Expires;
+        proxy_hide_header X-Frame-Options;
+        proxy_hide_header X-Content-Type-Options;
+    }
+
+    location ^~ /actuator/ {
+        return 404;
+    }
+
+    location ~ ^/(assets|brand|fonts|landing)/.+\.[^/]+$ {
+        try_files $uri =404;
+    }
+
+    location / {
+        try_files $uri /index.html;
+    }
+}

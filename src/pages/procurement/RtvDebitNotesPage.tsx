@@ -3,7 +3,7 @@ import { Download, FileMinus2, Plus } from 'lucide-react'
 import { Alert } from '../../components/ui/Alert'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
-import { Drawer, DrawerCloseButton } from '../../components/ui/Drawer'
+import { Drawer } from '../../components/ui/Drawer'
 import { Input, SearchInput, Textarea } from '../../components/ui/Input'
 import { ListPageShell } from '../../components/ui/ListPageShell'
 import { Modal, ModalHeader } from '../../components/ui/Modal'
@@ -11,6 +11,7 @@ import { Select } from '../../components/ui/Select'
 import { SummaryStrip } from '../../components/ui/SummaryStrip'
 import {
   Table,
+  TableDetailLayout,
   THead,
   TBody,
   TR,
@@ -190,6 +191,7 @@ export function RtvDebitNotesPage({ isModalOpen, setIsModalOpen }: RtvDebitNotes
   return (
     <>
       <ListPageShell
+        stickyContent
         toolbar={
           <SearchInput
             placeholder="Search PDN #, supplier, invoice #"
@@ -213,82 +215,244 @@ export function RtvDebitNotesPage({ isModalOpen, setIsModalOpen }: RtvDebitNotes
             <Alert variant="destructive">{error}</Alert>
           </div>
         )}
-        <Table variant="list" bare>
-          <THead>
-            <tr>
-              <TH>Debit Note #</TH>
-              <TH>Date</TH>
-              <TH>Supplier</TH>
-              <TH>Ref Invoice</TH>
-              <TH>Reason</TH>
-              <TH className="text-right">Total</TH>
-              <TH>Status</TH>
-              <TH aria-label="Actions" />
-            </tr>
-          </THead>
-          <TBody>
-            {isLoading ? (
-              <TR>
-                <TD colSpan={8} className="py-10 text-center text-ink-tertiary">
-                  Loading purchase debit notes...
-                </TD>
-              </TR>
-            ) : filtered.length === 0 ? (
-              <TR className="hover:bg-transparent">
-                <TD colSpan={8} className="p-0">
-                  <TableEmptyState
-                    icon={<FileMinus2 className="h-5 w-5" />}
-                    title="No Return-to-Vendor debit notes yet"
-                    description="Return rejected inbound stock to suppliers and automatically adjust payables."
-                    action={
-                      <Button variant="primary" size="sm" onClick={() => setIsModalOpen(true)}>
-                        <Plus className="h-3.5 w-3.5" />
-                        Issue debit note
-                      </Button>
-                    }
-                  />
-                </TD>
-              </TR>
-            ) : (
-              filtered.map((dn) => (
-                <TR
-                  key={dn.id}
-                  clickable
-                  onClick={() => setSelectedDebitNote(dn)}
-                >
-                  <TD className="font-medium text-ink tabular-nums">{dn.debitNoteNumber}</TD>
-                  <TD className="text-ink-subtle tabular-nums">
-                    {formatShortDate(dn.debitNoteDate)}
-                  </TD>
-                  <TD className="text-ink">{dn.supplierName}</TD>
-                  <TD className="text-ink-subtle tabular-nums">
-                    {dn.purchaseInvoiceNumber || '—'}
-                  </TD>
-                  <TD className="text-ink-subtle max-w-[240px] truncate">{dn.reason}</TD>
-                  <TD className="text-right font-medium text-ink tabular-nums">
-                    {formatMoney(dn.totalAmount, currency)}
-                  </TD>
-                  <TD>
-                    <Badge variant="success" size="sm">
-                      {dn.status}
-                    </Badge>
-                  </TD>
-                  <TD className="w-[1%] whitespace-nowrap text-right">
-                    <RowActions>
-                      <RowActionButton
-                        label="Download PDF"
-                        icon={<Download />}
+        <TableDetailLayout
+          open={Boolean(selectedDebitNote)}
+          detail={
+            <Drawer
+              isOpen={Boolean(selectedDebitNote)}
+              onClose={() => setSelectedDebitNote(null)}
+              width="md" recordKey={selectedDebitNote?.id} title={selectedDebitNote ? `Debit note · ${selectedDebitNote.debitNoteNumber}` : undefined}
+            >
+              {selectedDebitNote && (
+                <div className="space-y-6">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium uppercase tracking-[0.04em] text-ink-tertiary">
+                      <FileMinus2 className="h-3.5 w-3.5" strokeWidth={1.6} />
+                      RTV Debit Note
+                    </span>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
                         onClick={() =>
-                          void qualityService.downloadDebitNotePdf(dn.id, dn.debitNoteNumber)
+                          void qualityService.downloadDebitNotePdf(
+                            selectedDebitNote.id,
+                            selectedDebitNote.debitNoteNumber
+                          )
                         }
-                      />
-                    </RowActions>
+                        title="Download PDF"
+                        aria-label="Download PDF"
+                        className="flex h-7 w-7 items-center justify-center rounded-full text-ink-tertiary hover:bg-surface-2 hover:text-ink transition-colors cursor-pointer"
+                      >
+                        <Download className="h-3.5 w-3.5 stroke-[1.6]" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="space-y-3">
+                    <div className="space-y-1.5">
+                      <Badge variant={selectedDebitNote.status === 'POSTED' ? 'success' : 'neutral'}>
+                        {selectedDebitNote.status}
+                      </Badge>
+                      <div className="flex items-baseline justify-between gap-3">
+                        <h2 className="tabular-nums text-[26px] leading-[1.2] font-normal tracking-[-0.025em] text-ink">
+                          {formatMoney(selectedDebitNote.totalAmount, currency)}
+                        </h2>
+                        <span className="tabular-nums text-[13px] text-ink-tertiary">
+                          {selectedDebitNote.debitNoteNumber}
+                        </span>
+                      </div>
+                      <p className="text-[13.5px] text-ink-subtle">
+                        {selectedDebitNote.supplierName}
+                        {selectedDebitNote.supplierCode ? ` · ${selectedDebitNote.supplierCode}` : ''}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2 pt-0.5">
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() =>
+                          void qualityService.downloadDebitNotePdf(
+                            selectedDebitNote.id,
+                            selectedDebitNote.debitNoteNumber
+                          )
+                        }
+                      >
+                        <Download className="h-3.5 w-3.5 text-ink-subtle" />
+                        Download PDF
+                      </Button>
+                    </div>
+                  </div>
+
+                  <dl className="grid grid-cols-2 gap-x-5 gap-y-4 border-b border-hairline/70 pb-4 text-xs">
+                    <div>
+                      <dt className="text-ink-tertiary">Debit Note #</dt>
+                      <dd className="mt-1 font-medium text-ink tabular-nums">
+                        {selectedDebitNote.debitNoteNumber}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-ink-tertiary">Date</dt>
+                      <dd className="mt-1 text-ink tabular-nums">
+                        {formatShortDate(selectedDebitNote.debitNoteDate)}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-ink-tertiary">Supplier</dt>
+                      <dd className="mt-1 font-medium text-ink truncate">
+                        {selectedDebitNote.supplierName}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-ink-tertiary">Warehouse</dt>
+                      <dd className="mt-1 text-ink truncate">
+                        {selectedDebitNote.warehouseName || '—'}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-ink-tertiary">Ref Invoice</dt>
+                      <dd className="mt-1 text-ink tabular-nums">
+                        {selectedDebitNote.purchaseInvoiceNumber || '—'}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-ink-tertiary">Tax</dt>
+                      <dd className="mt-1 text-ink tabular-nums">
+                        {formatMoney(selectedDebitNote.taxAmount, currency)}
+                      </dd>
+                    </div>
+                    <div className="col-span-2">
+                      <dt className="text-ink-tertiary">Return reason</dt>
+                      <dd className="mt-1 text-ink">{selectedDebitNote.reason}</dd>
+                    </div>
+                    {selectedDebitNote.notes && (
+                      <div className="col-span-2 border-t border-hairline/60 pt-3">
+                        <dt className="text-ink-tertiary">Remarks</dt>
+                        <dd className="mt-0.5 text-ink whitespace-pre-wrap">
+                          {selectedDebitNote.notes}
+                        </dd>
+                      </div>
+                    )}
+                  </dl>
+
+                  <div className="space-y-2">
+                    <h3 className="text-xs font-medium uppercase tracking-wide text-ink-subtle">
+                      Returned items ({selectedDebitNote.items.length})
+                    </h3>
+                    <Table variant="list" bare>
+                      <THead>
+                        <tr>
+                          <TH>Item</TH>
+                          <TH className="text-right">Qty</TH>
+                          <TH className="text-right">Rate</TH>
+                          <TH className="text-right">Total</TH>
+                        </tr>
+                      </THead>
+                      <TBody>
+                        {selectedDebitNote.items.map((line) => (
+                          <TR key={line.id}>
+                            <TD>
+                              <p className="font-medium text-ink">{line.itemName}</p>
+                              <p className="text-[11.5px] text-ink-tertiary">
+                                {line.itemCode} · {line.unitOfMeasure}
+                              </p>
+                            </TD>
+                            <TD className="text-right tabular-nums text-ink-subtle">
+                              {formatQuantity(line.quantity)}
+                            </TD>
+                            <TD className="text-right tabular-nums text-ink-subtle">
+                              {formatMoney(line.unitPrice, currency)}
+                            </TD>
+                            <TD className="text-right tabular-nums font-medium text-ink">
+                              {formatMoney(line.lineTotal, currency)}
+                            </TD>
+                          </TR>
+                        ))}
+                      </TBody>
+                    </Table>
+                  </div>
+                </div>
+              )}
+            </Drawer>
+          }
+        >
+          <Table variant="list" bare>
+            <THead>
+              <tr>
+                <TH>Debit Note #</TH>
+                <TH data-detail-secondary>Date</TH>
+                <TH>Supplier</TH>
+                <TH data-detail-secondary>Ref Invoice</TH>
+                <TH data-detail-secondary>Reason</TH>
+                <TH className="text-right">Total</TH>
+                <TH>Status</TH>
+                <TH aria-label="Actions" />
+              </tr>
+            </THead>
+            <TBody>
+              {isLoading ? (
+                <TR>
+                  <TD colSpan={8} className="py-10 text-center text-ink-tertiary">
+                    Loading purchase debit notes...
                   </TD>
                 </TR>
-              ))
-            )}
-          </TBody>
-        </Table>
+              ) : filtered.length === 0 ? (
+                <TR className="hover:bg-transparent">
+                  <TD colSpan={8} className="p-0">
+                    <TableEmptyState
+                      icon={<FileMinus2 className="h-5 w-5" />}
+                      title="No Return-to-Vendor debit notes yet"
+                      description="Return rejected inbound stock to suppliers and automatically adjust payables."
+                      action={
+                        <Button variant="primary" size="sm" onClick={() => setIsModalOpen(true)}>
+                          <Plus className="h-3.5 w-3.5" />
+                          Issue debit note
+                        </Button>
+                      }
+                    />
+                  </TD>
+                </TR>
+              ) : (
+                filtered.map((dn) => (
+                  <TR
+                    key={dn.id}
+                    clickable selected={selectedDebitNote?.id === dn.id} aria-expanded={selectedDebitNote?.id === dn.id}
+                    onClick={() => setSelectedDebitNote(dn)}
+                  >
+                    <TD className="font-medium text-ink tabular-nums">{dn.debitNoteNumber}</TD>
+                    <TD data-detail-secondary className="text-ink-subtle tabular-nums">
+                      {formatShortDate(dn.debitNoteDate)}
+                    </TD>
+                    <TD className="text-ink">{dn.supplierName}</TD>
+                    <TD data-detail-secondary className="text-ink-subtle tabular-nums">
+                      {dn.purchaseInvoiceNumber || '—'}
+                    </TD>
+                    <TD data-detail-secondary className="text-ink-subtle max-w-[240px] truncate">{dn.reason}</TD>
+                    <TD className="text-right font-medium text-ink tabular-nums">
+                      {formatMoney(dn.totalAmount, currency)}
+                    </TD>
+                    <TD>
+                      <Badge variant="success" size="sm">
+                        {dn.status}
+                      </Badge>
+                    </TD>
+                    <TD className="w-[1%] whitespace-nowrap text-right">
+                      <RowActions>
+                        <RowActionButton
+                          label="Download PDF"
+                          icon={<Download />}
+                          onClick={() =>
+                            void qualityService.downloadDebitNotePdf(dn.id, dn.debitNoteNumber)
+                          }
+                        />
+                      </RowActions>
+                    </TD>
+                  </TR>
+                ))
+              )}
+            </TBody>
+          </Table>
+        </TableDetailLayout>
       </ListPageShell>
 
       <Modal
@@ -416,163 +580,6 @@ export function RtvDebitNotesPage({ isModalOpen, setIsModalOpen }: RtvDebitNotes
         </form>
       </Modal>
 
-      <Drawer
-        isOpen={Boolean(selectedDebitNote)}
-        onClose={() => setSelectedDebitNote(null)}
-        width="md"
-      >
-        {selectedDebitNote && (
-          <div className="space-y-6">
-            <div className="flex items-center justify-between gap-3">
-              <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium uppercase tracking-[0.04em] text-ink-tertiary">
-                <FileMinus2 className="h-3.5 w-3.5" strokeWidth={1.6} />
-                RTV Debit Note
-              </span>
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() =>
-                    void qualityService.downloadDebitNotePdf(
-                      selectedDebitNote.id,
-                      selectedDebitNote.debitNoteNumber
-                    )
-                  }
-                  title="Download PDF"
-                  aria-label="Download PDF"
-                  className="flex h-7 w-7 items-center justify-center rounded-full text-ink-tertiary hover:bg-surface-2 hover:text-ink transition-colors cursor-pointer"
-                >
-                  <Download className="h-3.5 w-3.5 stroke-[1.6]" />
-                </button>
-                <DrawerCloseButton onClick={() => setSelectedDebitNote(null)} />
-              </div>
-            </div>
-
-            <div className="space-y-3">
-              <div className="space-y-1.5">
-                <Badge variant={selectedDebitNote.status === 'POSTED' ? 'success' : 'neutral'}>
-                  {selectedDebitNote.status}
-                </Badge>
-                <div className="flex items-baseline justify-between gap-3">
-                  <h2 className="tabular-nums text-[26px] leading-[1.2] font-normal tracking-[-0.025em] text-ink">
-                    {formatMoney(selectedDebitNote.totalAmount, currency)}
-                  </h2>
-                  <span className="tabular-nums text-[13px] text-ink-tertiary">
-                    {selectedDebitNote.debitNoteNumber}
-                  </span>
-                </div>
-                <p className="text-[13.5px] text-ink-subtle">
-                  {selectedDebitNote.supplierName}
-                  {selectedDebitNote.supplierCode ? ` · ${selectedDebitNote.supplierCode}` : ''}
-                </p>
-              </div>
-
-              <div className="flex items-center gap-2 pt-0.5">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() =>
-                    void qualityService.downloadDebitNotePdf(
-                      selectedDebitNote.id,
-                      selectedDebitNote.debitNoteNumber
-                    )
-                  }
-                >
-                  <Download className="h-3.5 w-3.5 text-ink-subtle" />
-                  Download PDF
-                </Button>
-              </div>
-            </div>
-
-            <dl className="grid grid-cols-2 gap-x-5 gap-y-4 border-b border-hairline/70 pb-4 text-xs">
-              <div>
-                <dt className="text-ink-tertiary">Debit Note #</dt>
-                <dd className="mt-1 font-medium text-ink tabular-nums">
-                  {selectedDebitNote.debitNoteNumber}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-ink-tertiary">Date</dt>
-                <dd className="mt-1 text-ink tabular-nums">
-                  {formatShortDate(selectedDebitNote.debitNoteDate)}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-ink-tertiary">Supplier</dt>
-                <dd className="mt-1 font-medium text-ink truncate">
-                  {selectedDebitNote.supplierName}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-ink-tertiary">Warehouse</dt>
-                <dd className="mt-1 text-ink truncate">
-                  {selectedDebitNote.warehouseName || '—'}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-ink-tertiary">Ref Invoice</dt>
-                <dd className="mt-1 text-ink tabular-nums">
-                  {selectedDebitNote.purchaseInvoiceNumber || '—'}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-ink-tertiary">Tax</dt>
-                <dd className="mt-1 text-ink tabular-nums">
-                  {formatMoney(selectedDebitNote.taxAmount, currency)}
-                </dd>
-              </div>
-              <div className="col-span-2">
-                <dt className="text-ink-tertiary">Return reason</dt>
-                <dd className="mt-1 text-ink">{selectedDebitNote.reason}</dd>
-              </div>
-              {selectedDebitNote.notes && (
-                <div className="col-span-2 border-t border-hairline/60 pt-3">
-                  <dt className="text-ink-tertiary">Remarks</dt>
-                  <dd className="mt-0.5 text-ink whitespace-pre-wrap">
-                    {selectedDebitNote.notes}
-                  </dd>
-                </div>
-              )}
-            </dl>
-
-            <div className="space-y-2">
-              <h3 className="text-xs font-medium uppercase tracking-wide text-ink-subtle">
-                Returned items ({selectedDebitNote.items.length})
-              </h3>
-              <Table variant="list" bare>
-                <THead>
-                  <tr>
-                    <TH>Item</TH>
-                    <TH className="text-right">Qty</TH>
-                    <TH className="text-right">Rate</TH>
-                    <TH className="text-right">Total</TH>
-                  </tr>
-                </THead>
-                <TBody>
-                  {selectedDebitNote.items.map((line) => (
-                    <TR key={line.id}>
-                      <TD>
-                        <p className="font-medium text-ink">{line.itemName}</p>
-                        <p className="text-[11.5px] text-ink-tertiary">
-                          {line.itemCode} · {line.unitOfMeasure}
-                        </p>
-                      </TD>
-                      <TD className="text-right tabular-nums text-ink-subtle">
-                        {formatQuantity(line.quantity)}
-                      </TD>
-                      <TD className="text-right tabular-nums text-ink-subtle">
-                        {formatMoney(line.unitPrice, currency)}
-                      </TD>
-                      <TD className="text-right tabular-nums font-medium text-ink">
-                        {formatMoney(line.lineTotal, currency)}
-                      </TD>
-                    </TR>
-                  ))}
-                </TBody>
-              </Table>
-            </div>
-          </div>
-        )}
-      </Drawer>
     </>
   )
 }

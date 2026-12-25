@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, type FormEvent } from 'react'
 import { Plus, X } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
+import { DocumentWorkspace } from '../../components/ui/DocumentWorkspace'
 import { Input, Textarea } from '../../components/ui/Input'
 import { Select } from '../../components/ui/Select'
 import { DateField } from '../../components/ui/DateField'
@@ -89,21 +90,6 @@ export function CreatePurchaseOrderModal({
     resetForm()
     onClose()
   }
-
-  useEffect(() => {
-    if (!isOpen) return
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !isLoading && !isItemModalOpen) {
-        onClose()
-      }
-    }
-    document.body.style.overflow = 'hidden'
-    window.addEventListener('keydown', onKeyDown)
-    return () => {
-      document.body.style.overflow = ''
-      window.removeEventListener('keydown', onKeyDown)
-    }
-  }, [isOpen, isLoading, isItemModalOpen, onClose])
 
   useEffect(() => {
     let isMounted = true
@@ -195,7 +181,7 @@ export function CreatePurchaseOrderModal({
     return () => {
       isMounted = false
     }
-  }, [isOpen, orderToEdit, duplicateFrom])
+  }, [isOpen, orderToEdit, duplicateFrom, preselectItem?.itemId, preselectItem?.quantity])
 
   const itemsMap = useMemo(() => {
     const map = new Map<number, Item>()
@@ -376,37 +362,12 @@ export function CreatePurchaseOrderModal({
     .join('')
 
   return (
-    <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 sm:p-8">
-      <div
-        className="fixed inset-0 bg-ink/25 backdrop-blur-[3px] animate-mercury-overlay"
-        onClick={handleClose}
-        aria-hidden="true"
-      />
-
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={isEditing ? `Edit ${orderToEdit?.poNumber}` : 'Create purchase order'}
-        className="relative z-10 flex flex-col lg:flex-row w-full max-w-[1040px] max-h-[88vh] rounded-2xl border border-hairline bg-surface-1 text-ink shadow-panel overflow-hidden animate-mercury-modal"
-      >
+    <DocumentWorkspace title={isEditing ? `Edit ${orderToEdit?.poNumber}` : 'Create purchase order'} onClose={handleClose} busy={isLoading}>
         {/* Left pane — form */}
         <div className="flex flex-1 flex-col min-h-0 bg-surface-1 lg:w-[56%]">
-          <div className="flex items-center justify-between px-6 pt-5 lg:hidden">
-            <span className="text-[13px] text-ink-tertiary">{poNumber}</span>
-            <button
-              type="button"
-              onClick={handleClose}
-              disabled={isLoading}
-              aria-label="Close"
-              className="flex h-8 w-8 items-center justify-center rounded-full text-ink-tertiary hover:bg-surface-2 hover:text-ink cursor-pointer"
-            >
-              <X className="h-4 w-4 stroke-[1.6]" />
-            </button>
-          </div>
-
           <div className="flex-1 overflow-y-auto px-6 sm:px-8 py-6 sm:py-8">
             <form onSubmit={(e) => e.preventDefault()} className="mx-auto w-full max-w-[520px] space-y-5">
-              <h2 className="text-[22px] leading-[1.25] font-normal tracking-[-0.02em] text-ink">
+              <h2 data-entry-title className="text-ink">
                 {isEditing
                   ? `Edit ${orderToEdit?.poNumber}`
                   : duplicateFrom
@@ -676,17 +637,6 @@ export function CreatePurchaseOrderModal({
 
         {/* Right pane — Live PO Preview */}
         <div className="hidden lg:flex lg:w-[44%] flex-col bg-surface-2 p-6 overflow-y-auto border-l border-hairline/60">
-          <div className="flex justify-end pb-3">
-            <button
-              type="button"
-              onClick={handleClose}
-              disabled={isLoading}
-              aria-label="Close"
-              className="flex h-8 w-8 items-center justify-center rounded-full text-ink-subtle hover:bg-surface-3 hover:text-ink transition-colors cursor-pointer"
-            >
-              <X className="h-4 w-4 stroke-[1.6]" />
-            </button>
-          </div>
 
           <div className="mx-auto w-full rounded-xl border border-hairline bg-surface-1 p-6 shadow-xs space-y-6">
             <h3 className="text-[24px] leading-tight font-normal tracking-[-0.02em] text-ink">
@@ -705,7 +655,7 @@ export function CreatePurchaseOrderModal({
               </div>
               <div>
                 <p className="text-ink-tertiary mb-1">Deliver to</p>
-                <p className="font-medium text-ink">{organization?.name || 'Plaan'}</p>
+                <p className="font-medium text-ink">{organization?.name || 'Mandren'}</p>
                 {selectedWarehouse && (
                   <p className="text-ink-subtle mt-0.5">{selectedWarehouse.name}</p>
                 )}
@@ -780,7 +730,6 @@ export function CreatePurchaseOrderModal({
             )}
           </div>
         </div>
-      </div>
 
       <CreateItemModal
         isOpen={isItemModalOpen}
@@ -788,6 +737,6 @@ export function CreatePurchaseOrderModal({
         itemTypes={itemTypes}
         onSubmit={handleCreateItemSuccess}
       />
-    </div>
+    </DocumentWorkspace>
   )
 }

@@ -103,10 +103,12 @@ export function InspectionWorkbenchDrawer<T extends InspectionWorkbenchRecord>({
       if (!isOpen || inspectionId == null) {
         setInspection(null)
         setError(null)
+        setIsSaving(false)
         return
       }
 
       setIsLoading(true)
+      setIsSaving(false)
       setError(null)
       fetchById(inspectionId)
         .then((data) => {
@@ -185,11 +187,13 @@ export function InspectionWorkbenchDrawer<T extends InspectionWorkbenchRecord>({
     setIsSaving(true)
     setError(null)
     try {
-      await completeInspection(inspection.id, buildPayload(true))
-      toast.success(`Inspection ${inspection.inspectionNumber} completed`)
+      const updated = await completeInspection(inspection.id, buildPayload(true))
+      setInspection(updated)
+      toast.success(`Inspection ${updated.inspectionNumber} completed`)
       onCompleted()
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to complete inspection.')
+    } finally {
       setIsSaving(false)
     }
   }

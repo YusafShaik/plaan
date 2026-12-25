@@ -1,34 +1,19 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { ReportPageLayout, ReportSummaryCards } from './ReportPageLayout'
+import { useReportQuery } from './useReportQuery'
 import { DateField } from '../../components/ui/DateField'
 import { Select } from '../../components/ui/Select'
 import { Input } from '../../components/ui/Input'
 import { Button } from '../../components/ui/Button'
-import { Alert } from '../../components/ui/Alert'
 import { Table, THead, TBody, TR, TH, TD, RefCode, RefLink } from '../../components/ui/Table'
-import { GoodsReceiptDetailsModal } from '../procurement/GoodsReceiptDetailsModal'
-import { OpeningStockDetailsModal } from '../inventory/OpeningStockDetailsModal'
-import { StockTransferDetailsModal } from '../inventory/StockTransferDetailsModal'
-import { StockAdjustmentDetailsModal } from '../inventory/StockAdjustmentDetailsModal'
-import { DispatchDetailsModal } from '../dispatch/DispatchDetailsModal'
+import { MovementRecordDetails } from '../inventory/MovementRecordDetails'
+import { hasMovementRecord, useMovementRecord } from '../inventory/useMovementRecord'
 import { masterDataService } from '../../services/masterDataService'
-import { inventoryService } from '../../services/inventoryService'
-import { procurementService } from '../../services/procurementService'
-import { dispatchService } from '../../services/dispatchService'
 import { reportsService } from '../../services/reportsService'
 import type { Item, Warehouse } from '../../types/masterData'
 import type {
-  OpeningStock,
-  StockAdjustment,
-  StockTransfer,
-} from '../../types/inventory'
-import type { GoodsReceipt } from '../../types/procurement'
-import type { DispatchOrder } from '../../types/dispatch'
-import type {
   StockMovementTypeFilter,
-  StockMovementsReport as StockMovementsReportData,
-  StockMovementsRow,
 } from '../../types/reports'
 
 export interface StockMovementsReportProps {
@@ -93,22 +78,7 @@ export function StockMovementsReport({ onBack }: StockMovementsReportProps) {
 
   const [items, setItems] = useState<Item[]>([])
   const [warehouses, setWarehouses] = useState<Warehouse[]>([])
-  const [report, setReport] = useState<StockMovementsReportData | null>(null)
-  const [isLoading, setIsLoading] = useState(true)
   const [isExporting, setIsExporting] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
-  const [selectedGrn, setSelectedGrn] = useState<GoodsReceipt | null>(null)
-  const [isGrnOpen, setIsGrnOpen] = useState(false)
-  const [selectedOpeningStock, setSelectedOpeningStock] = useState<OpeningStock | null>(null)
-  const [isOpeningStockOpen, setIsOpeningStockOpen] = useState(false)
-  const [selectedTransfer, setSelectedTransfer] = useState<StockTransfer | null>(null)
-  const [isTransferOpen, setIsTransferOpen] = useState(false)
-  const [selectedAdjustment, setSelectedAdjustment] = useState<StockAdjustment | null>(null)
-  const [isAdjustmentOpen, setIsAdjustmentOpen] = useState(false)
-  const [selectedDispatch, setSelectedDispatch] = useState<DispatchOrder | null>(null)
-  const [isDispatchOpen, setIsDispatchOpen] = useState(false)
-  const [loadingRefKey, setLoadingRefKey] = useState<string | null>(null)
 
   useEffect(() => {
     Promise.all([
@@ -125,88 +95,22 @@ export function StockMovementsReport({ onBack }: StockMovementsReportProps) {
       })
   }, [])
 
-  const load = useCallback(() => {
-    setIsLoading(true)
-    setError(null)
-    reportsService
-      .getStockMovements({
-        fromDate,
-        toDate,
-        itemId: itemId === '' ? undefined : itemId,
-        warehouseId: warehouseId === '' ? undefined : warehouseId,
-        movementType: movementType || undefined,
-        reference: reference.trim() || undefined,
-        page,
-        size: pageSize,
-      })
-      .then(setReport)
-      .catch((err: unknown) => {
-        setError(err instanceof Error ? err.message : 'Failed to load stock movements.')
-        setReport(null)
-      })
-      .finally(() => setIsLoading(false))
-  }, [fromDate, toDate, itemId, warehouseId, movementType, reference, page, pageSize])
+  const query = useCallback(
+    () => reportsService.getStockMovements({
+      fromDate,
+      toDate,
+      itemId: itemId === '' ? undefined : itemId,
+      warehouseId: warehouseId === '' ? undefined : warehouseId,
+      movementType: movementType || undefined,
+      reference: reference.trim() || undefined,
+      page,
+      size: pageSize,
+    }),
+    [fromDate, toDate, itemId, warehouseId, movementType, reference, page, pageSize],
+  )
+  const { report, isLoading, error, setError } = useReportQuery(query, 'Failed to load stock movements.', 200)
 
-  useEffect(() => {
-    const timer = setTimeout(load, 200)
-    return () => clearTimeout(timer)
-  }, [load])
-
-  const openReference = async (row: StockMovementsRow) => {
-    const key =
-      row.goodsReceiptId != null
-        ? `grn-${row.goodsReceiptId}`
-        : row.openingStockId != null
-          ? `os-${row.openingStockId}`
-          : row.stockTransferId != null
-            ? `st-${row.stockTransferId}`
-            : row.stockAdjustmentId != null
-              ? `sa-${row.stockAdjustmentId}`
-              : row.dispatchOrderId != null
-                ? `do-${row.dispatchOrderId}`
-                : null
-    if (!key) return
-
-    try {
-      setLoadingRefKey(key)
-      setError(null)
-      if (row.goodsReceiptId != null) {
-        const grn = await procurementService.getGoodsReceiptById(row.goodsReceiptId)
-        setSelectedGrn(grn)
-        setIsGrnOpen(true)
-      } else if (row.openingStockId != null) {
-        const stock = await inventoryService.getOpeningStockById(row.openingStockId)
-        setSelectedOpeningStock(stock)
-        setIsOpeningStockOpen(true)
-      } else if (row.stockTransferId != null) {
-        const transfer = await inventoryService.getStockTransferById(row.stockTransferId)
-        setSelectedTransfer(transfer)
-        setIsTransferOpen(true)
-      } else if (row.stockAdjustmentId != null) {
-        const adjustment = await inventoryService.getStockAdjustmentById(row.stockAdjustmentId)
-        setSelectedAdjustment(adjustment)
-        setIsAdjustmentOpen(true)
-      } else if (row.dispatchOrderId != null) {
-        const dispatch = await dispatchService.getDispatchOrderById(row.dispatchOrderId)
-        setSelectedDispatch(dispatch)
-        setIsDispatchOpen(true)
-      }
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to open transaction')
-    } finally {
-      setLoadingRefKey(null)
-    }
-  }
-
-  const canOpenReference = (row: StockMovementsRow) =>
-    !row.openingBalanceRow &&
-    Boolean(
-      row.goodsReceiptId ||
-        row.openingStockId ||
-        row.stockTransferId ||
-        row.stockAdjustmentId ||
-        row.dispatchOrderId
-    )
+  const { selection, loadingKey, open, close } = useMovementRecord<string>(setError)
 
   const handleExport = async () => {
     setIsExporting(true)
@@ -268,6 +172,10 @@ export function StockMovementsReport({ onBack }: StockMovementsReportProps) {
   return (
     <>
       <ReportPageLayout
+        recordDetails={{
+          open: Boolean(selection),
+          content: <MovementRecordDetails record={selection?.record} onClose={close} />,
+        }}
         categoryLabel="Inventory"
         title="Stock Movements"
         description="Track incoming and outgoing inventory transactions."
@@ -276,6 +184,26 @@ export function StockMovementsReport({ onBack }: StockMovementsReportProps) {
         exportDisabled={
           isExporting || isLoading || !report || report.summary.movementCount === 0
         }
+        period={{
+          from: fromDate,
+          to: toDate,
+          onChange: (from, to) => {
+            setFromDate(from)
+            setToDate(to)
+            setPage(0)
+          },
+        }}
+        filterCount={[itemId, warehouseId, movementType, reference.trim()].filter(Boolean).length}
+        onClearFilters={() => {
+          setItemId('')
+          setWarehouseId('')
+          setMovementType('')
+          setReference('')
+          setPage(0)
+        }}
+        error={error}
+        isLoading={isLoading}
+        resultCount={report?.movements.totalElements}
         filters={
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             <DateField
@@ -378,19 +306,17 @@ export function StockMovementsReport({ onBack }: StockMovementsReportProps) {
           ) : null
         }
       >
-        {error && <Alert variant="destructive">{error}</Alert>}
-
         <Table variant="list" bare>
             <THead>
               <tr>
                 <TH>Date / Reference</TH>
                 <TH>Item</TH>
-                <TH>Warehouse</TH>
+                <TH data-detail-secondary>Warehouse</TH>
                 <TH>Movement</TH>
                 <TH className="text-right">In</TH>
                 <TH className="text-right">Out</TH>
-                <TH className="text-right">Balance</TH>
-                <TH>UOM</TH>
+                <TH data-detail-secondary className="text-right">Balance</TH>
+                <TH data-detail-secondary>UOM</TH>
               </tr>
             </THead>
             <TBody>
@@ -408,29 +334,22 @@ export function StockMovementsReport({ onBack }: StockMovementsReportProps) {
                 </TR>
               ) : (
                 report.movements.content.map((row, index) => {
-                  const openable = canOpenReference(row)
-                  const refKey =
-                    row.goodsReceiptId != null
-                      ? `grn-${row.goodsReceiptId}`
-                      : row.openingStockId != null
-                        ? `os-${row.openingStockId}`
-                        : row.stockTransferId != null
-                          ? `st-${row.stockTransferId}`
-                          : row.stockAdjustmentId != null
-                            ? `sa-${row.stockAdjustmentId}`
-                            : row.dispatchOrderId != null
-                              ? `do-${row.dispatchOrderId}`
-                              : null
-                  const isRefLoading = refKey != null && loadingRefKey === refKey
+                  const openable = hasMovementRecord(row)
                   const rowKey = row.openingBalanceRow
                     ? `opening-${row.itemId}-${row.warehouseId}`
                     : String(row.id ?? `${row.movementDate}-${index}`)
+                  const isRefLoading = loadingKey === rowKey
 
                   return (
                     <TR
                       key={rowKey}
                       clickable={openable}
-                      onClick={openable ? () => void openReference(row) : undefined}
+                      selected={selection?.key === rowKey}
+                      aria-expanded={openable ? selection?.key === rowKey : undefined}
+                      onClick={openable ? () => {
+                        setError(null)
+                        void open(row, rowKey)
+                      } : undefined}
                     >
                       <TD className="whitespace-nowrap">
                         <div className="text-sm text-ink">{formatDate(row.movementDate)}</div>
@@ -453,7 +372,7 @@ export function StockMovementsReport({ onBack }: StockMovementsReportProps) {
                         <div className="text-sm font-medium text-ink">{row.itemName}</div>
                         <RefCode className="text-xs text-ink-subtle">{row.itemCode}</RefCode>
                       </TD>
-                      <TD className="text-sm text-ink">{row.warehouseName}</TD>
+                      <TD data-detail-secondary className="text-sm text-ink">{row.warehouseName}</TD>
                       <TD className="text-sm text-ink">{row.movementTypeLabel}</TD>
                       <TD className="text-right tabular-nums text-xs tabular-nums text-success">
                         {row.quantityIn != null ? formatQty(row.quantityIn) : '—'}
@@ -461,10 +380,10 @@ export function StockMovementsReport({ onBack }: StockMovementsReportProps) {
                       <TD className="text-right tabular-nums text-xs tabular-nums text-destructive">
                         {row.quantityOut != null ? formatQty(row.quantityOut) : '—'}
                       </TD>
-                      <TD className="text-right tabular-nums text-xs tabular-nums font-medium text-ink">
+                      <TD data-detail-secondary className="text-right tabular-nums text-xs tabular-nums font-medium text-ink">
                         {formatQty(row.runningBalance)}
                       </TD>
-                      <TD className="text-xs text-ink-subtle">{row.unitOfMeasure}</TD>
+                      <TD data-detail-secondary className="text-xs text-ink-subtle">{row.unitOfMeasure}</TD>
                     </TR>
                   )
                 })
@@ -474,46 +393,6 @@ export function StockMovementsReport({ onBack }: StockMovementsReportProps) {
         
       </ReportPageLayout>
 
-      <GoodsReceiptDetailsModal
-        isOpen={isGrnOpen}
-        receipt={selectedGrn}
-        onClose={() => {
-          setIsGrnOpen(false)
-          setSelectedGrn(null)
-        }}
-      />
-      <OpeningStockDetailsModal
-        isOpen={isOpeningStockOpen}
-        openingStock={selectedOpeningStock}
-        onClose={() => {
-          setIsOpeningStockOpen(false)
-          setSelectedOpeningStock(null)
-        }}
-      />
-      <StockTransferDetailsModal
-        isOpen={isTransferOpen}
-        transfer={selectedTransfer}
-        onClose={() => {
-          setIsTransferOpen(false)
-          setSelectedTransfer(null)
-        }}
-      />
-      <StockAdjustmentDetailsModal
-        isOpen={isAdjustmentOpen}
-        adjustment={selectedAdjustment}
-        onClose={() => {
-          setIsAdjustmentOpen(false)
-          setSelectedAdjustment(null)
-        }}
-      />
-      <DispatchDetailsModal
-        isOpen={isDispatchOpen}
-        dispatch={selectedDispatch}
-        onClose={() => {
-          setIsDispatchOpen(false)
-          setSelectedDispatch(null)
-        }}
-      />
     </>
   )
 }

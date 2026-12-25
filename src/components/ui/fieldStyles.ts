@@ -8,25 +8,25 @@ export const fieldChromeFocus = 'bg-surface-1 border-primary ring-2 ring-primary
 
 /** Label sits above the control — regular weight, never inside the border */
 export const fieldLabel =
-  'mb-1.5 block text-[12px] font-normal leading-none text-ink-subtle select-none'
+  'entry-field-label mb-1.5 block text-[12px] font-normal leading-none text-ink-subtle select-none'
 
 export const fieldHint = 'mt-1.5 text-[12px] text-ink-tertiary'
 
 export const controlInput =
-  'h-10 w-full rounded-md border border-hairline bg-surface-2/60 px-3 text-[13.5px] font-normal text-ink placeholder:text-ink-tertiary hover:border-hairline-strong hover:bg-surface-1 focus:outline-none focus:bg-surface-1 focus:border-primary focus:ring-2 focus:ring-primary/15 transition-colors disabled:opacity-50 disabled:cursor-not-allowed'
+  'entry-control h-10 w-full rounded-md border border-hairline bg-surface-2/60 px-3 text-[13.5px] font-normal text-ink placeholder:text-ink-tertiary hover:border-hairline-strong hover:bg-surface-1 focus:outline-none focus:bg-surface-1 focus:border-primary focus:ring-2 focus:ring-primary/15 transition-colors disabled:opacity-50 disabled:cursor-not-allowed'
 
 export const controlSelect =
-  'h-10 w-full rounded-md border border-hairline bg-surface-2/60 px-3 pr-8 text-[13.5px] font-normal text-ink hover:border-hairline-strong hover:bg-surface-1 focus:outline-none focus:bg-surface-1 focus:border-primary focus:ring-2 focus:ring-primary/15 transition-colors cursor-pointer appearance-none disabled:opacity-50 disabled:cursor-not-allowed'
+  'entry-control h-10 w-full rounded-md border border-hairline bg-surface-2/60 px-3 pr-8 text-[13.5px] font-normal text-ink hover:border-hairline-strong hover:bg-surface-1 focus:outline-none focus:bg-surface-1 focus:border-primary focus:ring-2 focus:ring-primary/15 transition-colors cursor-pointer appearance-none disabled:opacity-50 disabled:cursor-not-allowed'
 
 /** Dense table-row / inline toolbar height */
 export const controlInputDense =
   'h-9 w-full rounded-md border border-hairline bg-surface-2/60 px-3 text-[13px] font-normal text-ink placeholder:text-ink-tertiary hover:border-hairline-strong hover:bg-surface-1 focus:outline-none focus:bg-surface-1 focus:border-primary focus:ring-2 focus:ring-primary/15 transition-colors disabled:opacity-50 disabled:cursor-not-allowed'
 
 export const controlReadOnly =
-  'flex h-10 w-full items-center justify-between gap-2 rounded-md border border-hairline bg-surface-2/60 px-3 text-[13.5px] font-normal text-ink'
+  'entry-control flex h-10 w-full items-center justify-between gap-2 rounded-md border border-hairline bg-surface-2/60 px-3 text-[13.5px] font-normal text-ink'
 
 export const controlTextarea =
-  'min-h-[76px] w-full resize-none rounded-md border border-hairline bg-surface-2/60 px-3 py-2.5 text-[13.5px] font-normal text-ink placeholder:text-ink-tertiary hover:border-hairline-strong hover:bg-surface-1 focus:outline-none focus:bg-surface-1 focus:border-primary focus:ring-2 focus:ring-primary/15 transition-colors disabled:opacity-50 disabled:cursor-not-allowed'
+  'entry-control min-h-[76px] w-full resize-none rounded-md border border-hairline bg-surface-2/60 px-3 py-2.5 text-[13.5px] font-normal text-ink placeholder:text-ink-tertiary hover:border-hairline-strong hover:bg-surface-1 focus:outline-none focus:bg-surface-1 focus:border-primary focus:ring-2 focus:ring-primary/15 transition-colors disabled:opacity-50 disabled:cursor-not-allowed'
 
 /** Reference / code cells */
 export const monoRef = 'text-ref text-ink-muted'

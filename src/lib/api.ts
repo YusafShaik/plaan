@@ -1,5 +1,14 @@
 const API_BASE_URL = '/api/v1'
 
+export class ApiError extends Error {
+  status: number
+  constructor(message: string, status: number) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+  }
+}
+
 let inFlightRefresh: Promise<string | null> | null = null
 
 async function silentRefreshToken(): Promise<string | null> {
@@ -42,6 +51,8 @@ function clearSessionAndNotify() {
   localStorage.removeItem('plaan_refresh_token')
   localStorage.removeItem('plaan_user')
   localStorage.removeItem('plaan_org')
+  localStorage.removeItem('plaan_org_config')
+  localStorage.removeItem('plaan_kiosk_offline_queue')
   window.dispatchEvent(new Event('plaan_auth_expired'))
 }
 
@@ -50,7 +61,8 @@ export async function apiClient<T>(
   options: RequestInit = {},
   isRetry = false
 ): Promise<T> {
-  const token = localStorage.getItem('plaan_token')
+  const isPublic = endpoint.startsWith('/public/')
+  const token = isPublic ? null : localStorage.getItem('plaan_token')
 
   const headers = new Headers(options.headers || {})
   if (!(options.body instanceof FormData)) {
@@ -73,8 +85,9 @@ export async function apiClient<T>(
   }
 
   const isAuthPublic =
-    endpoint.startsWith('/auth/login') ||
+    isPublic || endpoint.startsWith('/auth/login') ||
     endpoint.startsWith('/auth/refresh') ||
+    endpoint.startsWith('/auth/logout') ||
     endpoint.startsWith('/auth/signup') ||
     endpoint.startsWith('/auth/forgot-password') ||
     endpoint.startsWith('/auth/reset-password')
@@ -85,7 +98,7 @@ export async function apiClient<T>(
       return apiClient<T>(endpoint, options, true)
     }
     clearSessionAndNotify()
-    throw new Error('Your session has expired. Please log in again.')
+    throw new ApiError('Your session has expired. Please log in again.', 401)
   }
 
   const payload = await response.json().catch(() => null)
@@ -93,19 +106,19 @@ export async function apiClient<T>(
   if (!response.ok) {
     if (response.status === 401) {
       if (!isAuthPublic) clearSessionAndNotify()
-      throw new Error(payload?.message || 'Invalid email or password.')
+      throw new ApiError(payload?.message || 'Invalid email or password.', 401)
     }
     if (response.status === 403) {
-      throw new Error('Access denied. You do not have permission to perform this action.')
+      throw new ApiError('Access denied. You do not have permission to perform this action.', 403)
     }
     if (response.status === 404) {
-      throw new Error('The requested resource could not be found.')
+      throw new ApiError('The requested resource could not be found.', 404)
     }
     if (response.status === 429) {
-      throw new Error('Too many requests. Please wait a moment and try again.')
+      throw new ApiError('Too many requests. Please wait a moment and try again.', 429)
     }
     if (response.status >= 500) {
-      throw new Error('Service is temporarily unavailable. Please try again later.')
+      throw new ApiError('Service is temporarily unavailable. Please try again later.', response.status)
     }
 
     const safeMessage =
@@ -113,8 +126,8 @@ export async function apiClient<T>(
         ? payload.message
         : 'Unable to process your request. Please try again.'
 
-    throw new Error(safeMessage)
+    throw new ApiError(safeMessage, response.status)
   }
 
-  return payload?.data ?? payload
+  return payload && typeof payload === 'object' && 'data' in payload ? payload.data : payload
 }

@@ -2,27 +2,19 @@ import {
   useEffect,
   useMemo,
   useState,
-  type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from 'react'
 import {
-  ArrowDownRight,
   ArrowLeftRight,
-  ArrowUpRight,
   BadgeCheck,
-  Check,
-  ChevronDown,
   ChevronRight,
   CircleDollarSign,
   ClipboardCheck,
   Factory,
-  Info,
-  LineChart,
   PackageX,
   Plus,
   Receipt,
   ShoppingCart,
-  Table2,
   Truck,
   Wrench,
   type LucideIcon,
@@ -39,11 +31,12 @@ import { inventoryService } from '../../services/inventoryService'
 import { orgConfigService } from '../../services/orgConfigService'
 import { useAuth } from '../../hooks/useAuth'
 import type { CustomMetricValue } from '../../types/config'
-import type { DashboardOverview, DashboardTrendMonth } from '../../types/dashboard'
+import type { DashboardOverview } from '../../types/dashboard'
 import type { LowStockAlert } from '../../types/inventory'
+import { SalesInvoicedCard } from './SalesInvoicedCard'
 
-function formatMoney(amount: number, currency: string) {
-  return formatCurrency(amount, currency, 0)
+function formatMoney(amount: number | null | undefined, currency: string) {
+  return amount == null ? '—' : formatCurrency(amount, currency, 0)
 }
 
 type AttentionSeverity = 'critical' | 'warning'
@@ -120,20 +113,6 @@ interface HeaderCta {
   variant: 'primary' | 'secondary'
   icon: 'plus' | 'transfer'
   onClick: () => void
-}
-
-function renderMercuryAmount(amount: number, currency: string) {
-  const formatted = formatCurrency(amount, currency, 2)
-  const dotIdx = formatted.lastIndexOf('.')
-  if (dotIdx === -1) return formatted
-  return (
-    <>
-      <span>{formatted.slice(0, dotIdx)}</span>
-      <span className="ml-0.5 align-top text-[17px] leading-[1.35] text-ink-muted">
-        {formatted.slice(dotIdx)}
-      </span>
-    </>
-  )
 }
 
 /** Monochrome Mercury-style medallion icons per Pulse KPI */
@@ -267,7 +246,7 @@ export function DashboardPage() {
           navigatePlaan({
             tab: 'procurement',
             section: 'orders',
-            filter: { status: 'ISSUED' },
+            filter: { status: 'OVERDUE' },
           }),
       },
       {
@@ -340,9 +319,6 @@ export function DashboardPage() {
     ? overview.productionOrders.released + overview.productionOrders.inProgress
     : 0
   const shortageCount = overview?.attention.productionOrdersWithMaterialShortage ?? 0
-  const pendingQcCount = overview?.attention.pendingQualityInspections ?? 0
-  const overduePoCount = overview?.attention.overduePurchaseOrders ?? 0
-  const overdueDispatchCount = overview?.attention.overdueCustomerDispatches ?? 0
 
   const showPlantSide = hasMod('MANUFACTURING') || hasMod('MAINTENANCE')
 
@@ -364,7 +340,7 @@ export function DashboardPage() {
       push({
         key: 'material-shortages',
         label: 'Material shortages',
-        value: shortageCount,
+        value: overview.attention.productionOrdersWithMaterialShortage ?? '—',
         onClick: () =>
           navigatePlaan({
             tab: 'manufacturing',
@@ -377,7 +353,7 @@ export function DashboardPage() {
       push({
         key: 'equipment-health',
         label: 'Equipment health',
-        value: equipmentTotal > 0 ? `${equipment!.operational}/${equipmentTotal}` : '—',
+        value: equipment == null ? '—' : `${equipment.operational}/${equipmentTotal}`,
         onClick: () => navigatePlaan({ tab: 'maintenance', section: 'work-orders' }),
       })
     }
@@ -385,7 +361,7 @@ export function DashboardPage() {
       push({
         key: 'pending-qc',
         label: 'Pending QC',
-        value: pendingQcCount > 0 ? pendingQcCount : '—',
+        value: overview.attention.pendingQualityInspections ?? '—',
         onClick: () =>
           navigatePlaan({ tab: 'quality', section: 'incoming-inspections' }),
       })
@@ -394,12 +370,12 @@ export function DashboardPage() {
       push({
         key: 'overdue-pos',
         label: 'Overdue POs',
-        value: overduePoCount > 0 ? overduePoCount : '—',
+        value: overview.attention.overduePurchaseOrders ?? '—',
         onClick: () =>
           navigatePlaan({
             tab: 'procurement',
             section: 'orders',
-            filter: { status: 'ISSUED' },
+            filter: { status: 'OVERDUE' },
           }),
       })
     }
@@ -407,7 +383,7 @@ export function DashboardPage() {
       push({
         key: 'overdue-dispatches',
         label: 'Overdue dispatches',
-        value: overdueDispatchCount > 0 ? overdueDispatchCount : '—',
+        value: overview.attention.overdueCustomerDispatches ?? '—',
         onClick: () => navigatePlaan({ tab: 'dispatch' }),
       })
     }
@@ -536,15 +512,21 @@ export function DashboardPage() {
       {error && <Alert variant="destructive">{error}</Alert>}
 
       {isLoading && !overview ? (
-        <div className="rounded-[14px] border border-hairline bg-surface-1 px-6 py-16 text-center shadow-xs">
-          <p className="text-sm text-ink-subtle">Loading overview…</p>
+        <div role="status" className="grid gap-4 md:grid-cols-2">
+          <span className="sr-only">Loading overview…</span>
+          {[0, 1].map((card) => (
+            <div key={card} aria-hidden="true" className="flex h-[320px] flex-col rounded-[14px] border border-hairline bg-surface-1 p-6 shadow-xs">
+              <span className="h-3 w-24 rounded-full bg-surface-3" />
+              <span className="mt-4 h-6 w-32 rounded-md bg-surface-2" />
+              <span className="mt-5 flex-1 rounded-[14px] bg-surface-2/75" />
+            </div>
+          ))}
         </div>
       ) : overview ? (
         <>
           {/* Mercury 2×2 — Mobbin a0539f69 / d575358b */}
           {(() => {
             const att = overview.attention
-            const fmtDash = (n: number) => (n > 0 ? String(n) : '—')
             const listItems = pulseKpis
               .filter((k) => k.key !== 'sales-invoiced' && k.key !== 'receivables')
               .slice(0, 4)
@@ -555,13 +537,7 @@ export function DashboardPage() {
 
             return (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <SalesInvoicedCard
-                  amount={overview.metrics.salesInvoiced ?? 0}
-                  currency={currency}
-                  periodLabel={overview.periodLabel || 'This period'}
-                  trend={overview.trend}
-                  metrics={overview.metrics}
-                />
+                <SalesInvoicedCard overview={overview} currency={currency} />
 
                 {/* Pulse — Mercury Accounts card craft (no row hairline stripes) */}
                 <div className="flex h-[320px] flex-col rounded-[14px] border border-hairline bg-surface-1 p-6 shadow-xs">
@@ -583,7 +559,7 @@ export function DashboardPage() {
                           <button
                             type="button"
                             onClick={item.onClick}
-                            className="flex w-full items-center justify-between gap-3 rounded-lg px-2.5 -mx-2.5 py-2.5 text-left hover:bg-surface-2/60 transition-colors cursor-pointer"
+                            className="flex w-full items-center justify-between gap-3 rounded-[14px] px-2.5 -mx-2.5 py-2.5 text-left hover:bg-surface-2/60 transition-colors cursor-pointer"
                           >
                             <span className="flex min-w-0 items-center gap-3">
                               <PulseIcon kpiKey={item.key} />
@@ -618,19 +594,19 @@ export function DashboardPage() {
                     <div>
                       <p className="text-[12px] text-ink-tertiary">Shortages</p>
                       <p className="mt-1.5 text-[15px] font-normal tabular-nums text-ink">
-                        {fmtDash(att.productionOrdersWithMaterialShortage)}
+                        {att.productionOrdersWithMaterialShortage ?? '—'}
                       </p>
                     </div>
                     <div>
                       <p className="text-[12px] text-ink-tertiary">Overdue POs</p>
                       <p className="mt-1.5 text-[15px] font-normal tabular-nums text-ink">
-                        {fmtDash(att.overduePurchaseOrders)}
+                        {att.overduePurchaseOrders ?? '—'}
                       </p>
                     </div>
                     <div>
                       <p className="text-[12px] text-ink-tertiary">Pending QC</p>
                       <p className="mt-1.5 text-[15px] font-normal tabular-nums text-ink">
-                        {fmtDash(att.pendingQualityInspections)}
+                        {att.pendingQualityInspections ?? '—'}
                       </p>
                     </div>
                   </div>
@@ -660,21 +636,19 @@ export function DashboardPage() {
                     <div>
                       <p className="text-[12px] text-ink-tertiary">Overdue</p>
                       <p className="mt-1.5 text-[15px] font-normal tabular-nums text-ink">
-                        {fmtDash(att.overdueCustomerInvoices)}
+                        {att.overdueCustomerInvoices ?? '—'}
                       </p>
                     </div>
                     <div>
                       <p className="text-[12px] text-ink-tertiary">Outstanding</p>
                       <p className="mt-1.5 text-[15px] font-normal tabular-nums text-ink">
-                        {overview.metrics.customerOutstanding > 0
-                          ? formatMoney(overview.metrics.customerOutstanding, currency)
-                          : '—'}
+                        {formatMoney(overview.metrics.customerOutstanding, currency)}
                       </p>
                     </div>
                     <div>
                       <p className="text-[12px] text-ink-tertiary">Late dispatch</p>
                       <p className="mt-1.5 text-[15px] font-normal tabular-nums text-ink">
-                        {fmtDash(att.overdueCustomerDispatches)}
+                        {att.overdueCustomerDispatches ?? '—'}
                       </p>
                     </div>
                   </div>
@@ -682,7 +656,7 @@ export function DashboardPage() {
                     <p className="text-[12px] text-ink-tertiary">
                       Open{' '}
                       <span className="text-ink tabular-nums">
-                        {formatMoney(overview.metrics.customerOutstanding ?? 0, currency)}
+                        {formatMoney(overview.metrics.customerOutstanding, currency)}
                       </span>
                     </p>
                     <span className="inline-flex items-center gap-0.5 text-[13px] font-medium text-primary">
@@ -724,7 +698,7 @@ export function DashboardPage() {
                   return (
                     <div
                       key={m.id}
-                      className="rounded-lg border border-hairline bg-surface-1 px-4 py-3.5 transition-colors hover:border-hairline-strong min-w-0 flex flex-col justify-between"
+                      className="rounded-[14px] border border-hairline bg-surface-1 px-4 py-3.5 transition-colors hover:border-hairline-strong min-w-0 flex flex-col justify-between"
                     >
                       <p className="text-[12.5px] font-medium text-ink-subtle leading-snug truncate" title={m.name}>
                         {m.name}
@@ -982,468 +956,6 @@ export function DashboardPage() {
         </>
       ) : null}
     </ContentCanvas>
-  )
-}
-
-type SalesRangeKey = '30d' | '3m' | '6m'
-
-const SALES_RANGE_OPTIONS: { key: SalesRangeKey; label: string; months: number }[] = [
-  /* months = client slice of monthly trend until daily filter API exists */
-  { key: '30d', label: 'Last 30 days', months: 4 },
-  { key: '3m', label: 'Last 3 months', months: 3 },
-  { key: '6m', label: 'Last 6 months', months: 6 },
-]
-
-/** Catmull-Rom → cubic Bezier — Mercury curved area line (not jagged polyline) */
-function smoothLinePath(
-  pts: { x: number; y: number }[],
-  tension = 1
-): string {
-  if (pts.length === 0) return ''
-  if (pts.length === 1) return `M ${pts[0].x} ${pts[0].y}`
-  if (pts.length === 2) {
-    const mx = (pts[0].x + pts[1].x) / 2
-    const my = (pts[0].y + pts[1].y) / 2
-    return `M ${pts[0].x.toFixed(2)} ${pts[0].y.toFixed(2)} Q ${mx.toFixed(2)} ${my.toFixed(2)}, ${pts[1].x.toFixed(2)} ${pts[1].y.toFixed(2)}`
-  }
-  let d = `M ${pts[0].x.toFixed(2)} ${pts[0].y.toFixed(2)}`
-  for (let i = 0; i < pts.length - 1; i++) {
-    const p0 = pts[i - 1] ?? pts[i]
-    const p1 = pts[i]
-    const p2 = pts[i + 1]
-    const p3 = pts[i + 2] ?? p2
-    const cp1x = p1.x + ((p2.x - p0.x) / 6) * tension
-    const cp1y = p1.y + ((p2.y - p0.y) / 6) * tension
-    const cp2x = p2.x - ((p3.x - p1.x) / 6) * tension
-    const cp2y = p2.y - ((p3.y - p1.y) / 6) * tension
-    d += ` C ${cp1x.toFixed(2)} ${cp1y.toFixed(2)}, ${cp2x.toFixed(2)} ${cp2y.toFixed(2)}, ${p2.x.toFixed(2)} ${p2.y.toFixed(2)}`
-  }
-  return d
-}
-
-function formatDeltaCompact(amount: number, currency: string) {
-  const symbol = currency?.toUpperCase() === 'INR' ? '₹' : ''
-  const abs = Math.abs(amount)
-  const sign = amount < 0 ? '−' : ''
-  if (abs >= 1_000_000) {
-    const v = abs / 1_000_000
-    return `${sign}${symbol}${v >= 10 ? Math.round(v) : v.toFixed(1)}M`
-  }
-  if (abs >= 1_000) {
-    const v = abs / 1_000
-    return `${sign}${symbol}${v >= 10 ? Math.round(v) : v.toFixed(1)}K`
-  }
-  return `${sign}${formatMoney(abs, currency)}`
-}
-
-/**
- * Sales invoiced — Mercury balance craft (Mobbin dbbf7fd1 / 219afb2b).
- *
- * Design Engineer (anti-shuffle):
- * - Hero amount NEVER changes on hover (Mercury keeps balance fixed)
- * - Filter + delta chips stay mounted; no conditional header rows
- * - Tooltip/crosshair are overlays inside a fixed-height plot (overflow hidden)
- * - Scrub via continuous mousemove → nearest point (no column thrash)
- */
-function SalesInvoicedCard({
-  amount,
-  currency,
-  periodLabel,
-  trend,
-  metrics,
-}: {
-  amount: number
-  currency: string
-  periodLabel: string
-  trend: DashboardTrendMonth[]
-  metrics: DashboardOverview['metrics']
-}) {
-  const [view, setView] = useState<'graph' | 'table'>('graph')
-  const [range, setRange] = useState<SalesRangeKey>('30d')
-  const [rangeOpen, setRangeOpen] = useState(false)
-  const [hoveredIndex, setHoveredIndex] = useState<number | null>(null)
-
-  const rangeOpt =
-    SALES_RANGE_OPTIONS.find((o) => o.key === range) ?? SALES_RANGE_OPTIONS[0]
-  const filtered = useMemo(() => {
-    if (!trend.length) return []
-    return trend.slice(-Math.min(rangeOpt.months, trend.length))
-  }, [trend, rangeOpt.months])
-
-  const latest = filtered.length > 0 ? filtered[filtered.length - 1] : undefined
-  const prev = filtered.length > 1 ? filtered[filtered.length - 2] : undefined
-  const inflow = latest && prev ? Math.max(0, latest.salesInvoiced - prev.salesInvoiced) : 0
-  const outflow =
-    latest && prev ? Math.max(0, latest.purchasesInvoiced - prev.purchasesInvoiced) : 0
-
-  const svgW = 440
-  const svgH = 120
-  const padY = 14
-  const max = Math.max(...filtered.map((m) => Number(m.salesInvoiced || 0)), 1)
-
-  const points = useMemo(() => {
-    return filtered.map((m, i) => {
-      const count = filtered.length
-      const x = count <= 1 ? svgW / 2 : (i / (count - 1)) * svgW
-      const val = Number(m.salesInvoiced || 0)
-      const y = svgH - padY - (val / max) * (svgH - padY * 2)
-      const xPct = count <= 1 ? 50 : (i / (count - 1)) * 100
-      const yPct = (y / svgH) * 100
-      return {
-        ...m,
-        idx: i,
-        val,
-        x,
-        y,
-        xPct,
-        yPct,
-        axisLabel: m.monthLabel || '',
-      }
-    })
-  }, [filtered, max])
-
-  const linePath = useMemo(
-    () => smoothLinePath(points.map((p) => ({ x: p.x, y: p.y })), 1),
-    [points]
-  )
-  const areaPath =
-    points.length > 0
-      ? `${linePath} L ${points[points.length - 1].x.toFixed(2)} ${svgH} L ${points[0].x.toFixed(2)} ${svgH} Z`
-      : ''
-
-  const axisTicks = useMemo(() => {
-    if (points.length <= 5) return points
-    const mid = Math.floor((points.length - 1) / 2)
-    return [points[0], points[mid], points[points.length - 1]].filter(Boolean)
-  }, [points])
-
-  const active =
-    hoveredIndex !== null && hoveredIndex >= 0 && hoveredIndex < points.length
-      ? points[hoveredIndex]
-      : null
-
-  const scrubNearest = (e: ReactMouseEvent<HTMLDivElement>) => {
-    if (points.length === 0) return
-    const rect = e.currentTarget.getBoundingClientRect()
-    if (rect.width <= 0) return
-    const pct = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)) * 100
-    let best = 0
-    let bestDist = Infinity
-    for (const p of points) {
-      const d = Math.abs(p.xPct - pct)
-      if (d < bestDist) {
-        bestDist = d
-        best = p.idx
-      }
-    }
-    setHoveredIndex((prevIdx) => (prevIdx === best ? prevIdx : best))
-  }
-
-  const tooltipX =
-    active == null
-      ? '50%'
-      : active.xPct < 16
-        ? '0%'
-        : active.xPct > 84
-          ? '100%'
-          : `${active.xPct}%`
-  const tooltipTransform =
-    active == null
-      ? 'translateX(-50%)'
-      : active.xPct < 16
-        ? 'translateX(0)'
-        : active.xPct > 84
-          ? 'translateX(-100%)'
-          : 'translateX(-50%)'
-
-  return (
-    <div className="relative flex h-[320px] flex-col overflow-hidden rounded-[14px] border border-hairline bg-surface-1 p-6 shadow-xs">
-      <div className="flex shrink-0 items-start justify-between gap-3">
-        <div className="flex items-center gap-1.5">
-          <p className="text-[13px] font-medium text-ink">Sales invoiced</p>
-          <span
-            className="inline-flex h-3.5 w-3.5 items-center justify-center rounded-full bg-primary text-primary-foreground"
-            aria-hidden
-          >
-            <Check className="h-2.5 w-2.5" strokeWidth={3} />
-          </span>
-        </div>
-        <div
-          className="inline-flex items-center rounded-md border border-hairline bg-surface-2/50 p-0.5"
-          role="group"
-          aria-label="Chart view"
-        >
-          <button
-            type="button"
-            onClick={() => {
-              setView('graph')
-              setHoveredIndex(null)
-            }}
-            className={cn(
-              'flex h-7 w-7 items-center justify-center rounded-[5px] cursor-pointer transition-colors',
-              view === 'graph'
-                ? 'bg-surface-1 text-primary shadow-xs'
-                : 'text-ink-tertiary hover:text-ink'
-            )}
-            aria-label="Graph view"
-            aria-pressed={view === 'graph'}
-          >
-            <LineChart className="h-3.5 w-3.5" strokeWidth={1.6} />
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setView('table')
-              setHoveredIndex(null)
-              setRangeOpen(false)
-            }}
-            className={cn(
-              'flex h-7 w-7 items-center justify-center rounded-[5px] cursor-pointer transition-colors',
-              view === 'table'
-                ? 'bg-surface-1 text-primary shadow-xs'
-                : 'text-ink-tertiary hover:text-ink'
-            )}
-            aria-label="Data view"
-            aria-pressed={view === 'table'}
-          >
-            <Table2 className="h-3.5 w-3.5" strokeWidth={1.6} />
-          </button>
-        </div>
-      </div>
-
-      {/* Fixed hero — never mutates on scrub (Mercury) */}
-      <button
-        type="button"
-        onClick={() => navigatePlaan({ tab: 'finance', section: 'sales-invoices' })}
-        className="mt-2.5 h-10 shrink-0 text-left cursor-pointer"
-      >
-        <p className="text-[34px] leading-none font-normal tracking-[-0.03em] tabular-nums text-ink">
-          {renderMercuryAmount(amount, currency)}
-        </p>
-      </button>
-
-      {/* Graph meta row — only mounted in graph mode so table view uses full card height (Mobbin 607720b2) */}
-      {view === 'graph' && (
-        <div className="mt-2.5 flex h-7 shrink-0 flex-wrap items-center gap-3">
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => setRangeOpen((o) => !o)}
-              className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 -ml-1.5 text-[12px] text-ink-subtle hover:bg-surface-2 hover:text-ink cursor-pointer"
-              aria-expanded={rangeOpen}
-              aria-haspopup="listbox"
-            >
-              {rangeOpt.label}
-              <ChevronDown className="h-3.5 w-3.5" />
-            </button>
-            {rangeOpen && (
-              <>
-                <button
-                  type="button"
-                  className="fixed inset-0 z-30 cursor-default"
-                  aria-label="Close range menu"
-                  onClick={() => setRangeOpen(false)}
-                />
-                <ul
-                  role="listbox"
-                  className="absolute left-0 top-full z-40 mt-1 min-w-[160px] overflow-hidden rounded-lg border border-hairline bg-surface-1 py-1 shadow-panel"
-                >
-                  {SALES_RANGE_OPTIONS.map((opt) => (
-                    <li key={opt.key}>
-                      <button
-                        type="button"
-                        role="option"
-                        aria-selected={opt.key === range}
-                        onClick={() => {
-                          setRange(opt.key)
-                          setRangeOpen(false)
-                          setHoveredIndex(null)
-                        }}
-                        className={cn(
-                          'flex w-full px-3 py-2 text-left text-[12px] cursor-pointer',
-                          opt.key === range
-                            ? 'bg-surface-2 font-medium text-ink'
-                            : 'text-ink-subtle hover:bg-surface-2 hover:text-ink'
-                        )}
-                      >
-                        {opt.label}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
-          </div>
-
-          <span className="inline-flex items-center gap-1 text-[12px] font-normal tabular-nums text-success">
-            <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.75} />
-            {formatDeltaCompact(inflow, currency)}
-          </span>
-          <span className="inline-flex items-center gap-1 text-[12px] font-normal tabular-nums text-destructive">
-            <ArrowDownRight className="h-3.5 w-3.5" strokeWidth={1.75} />
-            {outflow > 0
-              ? `−${formatDeltaCompact(outflow, currency).replace(/^−/, '')}`
-              : formatDeltaCompact(0, currency)}
-          </span>
-        </div>
-      )}
-
-      <div className="mt-auto flex min-h-0 flex-1 flex-col pt-3">
-        {view === 'graph' ? (
-          <div className="flex h-full flex-col">
-            {/* Fixed plot — overlays only; no layout participation from tooltip */}
-            <div
-              className="relative h-[120px] w-full shrink-0 overflow-hidden cursor-crosshair"
-              onMouseMove={scrubNearest}
-              onMouseLeave={() => setHoveredIndex(null)}
-            >
-              <svg
-                viewBox={`0 0 ${svgW} ${svgH}`}
-                preserveAspectRatio="none"
-                className="absolute inset-0 h-full w-full pointer-events-none text-primary"
-                aria-hidden
-              >
-                <defs>
-                  <linearGradient id="homeHeroAreaSmooth" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="currentColor" stopOpacity="0.16" />
-                    <stop offset="60%" stopColor="currentColor" stopOpacity="0.04" />
-                    <stop offset="100%" stopColor="currentColor" stopOpacity="0" />
-                  </linearGradient>
-                </defs>
-                {areaPath && <path d={areaPath} fill="url(#homeHeroAreaSmooth)" />}
-                {linePath && (
-                  <path
-                    d={linePath}
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.5"
-                    strokeLinejoin="round"
-                    strokeLinecap="round"
-                    vectorEffect="non-scaling-stroke"
-                  />
-                )}
-              </svg>
-
-              {/* Scrub overlays — opacity only, never mount/unmount layout */}
-              <div
-                className={cn(
-                  'pointer-events-none absolute inset-0 z-10 transition-opacity duration-75',
-                  active ? 'opacity-100' : 'opacity-0'
-                )}
-                aria-hidden={!active}
-              >
-                <div
-                  className="absolute top-0 bottom-0 w-px bg-ink/20"
-                  style={{ left: active ? `${active.xPct}%` : '50%' }}
-                />
-                <div
-                  className="absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-surface-1 bg-primary"
-                  style={{
-                    left: active ? `${active.xPct}%` : '50%',
-                    top: active ? `${active.yPct}%` : '50%',
-                  }}
-                />
-                {/* Tooltip pinned to top of plot — X only moves (no vertical shuffle) */}
-                <div
-                  className="absolute top-2 z-20 min-w-[104px] rounded-md border border-hairline bg-surface-1 px-2.5 py-1.5 shadow-panel"
-                  style={{
-                    left: tooltipX,
-                    transform: tooltipTransform,
-                  }}
-                >
-                  <div className="text-[12px] font-medium tabular-nums text-ink">
-                    {formatMoney(active?.val ?? 0, currency)}
-                  </div>
-                  <div className="text-[10px] text-ink-tertiary">
-                    {active?.monthLabel ?? ''}
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="relative mt-2 h-4 shrink-0">
-              {axisTicks.map((p) => (
-                <span
-                  key={p.monthKey}
-                  className={cn(
-                    'absolute top-0 text-[10px] tabular-nums whitespace-nowrap transition-colors',
-                    hoveredIndex === p.idx ? 'font-medium text-ink' : 'text-ink-tertiary'
-                  )}
-                  style={{
-                    left: `${p.xPct}%`,
-                    transform:
-                      p.xPct < 8
-                        ? 'translateX(0)'
-                        : p.xPct > 92
-                          ? 'translateX(-100%)'
-                          : 'translateX(-50%)',
-                  }}
-                >
-                  {p.axisLabel}
-                </span>
-              ))}
-            </div>
-          </div>
-        ) : (
-          <div className="flex h-full flex-col justify-between">
-            <ul className="space-y-1.5">
-              {[
-                {
-                  key: 'sales',
-                  label: 'Sales invoiced',
-                  value: metrics.salesInvoiced,
-                  indent: false,
-                },
-                {
-                  key: 'purchases',
-                  label: 'Purchases invoiced',
-                  value: metrics.purchasesInvoiced,
-                  indent: false,
-                },
-                {
-                  key: 'ar',
-                  label: 'Customer outstanding',
-                  value: metrics.customerOutstanding,
-                  indent: false,
-                  info: true,
-                },
-                {
-                  key: 'ap',
-                  label: 'Supplier outstanding',
-                  value: metrics.supplierOutstanding,
-                  indent: true,
-                },
-              ].map((row) => (
-                <li
-                  key={row.key}
-                  className="flex items-center justify-between gap-3 py-0.5"
-                >
-                  <span
-                    className={cn(
-                      'inline-flex items-center gap-1 text-[13px] text-ink-subtle',
-                      row.indent && 'pl-4'
-                    )}
-                  >
-                    {row.label}
-                    {row.info && (
-                      <Info className="h-3 w-3 text-ink-tertiary" strokeWidth={1.75} />
-                    )}
-                  </span>
-                  <span className="text-[13px] font-normal tabular-nums text-ink">
-                    {formatMoney(row.value ?? 0, currency)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-            <p className="mt-3 border-t border-hairline pt-2.5 text-[11px] leading-snug text-ink-tertiary">
-              Sales invoiced is a period view of billed revenue
-              {periodLabel ? ` (${periodLabel})` : ''}, including open receivables still
-              collecting.
-            </p>
-          </div>
-        )}
-      </div>
-    </div>
   )
 }
 

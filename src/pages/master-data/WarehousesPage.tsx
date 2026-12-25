@@ -17,6 +17,7 @@ import { SummaryStrip } from '../../components/ui/SummaryStrip'
 import { Badge } from '../../components/ui/Badge'
 import {
   Table,
+  TableDetailLayout,
   THead,
   TBody,
   TR,
@@ -321,98 +322,106 @@ export function WarehousesPage({
           />
         ) : (
           <>
-            <Table variant="list" bare tableClassName="table-fixed">
-              <THead>
-                <tr>
-                  <TH className="w-[92px] whitespace-nowrap">Code</TH>
-                  <TH>Warehouse name</TH>
-                  <TH>Address / Location</TH>
-                  <TH>Description</TH>
-                  <TH className="w-[84px] text-right">Status</TH>
-                  <TH className="w-[144px] text-right" aria-label="Actions" />
-                </tr>
-              </THead>
-              <TBody>
-                {warehouses.map((w) => (
-                  <TR
-                    key={w.id}
-                    clickable
-                    className="group"
-                    onClick={() => setSelectedWarehouse(w)}
-                  >
-                    <TD className="whitespace-nowrap">
-                      <span className="text-ref-link">{w.warehouseCode}</span>
-                    </TD>
+            <TableDetailLayout
+              open={!!selectedWarehouse}
+              detail={
+                <WarehouseDetailsDrawer
+                  warehouse={selectedWarehouse}
+                  onClose={() => setSelectedWarehouse(null)}
+                  onEdit={handleOpenEdit}
+                  onManageBins={(w) => setBinsWarehouse(w)}
+                  onToggleStatus={handleToggleStatus}
+                />
+              }
+            >
+              <Table variant="list" bare tableClassName="table-fixed">
+                <THead>
+                  <tr>
+                    <TH className="w-[92px] whitespace-nowrap">Code</TH>
+                    <TH>Warehouse name</TH>
+                    <TH data-detail-secondary>Address / Location</TH>
+                    <TH data-detail-secondary>Description</TH>
+                    <TH className="w-[84px] text-right">Status</TH>
+                    <TH className="w-[144px] text-right" aria-label="Actions" />
+                  </tr>
+                </THead>
+                <TBody>
+                  {warehouses.map((w) => (
+                    <TR
+                      key={w.id}
+                      clickable
+                      selected={selectedWarehouse?.id === w.id}
+                      aria-expanded={selectedWarehouse?.id === w.id}
+                      className="group"
+                      onClick={() => setSelectedWarehouse(w)}
+                    >
+                      <TD className="whitespace-nowrap">
+                        <span className="text-ref-link">{w.warehouseCode}</span>
+                      </TD>
 
-                    <TD className="font-medium text-ink truncate">
-                      {w.name}
-                    </TD>
+                      <TD className="font-medium text-ink truncate">
+                        {w.name}
+                      </TD>
 
-                    <TD className="font-normal text-ink-subtle truncate">
-                      {w.address || '—'}
-                    </TD>
+                      <TD data-detail-secondary className="font-normal text-ink-subtle truncate">
+                        {w.address || '—'}
+                      </TD>
 
-                    <TD className="font-normal text-ink-subtle truncate">
-                      {w.description || '—'}
-                    </TD>
+                      <TD data-detail-secondary className="font-normal text-ink-subtle truncate">
+                        {w.description || '—'}
+                      </TD>
 
-                    <TD className="whitespace-nowrap text-right">
-                      <Badge variant={w.active ? 'success' : 'neutral'} size="sm">
-                        {w.active ? 'Active' : 'Inactive'}
-                      </Badge>
-                    </TD>
+                      <TD className="whitespace-nowrap text-right">
+                        <Badge variant={w.active ? 'success' : 'neutral'} size="sm">
+                          {w.active ? 'Active' : 'Inactive'}
+                        </Badge>
+                      </TD>
 
-                    <TD className="w-[1%] whitespace-nowrap text-right">
-                      <RowActions>
-                        <RowActionButton
-                          label="Edit warehouse"
-                          icon={<Pencil />}
-                          onClick={() => handleOpenEdit(w)}
-                        />
-                        <RowActionButton
-                          label="Manage bins"
-                          icon={<Layers />}
-                          onClick={() => setBinsWarehouse(w)}
-                        />
-                        <RowActionButton
-                          label={w.active ? 'Deactivate warehouse' : 'Activate warehouse'}
-                          icon={w.active ? <Archive /> : <ArchiveRestore />}
-                          tone={w.active ? 'destructive' : 'success'}
-                          onClick={() => handleToggleStatus(w)}
-                        />
-                      </RowActions>
-                    </TD>
-                  </TR>
-                ))}
-              </TBody>
-            </Table>
+                      <TD className="w-[1%] whitespace-nowrap text-right">
+                        <RowActions>
+                          <RowActionButton
+                            label="Edit warehouse"
+                            icon={<Pencil />}
+                            onClick={() => handleOpenEdit(w)}
+                          />
+                          <RowActionButton
+                            label="Manage bins"
+                            icon={<Layers />}
+                            onClick={() => setBinsWarehouse(w)}
+                          />
+                          <RowActionButton
+                            label={w.active ? 'Deactivate warehouse' : 'Activate warehouse'}
+                            icon={w.active ? <Archive /> : <ArchiveRestore />}
+                            tone={w.active ? 'destructive' : 'success'}
+                            onClick={() => handleToggleStatus(w)}
+                          />
+                        </RowActions>
+                      </TD>
+                    </TR>
+                  ))}
+                </TBody>
+              </Table>
 
-            {pageData && (
-              <TablePagination
-                page={currentPage}
-                totalPages={pageData.totalPages}
-                totalElements={totalCount}
-                count={warehouses.length}
-                itemLabel="warehouses"
-                pageSize={pageSize}
-                onPageSizeChange={(sz) => {
-                  setPageSize(sz)
-                  setCurrentPage(0)
-                }}
-                onPageChange={loadWarehouses}
-              />
-            )}
+              {pageData && (
+                <TablePagination
+                  page={currentPage}
+                  totalPages={pageData.totalPages}
+                  totalElements={totalCount}
+                  count={warehouses.length}
+                  itemLabel="warehouses"
+                  pageSize={pageSize}
+                  onPageSizeChange={(sz) => {
+                    setPageSize(sz)
+                    setCurrentPage(0)
+                  }}
+                  onPageChange={loadWarehouses}
+                />
+              )}
+            </TableDetailLayout>
           </>
         )}
       </div>
 
-      <WarehouseDetailsDrawer
-        warehouse={selectedWarehouse}
-        onClose={() => setSelectedWarehouse(null)}
-        onEdit={handleOpenEdit}
-        onManageBins={(w) => setBinsWarehouse(w)}
-        onToggleStatus={handleToggleStatus}
-      />
 
       <CreateWarehouseModal
         isOpen={isModalOpen}

@@ -1,9 +1,9 @@
 import { useState } from 'react'
-import { ArrowRight, CheckCircle2, CopyPlus, Download, FileText, Pencil, Send } from 'lucide-react'
+import { ArrowRight, CheckCircle2, CopyPlus, Download, Pencil, Send } from 'lucide-react'
 import { Alert } from '../../components/ui/Alert'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
-import { Drawer } from '../../components/ui/Drawer'
+import { Drawer, DrawerIconButton } from '../../components/ui/Drawer'
 import { Table, TBody, TD, TH, THead, TR } from '../../components/ui/Table'
 import { formatMoney, formatQuantity, formatShortDate } from '../../lib/format'
 import { toast } from '../../lib/feedback'
@@ -58,57 +58,46 @@ export function QuotationDetailsModal({
   }
 
   return (
-    <Drawer isOpen={isOpen} onClose={onClose} width="md">
-      <div className="space-y-5">
-        <div className="flex items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium uppercase tracking-[0.04em] text-ink-tertiary">
-            <FileText className="h-3.5 w-3.5" />
-            Quotation · Rev {quotation.revisionNumber}
-          </span>
-          <div className="flex items-center gap-1">
-            {(quotation.status === 'DRAFT' || quotation.status === 'SENT') && onEdit && (
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => {
-                  onEdit(quotation)
-                  onClose()
-                }}
-                disabled={busy}
-              >
-                <Pencil className="h-3.5 w-3.5" />
-                Edit
-              </Button>
-            )}
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() =>
-                void salesService.downloadQuotationPdf(
-                  quotation.id,
-                  quotation.quoteNumber,
-                  quotation.revisionNumber
-                )
-              }
-            >
-              <Download className="h-3.5 w-3.5" />
-              PDF
-            </Button>
-          </div>
-        </div>
-
+    <Drawer
+      isOpen={isOpen}
+      onClose={onClose}
+      width="md"
+      recordKey={quotation.id}
+      title={`Quotation · ${quotation.quoteNumber}`}
+      headerActions={
+        <DrawerIconButton
+          onClick={() => void runAction(() => salesService.downloadQuotationPdf(quotation.id, quotation.quoteNumber, quotation.revisionNumber))}
+          disabled={busy}
+          title="Download PDF"
+          aria-label="Download PDF"
+        >
+          <Download aria-hidden className="size-4" />
+        </DrawerIconButton>
+      }
+    >
+      <div className="space-y-4">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h2 className="text-[20px] font-medium tracking-[-0.02em] text-ink tabular-nums">
-              {quotation.quoteNumber}{' '}
-              <span className="text-sm font-normal text-ink-subtle">
-                Rev {quotation.revisionNumber}
-              </span>
-            </h2>
-            <p className="text-sm text-ink-subtle mt-0.5">{quotation.customerName}</p>
+            <h2 className="text-lg font-medium tracking-tight text-ink [overflow-wrap:anywhere]">{quotation.customerName}</h2>
+            <p className="mt-0.5 text-xs text-ink-subtle">Revision {quotation.revisionNumber}</p>
           </div>
           <Badge variant={STATUS_VARIANT[quotation.status]}>{quotation.status}</Badge>
         </div>
+
+        {(quotation.status === 'DRAFT' || quotation.status === 'SENT') && onEdit && (
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              onEdit(quotation)
+              onClose()
+            }}
+            disabled={busy}
+          >
+            <Pencil className="size-3.5" />
+            Edit
+          </Button>
+        )}
 
         {err && <Alert variant="destructive">{err}</Alert>}
 

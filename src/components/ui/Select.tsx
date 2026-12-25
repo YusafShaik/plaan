@@ -4,6 +4,7 @@ import {
   useEffect,
   useMemo,
   useLayoutEffect,
+  useId,
   type ReactNode,
 } from 'react'
 import { createPortal } from 'react-dom'
@@ -54,6 +55,7 @@ export function Select({
   rightElement,
   searchable,
 }: SelectProps) {
+  const fieldId = useId()
   const [isOpen, setIsOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [activeIdx, setActiveIdx] = useState(0)
@@ -257,7 +259,7 @@ export function Select({
     <div className={cn('relative w-full', className)} ref={containerRef}>
       {label ? (
         <div className="mb-1.5 flex items-center justify-between gap-2">
-          <span className={cn(fieldLabel, 'mb-0')}>{label}</span>
+          <span id={`${fieldId}-label`} className={cn(fieldLabel, 'mb-0')}>{label}</span>
           {rightElement}
         </div>
       ) : null}
@@ -267,11 +269,13 @@ export function Select({
         onClick={() => !disabled && setIsOpen(!isOpen)}
         onKeyDown={handleKeyDown}
         aria-expanded={isOpen}
+        aria-haspopup="listbox"
+        aria-labelledby={label ? `${fieldId}-label ${fieldId}-value` : undefined}
         className={cn(
           dense
             ? 'flex h-9 w-full items-center justify-between rounded-md border border-hairline px-3 text-[13px] transition-colors hover:border-hairline-strong hover:bg-surface-1 focus-visible:outline-none focus-visible:bg-surface-1 focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/15 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed'
             : cn(
-                'flex h-10 w-full items-center justify-between rounded-md border px-3 py-2 text-[13.5px] transition-colors hover:bg-surface-1 focus-visible:bg-surface-1',
+                'entry-control flex h-10 w-full items-center justify-between rounded-md border px-3 py-2 text-[13.5px] transition-colors hover:bg-surface-1 focus-visible:bg-surface-1',
                 'focus-visible:outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/15 cursor-pointer',
                 'disabled:cursor-not-allowed disabled:opacity-50',
                 error ? fieldChromeError : fieldChromeIdle,
@@ -281,7 +285,7 @@ export function Select({
           hasSelection ? 'text-ink' : 'text-ink-tertiary'
         )}
       >
-        <span className="truncate text-left">
+        <span id={`${fieldId}-value`} className="truncate text-left">
           {selectedOption ? selectedOption.label : placeholder}
         </span>
         <ChevronDown

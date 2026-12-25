@@ -1,0 +1,11 @@
+.git
+.gitignore
+node_modules
+dist
+backend/build
+backend/.gradle
+.env
+.env.*
+!.env.example
+docs/visual-evidence
+*.log

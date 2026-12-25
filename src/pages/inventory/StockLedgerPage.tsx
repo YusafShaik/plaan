@@ -9,6 +9,7 @@ import { PanelError, PanelLoading } from '../../components/ui/Panel'
 import { SummaryStrip } from '../../components/ui/SummaryStrip'
 import {
   Table,
+  TableDetailLayout,
   THead,
   TBody,
   TR,
@@ -19,22 +20,15 @@ import {
 } from '../../components/ui/Table'
 import { inventoryService } from '../../services/inventoryService'
 import { masterDataService } from '../../services/masterDataService'
-import { procurementService } from '../../services/procurementService'
 import { toast } from '../../lib/feedback'
 import { formatQuantity, formatShortDate } from '../../lib/format'
-import { GoodsReceiptDetailsModal } from '../procurement/GoodsReceiptDetailsModal'
-import { OpeningStockDetailsModal } from './OpeningStockDetailsModal'
-import { StockTransferDetailsModal } from './StockTransferDetailsModal'
-import { StockAdjustmentDetailsModal } from './StockAdjustmentDetailsModal'
+import { MovementRecordDetails } from './MovementRecordDetails'
+import { hasMovementRecord, useMovementRecord } from './useMovementRecord'
 import type { Item, Warehouse } from '../../types/masterData'
 import type {
   StockLedgerData,
   StockLedgerEntry,
-  OpeningStock,
-  StockTransfer,
-  StockAdjustment,
 } from '../../types/inventory'
-import type { GoodsReceipt } from '../../types/procurement'
 
 const TX_TYPE_LABELS: Record<string, string> = {
   OPENING_STOCK: 'Opening stock',
@@ -152,22 +146,7 @@ export function StockLedgerPage({
   const [error, setError] = useState<string | null>(null)
   const [reloadNonce, setReloadNonce] = useState(0)
 
-  const [selectedGrn, setSelectedGrn] = useState<GoodsReceipt | null>(null)
-  const [isGrnModalOpen, setIsGrnModalOpen] = useState(false)
-  const [loadingGrnId, setLoadingGrnId] = useState<number | null>(null)
-
-  const [selectedOpeningStock, setSelectedOpeningStock] = useState<OpeningStock | null>(null)
-  const [isOpeningStockModalOpen, setIsOpeningStockModalOpen] = useState(false)
-  const [loadingOpeningStockId, setLoadingOpeningStockId] = useState<number | null>(null)
-
-  const [selectedStockTransfer, setSelectedStockTransfer] = useState<StockTransfer | null>(null)
-  const [isStockTransferModalOpen, setIsStockTransferModalOpen] = useState(false)
-  const [loadingStockTransferId, setLoadingStockTransferId] = useState<number | null>(null)
-
-  const [selectedStockAdjustment, setSelectedStockAdjustment] =
-    useState<StockAdjustment | null>(null)
-  const [isStockAdjustmentModalOpen, setIsStockAdjustmentModalOpen] = useState(false)
-  const [loadingStockAdjustmentId, setLoadingStockAdjustmentId] = useState<number | null>(null)
+  const { selection, loadingKey, open, close } = useMovementRecord<number>(toast.error)
 
   useEffect(() => {
     let cancelled = false
@@ -342,66 +321,6 @@ export function StockLedgerPage({
     setCurrentPage(0)
   }
 
-  const handleViewGrn = async (goodsReceiptId: number | null) => {
-    if (!goodsReceiptId) return
-    try {
-      setLoadingGrnId(goodsReceiptId)
-      const grn = await procurementService.getGoodsReceiptById(goodsReceiptId)
-      setSelectedGrn(grn)
-      setIsGrnModalOpen(true)
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Failed to load goods receipt details')
-    } finally {
-      setLoadingGrnId(null)
-    }
-  }
-
-  const handleViewOpeningStock = async (openingStockId: number | null) => {
-    if (!openingStockId) return
-    try {
-      setLoadingOpeningStockId(openingStockId)
-      const stock = await inventoryService.getOpeningStockById(openingStockId)
-      setSelectedOpeningStock(stock)
-      setIsOpeningStockModalOpen(true)
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Failed to load opening stock details')
-    } finally {
-      setLoadingOpeningStockId(null)
-    }
-  }
-
-  const handleViewStockTransfer = async (stockTransferId: number | null) => {
-    if (!stockTransferId) return
-    try {
-      setLoadingStockTransferId(stockTransferId)
-      const transfer = await inventoryService.getStockTransferById(stockTransferId)
-      setSelectedStockTransfer(transfer)
-      setIsStockTransferModalOpen(true)
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Failed to load stock transfer details')
-    } finally {
-      setLoadingStockTransferId(null)
-    }
-  }
-
-  const handleViewStockAdjustment = async (stockAdjustmentId: number | null) => {
-    if (!stockAdjustmentId) return
-    try {
-      setLoadingStockAdjustmentId(stockAdjustmentId)
-      const adjustment = await inventoryService.getStockAdjustmentById(stockAdjustmentId)
-      setSelectedStockAdjustment(adjustment)
-      setIsStockAdjustmentModalOpen(true)
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Failed to load stock adjustment details')
-    } finally {
-      setLoadingStockAdjustmentId(null)
-    }
-  }
-
-  const handleDownloadGrnPdf = async (receiptId: number, grnNumber: string) => {
-    await procurementService.downloadGoodsReceiptPdf(receiptId, grnNumber)
-  }
-
   const handleExportCsv = () => {
     if (filteredMovements.length === 0) return
     const headers = [
@@ -543,6 +462,7 @@ export function StockLedgerPage({
   return (
     <>
       <ListPageShell
+        stickyContent
         toolbar={
           <>
             <SearchInput
@@ -659,184 +579,137 @@ export function StockLedgerPage({
           />
         ) : (
           <>
-            <Table variant="list" bare tableClassName="table-fixed">
-              <THead>
-                <tr>
-                  <TH className="w-[10%]">Date</TH>
-                  <TH className="w-[11%]">Reference</TH>
-                  <TH className="w-[18%]">Item</TH>
-                  <TH className="w-[15%]">Warehouse</TH>
-                  <TH className="w-[12%]">Type</TH>
-                  <TH className="w-[8%] text-right">In</TH>
-                  <TH className="w-[8%] text-right">Out</TH>
-                  <TH className="w-[9%] text-right">Unit cost</TH>
-                  <TH className="w-[9%] text-right">Value / Bal</TH>
-                </tr>
-              </THead>
-              <TBody>
-                {paginatedMovements.length === 0 ? (
-                  <TR className="hover:bg-transparent">
-                    <TD colSpan={9} className="p-0">
-                      <TableEmptyState
-                        icon={<Package className="h-5 w-5" />}
-                        title="No stock movements found"
-                        description={
-                          hasActiveFilters
-                            ? 'No inventory movements match the active filters.'
-                            : 'Posted goods receipts, opening stock, transfers, and adjustments appear here automatically.'
-                        }
-                      />
-                    </TD>
-                  </TR>
-                ) : (
-                  paginatedMovements.map((entry) => {
-                    const canOpenDetails = Boolean(
-                      entry.goodsReceiptId ||
-                        entry.openingStockId ||
-                        entry.stockTransferId ||
-                        entry.stockAdjustmentId
-                    )
-                    const openDetails = () => {
-                      if (entry.goodsReceiptId) handleViewGrn(entry.goodsReceiptId)
-                      else if (entry.openingStockId)
-                        handleViewOpeningStock(entry.openingStockId)
-                      else if (entry.stockTransferId)
-                        handleViewStockTransfer(entry.stockTransferId)
-                      else if (entry.stockAdjustmentId)
-                        handleViewStockAdjustment(entry.stockAdjustmentId)
-                    }
-                    const isRowLoading =
-                      (loadingGrnId != null && loadingGrnId === entry.goodsReceiptId) ||
-                      (loadingOpeningStockId != null &&
-                        loadingOpeningStockId === entry.openingStockId) ||
-                      (loadingStockTransferId != null &&
-                        loadingStockTransferId === entry.stockTransferId) ||
-                      (loadingStockAdjustmentId != null &&
-                        loadingStockAdjustmentId === entry.stockAdjustmentId)
+            <TableDetailLayout
+              open={Boolean(selection)}
+              detail={<MovementRecordDetails record={selection?.record} onClose={close} />}
+            >
+              <Table variant="list" bare tableClassName="table-fixed">
+                <THead>
+                  <tr>
+                    <TH data-detail-secondary className="w-[10%]">Date</TH>
+                    <TH className="w-[11%]">Reference</TH>
+                    <TH className="w-[18%]">Item</TH>
+                    <TH data-detail-secondary className="w-[15%]">Warehouse</TH>
+                    <TH className="w-[12%]">Type</TH>
+                    <TH className="w-[8%] text-right">In</TH>
+                    <TH className="w-[8%] text-right">Out</TH>
+                    <TH data-detail-secondary className="w-[9%] text-right">Unit cost</TH>
+                    <TH className="w-[9%] text-right">Value / Bal</TH>
+                  </tr>
+                </THead>
+                <TBody>
+                  {paginatedMovements.length === 0 ? (
+                    <TR className="hover:bg-transparent">
+                      <TD colSpan={9} className="p-0">
+                        <TableEmptyState
+                          icon={<Package className="h-5 w-5" />}
+                          title="No stock movements found"
+                          description={
+                            hasActiveFilters
+                              ? 'No inventory movements match the active filters.'
+                              : 'Posted goods receipts, opening stock, transfers, and adjustments appear here automatically.'
+                          }
+                        />
+                      </TD>
+                    </TR>
+                  ) : (
+                    paginatedMovements.map((entry) => {
+                      const canOpenDetails = hasMovementRecord(entry)
+                      const isRowLoading = loadingKey === entry.id
 
-                    return (
-                      <TR
-                        key={entry.id}
-                        clickable={canOpenDetails}
-                        onClick={canOpenDetails ? openDetails : undefined}
-                      >
-                        <TD className="whitespace-nowrap tabular-nums text-ink-subtle">
-                          {formatShortDate(getMovementTimestamp(entry))}
-                        </TD>
+                      return (
+                        <TR
+                          key={entry.id}
+                          clickable={canOpenDetails}
+                          selected={selection?.key === entry.id}
+                          aria-expanded={canOpenDetails ? selection?.key === entry.id : undefined}
+                          onClick={canOpenDetails ? () => void open(entry, entry.id) : undefined}
+                        >
+                          <TD data-detail-secondary className="whitespace-nowrap tabular-nums text-ink-subtle">
+                            {formatShortDate(getMovementTimestamp(entry))}
+                          </TD>
 
-                        <TD className="whitespace-nowrap">
-                          {canOpenDetails ? (
-                            <span className="text-ref-link inline-flex items-center gap-1.5">
-                              <span>{entry.referenceNumber}</span>
-                              {isRowLoading && (
-                                <span className="h-3 w-3 animate-spin rounded-full border border-info border-t-transparent inline-block" />
-                              )}
-                            </span>
-                          ) : (
-                            <span className="text-ref text-ink">{entry.referenceNumber}</span>
-                          )}
-                        </TD>
+                          <TD className="whitespace-nowrap">
+                            {canOpenDetails ? (
+                              <span className="text-ref-link inline-flex items-center gap-1.5">
+                                <span>{entry.referenceNumber}</span>
+                                {isRowLoading && (
+                                  <span className="h-3 w-3 animate-spin rounded-full border border-info border-t-transparent inline-block" />
+                                )}
+                              </span>
+                            ) : (
+                              <span className="text-ref text-ink">{entry.referenceNumber}</span>
+                            )}
+                          </TD>
 
-                        <TD>
-                          <div className="min-w-0">
-                            <p className="truncate font-medium text-ink">{entry.itemName}</p>
-                            <p className="truncate text-xs text-ink-tertiary tabular-nums">
-                              {entry.itemCode}
-                            </p>
-                          </div>
-                        </TD>
+                          <TD>
+                            <div className="min-w-0">
+                              <p className="truncate font-medium text-ink">{entry.itemName}</p>
+                              <p className="truncate text-xs text-ink-tertiary tabular-nums">
+                                {entry.itemCode}
+                              </p>
+                            </div>
+                          </TD>
 
-                        <TD>
-                          <div className="min-w-0">
-                            <p className="truncate text-ink">{entry.warehouseName}</p>
-                            <p className="truncate text-xs text-ink-tertiary tabular-nums">
-                              {entry.warehouseCode}
-                            </p>
-                          </div>
-                        </TD>
+                          <TD data-detail-secondary>
+                            <div className="min-w-0">
+                              <p className="truncate text-ink">{entry.warehouseName}</p>
+                              <p className="truncate text-xs text-ink-tertiary tabular-nums">
+                                {entry.warehouseCode}
+                              </p>
+                            </div>
+                          </TD>
 
-                        <TD>
-                          <Badge variant={getMovementBadgeVariant(entry)} size="sm">
-                            {formatTransactionType(entry.transactionType)}
-                          </Badge>
-                        </TD>
+                          <TD>
+                            <Badge variant={getMovementBadgeVariant(entry)} size="sm">
+                              {formatTransactionType(entry.transactionType)}
+                            </Badge>
+                          </TD>
 
-                        <TD className="text-right tabular-nums font-medium text-success">
-                          {entry.quantityIn ? `+${formatQuantity(entry.quantityIn)}` : '—'}
-                        </TD>
+                          <TD className="text-right tabular-nums font-medium text-success">
+                            {entry.quantityIn ? `+${formatQuantity(entry.quantityIn)}` : '—'}
+                          </TD>
 
-                        <TD className="text-right tabular-nums font-medium text-destructive">
-                          {entry.quantityOut ? `-${formatQuantity(entry.quantityOut)}` : '—'}
-                        </TD>
+                          <TD className="text-right tabular-nums font-medium text-destructive">
+                            {entry.quantityOut ? `-${formatQuantity(entry.quantityOut)}` : '—'}
+                          </TD>
 
-                        <TD className="text-right tabular-nums text-xs text-ink-subtle">
-                          {entry.unitCost != null ? Number(entry.unitCost).toFixed(2) : '0.00'}
-                        </TD>
+                          <TD data-detail-secondary className="text-right tabular-nums text-xs text-ink-subtle">
+                            {entry.unitCost != null ? Number(entry.unitCost).toFixed(2) : '0.00'}
+                          </TD>
 
-                        <TD className="text-right tabular-nums">
-                          <div className="font-medium text-ink">
-                            {formatQuantity(entry.runningBalance)} {entry.unitOfMeasure}
-                          </div>
-                          <div className="text-[11px] text-ink-tertiary">
-                            {entry.totalValue != null ? `Val ${Number(entry.totalValue).toFixed(2)}` : 'Val 0.00'}
-                          </div>
-                        </TD>
-                      </TR>
-                    )
-                  })
-                )}
-              </TBody>
-            </Table>
+                          <TD className="text-right tabular-nums">
+                            <div className="font-medium text-ink">
+                              {formatQuantity(entry.runningBalance)} {entry.unitOfMeasure}
+                            </div>
+                            <div className="text-[11px] text-ink-tertiary">
+                              {entry.totalValue != null ? `Val ${Number(entry.totalValue).toFixed(2)}` : 'Val 0.00'}
+                            </div>
+                          </TD>
+                        </TR>
+                      )
+                    })
+                  )}
+                </TBody>
+              </Table>
 
-            <TablePagination
-              page={safePage}
-              totalPages={totalPages}
-              totalElements={filteredMovements.length}
-              itemLabel="movements"
-              pageSize={pageSize}
-              onPageSizeChange={(sz) => {
-                setPageSize(sz)
-                setCurrentPage(0)
-              }}
-              onPageChange={setCurrentPage}
-            />
+              <TablePagination
+                page={safePage}
+                totalPages={totalPages}
+                totalElements={filteredMovements.length}
+                itemLabel="movements"
+                pageSize={pageSize}
+                onPageSizeChange={(sz) => {
+                  setPageSize(sz)
+                  setCurrentPage(0)
+                }}
+                onPageChange={setCurrentPage}
+              />
+            </TableDetailLayout>
           </>
         )}
       </ListPageShell>
 
-      <GoodsReceiptDetailsModal
-        isOpen={isGrnModalOpen}
-        receipt={selectedGrn}
-        onClose={() => setIsGrnModalOpen(false)}
-        onDownloadPdf={handleDownloadGrnPdf}
-      />
-
-      <OpeningStockDetailsModal
-        isOpen={isOpeningStockModalOpen}
-        openingStock={selectedOpeningStock}
-        onClose={() => {
-          setIsOpeningStockModalOpen(false)
-          setSelectedOpeningStock(null)
-        }}
-      />
-
-      <StockTransferDetailsModal
-        isOpen={isStockTransferModalOpen}
-        transfer={selectedStockTransfer}
-        onClose={() => {
-          setIsStockTransferModalOpen(false)
-          setSelectedStockTransfer(null)
-        }}
-      />
-
-      <StockAdjustmentDetailsModal
-        isOpen={isStockAdjustmentModalOpen}
-        adjustment={selectedStockAdjustment}
-        onClose={() => {
-          setIsStockAdjustmentModalOpen(false)
-          setSelectedStockAdjustment(null)
-        }}
-      />
     </>
   )
 }

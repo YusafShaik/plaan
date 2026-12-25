@@ -9,6 +9,7 @@ export interface ListPageShellProps {
   actions?: ReactNode
   toolbar?: ReactNode
   metrics?: ReactNode
+  stickyContent?: boolean
   children: ReactNode
   className?: string
 }
@@ -25,6 +26,7 @@ export function ListPageShell({
   actions,
   toolbar,
   metrics,
+  stickyContent,
   children,
   className,
 }: ListPageShellProps) {
@@ -43,7 +45,7 @@ export function ListPageShell({
       )}
       {metrics}
       {/* Mercury Cards: list sits on canvas — no rounded outer box */}
-      <div className="overflow-x-auto">{children}</div>
+      <div className={stickyContent ? 'min-w-0' : 'overflow-x-auto'}>{children}</div>
     </div>
   )
 }

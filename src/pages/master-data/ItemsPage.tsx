@@ -22,6 +22,7 @@ import { SummaryStrip } from '../../components/ui/SummaryStrip'
 import { Badge } from '../../components/ui/Badge'
 import {
   Table,
+  TableDetailLayout,
   THead,
   TBody,
   TR,
@@ -219,7 +220,7 @@ export function ItemsPage({
         pageData?.totalElements
       )
       downloadCsv(
-        `plaan-items-${new Date().toISOString().slice(0, 10)}.csv`,
+        `mandren-items-${new Date().toISOString().slice(0, 10)}.csv`,
         ['Item Code', 'Item Name', 'Type', 'Unit of Measure', 'Status', 'Description'],
         all.map((i) => [
           i.itemCode,
@@ -337,165 +338,173 @@ export function ItemsPage({
         </Button>
       </div>
 
-      <Table variant="list" bare tableClassName="table-fixed">
-        <THead>
-          <tr>
-            <TH className="w-[112px] whitespace-nowrap">Item code</TH>
-            <TH>Item name</TH>
-            <TH>Type</TH>
-            <TH className="w-[96px]">UOM</TH>
-            <TH className="w-[116px] text-right whitespace-nowrap">Price</TH>
-            <TH className="w-[96px] text-right">Status</TH>
-            <TH className="w-[164px] text-right" aria-label="Actions" />
-          </tr>
-        </THead>
-        <TBody>
-          {isLoading ? (
-            <TR>
-              <TD colSpan={7} className="py-16 text-center text-ink-subtle font-normal">
-                Loading items...
-              </TD>
-            </TR>
-          ) : error ? (
-            <TR>
-              <TD colSpan={7} className="py-16 text-center text-destructive font-normal">
-                {error}
-              </TD>
-            </TR>
-          ) : items.length === 0 ? (
-            <TR>
-              <TD colSpan={7} className="p-0">
-                <TableEmptyState
-                  icon={<Package className="h-5 w-5" />}
-                  title="No items found"
-                  description={
-                    search || selectedTypeFilter !== 'all' || selectedStatusFilter !== 'all'
-                      ? 'Try clearing your filters or changing your search terms.'
-                      : 'Create your first raw material, component, or finished product.'
-                  }
-                  action={
-                    hasActiveFilters || search ? (
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => {
-                          setSearch('')
-                          clearAllFilters()
-                        }}
-                      >
-                        <RotateCcw className="h-3.5 w-3.5" />
-                        Reset filters
-                      </Button>
-                    ) : (
-                      <Button variant="primary" size="sm" onClick={() => setIsModalOpen(true)}>
-                        <Plus className="h-3.5 w-3.5" />
-                        Add item
-                      </Button>
-                    )
-                  }
-                />
-              </TD>
-            </TR>
-          ) : (
-            items.map((item, idx) => (
-              <TR
-                key={item.id}
-                clickable
-                onClick={() => setSelectedItem(item)}
-                className={cn(
-                  'group',
-                  cursorIndex === idx && 'bg-surface-2 ring-1 ring-inset ring-primary/40'
-                )}
-              >
-                <TD className="whitespace-nowrap">
-                  <span className="text-ref-link">{item.itemCode}</span>
+      <TableDetailLayout
+        open={!!selectedItem}
+        detail={
+          <ItemDetailsDrawer
+            item={selectedItem}
+            onClose={() => setSelectedItem(null)}
+            onEdit={(item) => setItemToEdit(item)}
+            onShowLabel={(item) => setLabelItem(item)}
+            onManageVariants={(item) => setVariantsParent(item)}
+            onToggleStatus={handleToggleStatus}
+          />
+        }
+      >
+        <Table variant="list" bare tableClassName="table-fixed">
+          <THead>
+            <tr>
+              <TH className="w-[112px] whitespace-nowrap">Item code</TH>
+              <TH>Item name</TH>
+              <TH data-detail-secondary>Type</TH>
+              <TH data-detail-secondary className="w-[96px]">UOM</TH>
+              <TH data-detail-secondary className="w-[116px] text-right whitespace-nowrap">Price</TH>
+              <TH className="w-[96px] text-right">Status</TH>
+              <TH className="w-[164px] text-right" aria-label="Actions" />
+            </tr>
+          </THead>
+          <TBody>
+            {isLoading ? (
+              <TR>
+                <TD colSpan={7} className="py-16 text-center text-ink-subtle font-normal">
+                  Loading items...
                 </TD>
-
-                  <TD className="min-w-0">
-                    <p className="font-medium text-ink truncate">{item.name}</p>
+              </TR>
+            ) : error ? (
+              <TR>
+                <TD colSpan={7} className="py-16 text-center text-destructive font-normal">
+                  {error}
+                </TD>
+              </TR>
+            ) : items.length === 0 ? (
+              <TR>
+                <TD colSpan={7} className="p-0">
+                  <TableEmptyState
+                    icon={<Package className="h-5 w-5" />}
+                    title="No items found"
+                    description={
+                      search || selectedTypeFilter !== 'all' || selectedStatusFilter !== 'all'
+                        ? 'Try clearing your filters or changing your search terms.'
+                        : 'Create your first raw material, component, or finished product.'
+                    }
+                    action={
+                      hasActiveFilters || search ? (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => {
+                            setSearch('')
+                            clearAllFilters()
+                          }}
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" />
+                          Reset filters
+                        </Button>
+                      ) : (
+                        <Button variant="primary" size="sm" onClick={() => setIsModalOpen(true)}>
+                          <Plus className="h-3.5 w-3.5" />
+                          Add item
+                        </Button>
+                      )
+                    }
+                  />
+                </TD>
+              </TR>
+            ) : (
+              items.map((item, idx) => (
+                <TR
+                  key={item.id}
+                  clickable
+                  selected={selectedItem?.id === item.id}
+                  aria-expanded={selectedItem?.id === item.id}
+                  onClick={() => setSelectedItem(item)}
+                  className={cn(
+                    'group',
+                    cursorIndex === idx && 'bg-surface-2 ring-1 ring-inset ring-primary/40'
+                  )}
+                >
+                  <TD className="whitespace-nowrap">
+                    <span className="text-ref-link">{item.itemCode}</span>
                   </TD>
 
-                  <TD className="font-normal truncate">
-                    {item.itemType.name}
-                  </TD>
+                    <TD className="min-w-0">
+                      <p className="font-medium text-ink truncate">{item.name}</p>
+                    </TD>
 
-                  <TD className="font-normal whitespace-nowrap text-ink">
-                    {item.unitOfMeasure}
-                  </TD>
+                    <TD data-detail-secondary className="font-normal truncate">
+                      {item.itemType.name}
+                    </TD>
 
-                  <TD className="text-right tabular-nums whitespace-nowrap">
-                    {item.sellingPrice != null ? (
-                      <span className="font-medium text-ink">
-                        {formatMoney(item.sellingPrice, currency)}
-                      </span>
-                    ) : (
-                      <span className="text-ink-tertiary">—</span>
-                    )}
-                  </TD>
+                    <TD data-detail-secondary className="font-normal whitespace-nowrap text-ink">
+                      {item.unitOfMeasure}
+                    </TD>
 
-                  <TD className="whitespace-nowrap text-right">
-                    <Badge variant={item.active ? 'success' : 'neutral'} size="sm">
-                      {item.active ? 'Active' : 'Inactive'}
-                    </Badge>
-                  </TD>
-
-                  <TD className="w-[1%] whitespace-nowrap text-right">
-                    <RowActions>
-                      <RowActionButton
-                        label="Show QR / Barcode"
-                        icon={<QrCode />}
-                        onClick={() => setLabelItem(item)}
-                      />
-                      <RowActionButton
-                        label="Edit details"
-                        icon={<Pencil />}
-                        onClick={() => setItemToEdit(item)}
-                      />
-                      {!item.parentItemId && (
-                        <RowActionButton
-                          label="Generate variants"
-                          icon={<Layers />}
-                          onClick={() => setVariantsParent(item)}
-                        />
+                    <TD data-detail-secondary className="text-right tabular-nums whitespace-nowrap">
+                      {item.sellingPrice != null ? (
+                        <span className="font-medium text-ink">
+                          {formatMoney(item.sellingPrice, currency)}
+                        </span>
+                      ) : (
+                        <span className="text-ink-tertiary">—</span>
                       )}
-                      <RowActionButton
-                        label={item.active ? 'Deactivate item' : 'Activate item'}
-                        icon={item.active ? <Archive /> : <ArchiveRestore />}
-                        tone={item.active ? 'destructive' : 'success'}
-                        onClick={() => handleToggleStatus(item)}
-                      />
-                    </RowActions>
-                  </TD>
-                </TR>
-              ))
-            )}
-          </TBody>
-      </Table>
+                    </TD>
 
-      {pageData && (
-        <TablePagination
-          page={currentPage}
-          totalPages={pageData.totalPages}
-          totalElements={pageData.totalElements}
-          count={items.length}
-          itemLabel="items"
-          pageSize={pageSize}
-          onPageSizeChange={(sz) => {
-            setPageSize(sz)
-            setCurrentPage(0)
-          }}
-          onPageChange={loadItems}
-        />
-      )}
+                    <TD className="whitespace-nowrap text-right">
+                      <Badge variant={item.active ? 'success' : 'neutral'} size="sm">
+                        {item.active ? 'Active' : 'Inactive'}
+                      </Badge>
+                    </TD>
 
-      <ItemDetailsDrawer
-        item={selectedItem}
-        onClose={() => setSelectedItem(null)}
-        onEdit={(item) => setItemToEdit(item)}
-        onShowLabel={(item) => setLabelItem(item)}
-        onManageVariants={(item) => setVariantsParent(item)}
-        onToggleStatus={handleToggleStatus}
-      />
+                    <TD className="w-[1%] whitespace-nowrap text-right">
+                      <RowActions>
+                        <RowActionButton
+                          label="Show QR / Barcode"
+                          icon={<QrCode />}
+                          onClick={() => setLabelItem(item)}
+                        />
+                        <RowActionButton
+                          label="Edit details"
+                          icon={<Pencil />}
+                          onClick={() => setItemToEdit(item)}
+                        />
+                        {!item.parentItemId && (
+                          <RowActionButton
+                            label="Generate variants"
+                            icon={<Layers />}
+                            onClick={() => setVariantsParent(item)}
+                          />
+                        )}
+                        <RowActionButton
+                          label={item.active ? 'Deactivate item' : 'Activate item'}
+                          icon={item.active ? <Archive /> : <ArchiveRestore />}
+                          tone={item.active ? 'destructive' : 'success'}
+                          onClick={() => handleToggleStatus(item)}
+                        />
+                      </RowActions>
+                    </TD>
+                  </TR>
+                ))
+              )}
+            </TBody>
+        </Table>
+
+        {pageData && (
+          <TablePagination
+            page={currentPage}
+            totalPages={pageData.totalPages}
+            totalElements={pageData.totalElements}
+            count={items.length}
+            itemLabel="items"
+            pageSize={pageSize}
+            onPageSizeChange={(sz) => {
+              setPageSize(sz)
+              setCurrentPage(0)
+            }}
+            onPageChange={loadItems}
+          />
+        )}
+      </TableDetailLayout>
+
 
       {/* 6. Modal for Adding New Item */}
       <CreateItemModal

@@ -4,7 +4,7 @@ import { Button } from '../../components/ui/Button'
 import { Checkbox } from '../../components/ui/Checkbox'
 import { CustomFieldsSection } from '../../components/ui/CustomFieldsSection'
 import { Input, Textarea } from '../../components/ui/Input'
-import { Modal, ModalHeader } from '../../components/ui/Modal'
+import { FormDisclosure, Modal, ModalFooter, ModalHeader } from '../../components/ui/Modal'
 import { Select } from '../../components/ui/Select'
 import { masterDataService } from '../../services/masterDataService'
 import type {
@@ -27,6 +27,8 @@ export function CreateCustomerModal({
   onSuccess,
   customerToEdit,
 }: CreateCustomerModalProps) {
+  const [showAddresses, setShowAddresses] = useState(false)
+  const [showAccountDetails, setShowAccountDetails] = useState(false)
   const [customerCode, setCustomerCode] = useState('CUS-...')
   const [name, setName] = useState('')
   const [contactPerson, setContactPerson] = useState('')
@@ -59,6 +61,8 @@ export function CreateCustomerModal({
         .then((page) => setParentOptions(page.content || []))
         .catch(() => setParentOptions([]))
 
+      setShowAddresses(false)
+      setShowAccountDetails(false)
       if (customerToEdit) {
         setCustomerCode(customerToEdit.customerCode)
         setName(customerToEdit.name)
@@ -196,156 +200,147 @@ export function CreateCustomerModal({
   }
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} className="!max-w-[600px] p-6 sm:p-7">
-      <div className="space-y-4">
-        <ModalHeader
-          title={isEditing ? 'Edit customer' : 'Add customer'}
-          onClose={onClose}
-          disabled={isLoading}
-        />
-
+    <Modal isOpen={isOpen} onClose={onClose} focused busy={isLoading}>
+      <div className="space-y-5">
+        <ModalHeader title={isEditing ? 'Edit customer' : 'Add customer'} />
         {error && <Alert variant="destructive">{error}</Alert>}
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="space-y-3.5">
-            <div className="grid grid-cols-1 sm:grid-cols-[1fr_168px] gap-3.5">
-              <Input
-                label="Customer name *"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                disabled={isLoading}
-                autoFocus
-              />
-              <Input
-                label="Customer code"
-                value={customerCode}
-                onChange={(e) => setCustomerCode(e.target.value.toUpperCase())}
-                disabled={isEditing || isLoading}
-                className="[&_input]:tabular-nums"
-                rightElement={
-                  !isEditing ? (
-                    <span className="text-[11.5px] text-ink-tertiary">Auto</span>
-                  ) : undefined
-                }
-              />
-            </div>
+        <form onSubmit={handleSubmit} className="space-y-5 sm:space-y-6">
+          <Input
+            label="Customer name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            disabled={isLoading}
+            required
+          />
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-              <Input
-                label="Contact person"
-                value={contactPerson}
-                onChange={(e) => setContactPerson(e.target.value)}
-                disabled={isLoading}
-              />
-              <Input
-                label="Mobile number *"
-                type="tel"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                disabled={isLoading}
-              />
-            </div>
+          <Input
+            label="Email (optional)"
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            disabled={isLoading}
+          />
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-              <Input
-                label="Email"
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                disabled={isLoading}
-              />
-              <Input
-                label="GSTIN / Tax ID"
-                value={taxId}
-                onChange={(e) => setTaxId(e.target.value.toUpperCase())}
-                disabled={isLoading}
-                className="[&_input]:tabular-nums"
-              />
-            </div>
-          </div>
+          <Input
+            label="Mobile number"
+            type="tel"
+            required
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+            disabled={isLoading}
+          />
 
-          <div className="border-t border-hairline/70 pt-4 space-y-3">
-            <Textarea
-              label="Billing address"
-              rows={2}
-              value={billingAddress}
-              onChange={(e) => handleBillingAddressChange(e.target.value)}
-              disabled={isLoading}
-            />
-
-            <Checkbox
-              label="Shipping address matches billing address"
-              checked={shippingSameAsBilling}
-              onChange={(e) => handleToggleShippingSame(e.target.checked)}
-              disabled={isLoading}
-            />
-
-            {!shippingSameAsBilling && (
+          <div className="space-y-2">
+            <FormDisclosure label="Addresses" open={showAddresses} onToggle={() => setShowAddresses((open) => !open)}>
               <Textarea
-                label="Shipping address"
+                label="Billing address"
                 rows={2}
-                value={shippingAddress}
-                onChange={(e) => setShippingAddress(e.target.value)}
+                value={billingAddress}
+                onChange={(e) => handleBillingAddressChange(e.target.value)}
                 disabled={isLoading}
               />
-            )}
-          </div>
 
-          <div className="border-t border-hairline/70 pt-4 space-y-3.5">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-              <Select
-                label="Parent dealer"
-                searchable
-                value={parentCustomerId}
-                onChange={setParentCustomerId}
+              <Checkbox
+                label="Shipping address matches billing address"
+                checked={shippingSameAsBilling}
+                onChange={(e) => handleToggleShippingSame(e.target.checked)}
                 disabled={isLoading}
-                placeholder="None"
-                options={[
-                  { value: '', label: 'None' },
-                  ...parentOptions
-                    .filter((c) => !customerToEdit || c.id !== customerToEdit.id)
-                    .map((c) => ({
-                      value: String(c.id),
-                      label: c.name,
-                      meta: c.customerCode,
+              />
+
+              {!shippingSameAsBilling && (
+                <Textarea
+                  label="Shipping address"
+                  rows={2}
+                  value={shippingAddress}
+                  onChange={(e) => setShippingAddress(e.target.value)}
+                  disabled={isLoading}
+                />
+              )}
+            </FormDisclosure>
+            <FormDisclosure
+              label="Account and tax settings"
+              summary={customerCode}
+              open={showAccountDetails}
+              onToggle={() => setShowAccountDetails((open) => !open)}
+            >
+              <div className="grid gap-3.5 sm:grid-cols-2">
+                <Input
+                  label="Customer code"
+                  value={customerCode}
+                  onChange={(e) => setCustomerCode(e.target.value.toUpperCase())}
+                  disabled={isEditing || isLoading}
+                  className="[&_input]:tabular-nums"
+                  rightElement={
+                    !isEditing ? (
+                      <span className="text-[11.5px] text-ink-tertiary">Auto</span>
+                    ) : undefined
+                  }
+                />
+                <Input
+                  label="Contact person"
+                  value={contactPerson}
+                  onChange={(e) => setContactPerson(e.target.value)}
+                  disabled={isLoading}
+                />
+                <Input
+                  label="GSTIN / Tax ID"
+                  value={taxId}
+                  onChange={(e) => setTaxId(e.target.value.toUpperCase())}
+                  disabled={isLoading}
+                  className="[&_input]:tabular-nums"
+                />
+                <Select
+                  label="Parent dealer"
+                  searchable
+                  value={parentCustomerId}
+                  onChange={setParentCustomerId}
+                  disabled={isLoading}
+                  placeholder="None"
+                  options={[
+                    { value: '', label: 'None' },
+                    ...parentOptions
+                      .filter((c) => !customerToEdit || c.id !== customerToEdit.id)
+                      .map((c) => ({
+                        value: String(c.id),
+                        label: c.name,
+                        meta: c.customerCode,
+                      })),
+                  ]}
+                />
+                <Input
+                  label="Territory"
+                  value={territory}
+                  onChange={(e) => setTerritory(e.target.value)}
+                  disabled={isLoading}
+                />
+                <Select
+                  label="Price list"
+                  value={priceListId}
+                  onChange={setPriceListId}
+                  disabled={isLoading}
+                  placeholder="Manual pricing"
+                  options={[
+                    { value: '', label: 'Manual pricing' },
+                    ...priceLists.map((pl) => ({
+                      value: String(pl.id),
+                      label: pl.name,
+                      meta: pl.code,
                     })),
-                ]}
-              />
-              <Input
-                label="Territory"
-                value={territory}
-                onChange={(e) => setTerritory(e.target.value)}
-                disabled={isLoading}
-              />
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-              <Select
-                label="Price list"
-                value={priceListId}
-                onChange={setPriceListId}
-                disabled={isLoading}
-                placeholder="Manual pricing"
-                options={[
-                  { value: '', label: 'Manual pricing' },
-                  ...priceLists.map((pl) => ({
-                    value: String(pl.id),
-                    label: pl.name,
-                    meta: pl.code,
-                  })),
-                ]}
-              />
-              <Select
-                label="Status"
-                value={active ? 'active' : 'inactive'}
-                onChange={(v) => setActive(v === 'active')}
-                disabled={isLoading}
-                options={[
-                  { value: 'active', label: 'Active' },
-                  { value: 'inactive', label: 'Inactive' },
-                ]}
-              />
-            </div>
+                  ]}
+                />
+                <Select
+                  label="Status"
+                  value={active ? 'active' : 'inactive'}
+                  onChange={(v) => setActive(v === 'active')}
+                  disabled={isLoading}
+                  options={[
+                    { value: 'active', label: 'Active' },
+                    { value: 'inactive', label: 'Inactive' },
+                  ]}
+                />
+              </div>
+            </FormDisclosure>
           </div>
 
           <CustomFieldsSection
@@ -354,14 +349,12 @@ export function CreateCustomerModal({
             onChange={setCustomFields}
           />
 
-          <div className="flex items-center justify-end gap-2 pt-2">
-            <Button type="button" variant="secondary" onClick={onClose} disabled={isLoading}>
-              Cancel
+          <ModalFooter>
+            <Button type="button" variant="secondary" onClick={onClose} disabled={isLoading}>Go back</Button>
+            <Button type="submit" variant="primary" disabled={!name.trim() || !phone.trim()} isLoading={isLoading}>
+              {isEditing ? 'Save changes' : 'Create customer'}
             </Button>
-            <Button type="submit" variant="primary" disabled={isLoading} isLoading={isLoading}>
-              {isEditing ? 'Save changes' : 'Save customer'}
-            </Button>
-          </div>
+          </ModalFooter>
         </form>
       </div>
     </Modal>

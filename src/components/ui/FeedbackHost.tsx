@@ -89,6 +89,7 @@ export function FeedbackHost() {
 
       <Modal
         isOpen={Boolean(confirmReq)}
+        confirmationTitle={confirmReq?.title}
         onClose={() => closeConfirm(false)}
         className="max-w-[420px]"
       >
@@ -111,7 +112,6 @@ export function FeedbackHost() {
               <Button
                 variant={confirmReq.variant === 'primary' ? 'primary' : 'destructive'}
                 onClick={() => closeConfirm(true)}
-                autoFocus
               >
                 {confirmReq.confirmLabel || 'Confirm'}
               </Button>

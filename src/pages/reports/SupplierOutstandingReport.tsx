@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ReportPageLayout, ReportSummaryCards } from './ReportPageLayout'
+import { useReportQuery } from './useReportQuery'
 import { DateField } from '../../components/ui/DateField'
 import { Select } from '../../components/ui/Select'
 import { Badge } from '../../components/ui/Badge'
-import { Alert } from '../../components/ui/Alert'
-import { UnderlineTabs } from '../../components/ui/Tabs'
+import { FilterToolbar } from '../../components/ui/FilterToolbar'
 import { Table, THead, TBody, TR, TH, TD, RefLink, TablePagination } from '../../components/ui/Table'
 import { PurchaseInvoiceDetailsModal } from '../finance/PurchaseInvoiceDetailsModal'
 import { CreateSupplierPaymentModal } from '../finance/CreateSupplierPaymentModal'
@@ -16,7 +16,6 @@ import type { PurchaseInvoice } from '../../types/finance'
 import type {
   DeliveryScheduleStatus,
   OutstandingPaymentStatusFilter,
-  SupplierOutstandingReport as SupplierOutstandingReportData,
   SupplierOutstandingRow,
 } from '../../types/reports'
 import type { Supplier } from '../../types/masterData'
@@ -68,10 +67,7 @@ export function SupplierOutstandingReport({ onBack }: SupplierOutstandingReportP
   const [pageSize, setPageSize] = useState(10)
 
   const [suppliers, setSuppliers] = useState<Supplier[]>([])
-  const [report, setReport] = useState<SupplierOutstandingReportData | null>(null)
-  const [isLoading, setIsLoading] = useState(true)
   const [isExporting, setIsExporting] = useState(false)
-  const [error, setError] = useState<string | null>(null)
 
   const [selectedInvoice, setSelectedInvoice] = useState<PurchaseInvoice | null>(null)
   const [isDetailsOpen, setIsDetailsOpen] = useState(false)
@@ -85,7 +81,7 @@ export function SupplierOutstandingReport({ onBack }: SupplierOutstandingReportP
       .catch(() => setSuppliers([]))
   }, [])
 
-  const filterParams = {
+  const filterParams = useMemo(() => ({
     supplierId: supplierId === '' ? undefined : supplierId,
     invoiceFrom: invoiceFrom || undefined,
     invoiceTo: invoiceTo || undefined,
@@ -93,40 +89,17 @@ export function SupplierOutstandingReport({ onBack }: SupplierOutstandingReportP
     dueTo: dueTo || undefined,
     paymentStatus: paymentStatus || undefined,
     dueStatus: dueStatus === 'all' ? undefined : dueStatus,
-  }
+  }), [supplierId, invoiceFrom, invoiceTo, dueFrom, dueTo, paymentStatus, dueStatus])
 
-  const load = useCallback(() => {
-    setIsLoading(true)
-    setError(null)
-    reportsService
-      .getSupplierOutstanding({
-        ...filterParams,
-        page,
-        size: pageSize,
-      })
-      .then(setReport)
-      .catch((err: unknown) => {
-        setError(err instanceof Error ? err.message : 'Failed to load supplier outstanding.')
-        setReport(null)
-      })
-      .finally(() => setIsLoading(false))
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- filter fields listed individually
-  }, [
-    supplierId,
-    invoiceFrom,
-    invoiceTo,
-    dueFrom,
-    dueTo,
-    paymentStatus,
-    dueStatus,
-    page,
-    pageSize,
-  ])
-
-  useEffect(() => {
-    const timer = setTimeout(load, 200)
-    return () => clearTimeout(timer)
-  }, [load])
+  const query = useCallback(
+    () => reportsService.getSupplierOutstanding({
+      ...filterParams,
+      page,
+      size: pageSize,
+    }),
+    [filterParams, page, pageSize],
+  )
+  const { report, isLoading, error, setError, load } = useReportQuery(query, 'Failed to load supplier outstanding.')
 
   const currency = report?.currency || organization?.baseCurrency || 'INR'
 
@@ -160,6 +133,25 @@ export function SupplierOutstandingReport({ onBack }: SupplierOutstandingReportP
   return (
     <>
       <ReportPageLayout
+        recordDetails={{
+          open: isDetailsOpen && !!selectedInvoice,
+          content: (
+              <PurchaseInvoiceDetailsModal
+                isOpen={isDetailsOpen}
+                invoice={selectedInvoice}
+                onClose={() => {
+                  setIsDetailsOpen(false)
+                  setSelectedInvoice(null)
+                }}
+                onRecordPayment={(inv) => {
+                  setIsDetailsOpen(false)
+                  setSelectedInvoice(null)
+                  setPaymentInvoiceId(inv.id)
+                  setIsPaymentModalOpen(true)
+                }}
+              />
+          ),
+        }}
         categoryLabel="Finance"
         title="Supplier Outstanding"
         description="Unpaid and partially paid purchase invoices, with supplier balances and payment urgency."
@@ -168,25 +160,72 @@ export function SupplierOutstandingReport({ onBack }: SupplierOutstandingReportP
         exportDisabled={
           isExporting || isLoading || !report || report.summary.outstandingInvoices === 0
         }
+        filterCount={[supplierId, invoiceFrom, invoiceTo, dueFrom, dueTo, paymentStatus, dueStatus !== 'all'].filter(Boolean).length}
+        onClearFilters={() => {
+          setSupplierId('')
+          setInvoiceFrom('')
+          setInvoiceTo('')
+          setDueFrom('')
+          setDueTo('')
+          setPaymentStatus('')
+          setDueStatus('all')
+          setPage(0)
+        }}
+        error={error}
+        isLoading={isLoading}
+        resultCount={report?.invoices.totalElements}
+        breakdown={
+          report && report.bySupplier.length > 0 && (
+            <section className="space-y-3 mb-5">
+              <h2 className="text-sm font-semibold text-ink">Supplier-wise outstanding</h2>
+              <div className="space-y-4 py-1">
+                {report.bySupplier.map((supplier) => {
+                  const pct =
+                    maxSupplierValue > 0
+                      ? Math.max(4, Math.round((supplier.outstandingAmount / maxSupplierValue) * 100))
+                      : 0
+                  return (
+                    <div key={supplier.supplierId} className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-4">
+                        <span className="text-sm font-medium text-ink">
+                          {supplier.supplierName}
+                        </span>
+                        <span className="text-sm font-semibold tabular-nums text-ink">
+                          {formatMoney(supplier.outstandingAmount, currency)}
+                        </span>
+                      </div>
+                      <div className="h-2 w-full rounded-full bg-surface-2 overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-primary"
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            </section>
+          )
+        }
+        quickFilters={
+          <FilterToolbar
+            label="Due status"
+            options={[
+              { id: 'all', label: 'All' },
+              { id: 'OVERDUE', label: 'Overdue' },
+              { id: 'DUE_TODAY', label: 'Due Today' },
+              { id: 'UPCOMING', label: 'Upcoming' },
+              { id: 'NOT_SCHEDULED', label: 'Not Scheduled' },
+            ]}
+            value={dueStatus}
+            onChange={(id) => {
+              setDueStatus(id as DueFilter)
+              setPage(0)
+            }}
+          />
+        }
         filters={
           <div className="space-y-4">
-            <div>
-              <p className="mb-1.5 text-[12px] font-medium leading-none text-ink-subtle">Due Status</p>
-              <UnderlineTabs
-                items={[
-                  { id: 'all', label: 'All' },
-                  { id: 'OVERDUE', label: 'Overdue' },
-                  { id: 'DUE_TODAY', label: 'Due Today' },
-                  { id: 'UPCOMING', label: 'Upcoming' },
-                  { id: 'NOT_SCHEDULED', label: 'Not Scheduled' },
-                ]}
-                value={dueStatus}
-                onChange={(id) => {
-                  setDueStatus(id as DueFilter)
-                  setPage(0)
-                }}
-              />
-            </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               <Select
                 label="Supplier"
@@ -273,53 +312,19 @@ export function SupplierOutstandingReport({ onBack }: SupplierOutstandingReportP
           ) : null
         }
       >
-        {error && <Alert variant="destructive">{error}</Alert>}
-
-        {report && report.bySupplier.length > 0 && (
-          <section className="space-y-3 mb-5">
-            <h2 className="text-sm font-semibold text-ink">Supplier-wise outstanding</h2>
-            <div className="space-y-4 py-1">
-              {report.bySupplier.map((supplier) => {
-                const pct =
-                  maxSupplierValue > 0
-                    ? Math.max(4, Math.round((supplier.outstandingAmount / maxSupplierValue) * 100))
-                    : 0
-                return (
-                  <div key={supplier.supplierId} className="space-y-1.5">
-                    <div className="flex items-center justify-between gap-4">
-                      <span className="text-sm font-medium text-ink">
-                        {supplier.supplierName}
-                      </span>
-                      <span className="text-sm font-semibold tabular-nums text-ink">
-                        {formatMoney(supplier.outstandingAmount, currency)}
-                      </span>
-                    </div>
-                    <div className="h-2 w-full rounded-full bg-surface-2 overflow-hidden">
-                      <div
-                        className="h-full rounded-full bg-primary"
-                        style={{ width: `${pct}%` }}
-                      />
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          </section>
-        )}
-
         <section className="space-y-2">
           <h2 className="text-sm font-semibold text-ink">Outstanding invoice details</h2>
           <Table variant="list" bare>
               <THead>
                 <tr>
                   <TH>Invoice / Supplier</TH>
-                  <TH>Invoice Date</TH>
-                  <TH>Invoice Amount</TH>
-                  <TH>Paid</TH>
+                  <TH data-detail-secondary>Invoice Date</TH>
+                  <TH data-detail-secondary>Invoice Amount</TH>
+                  <TH data-detail-secondary>Paid</TH>
                   <TH>Outstanding</TH>
                   <TH>Due Date</TH>
                   <TH>Payment Status</TH>
-                  <TH>Days Overdue</TH>
+                  <TH data-detail-secondary>Days Overdue</TH>
                 </tr>
               </THead>
               <TBody>
@@ -332,14 +337,16 @@ export function SupplierOutstandingReport({ onBack }: SupplierOutstandingReportP
                 ) : !report || report.invoices.content.length === 0 ? (
                   <TR>
                     <TD colSpan={8} className="py-14 text-center text-ink-subtle">
-                      No outstanding purchase invoices match the selected filters.
+                      No unpaid supplier invoices found for this view.
                     </TD>
                   </TR>
                 ) : (
                   report.invoices.content.map((row) => (
                     <TR
                       key={row.purchaseInvoiceId}
-                      className="cursor-pointer"
+                      clickable
+                      selected={isDetailsOpen && selectedInvoice?.id === row.purchaseInvoiceId}
+                      aria-expanded={isDetailsOpen && selectedInvoice?.id === row.purchaseInvoiceId}
                       onClick={() => void openInvoice(row)}
                     >
                       <TD>
@@ -352,13 +359,13 @@ export function SupplierOutstandingReport({ onBack }: SupplierOutstandingReportP
                           {row.supplierInvoiceNumber}
                         </div>
                       </TD>
-                      <TD className="text-xs text-ink-subtle">
+                      <TD data-detail-secondary className="text-xs text-ink-subtle">
                         {formatDate(row.invoiceDate)}
                       </TD>
-                      <TD className="tabular-nums text-xs tabular-nums">
+                      <TD data-detail-secondary className="tabular-nums text-xs tabular-nums">
                         {formatMoney(row.invoiceAmount, currency)}
                       </TD>
-                      <TD className="tabular-nums text-xs tabular-nums">
+                      <TD data-detail-secondary className="tabular-nums text-xs tabular-nums">
                         {formatMoney(row.paidAmount, currency)}
                       </TD>
                       <TD className="tabular-nums text-xs tabular-nums font-medium text-ink">
@@ -368,7 +375,7 @@ export function SupplierOutstandingReport({ onBack }: SupplierOutstandingReportP
                         {formatDate(row.dueDate)}
                       </TD>
                       <TD>{paymentBadge(row.paymentStatus)}</TD>
-                      <TD className="tabular-nums text-xs tabular-nums text-ink-subtle">
+                      <TD data-detail-secondary className="tabular-nums text-xs tabular-nums text-ink-subtle">
                         {row.daysOverdue != null ? row.daysOverdue : '—'}
                       </TD>
                     </TR>
@@ -394,20 +401,6 @@ export function SupplierOutstandingReport({ onBack }: SupplierOutstandingReportP
         </section>
       </ReportPageLayout>
 
-      <PurchaseInvoiceDetailsModal
-        isOpen={isDetailsOpen}
-        invoice={selectedInvoice}
-        onClose={() => {
-          setIsDetailsOpen(false)
-          setSelectedInvoice(null)
-        }}
-        onRecordPayment={(inv) => {
-          setIsDetailsOpen(false)
-          setSelectedInvoice(null)
-          setPaymentInvoiceId(inv.id)
-          setIsPaymentModalOpen(true)
-        }}
-      />
 
       <CreateSupplierPaymentModal
         isOpen={isPaymentModalOpen}

@@ -5,6 +5,7 @@ import { SearchInput } from '../../components/ui/Input'
 import { Badge } from '../../components/ui/Badge'
 import {
   Table,
+  TableDetailLayout,
   THead,
   TBody,
   TR,
@@ -125,88 +126,96 @@ export function PriceListsPage({
 
       {error && <Alert variant="destructive">{error}</Alert>}
 
-      <Table variant="list" bare tableClassName="table-fixed">
-        <THead>
-          <tr>
-            <TH className="w-[110px] whitespace-nowrap">Code</TH>
-            <TH>Name</TH>
-            <TH className="w-[80px] text-right">Items</TH>
-            <TH className="w-[84px] text-right">Status</TH>
-            <TH className="w-[108px] text-right" aria-label="Actions" />
-          </tr>
-        </THead>
-        <TBody>
-          {isLoading && rows.length === 0 ? (
-            <TR>
-              <TD colSpan={5} className="py-12 text-center text-ink-subtle">
-                Loading…
-              </TD>
-            </TR>
-          ) : rows.length === 0 ? (
-            <TR>
-              <TD colSpan={5} className="p-0">
-                <TableEmptyState
-                  title="No price lists"
-                  description="Create a list and assign it to customers for default SO prices."
-                />
-              </TD>
-            </TR>
-          ) : (
-            rows.map((row) => (
-              <TR
-                key={row.id}
-                clickable
-                className="group"
-                onClick={() => setSelectedPriceList(row)}
-              >
-                <TD className="whitespace-nowrap">
-                  <span className="text-ref-link">{row.code}</span>
-                </TD>
-                <TD className="font-medium text-ink truncate">{row.name}</TD>
-                <TD className="text-right tabular-nums">{row.itemsCount}</TD>
-                <TD className="whitespace-nowrap text-right">
-                  <Badge variant={row.active ? 'success' : 'neutral'} size="sm">
-                    {row.active ? 'Active' : 'Inactive'}
-                  </Badge>
-                </TD>
-                <TD className="w-[1%] whitespace-nowrap text-right">
-                  <RowActions>
-                    <RowActionButton
-                      label="Edit price list"
-                      icon={<Pencil />}
-                      onClick={() => handleOpenEdit(row)}
-                    />
-                    <RowActionButton
-                      label="Delete price list"
-                      icon={<Trash2 />}
-                      tone="destructive"
-                      onClick={() => void handleDelete(row)}
-                    />
-                  </RowActions>
+      <TableDetailLayout
+        open={!!selectedPriceList}
+        detail={
+          <PriceListDetailsDrawer
+            priceList={selectedPriceList}
+            refreshKey={detailRefreshKey}
+            onClose={() => setSelectedPriceList(null)}
+            onEdit={handleOpenEdit}
+            onDelete={(list) => void handleDelete(list)}
+          />
+        }
+      >
+        <Table variant="list" bare tableClassName="table-fixed">
+          <THead>
+            <tr>
+              <TH className="w-[110px] whitespace-nowrap">Code</TH>
+              <TH>Name</TH>
+              <TH data-detail-secondary className="w-[80px] text-right">Items</TH>
+              <TH className="w-[84px] text-right">Status</TH>
+              <TH className="w-[108px] text-right" aria-label="Actions" />
+            </tr>
+          </THead>
+          <TBody>
+            {isLoading && rows.length === 0 ? (
+              <TR>
+                <TD colSpan={5} className="py-12 text-center text-ink-subtle">
+                  Loading…
                 </TD>
               </TR>
-            ))
-          )}
-        </TBody>
-      </Table>
-      {pageData && pageData.totalPages > 1 && (
-        <TablePagination
-          page={page}
-          pageSize={10}
-          totalElements={pageData.totalElements}
-          totalPages={pageData.totalPages}
-          count={rows.length}
-          onPageChange={(p) => load(p)}
-        />
-      )}
+            ) : rows.length === 0 ? (
+              <TR>
+                <TD colSpan={5} className="p-0">
+                  <TableEmptyState
+                    title="No price lists"
+                    description="Create a list and assign it to customers for default SO prices."
+                  />
+                </TD>
+              </TR>
+            ) : (
+              rows.map((row) => (
+                <TR
+                  key={row.id}
+                  clickable
+                  selected={selectedPriceList?.id === row.id}
+                  aria-expanded={selectedPriceList?.id === row.id}
+                  className="group"
+                  onClick={() => setSelectedPriceList(row)}
+                >
+                  <TD className="whitespace-nowrap">
+                    <span className="text-ref-link">{row.code}</span>
+                  </TD>
+                  <TD className="font-medium text-ink truncate">{row.name}</TD>
+                  <TD data-detail-secondary className="text-right tabular-nums">{row.itemsCount}</TD>
+                  <TD className="whitespace-nowrap text-right">
+                    <Badge variant={row.active ? 'success' : 'neutral'} size="sm">
+                      {row.active ? 'Active' : 'Inactive'}
+                    </Badge>
+                  </TD>
+                  <TD className="w-[1%] whitespace-nowrap text-right">
+                    <RowActions>
+                      <RowActionButton
+                        label="Edit price list"
+                        icon={<Pencil />}
+                        onClick={() => handleOpenEdit(row)}
+                      />
+                      <RowActionButton
+                        label="Delete price list"
+                        icon={<Trash2 />}
+                        tone="destructive"
+                        onClick={() => void handleDelete(row)}
+                      />
+                    </RowActions>
+                  </TD>
+                </TR>
+              ))
+            )}
+          </TBody>
+        </Table>
+        {pageData && pageData.totalPages > 1 && (
+          <TablePagination
+            page={page}
+            pageSize={10}
+            totalElements={pageData.totalElements}
+            totalPages={pageData.totalPages}
+            count={rows.length}
+            onPageChange={(p) => load(p)}
+          />
+        )}
+      </TableDetailLayout>
 
-      <PriceListDetailsDrawer
-        priceList={selectedPriceList}
-        refreshKey={detailRefreshKey}
-        onClose={() => setSelectedPriceList(null)}
-        onEdit={handleOpenEdit}
-        onDelete={(list) => void handleDelete(list)}
-      />
 
       <CreatePriceListModal
         isOpen={createOpen}

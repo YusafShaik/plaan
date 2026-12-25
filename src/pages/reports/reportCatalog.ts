@@ -33,8 +33,7 @@ export interface ReportCategory {
   icon: LucideIcon
 }
 
-export const DEFAULT_REPORT_ID = 'customer-outstanding'
-const LAST_REPORT_KEY = 'plaan_last_report_id'
+let lastReportId: string | undefined
 
 export const REPORT_CATEGORIES: ReportCategory[] = [
   { id: 'finance', label: 'Finance', icon: Wallet },
@@ -51,7 +50,7 @@ export const REPORTS: ReportDefinition[] = [
   {
     id: 'customer-outstanding',
     name: 'Customer Outstanding',
-    description: 'Receivables aging, overdue customer exposure, and collection follow-ups.',
+    description: 'See what customers owe you and which invoices are overdue.',
     categoryId: 'finance',
     cadence: 'Live',
     available: true,
@@ -59,7 +58,7 @@ export const REPORTS: ReportDefinition[] = [
   {
     id: 'supplier-outstanding',
     name: 'Supplier Outstanding',
-    description: 'Payables aging across unpaid and partially settled purchase invoices.',
+    description: 'See what you owe suppliers and when payments are due.',
     categoryId: 'finance',
     cadence: 'Live',
     available: true,
@@ -67,7 +66,7 @@ export const REPORTS: ReportDefinition[] = [
   {
     id: 'pending-dispatches',
     name: 'Pending Dispatches',
-    description: 'Open sales order lines joined with live available stock and shortage risk.',
+    description: 'See what is waiting to ship and which orders are short on stock.',
     categoryId: 'sales-dispatch',
     cadence: 'Live',
     available: true,
@@ -75,7 +74,7 @@ export const REPORTS: ReportDefinition[] = [
   {
     id: 'pending-purchase-orders',
     name: 'Pending Purchase Orders',
-    description: 'Open and overdue purchase order lines awaiting supplier delivery.',
+    description: 'See what suppliers still need to deliver and which orders are late.',
     categoryId: 'procurement',
     cadence: 'Live',
     available: true,
@@ -83,7 +82,7 @@ export const REPORTS: ReportDefinition[] = [
   {
     id: 'purchase-summary',
     name: 'Purchase Summary',
-    description: 'Purchase order and receipt volume by supplier over a selected period.',
+    description: 'Review purchase orders, received goods, and spending by supplier.',
     categoryId: 'procurement',
     cadence: 'Period',
     available: true,
@@ -91,7 +90,7 @@ export const REPORTS: ReportDefinition[] = [
   {
     id: 'stock-summary',
     name: 'Stock Summary',
-    description: 'On-hand, pending QC, and available quantities by item and warehouse.',
+    description: 'See how much stock is available or waiting for inspection at each warehouse.',
     categoryId: 'inventory',
     cadence: 'Live',
     available: true,
@@ -99,7 +98,7 @@ export const REPORTS: ReportDefinition[] = [
   {
     id: 'stock-movements',
     name: 'Stock Movements',
-    description: 'Ledger of stock in/out movements across warehouses and document types.',
+    description: 'Trace stock coming in and going out, by item and warehouse.',
     categoryId: 'inventory',
     cadence: 'Period',
     available: true,
@@ -107,7 +106,7 @@ export const REPORTS: ReportDefinition[] = [
   {
     id: 'material-consumption',
     name: 'Material Consumption',
-    description: 'Required vs. issued, consumed, and returned material variance by work order.',
+    description: 'Compare planned and actual material use by work order.',
     categoryId: 'manufacturing',
     cadence: 'Period',
     available: true,
@@ -115,7 +114,7 @@ export const REPORTS: ReportDefinition[] = [
   {
     id: 'production-summary',
     name: 'Production Summary',
-    description: 'Production order progress, output quantities, and completion rates.',
+    description: 'Check work order progress and how much was produced.',
     categoryId: 'manufacturing',
     cadence: 'Period',
     available: true,
@@ -123,7 +122,7 @@ export const REPORTS: ReportDefinition[] = [
   {
     id: 'inspection-summary',
     name: 'Inspection Summary',
-    description: 'Incoming and finished goods pass rates, quality metrics, and rejections.',
+    description: 'See what passed inspection and why items were rejected.',
     categoryId: 'quality',
     cadence: 'Period',
     available: true,
@@ -131,7 +130,7 @@ export const REPORTS: ReportDefinition[] = [
   {
     id: 'equipment-downtime',
     name: 'Equipment Downtime',
-    description: 'Breakdown downtime hours and restoration latency across plant machinery.',
+    description: 'See how long machines were down and how quickly they were repaired.',
     categoryId: 'maintenance',
     cadence: 'Period',
     available: true,
@@ -139,7 +138,7 @@ export const REPORTS: ReportDefinition[] = [
   {
     id: 'maintenance-history',
     name: 'Maintenance History',
-    description: 'Completed work orders and plan history by equipment over a period.',
+    description: 'Find completed maintenance work by machine or date.',
     categoryId: 'maintenance',
     cadence: 'Period',
     available: true,
@@ -147,7 +146,7 @@ export const REPORTS: ReportDefinition[] = [
   {
     id: 'due-overdue-maintenance',
     name: 'Due & Overdue Maintenance',
-    description: 'Preventive plans and open work orders that are due or overdue.',
+    description: 'Find maintenance plans and work orders that need attention.',
     categoryId: 'maintenance',
     cadence: 'Live',
     available: true,
@@ -155,7 +154,7 @@ export const REPORTS: ReportDefinition[] = [
   {
     id: 'expense-report',
     name: 'Expense Report',
-    description: 'Operational expenses grouped by category and payment method over a period.',
+    description: 'See where money was spent and how expenses were paid.',
     categoryId: 'finance',
     cadence: 'Period',
     available: true,
@@ -175,23 +174,16 @@ export function getCategoryById(id: ReportCategoryId): ReportCategory | undefine
 }
 
 export function saveLastReportId(reportId: string): void {
-  try {
-    localStorage.setItem(LAST_REPORT_KEY, reportId)
-  } catch {
-    // Ignore storage errors in private contexts
-  }
+  lastReportId = reportId
 }
 
-export function resolveReportId(requestedId?: string | null): string {
-  if (requestedId) {
-    const mapped = RETIRED_REDIRECTS[requestedId] ?? requestedId
-    if (getReportById(mapped)) return mapped
-  }
-  try {
-    const saved = localStorage.getItem(LAST_REPORT_KEY)
-    if (saved && getReportById(saved)) return saved
-  } catch {
-    // Ignore storage errors
-  }
-  return DEFAULT_REPORT_ID
+export function resolveReportId(requestedId?: string | null): string | undefined {
+  if (!requestedId) return
+  const mapped = RETIRED_REDIRECTS[requestedId] ?? requestedId
+  return getReportById(mapped)?.available ? mapped : undefined
+}
+
+export function readLastReport(): ReportDefinition | undefined {
+  const id = resolveReportId(lastReportId)
+  return id ? getReportById(id) : undefined
 }

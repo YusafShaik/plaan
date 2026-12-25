@@ -8,6 +8,8 @@ spring:
         format_sql: true
 
 app:
+  mail:
+    expose-dev-token: true
   jwt:
     # Local/dev only — never use this value outside the dev profile
     secret: "404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970"

@@ -15,6 +15,7 @@ import { FilterToolbar } from '../../components/ui/FilterToolbar'
 import { SummaryStrip } from '../../components/ui/SummaryStrip'
 import {
   Table,
+  TableDetailLayout,
   THead,
   TBody,
   TR,
@@ -250,112 +251,120 @@ export function CustomersPage({
                 },
               ]}
             />
-            <Table variant="list" bare tableClassName="table-fixed">
-              <THead>
-                <tr>
-                  <TH className="w-[92px] whitespace-nowrap">Code</TH>
-                  <TH>Customer name</TH>
-                  <TH>Tax ID</TH>
-                  <TH>Contact</TH>
-                  <TH>Phone</TH>
-                  <TH className="w-[84px] text-right">Status</TH>
-                  <TH className="w-[144px] text-right" aria-label="Actions" />
-                </tr>
-              </THead>
-              <TBody>
-                {customers.map((c) => (
-                  <TR
-                    key={c.id}
-                    clickable
-                    className="group"
-                    onClick={() => setSelectedCustomer(c)}
-                  >
-                    <TD className="whitespace-nowrap">
-                      <span className="text-ref-link">
-                        {c.customerCode}
-                      </span>
-                    </TD>
-
-                    <TD className="font-medium text-ink truncate">
-                      <span className="block truncate">{c.name}</span>
-                      {(c.territory || c.parentCustomerCode) && (
-                        <span className="mt-0.5 block truncate text-xs font-normal text-muted-foreground">
-                          {[c.territory, c.parentCustomerCode ? `via ${c.parentCustomerCode}` : null]
-                            .filter(Boolean)
-                            .join(' · ')}
+            <TableDetailLayout
+              open={!!selectedCustomer}
+              detail={
+                <CustomerDetailsDrawer
+                  customer={selectedCustomer}
+                  onClose={() => setSelectedCustomer(null)}
+                  onEdit={handleOpenEdit}
+                  onToggleStatus={handleToggleStatus}
+                />
+              }
+            >
+              <Table variant="list" bare tableClassName="table-fixed">
+                <THead>
+                  <tr>
+                    <TH className="w-[92px] whitespace-nowrap">Code</TH>
+                    <TH>Customer name</TH>
+                    <TH data-detail-secondary>Tax ID</TH>
+                    <TH data-detail-secondary>Contact</TH>
+                    <TH data-detail-secondary>Phone</TH>
+                    <TH className="w-[84px] text-right">Status</TH>
+                    <TH className="w-[144px] text-right" aria-label="Actions" />
+                  </tr>
+                </THead>
+                <TBody>
+                  {customers.map((c) => (
+                    <TR
+                      key={c.id}
+                      clickable
+                      selected={selectedCustomer?.id === c.id}
+                      aria-expanded={selectedCustomer?.id === c.id}
+                      className="group"
+                      onClick={() => setSelectedCustomer(c)}
+                    >
+                      <TD className="whitespace-nowrap">
+                        <span className="text-ref-link">
+                          {c.customerCode}
                         </span>
-                      )}
-                    </TD>
+                      </TD>
 
-                    <TD className="text-ref text-ink-subtle font-normal truncate">
-                      {c.taxId || '—'}
-                    </TD>
+                      <TD className="font-medium text-ink truncate">
+                        <span className="block truncate">{c.name}</span>
+                        {(c.territory || c.parentCustomerCode) && (
+                          <span className="mt-0.5 block truncate text-xs font-normal text-muted-foreground">
+                            {[c.territory, c.parentCustomerCode ? `via ${c.parentCustomerCode}` : null]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </span>
+                        )}
+                      </TD>
 
-                    <TD className="font-normal text-ink truncate">
-                      {c.contactPerson || '—'}
-                    </TD>
+                      <TD data-detail-secondary className="text-ref text-ink-subtle font-normal truncate">
+                        {c.taxId || '—'}
+                      </TD>
 
-                    <TD className="font-normal text-ink-subtle tabular-nums truncate">
-                      {c.phone || '—'}
-                    </TD>
+                      <TD data-detail-secondary className="font-normal text-ink truncate">
+                        {c.contactPerson || '—'}
+                      </TD>
 
-                    <TD className="whitespace-nowrap text-right">
-                      <Badge variant={c.active ? 'success' : 'neutral'} size="sm">
-                        {c.active ? 'Active' : 'Inactive'}
-                      </Badge>
-                    </TD>
+                      <TD data-detail-secondary className="font-normal text-ink-subtle tabular-nums truncate">
+                        {c.phone || '—'}
+                      </TD>
 
-                    <TD className="w-[1%] whitespace-nowrap text-right">
-                      <RowActions>
-                        <RowActionButton
-                          label="Edit customer"
-                          icon={<Pencil />}
-                          onClick={() => handleOpenEdit(c)}
-                        />
-                        <RowActionButton
-                          label={c.active ? 'Deactivate customer' : 'Activate customer'}
-                          icon={c.active ? <Archive /> : <ArchiveRestore />}
-                          tone={c.active ? 'destructive' : 'success'}
-                          onClick={() => handleToggleStatus(c)}
-                        />
-                        <RowActionButton
-                          label="Delete customer"
-                          icon={<Trash2 />}
-                          tone="destructive"
-                          onClick={() => handleDelete(c)}
-                        />
-                      </RowActions>
-                    </TD>
-                  </TR>
-                ))}
-              </TBody>
-            </Table>
+                      <TD className="whitespace-nowrap text-right">
+                        <Badge variant={c.active ? 'success' : 'neutral'} size="sm">
+                          {c.active ? 'Active' : 'Inactive'}
+                        </Badge>
+                      </TD>
 
-            {pageData && (
-              <TablePagination
-                page={currentPage}
-                totalPages={pageData.totalPages}
-                totalElements={pageData.totalElements}
-                count={customers.length}
-                itemLabel="customers"
-                pageSize={pageSize}
-                onPageSizeChange={(sz) => {
-                  setPageSize(sz)
-                  setCurrentPage(0)
-                }}
-                onPageChange={loadCustomers}
-              />
-            )}
+                      <TD className="w-[1%] whitespace-nowrap text-right">
+                        <RowActions>
+                          <RowActionButton
+                            label="Edit customer"
+                            icon={<Pencil />}
+                            onClick={() => handleOpenEdit(c)}
+                          />
+                          <RowActionButton
+                            label={c.active ? 'Deactivate customer' : 'Activate customer'}
+                            icon={c.active ? <Archive /> : <ArchiveRestore />}
+                            tone={c.active ? 'destructive' : 'success'}
+                            onClick={() => handleToggleStatus(c)}
+                          />
+                          <RowActionButton
+                            label="Delete customer"
+                            icon={<Trash2 />}
+                            tone="destructive"
+                            onClick={() => handleDelete(c)}
+                          />
+                        </RowActions>
+                      </TD>
+                    </TR>
+                  ))}
+                </TBody>
+              </Table>
+
+              {pageData && (
+                <TablePagination
+                  page={currentPage}
+                  totalPages={pageData.totalPages}
+                  totalElements={pageData.totalElements}
+                  count={customers.length}
+                  itemLabel="customers"
+                  pageSize={pageSize}
+                  onPageSizeChange={(sz) => {
+                    setPageSize(sz)
+                    setCurrentPage(0)
+                  }}
+                  onPageChange={loadCustomers}
+                />
+              )}
+            </TableDetailLayout>
           </div>
         )}
       </div>
 
-      <CustomerDetailsDrawer
-        customer={selectedCustomer}
-        onClose={() => setSelectedCustomer(null)}
-        onEdit={handleOpenEdit}
-        onToggleStatus={handleToggleStatus}
-      />
 
       {/* Create / Edit Customer Modal */}
       <CreateCustomerModal

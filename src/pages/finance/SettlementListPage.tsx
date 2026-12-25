@@ -12,6 +12,7 @@ import { SummaryStrip } from '../../components/ui/SummaryStrip'
 import { Badge } from '../../components/ui/Badge'
 import {
   Table,
+  TableDetailLayout,
   THead,
   TBody,
   TR,
@@ -251,138 +252,144 @@ export function SettlementListPage<T>({
         ]}
       />
 
-      <Table variant="list" bare>
-        <THead>
-          <tr>
-            <TH className="w-[14%]">{numberHeader}</TH>
-            <TH className="w-[14%]">Invoice</TH>
-            <TH className="w-[24%]">{partyHeader}</TH>
-            <TH className="w-[11%]">Date</TH>
-            {showPaymentColumn && <TH className="w-[12%]">Method</TH>}
-            <TH className="w-[13%] text-right">Amount</TH>
-            <TH className="w-[12%] text-right">Status</TH>
-            <TH className="w-[1%] text-right" aria-label="Actions" />
-          </tr>
-        </THead>
-        <TBody>
-          {isLoading && rows.length === 0 ? (
-            <TR>
-              <TD colSpan={showPaymentColumn ? 8 : 7} className="py-16 text-center text-ink-subtle">
-                <RefreshCw className="h-4 w-4 animate-spin mx-auto mb-2 text-ink" />
-                Loading {itemLabel}...
-              </TD>
-            </TR>
-          ) : rows.length === 0 ? (
-            <TR className="hover:bg-transparent">
-              <TD colSpan={showPaymentColumn ? 8 : 7} className="p-0">
-                <TableEmptyState
-                  icon={<Wallet className="h-5 w-5" />}
-                  title={emptyTitle}
-                  description={
-                    hasFilters
-                      ? `No ${itemLabel} match your current search or status filter.`
-                      : emptyDescription
-                  }
-                  action={
-                    hasFilters ? (
-                      <Button variant="secondary" size="sm" onClick={clearFilters}>
-                        <RotateCcw className="h-3.5 w-3.5" />
-                        Reset filters
-                      </Button>
-                    ) : undefined
-                  }
-                />
-              </TD>
-            </TR>
-          ) : (
-            rows.map((raw) => {
-              const row = toRow(raw)
-              const isPosted = row.status === 'POSTED'
-              const isBusy = processingId === row.id
+      <TableDetailLayout
+        open={isDetailsOpen && !!selectedItem}
+        detail={
+          renderModals({
+            isCreateOpen,
+            closeCreate: () => {
+              setIsCreateOpen(false)
+              setItemToEdit(null)
+              setPreselectedInvoiceId(null)
+            },
+            itemToEdit,
+            preselectedInvoiceId,
+            selectedItem,
+            isDetailsOpen,
+            closeDetails: () => setIsDetailsOpen(false),
+            openEditFromDetails: (raw) => openEdit(raw),
+            reload: () => loadRows(currentPage),
+          })
+        }
+      >
+        <Table variant="list" bare>
+          <THead>
+            <tr>
+              <TH className="w-[14%]">{numberHeader}</TH>
+              <TH data-detail-secondary className="w-[14%]">Invoice</TH>
+              <TH className="w-[24%]">{partyHeader}</TH>
+              <TH data-detail-secondary className="w-[11%]">Date</TH>
+              {showPaymentColumn && <TH data-detail-secondary className="w-[12%]">Method</TH>}
+              <TH className="w-[13%] text-right">Amount</TH>
+              <TH className="w-[12%] text-right">Status</TH>
+              <TH className="w-[1%] text-right" aria-label="Actions" />
+            </tr>
+          </THead>
+          <TBody>
+            {isLoading && rows.length === 0 ? (
+              <TR>
+                <TD colSpan={showPaymentColumn ? 8 : 7} className="py-16 text-center text-ink-subtle">
+                  <RefreshCw className="h-4 w-4 animate-spin mx-auto mb-2 text-ink" />
+                  Loading {itemLabel}...
+                </TD>
+              </TR>
+            ) : rows.length === 0 ? (
+              <TR className="hover:bg-transparent">
+                <TD colSpan={showPaymentColumn ? 8 : 7} className="p-0">
+                  <TableEmptyState
+                    icon={<Wallet className="h-5 w-5" />}
+                    title={emptyTitle}
+                    description={
+                      hasFilters
+                        ? `No ${itemLabel} match your current search or status filter.`
+                        : emptyDescription
+                    }
+                    action={
+                      hasFilters ? (
+                        <Button variant="secondary" size="sm" onClick={clearFilters}>
+                          <RotateCcw className="h-3.5 w-3.5" />
+                          Reset filters
+                        </Button>
+                      ) : undefined
+                    }
+                  />
+                </TD>
+              </TR>
+            ) : (
+              rows.map((raw) => {
+                const row = toRow(raw)
+                const isPosted = row.status === 'POSTED'
+                const isBusy = processingId === row.id
 
-              return (
-                <TR key={row.id} clickable onClick={() => openDetails(raw)}>
-                  <TD className="whitespace-nowrap">
-                    <span className="text-ref-link">{row.number}</span>
-                  </TD>
-                    <TD>
-                      <span className="text-ref text-ink">{row.invoiceNumber}</span>
+                return (
+                  <TR key={row.id} clickable selected={isDetailsOpen && selectedItem != null && toRow(selectedItem).id === row.id} aria-expanded={isDetailsOpen && selectedItem != null && toRow(selectedItem).id === row.id} onClick={() => openDetails(raw)}>
+                    <TD className="whitespace-nowrap">
+                      <span className="text-ref-link">{row.number}</span>
                     </TD>
-                    <TD>
-                      <p className="font-medium text-ink truncate">{row.partyName}</p>
-                    </TD>
-                    <TD className="text-ink-subtle tabular-nums">
-                      {formatShortDate(row.date)}
-                    </TD>
-                    {showPaymentColumn && (
-                      <TD className="text-ink-subtle">
-                        {row.paymentMethod
-                          ? PAYMENT_METHOD_LABELS[row.paymentMethod]
-                          : '—'}
+                      <TD data-detail-secondary>
+                        <span className="text-ref text-ink">{row.invoiceNumber}</span>
                       </TD>
-                    )}
-                    <TD className="text-right tabular-nums font-medium">
-                      {formatMoney(row.amount, currency, 2)}
-                    </TD>
-                    <TD className="whitespace-nowrap text-right">
-                      {isPosted ? (
-                        <Badge variant="success" size="sm">Posted</Badge>
-                      ) : (
-                        <Badge variant="neutral" size="sm">Draft</Badge>
+                      <TD>
+                        <p className="font-medium text-ink truncate">{row.partyName}</p>
+                      </TD>
+                      <TD data-detail-secondary className="text-ink-subtle tabular-nums">
+                        {formatShortDate(row.date)}
+                      </TD>
+                      {showPaymentColumn && (
+                        <TD data-detail-secondary className="text-ink-subtle">
+                          {row.paymentMethod
+                            ? PAYMENT_METHOD_LABELS[row.paymentMethod]
+                            : '—'}
+                        </TD>
                       )}
-                    </TD>
-
-                    <TD className="w-[1%] whitespace-nowrap text-right">
-                      <RowActions>
-                        {!isPosted && (
-                          <RowActionButton
-                            label={postVerb}
-                            icon={<CheckCircle2 />}
-                            tone="primary"
-                            disabled={isBusy}
-                            onClick={() => void handlePost(row)}
-                          />
+                      <TD className="text-right tabular-nums font-medium">
+                        {formatMoney(row.amount, currency, 2)}
+                      </TD>
+                      <TD className="whitespace-nowrap text-right">
+                        {isPosted ? (
+                          <Badge variant="success" size="sm">Posted</Badge>
+                        ) : (
+                          <Badge variant="neutral" size="sm">Draft</Badge>
                         )}
-                      </RowActions>
-                    </TD>
-                  </TR>
-                )
-              })
-            )}
-          </TBody>
-        </Table>
+                      </TD>
 
-        {pageData && (
-          <TablePagination
-            page={currentPage}
-            totalPages={pageData.totalPages}
-            totalElements={pageData.totalElements}
-            count={rows.length}
-            itemLabel={itemLabel}
-            pageSize={pageSize}
-            onPageSizeChange={(sz) => {
-              setPageSize(sz)
-              setCurrentPage(0)
-            }}
-            onPageChange={(nextPage) => loadRows(nextPage)}
-          />
-        )}
+                      <TD className="w-[1%] whitespace-nowrap text-right">
+                        <RowActions>
+                          {!isPosted && (
+                            <RowActionButton
+                              label={postVerb}
+                              icon={<CheckCircle2 />}
+                              tone="primary"
+                              disabled={isBusy}
+                              onClick={() => void handlePost(row)}
+                            />
+                          )}
+                        </RowActions>
+                      </TD>
+                    </TR>
+                  )
+                })
+              )}
+            </TBody>
+          </Table>
 
-      {renderModals({
-        isCreateOpen,
-        closeCreate: () => {
-          setIsCreateOpen(false)
-          setItemToEdit(null)
-          setPreselectedInvoiceId(null)
-        },
-        itemToEdit,
-        preselectedInvoiceId,
-        selectedItem,
-        isDetailsOpen,
-        closeDetails: () => setIsDetailsOpen(false),
-        openEditFromDetails: (raw) => openEdit(raw),
-        reload: () => loadRows(currentPage),
-      })}
+          {pageData && (
+            <TablePagination
+              page={currentPage}
+              totalPages={pageData.totalPages}
+              totalElements={pageData.totalElements}
+              count={rows.length}
+              itemLabel={itemLabel}
+              pageSize={pageSize}
+              onPageSizeChange={(sz) => {
+                setPageSize(sz)
+                setCurrentPage(0)
+              }}
+              onPageChange={(nextPage) => loadRows(nextPage)}
+            />
+          )}
+      </TableDetailLayout>
+
     </div>
   )
 }

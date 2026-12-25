@@ -31,6 +31,7 @@ export const procurementService = {
     const query = new URLSearchParams()
     if (params.search) query.set('search', params.search)
     if (params.status) query.set('status', params.status)
+    if (params.overdue !== undefined) query.set('overdue', String(params.overdue))
     if (params.page !== undefined) query.set('page', String(params.page))
     if (params.size !== undefined) query.set('size', String(params.size))
 

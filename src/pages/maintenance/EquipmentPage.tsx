@@ -7,6 +7,7 @@ import { Badge } from '../../components/ui/Badge'
 import { SummaryStrip } from '../../components/ui/SummaryStrip'
 import {
   Table,
+  TableDetailLayout,
   THead,
   TBody,
   TR,
@@ -189,96 +190,117 @@ export function EquipmentPage({
         ]}
       />
 
-      <Table variant="list" bare>
-        <THead>
-          <tr>
-            <TH className="w-[16%]">Code</TH>
-            <TH className="w-[34%]">Equipment</TH>
-            <TH className="w-[22%]">Location</TH>
-            <TH className="w-[16%]">Status</TH>
-            <TH className="w-[12%] text-right" aria-label="Actions" />
-          </tr>
-        </THead>
-        <TBody>
-          {isLoading && equipment.length === 0 ? (
-            <TR>
-              <TD colSpan={5} className="py-16 text-center text-ink-subtle">
-                Loading equipment...
-              </TD>
-            </TR>
-          ) : equipment.length === 0 ? (
-            <TR className="hover:bg-transparent">
-              <TD colSpan={5} className="p-0">
-                <TableEmptyState
-                  icon={<Cog className="h-5 w-5" />}
-                  title="No equipment found"
-                  description="Register machines before creating maintenance plans or work orders."
-                />
-              </TD>
-            </TR>
-          ) : (
-            equipment.map((row) => (
-              <TR
-                key={row.id}
-                clickable
-                onClick={() => openDetails(row)}
-              >
-                <TD className="whitespace-nowrap">
-                  <RefLink>{row.equipmentCode}</RefLink>
-                  {row.recordStatus === 'INACTIVE' && (
-                    <span className="ml-2 text-xs text-ink-subtle">Inactive</span>
-                  )}
-                </TD>
-                  <TD className="font-medium text-ink truncate">{row.equipmentName}</TD>
-                  <TD className="truncate text-ink-subtle">{row.location || '—'}</TD>
-                  <TD>{operationalBadge(row.operationalStatus)}</TD>
-                  <TD className="text-right">
-                    <div
-                      className="inline-flex items-center gap-1"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <button
-                        type="button"
-                        title="View"
-                        onClick={() => openDetails(row)}
-                        className="rounded-md p-1.5 text-ink-subtle hover:bg-surface-2 hover:text-ink cursor-pointer"
-                      >
-                        <Eye className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        title="Edit"
-                        onClick={() => {
-                          setEquipmentToEdit(row)
-                          setIsCreateOpen(true)
-                        }}
-                        className="rounded-md p-1.5 text-ink-subtle hover:bg-surface-2 hover:text-ink cursor-pointer"
-                      >
-                        <Edit className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </TD>
-                </TR>
-              ))
-            )}
-          </TBody>
-        </Table>
-
-        {pageData && (
-          <TablePagination
-            page={currentPage}
-            totalPages={pageData.totalPages}
-            totalElements={pageData.totalElements}
-            count={equipment.length}
-            itemLabel="equipment"
-            pageSize={pageSize}
-            onPageSizeChange={(sz) => {
-              setPageSize(sz)
-              setCurrentPage(0)
+      <TableDetailLayout
+        open={isDetailsOpen && !!selected}
+        detail={
+          <EquipmentDetailsModal
+            isOpen={isDetailsOpen}
+            equipment={selected}
+            onClose={() => {
+              setIsDetailsOpen(false)
+              setSelected(null)
             }}
-            onPageChange={load}
+            onEdit={(item) => {
+              setEquipmentToEdit(item)
+              setIsCreateOpen(true)
+            }}
+            onChanged={() => load(currentPage)}
           />
-        )}
+        }
+      >
+        <Table variant="list" bare>
+          <THead>
+            <tr>
+              <TH className="w-[16%]">Code</TH>
+              <TH className="w-[34%]">Equipment</TH>
+              <TH data-detail-secondary className="w-[22%]">Location</TH>
+              <TH className="w-[16%]">Status</TH>
+              <TH className="w-[12%] text-right" aria-label="Actions" />
+            </tr>
+          </THead>
+          <TBody>
+            {isLoading && equipment.length === 0 ? (
+              <TR>
+                <TD colSpan={5} className="py-16 text-center text-ink-subtle">
+                  Loading equipment...
+                </TD>
+              </TR>
+            ) : equipment.length === 0 ? (
+              <TR className="hover:bg-transparent">
+                <TD colSpan={5} className="p-0">
+                  <TableEmptyState
+                    icon={<Cog className="h-5 w-5" />}
+                    title="No equipment found"
+                    description="Register machines before creating maintenance plans or work orders."
+                  />
+                </TD>
+              </TR>
+            ) : (
+              equipment.map((row) => (
+                <TR
+                  key={row.id}
+                  clickable
+                  selected={isDetailsOpen && selected?.id === row.id}
+                  aria-expanded={isDetailsOpen && selected?.id === row.id}
+                  onClick={() => openDetails(row)}
+                >
+                  <TD className="whitespace-nowrap">
+                    <RefLink>{row.equipmentCode}</RefLink>
+                    {row.recordStatus === 'INACTIVE' && (
+                      <span className="ml-2 text-xs text-ink-subtle">Inactive</span>
+                    )}
+                  </TD>
+                    <TD className="font-medium text-ink truncate">{row.equipmentName}</TD>
+                    <TD data-detail-secondary className="truncate text-ink-subtle">{row.location || '—'}</TD>
+                    <TD>{operationalBadge(row.operationalStatus)}</TD>
+                    <TD className="text-right">
+                      <div
+                        className="inline-flex items-center gap-1"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <button
+                          type="button"
+                          title="View"
+                          onClick={() => openDetails(row)}
+                          className="rounded-md p-1.5 text-ink-subtle hover:bg-surface-2 hover:text-ink cursor-pointer"
+                        >
+                          <Eye className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          title="Edit"
+                          onClick={() => {
+                            setEquipmentToEdit(row)
+                            setIsCreateOpen(true)
+                          }}
+                          className="rounded-md p-1.5 text-ink-subtle hover:bg-surface-2 hover:text-ink cursor-pointer"
+                        >
+                          <Edit className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </TD>
+                  </TR>
+                ))
+              )}
+            </TBody>
+          </Table>
+
+          {pageData && (
+            <TablePagination
+              page={currentPage}
+              totalPages={pageData.totalPages}
+              totalElements={pageData.totalElements}
+              count={equipment.length}
+              itemLabel="equipment"
+              pageSize={pageSize}
+              onPageSizeChange={(sz) => {
+                setPageSize(sz)
+                setCurrentPage(0)
+              }}
+              onPageChange={load}
+            />
+          )}
+      </TableDetailLayout>
 
       <CreateEquipmentModal
         isOpen={isCreateOpen}
@@ -290,19 +312,6 @@ export function EquipmentPage({
         onSuccess={() => load(currentPage)}
       />
 
-      <EquipmentDetailsModal
-        isOpen={isDetailsOpen}
-        equipment={selected}
-        onClose={() => {
-          setIsDetailsOpen(false)
-          setSelected(null)
-        }}
-        onEdit={(item) => {
-          setEquipmentToEdit(item)
-          setIsCreateOpen(true)
-        }}
-        onChanged={() => load(currentPage)}
-      />
     </div>
   )
 }

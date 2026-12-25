@@ -3,6 +3,7 @@ import {
   type TextareaHTMLAttributes,
   type ReactNode,
   forwardRef,
+  useId,
 } from 'react'
 import { Search, X } from 'lucide-react'
 import { cn } from '../../lib/cn'
@@ -20,6 +21,7 @@ export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   label?: string
   error?: string
   rightElement?: ReactNode
+  leftElement?: ReactNode
   hint?: string
   /** Dense filter / toolbar control (h-9) */
   dense?: boolean
@@ -36,29 +38,35 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
       label,
       error,
       rightElement,
+      leftElement,
       hint,
       dense = false,
       type = 'text',
       disabled,
+      id,
       ...props
     },
     ref
   ) => {
+    const generatedId = useId()
+    const inputId = id ?? (label ? generatedId : undefined)
     const hasValue =
       (props.value !== undefined && String(props.value) !== '') ||
       (props.defaultValue !== undefined && String(props.defaultValue) !== '')
 
     return (
       <div className="w-full">
-        {label ? <label className={fieldLabel}>{label}</label> : null}
+        {label ? <label className={fieldLabel} htmlFor={inputId}>{label}</label> : null}
         <div className="relative w-full">
           <input
             ref={ref}
+            id={inputId}
             type={type}
             disabled={disabled}
             className={cn(
               dense ? controlInputDense : controlInput,
               hasValue && 'bg-surface-1',
+              leftElement && 'pl-8',
               rightElement && 'pr-10',
               error && fieldChromeError,
               disabled && 'opacity-50 cursor-not-allowed',
@@ -66,6 +74,11 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
             )}
             {...props}
           />
+          {leftElement && (
+            <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-ink-subtle">
+              {leftElement}
+            </span>
+          )}
           {rightElement ? (
             <div className="pointer-events-none absolute inset-y-0 right-3 flex items-center">
               <div className="pointer-events-auto flex items-center">{rightElement}</div>
@@ -90,16 +103,19 @@ export interface TextareaProps
 
 /** Mercury multiline field — label outside above the control. */
 export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
-  ({ className, label, error, hint, disabled, ...props }, ref) => {
+  ({ className, label, error, hint, disabled, id, ...props }, ref) => {
+    const generatedId = useId()
+    const inputId = id ?? (label ? generatedId : undefined)
     const hasValue =
       (props.value !== undefined && String(props.value) !== '') ||
       (props.defaultValue !== undefined && String(props.defaultValue) !== '')
 
     return (
       <div className="w-full">
-        {label ? <label className={fieldLabel}>{label}</label> : null}
+        {label ? <label className={fieldLabel} htmlFor={inputId}>{label}</label> : null}
         <textarea
           ref={ref}
+          id={inputId}
           disabled={disabled}
           className={cn(
             controlTextarea,

@@ -3,7 +3,6 @@ import {
   CheckCircle2,
   Download,
   Plus,
-  RefreshCw,
   RotateCcw,
   Truck,
 } from 'lucide-react'
@@ -15,6 +14,8 @@ import { FilterToolbar } from '../../components/ui/FilterToolbar'
 import { ListPageShell } from '../../components/ui/ListPageShell'
 import {
   Table,
+  TableDetailLayout,
+  TableLoadingRows,
   THead,
   TBody,
   TR,
@@ -145,6 +146,7 @@ export function DispatchPage() {
   return (
     <ContentCanvas>
       <ListPageShell
+        stickyContent
         title="Dispatch"
         description="Outbound shipments against sales orders."
         actions={
@@ -186,8 +188,9 @@ export function DispatchPage() {
           </>
         }
         metrics={
-          !isLoading && !error ? (
+          !error ? (
             <SummaryStrip
+              loading={isLoading && dispatches.length === 0}
               items={[
                 {
                   label: 'Total dispatches',
@@ -224,160 +227,177 @@ export function DispatchPage() {
       >
         {error && <Alert variant="destructive">{error}</Alert>}
 
-        <Table variant="list" bare>
-          <THead>
-            <tr>
-              <TH className="w-[14%]">Dispatch no.</TH>
-              <TH className="w-[13%]">Sales order</TH>
-              <TH className="w-[26%]">Customer &amp; store</TH>
-              <TH className="w-[17%]">Carrier / vehicle</TH>
-              <TH className="w-[11%]">Date</TH>
-              <TH className="w-[8%] text-right">Qty</TH>
-              <TH className="w-[11%] text-right">Status</TH>
-              <TH className="w-[1%] text-right" aria-label="Actions" />
-            </tr>
-          </THead>
-          <TBody>
-            {isLoading && dispatches.length === 0 ? (
-              <TR>
-                <TD colSpan={8} className="py-16 text-center text-ink-subtle">
-                  <RefreshCw className="h-4 w-4 animate-spin mx-auto mb-2 text-ink" />
-                  Loading dispatch orders...
-                </TD>
-              </TR>
-            ) : dispatches.length === 0 ? (
-              <TR className="hover:bg-transparent">
-                <TD colSpan={8} className="p-0">
-                  <TableEmptyState
-                    icon={<Truck className="h-5 w-5" />}
-                    title="No dispatch orders found"
-                    description={
-                      hasFilters
-                        ? 'No dispatch orders match your current search or status filter.'
-                        : 'Create an outbound shipment against a confirmed sales order.'
-                    }
-                    action={
-                      hasFilters ? (
-                        <Button variant="secondary" size="sm" onClick={clearFilters}>
-                          <RotateCcw className="h-3.5 w-3.5" />
-                          Reset filters
-                        </Button>
-                      ) : (
-                        <Button
-                          variant="primary"
-                          size="sm"
-                          onClick={() => {
-                            setEditingDispatch(null)
-                            setIsCreateModalOpen(true)
-                          }}
-                        >
-                          <Plus className="h-3.5 w-3.5" />
-                          New dispatch
-                        </Button>
-                      )
-                    }
-                  />
-                </TD>
-              </TR>
-            ) : (
-              dispatches.map((d, idx) => {
-                const isBusy = processingId === d.id
-                const carrierHint = [d.transporterName, d.vehicleNumber].filter(Boolean).join(' · ') || '—'
+        <TableDetailLayout
+          open={isDetailsModalOpen && !!selectedDispatch}
+          detail={
+            <DispatchDetailsModal
+              isOpen={isDetailsModalOpen}
+              dispatch={selectedDispatch}
+              onClose={() => {
+                setIsDetailsModalOpen(false)
+                setSelectedDispatch(null)
+              }}
+              onEdit={(d) => {
+                setIsDetailsModalOpen(false)
+                handleEditDispatch(d)
+              }}
+              onDispatchUpdated={() => {
+                fetchDispatches()
+              }}
+            />
+          }
+        >
+          <Table variant="list" bare>
+            <THead>
+              <tr>
+                <TH className="w-[14%]">Dispatch no.</TH>
+                <TH data-detail-secondary className="w-[13%]">Sales order</TH>
+                <TH className="w-[26%]">Customer &amp; store</TH>
+                <TH data-detail-secondary className="w-[17%]">Carrier / vehicle</TH>
+                <TH data-detail-secondary className="w-[11%]">Date</TH>
+                <TH data-detail-secondary className="w-[8%] text-right">Qty</TH>
+                <TH className="w-[11%] text-right">Status</TH>
+                <TH className="w-[1%] text-right" aria-label="Actions" />
+              </tr>
+            </THead>
+            <TBody>
+              {isLoading && dispatches.length === 0 ? (
+                <TableLoadingRows columns={8} message="Loading dispatch orders..." />
+              ) : dispatches.length === 0 ? (
+                <TR className="hover:bg-transparent">
+                  <TD colSpan={8} className="p-0">
+                    <TableEmptyState
+                      icon={<Truck className="h-5 w-5" />}
+                      title="No dispatch orders found"
+                      description={
+                        hasFilters
+                          ? 'No dispatch orders match your current search or status filter.'
+                          : 'Create an outbound shipment against a confirmed sales order.'
+                      }
+                      action={
+                        hasFilters ? (
+                          <Button variant="secondary" size="sm" onClick={clearFilters}>
+                            <RotateCcw className="h-3.5 w-3.5" />
+                            Reset filters
+                          </Button>
+                        ) : (
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            onClick={() => {
+                              setEditingDispatch(null)
+                              setIsCreateModalOpen(true)
+                            }}
+                          >
+                            <Plus className="h-3.5 w-3.5" />
+                            New dispatch
+                          </Button>
+                        )
+                      }
+                    />
+                  </TD>
+                </TR>
+              ) : (
+                dispatches.map((d, idx) => {
+                  const isBusy = processingId === d.id
+                  const carrierHint = [d.transporterName, d.vehicleNumber].filter(Boolean).join(' · ') || '—'
 
-                return (
-                  <TR
-                    key={d.id}
-                    onClick={() => handleRowClick(d)}
-                    clickable
-                    className={
-                      cursorIndex === idx
-                        ? 'bg-surface-2 ring-1 ring-inset ring-primary/40'
-                        : undefined
-                    }
-                  >
-                    <TD className="whitespace-nowrap">
-                      <span className="text-ref-link">{d.dispatchNumber}</span>
-                    </TD>
+                  return (
+                    <TR
+                      key={d.id}
+                      onClick={() => handleRowClick(d)}
+                      clickable
+                      selected={isDetailsModalOpen && selectedDispatch?.id === d.id}
+                      className={
+                        cursorIndex === idx
+                          ? 'bg-surface-2 ring-1 ring-inset ring-primary/40'
+                          : undefined
+                      }
+                    >
+                      <TD className="whitespace-nowrap">
+                        <span className="text-ref-link">{d.dispatchNumber}</span>
+                      </TD>
 
-                    <TD className="whitespace-nowrap">
-                      <span className="text-ref text-ink">{d.salesOrderNumber}</span>
-                    </TD>
+                      <TD data-detail-secondary className="whitespace-nowrap">
+                        <span className="text-ref text-ink">{d.salesOrderNumber}</span>
+                      </TD>
 
-                    <TD>
-                      <div className="min-w-0">
-                        <span className="block font-medium text-ink truncate">
-                          {d.customerName}
-                        </span>
-                        <span className="block text-xs text-ink-tertiary truncate">
-                          {d.dispatchWarehouseName}
-                        </span>
-                      </div>
-                    </TD>
+                      <TD>
+                        <div className="min-w-0">
+                          <span className="block font-medium text-ink truncate">
+                            {d.customerName}
+                          </span>
+                          <span className="block text-xs text-ink-tertiary truncate">
+                            {d.dispatchWarehouseName}
+                          </span>
+                        </div>
+                      </TD>
 
-                    <TD className="text-xs text-ink-subtle truncate">{carrierHint}</TD>
+                      <TD data-detail-secondary className="text-xs text-ink-subtle truncate">{carrierHint}</TD>
 
-                    <TD className="text-ink-subtle tabular-nums">
-                      {formatShortDate(d.dispatchDate)}
-                    </TD>
+                      <TD data-detail-secondary className="text-ink-subtle tabular-nums">
+                        {formatShortDate(d.dispatchDate)}
+                      </TD>
 
-                    <TD className="text-right tabular-nums font-medium">
-                      {formatQuantity(d.totalQuantityDispatched)}
-                    </TD>
+                      <TD data-detail-secondary className="text-right tabular-nums font-medium">
+                        {formatQuantity(d.totalQuantityDispatched)}
+                      </TD>
 
-                    <TD className="whitespace-nowrap text-right">
-                      {d.status === 'POSTED' ? (
-                        <Badge variant="success" size="sm">Posted</Badge>
-                      ) : (
-                        <Badge variant="neutral" size="sm">Draft</Badge>
-                      )}
-                    </TD>
-
-                    <TD className="w-[1%] whitespace-nowrap text-right">
-                      <RowActions>
-                        {d.status === 'DRAFT' && (
-                          <RowActionButton
-                            label="Post dispatch"
-                            icon={<CheckCircle2 />}
-                            tone="primary"
-                            disabled={isBusy}
-                            onClick={() => void handlePostDispatch(d)}
-                          />
+                      <TD className="whitespace-nowrap text-right">
+                        {d.status === 'POSTED' ? (
+                          <Badge variant="success" size="sm">Posted</Badge>
+                        ) : (
+                          <Badge variant="neutral" size="sm">Draft</Badge>
                         )}
-                        <RowActionButton
-                          label="Download challan PDF"
-                          icon={<Download />}
-                          onClick={() => {
-                            void dispatchService
-                              .downloadDispatchOrderPdf(d.id, d.dispatchNumber)
-                              .catch((err: unknown) =>
-                                toast.error(
-                                  err instanceof Error ? err.message : 'Failed to download PDF.'
-                                )
-                              )
-                          }}
-                        />
-                      </RowActions>
-                    </TD>
-                  </TR>
-                )
-              })
-            )}
-          </TBody>
-        </Table>
+                      </TD>
 
-        <TablePagination
-          page={page}
-          totalPages={totalPages}
-          totalElements={totalElements}
-          count={dispatches.length}
-          itemLabel="dispatches"
-          pageSize={pageSize}
-          onPageSizeChange={(nextSize) => {
-            setPageSize(nextSize)
-            setPage(0)
-          }}
-          onPageChange={setPage}
-        />
+                      <TD className="w-[1%] whitespace-nowrap text-right">
+                        <RowActions>
+                          {d.status === 'DRAFT' && (
+                            <RowActionButton
+                              label="Post dispatch"
+                              icon={<CheckCircle2 />}
+                              tone="primary"
+                              disabled={isBusy}
+                              onClick={() => void handlePostDispatch(d)}
+                            />
+                          )}
+                          <RowActionButton
+                            label="Download challan PDF"
+                            icon={<Download />}
+                            onClick={() => {
+                              void dispatchService
+                                .downloadDispatchOrderPdf(d.id, d.dispatchNumber)
+                                .catch((err: unknown) =>
+                                  toast.error(
+                                    err instanceof Error ? err.message : 'Failed to download PDF.'
+                                  )
+                                )
+                            }}
+                          />
+                        </RowActions>
+                      </TD>
+                    </TR>
+                  )
+                })
+              )}
+            </TBody>
+          </Table>
+
+          <TablePagination
+            page={page}
+            totalPages={totalPages}
+            totalElements={totalElements}
+            count={dispatches.length}
+            itemLabel="dispatches"
+            pageSize={pageSize}
+            onPageSizeChange={(nextSize) => {
+              setPageSize(nextSize)
+              setPage(0)
+            }}
+            onPageChange={setPage}
+          />
+        </TableDetailLayout>
 
       <CreateDispatchModal
         isOpen={isCreateModalOpen}
@@ -391,21 +411,6 @@ export function DispatchPage() {
         editingDispatch={editingDispatch}
       />
 
-      <DispatchDetailsModal
-        isOpen={isDetailsModalOpen}
-        dispatch={selectedDispatch}
-        onClose={() => {
-          setIsDetailsModalOpen(false)
-          setSelectedDispatch(null)
-        }}
-        onEdit={(d) => {
-          setIsDetailsModalOpen(false)
-          handleEditDispatch(d)
-        }}
-        onDispatchUpdated={() => {
-          fetchDispatches()
-        }}
-      />
       </ListPageShell>
     </ContentCanvas>
   )

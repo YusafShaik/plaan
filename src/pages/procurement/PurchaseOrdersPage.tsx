@@ -7,6 +7,7 @@ import {
   Send,
   PackageCheck,
   Pencil,
+  Clock,
 } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { SearchInput } from '../../components/ui/Input'
@@ -17,6 +18,7 @@ import { ListPageShell } from '../../components/ui/ListPageShell'
 import { PanelError, PanelLoading } from '../../components/ui/Panel'
 import {
   Table,
+  TableDetailLayout,
   THead,
   TBody,
   TR,
@@ -40,6 +42,7 @@ import { useTableCursor } from '../../hooks/useWorkspaceHotkeys'
 import { confirmAction, toast } from '../../lib/feedback'
 import { downloadCsv, fetchAllForExport } from '../../lib/export'
 import { formatMoney, formatShortDate } from '../../lib/format'
+import { navigatePlaan } from '../../lib/navigate'
 import { cn } from '../../lib/cn'
 import type { PageResponse } from '../../types/masterData'
 import type { ApprovalRequest, OrgUser } from '../../types/config'
@@ -51,12 +54,21 @@ import type {
 
 const STATUS_FILTERS: Array<{ id: string; label: string }> = [
   { id: 'all', label: 'All' },
+  { id: 'OVERDUE', label: 'Overdue' },
   { id: 'DRAFT', label: 'Draft' },
   { id: 'ISSUED', label: 'Issued' },
   { id: 'PARTIALLY_RECEIVED', label: 'Partially received' },
   { id: 'COMPLETED', label: 'Completed' },
   { id: 'CANCELLED', label: 'Cancelled' },
 ]
+
+function getLocalTodayIso() {
+  const now = new Date()
+  const y = now.getFullYear()
+  const m = String(now.getMonth() + 1).padStart(2, '0')
+  const d = String(now.getDate()).padStart(2, '0')
+  return `${y}-${m}-${d}`
+}
 
 export interface PurchaseOrdersPageProps {
   showHeader?: boolean
@@ -136,8 +148,9 @@ export function PurchaseOrdersPage({
       setIsLoading(true)
       setError(null)
 
+      const isOverdueFilter = selectedStatusFilter === 'OVERDUE'
       const status: PurchaseOrderStatus | undefined =
-        selectedStatusFilter === 'all'
+        selectedStatusFilter === 'all' || isOverdueFilter
           ? undefined
           : (selectedStatusFilter as PurchaseOrderStatus)
 
@@ -145,6 +158,7 @@ export function PurchaseOrdersPage({
         procurementService.getPurchaseOrders({
           search: search.trim() || undefined,
           status,
+          overdue: isOverdueFilter ? true : undefined,
           page,
           size: pageSize,
         }),
@@ -180,9 +194,9 @@ export function PurchaseOrdersPage({
   useEffect(() => {
     const timer = setTimeout(() => {
       loadOrders(0)
-    }, 250)
+    }, search.trim() ? 250 : 0)
     return () => clearTimeout(timer)
-  }, [loadOrders])
+  }, [loadOrders, search])
 
   const handleStatusTransition = async (
     orderId: number,
@@ -227,8 +241,9 @@ export function PurchaseOrdersPage({
     if (orders.length === 0 || isExporting) return
     setIsExporting(true)
     try {
+      const isOverdueFilter = selectedStatusFilter === 'OVERDUE'
       const status: PurchaseOrderStatus | undefined =
-        selectedStatusFilter === 'all'
+        selectedStatusFilter === 'all' || isOverdueFilter
           ? undefined
           : (selectedStatusFilter as PurchaseOrderStatus)
       const all = await fetchAllForExport(
@@ -236,6 +251,7 @@ export function PurchaseOrdersPage({
           procurementService.getPurchaseOrders({
             search: search.trim() || undefined,
             status,
+            overdue: isOverdueFilter ? true : undefined,
             page: 0,
             size,
           }),
@@ -292,6 +308,7 @@ export function PurchaseOrdersPage({
 
   return (
     <ListPageShell
+      stickyContent
       title={showHeader ? 'Purchase orders' : undefined}
       description={showHeader ? 'Supplier commitments and inbound deliveries.' : undefined}
       actions={
@@ -345,8 +362,9 @@ export function PurchaseOrdersPage({
         </>
       }
       metrics={
-        !isLoading && !error ? (
+        !error ? (
           <SummaryStrip
+            loading={isLoading && orders.length === 0}
             items={[
               {
                 label: 'Total orders',
@@ -391,194 +409,263 @@ export function PurchaseOrdersPage({
       }
     >
       <div className="w-full">
-        {isLoading && orders.length === 0 ? (
-          <PanelLoading message="Loading purchase orders..." />
-        ) : error ? (
-          <PanelError message={error} onRetry={() => loadOrders(0)} />
-        ) : (
-          <>
-              <Table variant="list" bare>
-              <THead>
-                <tr>
-                  <TH className="w-[11%]">PO number</TH>
-                  <TH className="w-[23%]">Supplier</TH>
-                  <TH className="w-[15%]">Warehouse</TH>
-                  <TH className="w-[11%]">Order date</TH>
-                  <TH className="w-[6%] text-right">Items</TH>
-                  <TH className="w-[11%] text-right">Total</TH>
-                  <TH className="w-[15%] text-right">Status</TH>
-                  <TH className="w-[8%] text-right" aria-label="Actions" />
-                </tr>
-              </THead>
-              <TBody>
-                {orders.length === 0 ? (
-                  <TR className="hover:bg-transparent">
-                    <TD colSpan={8} className="p-0">
-                      <TableEmptyState
-                        icon={<ShoppingCart className="h-5 w-5" />}
-                        title="No purchase orders found"
-                        description={
-                          hasActiveFilters
-                            ? 'No purchase orders match your current search or status filter.'
-                            : 'Create a purchase order to commit stock from suppliers and schedule receipts.'
-                        }
-                        action={
-                          hasActiveFilters ? (
-                            <Button variant="secondary" size="sm" onClick={clearAllFilters}>
-                              <RotateCcw className="h-3.5 w-3.5" />
-                              Reset filters
-                            </Button>
-                          ) : (
-                            <Button
-                              variant="primary"
-                              size="sm"
-                              onClick={() => {
-                                setOrderToEdit(null)
-                                setDuplicateFrom(null)
-                                setCreateOpen(true)
-                              }}
-                            >
-                              <Plus className="h-3.5 w-3.5" />
-                              Create purchase order
-                            </Button>
-                          )
-                        }
-                      />
-                    </TD>
-                  </TR>
-                ) : (
-                  orders.map((po, idx) => {
-                    const badge = resolvePoBadge(po)
-                    const isPendingApproval =
-                      po.status === 'DRAFT' && po.approvalState === 'PENDING_APPROVAL'
-                    const pendingReq = pendingApprovals[po.id]
-                    const approverNames = pendingReq
-                      ? pendingReq.steps
-                          .filter(
-                            (s) =>
-                              s.stepOrder === pendingReq.currentStepOrder &&
-                              s.status === 'PENDING'
-                          )
-                          .map((s) => formatApprovalTarget(s, orgUsers))
-                      : []
-                    const canReceive =
-                      (po.status === 'ISSUED' || po.status === 'PARTIALLY_RECEIVED') &&
-                      !!onReceiveGoods
-
-                    return (
-                      <TR
-                        key={po.id}
-                        onClick={() => {
-                          setSelectedOrder(po)
-                        }}
-                        clickable
-                        className={cn(
-                          'group',
-                          cursorIndex === idx && 'bg-surface-2 ring-1 ring-inset ring-primary/40'
-                        )}
-                      >
-                        <TD className="whitespace-nowrap">
-                          <span className="tabular-nums text-ink">{po.poNumber}</span>
-                        </TD>
-
-                        <TD>
-                          <div className="min-w-0">
-                            <span className="block font-medium text-ink truncate">
-                              {po.supplierName}
-                            </span>
-                            <span className="block text-[12px] text-ink-tertiary truncate">
-                              {po.supplierCode}
-                            </span>
-                          </div>
-                        </TD>
-
-                        <TD className="truncate text-ink-subtle">{po.warehouseName}</TD>
-
-                        <TD className="whitespace-nowrap tabular-nums text-ink-subtle">
-                          {formatShortDate(po.orderDate)}
-                        </TD>
-
-                        <TD className="text-right tabular-nums text-ink-subtle">
-                          {po.itemsCount}
-                        </TD>
-
-                        <TD className="whitespace-nowrap text-right tabular-nums text-ink">
-                          {formatMoney(po.totalAmount, currency)}
-                        </TD>
-
-                        <TD className="whitespace-nowrap text-right">
-                          <Badge variant={badge.variant} size="sm">{badge.label}</Badge>
-                          {isPendingApproval && approverNames.length > 0 && (
-                            <p className="mt-0.5 text-[11px] text-ink-tertiary truncate max-w-[160px] ml-auto">
-                              Awaiting {approverNames.join(' / ')}
-                            </p>
-                          )}
-                        </TD>
-                        <TD className="w-[1%] whitespace-nowrap text-right">
-                          <RowActions>
-                            {po.status === 'DRAFT' && !isPendingApproval ? (
-                              <RowActionButton
-                                label="Issue order"
-                                icon={<Send />}
-                                tone="primary"
-                                onClick={() => handleStatusTransition(po.id, 'ISSUED')}
-                              />
-                            ) : po.status === 'DRAFT' && isPendingApproval ? (
-                              <RowActionButton
-                                label="Edit draft"
-                                icon={<Pencil />}
+        <TableDetailLayout
+          open={!!selectedOrder}
+          detail={
+            <PurchaseOrderDetailsModal
+              isOpen={!!selectedOrder}
+              order={selectedOrder}
+              approvalRequest={selectedOrder ? pendingApprovals[selectedOrder.id] ?? null : null}
+              orgUsers={orgUsers}
+              onClose={() => setSelectedOrder(null)}
+              onDownloadPdf={handleDownloadPdf}
+              onReceiveGoods={onReceiveGoods}
+              onEditDraft={(po) => {
+                setDuplicateFrom(null)
+                setOrderToEdit(po)
+                setCreateOpen(true)
+              }}
+              onDuplicate={(po) => {
+                setOrderToEdit(null)
+                setDuplicateFrom(po)
+                setCreateOpen(true)
+              }}
+              onStatusChange={async (id, status) => {
+                await handleStatusTransition(id, status)
+                procurementService
+                  .getPurchaseOrderById(id)
+                  .then((order) => setSelectedOrder((current) => current?.id === id ? order : current))
+                  .catch(() => {})
+              }}
+            />
+          }
+        >
+          {isLoading && orders.length === 0 ? (
+            <PanelLoading message="Loading purchase orders..." />
+          ) : error ? (
+            <PanelError message={error} onRetry={() => loadOrders(0)} />
+          ) : (
+            <>
+                <Table variant="list" bare tableClassName="table-fixed md:table-auto">
+                <THead>
+                  <tr>
+                    <TH className="max-md:px-2 md:w-[11%]">
+                      <span className="md:hidden">Purchase order</span>
+                      <span className="hidden md:inline">PO number</span>
+                    </TH>
+                    <TH className="hidden w-[23%] md:table-cell">Supplier</TH>
+                    <TH data-detail-secondary className="hidden w-[15%] md:table-cell">Warehouse</TH>
+                    <TH data-detail-secondary className="hidden w-[11%] md:table-cell">Order date</TH>
+                    <TH data-detail-secondary className="hidden w-[6%] text-right md:table-cell">Items</TH>
+                    <TH className="hidden w-[11%] text-right md:table-cell">Total</TH>
+                    <TH className="w-[38%] text-right max-md:px-1 md:w-[15%]">
+                      <span className="md:hidden">Total and status</span>
+                      <span className="hidden md:inline">Status</span>
+                    </TH>
+                    <TH className="w-11 text-right md:w-[8%]" aria-label="Actions" />
+                  </tr>
+                </THead>
+                <TBody>
+                  {orders.length === 0 ? (
+                    <TR className="hover:bg-transparent">
+                      <TD colSpan={8} className="p-0">
+                        <TableEmptyState
+                          icon={<ShoppingCart className="h-5 w-5" />}
+                          title="No purchase orders found"
+                          description={
+                            hasActiveFilters
+                              ? 'No purchase orders match your current search or status filter.'
+                              : 'Create a purchase order to commit stock from suppliers and schedule receipts.'
+                          }
+                          action={
+                            hasActiveFilters ? (
+                              <Button variant="secondary" size="sm" onClick={clearAllFilters}>
+                                <RotateCcw className="h-3.5 w-3.5" />
+                                Reset filters
+                              </Button>
+                            ) : (
+                              <Button
+                                variant="primary"
+                                size="sm"
                                 onClick={() => {
+                                  setOrderToEdit(null)
                                   setDuplicateFrom(null)
-                                  setOrderToEdit(po)
                                   setCreateOpen(true)
                                 }}
-                              />
-                            ) : canReceive ? (
-                              <RowActionButton
-                                label="Receive goods"
-                                icon={<PackageCheck />}
-                                tone="primary"
-                                onClick={() => onReceiveGoods!(po.id)}
-                              />
-                            ) : null}
-                            <RowActionButton
-                              label="Download PDF"
-                              icon={
-                                downloadingPoId === po.id ? (
-                                  <span className="h-3 w-3 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-                                ) : (
-                                  <Download />
-                                )
-                              }
-                              disabled={downloadingPoId === po.id}
-                              onClick={() => handleDownloadPdf(po.id, po.poNumber)}
-                            />
-                          </RowActions>
-                        </TD>
-                      </TR>
-                    )
-                  })
-                )}
-              </TBody>
-            </Table>
+                              >
+                                <Plus className="h-3.5 w-3.5" />
+                                Create purchase order
+                              </Button>
+                            )
+                          }
+                        />
+                      </TD>
+                    </TR>
+                  ) : (
+                    orders.map((po, idx) => {
+                      const badge = resolvePoBadge(po)
+                      const isOverdue =
+                        (po.status === 'ISSUED' || po.status === 'PARTIALLY_RECEIVED') &&
+                        Boolean(po.expectedDeliveryDate) &&
+                        po.expectedDeliveryDate! < getLocalTodayIso()
+                      const hasPendingGrn = Boolean(po.pendingGrnId && po.pendingGrnNumber)
+                      const isPendingApproval =
+                        po.status === 'DRAFT' && po.approvalState === 'PENDING_APPROVAL'
+                      const pendingReq = pendingApprovals[po.id]
+                      const approverNames = pendingReq
+                        ? pendingReq.steps
+                            .filter(
+                              (s) =>
+                                s.stepOrder === pendingReq.currentStepOrder &&
+                                s.status === 'PENDING'
+                            )
+                            .map((s) => formatApprovalTarget(s, orgUsers))
+                        : []
+                      const canReceive =
+                        (po.status === 'ISSUED' || po.status === 'PARTIALLY_RECEIVED') &&
+                        !hasPendingGrn &&
+                        !!onReceiveGoods
 
-            {pageData && (
-              <TablePagination
-                page={currentPage}
-                totalPages={pageData.totalPages}
-                totalElements={totalCount}
-                count={orders.length}
-                itemLabel="purchase orders"
-                onPageChange={loadOrders}
-                pageSize={pageSize}
-                onPageSizeChange={(sz) => {
-                  setPageSize(sz)
-                  setCurrentPage(0)
-                }}
-              />
-            )}
-          </>
-        )}
+                      return (
+                        <TR
+                          key={po.id}
+                          onClick={() => {
+                            setSelectedOrder(po)
+                          }}
+                          clickable
+                          selected={selectedOrder?.id === po.id}
+                          className={cn(
+                            'group',
+                            cursorIndex === idx && 'bg-surface-2 ring-1 ring-inset ring-primary/40'
+                          )}
+                        >
+                          <TD className="max-md:px-2 md:whitespace-nowrap">
+                            <span className="tabular-nums text-ink">{po.poNumber}</span>
+                            <p className="mt-1 text-xs leading-snug text-ink-subtle wrap-anywhere md:hidden">{po.supplierName}</p>
+                          </TD>
+
+                          <TD className="hidden md:table-cell">
+                            <div className="min-w-0">
+                              <span className="block font-medium text-ink truncate">
+                                {po.supplierName}
+                              </span>
+                              <span className="block text-[12px] text-ink-tertiary truncate">
+                                {po.supplierCode}
+                              </span>
+                            </div>
+                          </TD>
+
+                          <TD data-detail-secondary className="hidden truncate text-ink-subtle md:table-cell">{po.warehouseName}</TD>
+
+                          <TD data-detail-secondary className="hidden whitespace-nowrap tabular-nums text-ink-subtle md:table-cell">
+                            {formatShortDate(po.orderDate)}
+                          </TD>
+
+                          <TD data-detail-secondary className="hidden text-right tabular-nums text-ink-subtle md:table-cell">
+                            {po.itemsCount}
+                          </TD>
+
+                          <TD className="hidden whitespace-nowrap text-right tabular-nums text-ink md:table-cell">
+                            {formatMoney(po.totalAmount, currency)}
+                          </TD>
+
+                          <TD className="text-right max-md:px-1 md:whitespace-nowrap">
+                            <p className="mb-1 font-medium tabular-nums wrap-anywhere md:hidden">{formatMoney(po.totalAmount, currency)}</p>
+                            <Badge variant={badge.variant} size="sm" className="max-md:h-auto max-md:py-0.5 max-md:leading-tight max-md:whitespace-normal">{badge.label}</Badge>
+                            {hasPendingGrn && (
+                              <p className="mt-0.5 text-[11px] font-medium text-warning">
+                                {po.pendingGrnNumber} pending approval
+                              </p>
+                            )}
+                            {isOverdue && po.expectedDeliveryDate && (
+                              <p className="mt-0.5 text-[11px] text-destructive">
+                                Overdue · due {formatShortDate(po.expectedDeliveryDate)}
+                              </p>
+                            )}
+                            {isPendingApproval && approverNames.length > 0 && (
+                              <p className="mt-0.5 text-[11px] text-ink-tertiary truncate max-w-[160px] ml-auto">
+                                Awaiting {approverNames.join(' / ')}
+                              </p>
+                            )}
+                          </TD>
+                          <TD className="whitespace-nowrap text-right max-md:px-0 md:w-[1%]">
+                            <RowActions className="max-md:flex-col max-md:opacity-100!">
+                              {po.status === 'DRAFT' && !isPendingApproval ? (
+                                <RowActionButton
+                                  label="Issue order"
+                                  icon={<Send />}
+                                  tone="primary"
+                                  onClick={() => handleStatusTransition(po.id, 'ISSUED')}
+                                />
+                              ) : po.status === 'DRAFT' && isPendingApproval ? (
+                                <RowActionButton
+                                  label="Edit draft"
+                                  icon={<Pencil />}
+                                  onClick={() => {
+                                    setDuplicateFrom(null)
+                                    setOrderToEdit(po)
+                                    setCreateOpen(true)
+                                  }}
+                                />
+                              ) : hasPendingGrn ? (
+                                <RowActionButton
+                                  label={`View ${po.pendingGrnNumber}`}
+                                  icon={<Clock />}
+                                  onClick={() =>
+                                    navigatePlaan({
+                                      tab: 'procurement',
+                                      section: 'grn',
+                                      openId: po.pendingGrnId!,
+                                    })
+                                  }
+                                />
+                              ) : canReceive ? (
+                                <RowActionButton
+                                  label="Receive goods"
+                                  icon={<PackageCheck />}
+                                  tone="primary"
+                                  onClick={() => onReceiveGoods!(po.id)}
+                                />
+                              ) : null}
+                              <RowActionButton
+                                label="Download PDF"
+                                icon={
+                                  downloadingPoId === po.id ? (
+                                    <span className="h-3 w-3 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+                                  ) : (
+                                    <Download />
+                                  )
+                                }
+                                disabled={downloadingPoId === po.id}
+                                onClick={() => handleDownloadPdf(po.id, po.poNumber)}
+                              />
+                            </RowActions>
+                          </TD>
+                        </TR>
+                      )
+                    })
+                  )}
+                </TBody>
+              </Table>
+
+              {pageData && (
+                <TablePagination
+                  page={currentPage}
+                  totalPages={pageData.totalPages}
+                  totalElements={totalCount}
+                  count={orders.length}
+                  itemLabel="purchase orders"
+                  onPageChange={loadOrders}
+                  pageSize={pageSize}
+                  onPageSizeChange={(sz) => {
+                    setPageSize(sz)
+                    setCurrentPage(0)
+                  }}
+                />
+              )}
+            </>
+          )}
+        </TableDetailLayout>
       </div>
 
       {/* Create / Edit / Duplicate Purchase Order Modal */}
@@ -598,33 +685,6 @@ export function PurchaseOrdersPage({
         }}
       />
 
-      {/* View Purchase Order Details Drawer */}
-      <PurchaseOrderDetailsModal
-        isOpen={!!selectedOrder}
-        order={selectedOrder}
-        approvalRequest={selectedOrder ? pendingApprovals[selectedOrder.id] ?? null : null}
-        orgUsers={orgUsers}
-        onClose={() => setSelectedOrder(null)}
-        onDownloadPdf={handleDownloadPdf}
-        onReceiveGoods={onReceiveGoods}
-        onEditDraft={(po) => {
-          setDuplicateFrom(null)
-          setOrderToEdit(po)
-          setCreateOpen(true)
-        }}
-        onDuplicate={(po) => {
-          setOrderToEdit(null)
-          setDuplicateFrom(po)
-          setCreateOpen(true)
-        }}
-        onStatusChange={async (id, status) => {
-          await handleStatusTransition(id, status)
-          procurementService
-            .getPurchaseOrderById(id)
-            .then(setSelectedOrder)
-            .catch(() => setSelectedOrder(null))
-        }}
-      />
     </ListPageShell>
   )
 }

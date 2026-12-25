@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { CheckCircle2, Download, Pencil, Trash2 } from 'lucide-react'
-import { Drawer, DrawerCloseButton } from '../../components/ui/Drawer'
+import { Drawer, DrawerIconButton } from '../../components/ui/Drawer'
+import { RecordFacts, RecordHero } from '../../components/ui/RecordDetails'
 import { Button } from '../../components/ui/Button'
 import { Badge } from '../../components/ui/Badge'
 import { Alert } from '../../components/ui/Alert'
@@ -102,30 +103,34 @@ export function DispatchDetailsModal({
   }
 
   return (
-    <Drawer isOpen={isOpen} onClose={onClose} width="lg">
-      <div className="space-y-6 pb-2">
-        <div className="flex items-center justify-between">
-          <span className="text-[12px] text-ink-tertiary">Dispatch order</span>
-          <DrawerCloseButton onClick={onClose} />
-        </div>
-
+    <Drawer
+      isOpen={isOpen}
+      onClose={onClose}
+      width="lg"
+      recordKey={dispatch.id}
+      title={`Dispatch order · ${dispatch.dispatchNumber}`}
+      headerActions={
+        <DrawerIconButton onClick={handleDownloadPdf} disabled={isSubmitting} title="Download delivery challan PDF" aria-label="Download delivery challan PDF">
+          <Download aria-hidden className="size-4" />
+        </DrawerIconButton>
+      }
+    >
+      <div className="space-y-4">
         <div className="space-y-3">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h2 className="tabular-nums text-[22px] font-normal tracking-tight text-ink">
-              {dispatch.dispatchNumber}
-            </h2>
-            {dispatch.status === 'POSTED' ? (
-              <Badge variant="success" size="sm">Posted</Badge>
-            ) : (
-              <Badge variant="neutral" size="sm">Draft</Badge>
-            )}
-          </div>
-          <p className="text-sm text-ink-subtle">
-            <span className="font-medium text-ink">{dispatch.customerName}</span>
-            {' · '}Sales order {dispatch.salesOrderNumber}
-          </p>
+          <RecordHero
+            title={dispatch.customerName}
+            secondary={`Sales order ${dispatch.salesOrderNumber}`}
+            status={<Badge variant={dispatch.status === 'POSTED' ? 'success' : 'neutral'} size="sm">
+              {dispatch.status === 'POSTED' ? 'Posted' : 'Draft'}
+            </Badge>}
+          />
+          <RecordFacts emphasized items={[
+            { label: 'Dispatch date', value: formatShortDate(dispatch.dispatchDate) },
+            { label: 'Dispatch warehouse', value: dispatch.dispatchWarehouseName },
+            { label: 'Total dispatched', value: formatQuantity(dispatch.totalQuantityDispatched) },
+          ]} />
 
-          <div className="flex flex-wrap items-center gap-2 pt-1">
+          <div className="flex flex-wrap items-center gap-2 pt-1 empty:hidden">
             {dispatch.status === 'DRAFT' && (
               <>
                 <Button
@@ -194,31 +199,12 @@ export function DispatchDetailsModal({
               </Button>
             )}
 
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              disabled={isSubmitting}
-              title="Download Delivery Challan PDF"
-              onClick={handleDownloadPdf}
-            >
-              <Download className="h-3.5 w-3.5 text-ink-subtle" />
-              Challan PDF
-            </Button>
           </div>
         </div>
 
         {error && <Alert variant="destructive">{error}</Alert>}
 
-        <div className="divide-y divide-hairline/60 border-y border-hairline/60 text-[13px]">
-          <div className="flex items-center justify-between py-2.5 gap-4">
-            <span className="text-ink-subtle">Dispatch date</span>
-            <span className="tabular-nums text-ink">{formatShortDate(dispatch.dispatchDate)}</span>
-          </div>
-          <div className="flex items-center justify-between py-2.5 gap-4">
-            <span className="text-ink-subtle">Dispatch warehouse</span>
-            <span className="font-medium text-ink">{dispatch.dispatchWarehouseName}</span>
-          </div>
+        <div className="divide-y divide-hairline/60 border-y border-hairline/60 text-[13px] empty:hidden">
           {dispatch.ewayBillNumber && (
             <div className="flex items-center justify-between py-2.5 gap-4">
               <span className="text-ink-subtle">e-Way Bill</span>
@@ -228,12 +214,6 @@ export function DispatchDetailsModal({
               </span>
             </div>
           )}
-          <div className="flex items-center justify-between py-2.5 gap-4">
-            <span className="text-ink-subtle">Total dispatched</span>
-            <span className="font-medium tabular-nums text-ink">
-              {formatQuantity(dispatch.totalQuantityDispatched)} items
-            </span>
-          </div>
           {dispatch.shippingAddress && (
             <div className="flex items-start justify-between py-2.5 gap-4">
               <span className="text-ink-subtle shrink-0">Shipping address</span>
@@ -262,38 +242,37 @@ export function DispatchDetailsModal({
 
         <section className="space-y-2.5">
           <h3 className="text-[12.5px] font-medium text-ink-subtle">Dispatched items</h3>
-          <Table variant="list" bare>
+          <Table variant="list" bare aria-label="Dispatched items" tableClassName="table-fixed [&_:is(th,td)]:[overflow-wrap:anywhere] max-sm:[&_:is(th,td)]:px-1">
             <THead>
               <tr>
-                <TH>Item</TH>
+                <TH className="w-[32%]">Item</TH>
                 <TH className="text-right">Ordered</TH>
-                <TH className="text-right">Prev. dispatched</TH>
+                <TH className="text-right" aria-label="Previously dispatched">Prior</TH>
                 <TH className="text-right">This dispatch</TH>
-                <TH className="text-right">Remaining</TH>
-                <TH className="pl-4">UOM</TH>
+                <TH className="text-right" aria-label="Remaining quantity">
+                  <span className="sm:hidden">To ship</span>
+                  <span className="max-sm:hidden">Remaining</span>
+                </TH>
               </tr>
             </THead>
             <TBody>
               {dispatch.items.map((it) => (
                 <TR key={it.id}>
                   <TD>
-                    <p className="font-medium text-ink truncate">{it.itemName}</p>
-                    <p className="text-xs text-ref text-ink-tertiary">{it.itemCode}</p>
+                    <p className="font-medium text-ink">{it.itemName}</p>
+                    <p className="text-xs text-ref text-ink-tertiary">{it.itemCode} · {it.unitOfMeasure}</p>
                   </TD>
-                  <TD className="text-right text-xs tabular-nums text-ink-subtle whitespace-nowrap">
+                  <TD className="text-right text-xs tabular-nums text-ink-subtle">
                     {formatQuantity(it.orderedQuantity)}
                   </TD>
-                  <TD className="text-right text-xs tabular-nums text-ink-subtle whitespace-nowrap">
+                  <TD className="text-right text-xs tabular-nums text-ink-subtle">
                     {formatQuantity(it.previouslyDispatchedQuantity)}
                   </TD>
-                  <TD className="text-right text-xs tabular-nums font-medium text-success whitespace-nowrap">
+                  <TD className="text-right text-xs tabular-nums font-medium text-success">
                     {formatQuantity(it.dispatchQuantity)}
                   </TD>
-                  <TD className="text-right text-xs tabular-nums text-ink-subtle whitespace-nowrap">
+                  <TD className="text-right text-xs tabular-nums text-ink-subtle">
                     {formatQuantity(it.remainingQuantity)}
-                  </TD>
-                  <TD className="pl-4 text-xs text-ink-subtle uppercase whitespace-nowrap">
-                    {it.unitOfMeasure}
                   </TD>
                 </TR>
               ))}

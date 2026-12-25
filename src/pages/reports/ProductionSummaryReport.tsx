@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { ReportPageLayout, ReportSummaryCards } from './ReportPageLayout'
+import { useReportQuery } from './useReportQuery'
 import { DateField } from '../../components/ui/DateField'
 import { Select } from '../../components/ui/Select'
 import { Button } from '../../components/ui/Button'
 import { Badge } from '../../components/ui/Badge'
-import { Alert } from '../../components/ui/Alert'
 import { Table, THead, TBody, TR, TH, TD, RefLink, RefCode } from '../../components/ui/Table'
 import { ProductionOrderDetailsModal } from '../manufacturing/ProductionOrderDetailsModal'
 import { masterDataService } from '../../services/masterDataService'
@@ -14,7 +14,6 @@ import { reportsService } from '../../services/reportsService'
 import type { Item, Warehouse } from '../../types/masterData'
 import type { ProductionOrder } from '../../types/manufacturing'
 import type {
-  ProductionSummaryReport as ProductionSummaryReportData,
   ProductionSummaryRow,
   ProductionSummaryStatusFilter,
 } from '../../types/reports'
@@ -76,10 +75,7 @@ export function ProductionSummaryReport({ onBack }: ProductionSummaryReportProps
 
   const [products, setProducts] = useState<Item[]>([])
   const [warehouses, setWarehouses] = useState<Warehouse[]>([])
-  const [report, setReport] = useState<ProductionSummaryReportData | null>(null)
-  const [isLoading, setIsLoading] = useState(true)
   const [isExporting, setIsExporting] = useState(false)
-  const [error, setError] = useState<string | null>(null)
 
   const [selectedOrder, setSelectedOrder] = useState<ProductionOrder | null>(null)
   const [isDetailsOpen, setIsDetailsOpen] = useState(false)
@@ -99,42 +95,30 @@ export function ProductionSummaryReport({ onBack }: ProductionSummaryReportProps
       })
   }, [])
 
-  const load = useCallback(() => {
-    setIsLoading(true)
-    setError(null)
-    reportsService
-      .getProductionSummary({
+  const query = useCallback(
+    () => reportsService.getProductionSummary({
+      fromDate,
+      toDate,
+      productId: productId === '' ? undefined : productId,
+      sourceWarehouseId: sourceWarehouseId === '' ? undefined : sourceWarehouseId,
+      finishedGoodsWarehouseId:
+        finishedGoodsWarehouseId === '' ? undefined : finishedGoodsWarehouseId,
+      status: status || undefined,
+      page,
+      size: pageSize,
+    }),
+    [
         fromDate,
         toDate,
-        productId: productId === '' ? undefined : productId,
-        sourceWarehouseId: sourceWarehouseId === '' ? undefined : sourceWarehouseId,
-        finishedGoodsWarehouseId:
-          finishedGoodsWarehouseId === '' ? undefined : finishedGoodsWarehouseId,
-        status: status || undefined,
+        productId,
+        sourceWarehouseId,
+        finishedGoodsWarehouseId,
+        status,
         page,
-        size: pageSize,
-      })
-      .then(setReport)
-      .catch((err: unknown) => {
-        setError(err instanceof Error ? err.message : 'Failed to load production summary.')
-        setReport(null)
-      })
-      .finally(() => setIsLoading(false))
-  }, [
-    fromDate,
-    toDate,
-    productId,
-    sourceWarehouseId,
-    finishedGoodsWarehouseId,
-    status,
-    page,
-    pageSize,
-  ])
-
-  useEffect(() => {
-    const timer = setTimeout(load, 200)
-    return () => clearTimeout(timer)
-  }, [load])
+        pageSize,
+      ],
+  )
+  const { report, isLoading, error, setError } = useReportQuery(query, 'Failed to load production summary.')
 
   const openOrder = async (row: ProductionSummaryRow) => {
     try {
@@ -178,6 +162,19 @@ export function ProductionSummaryReport({ onBack }: ProductionSummaryReportProps
   return (
     <>
       <ReportPageLayout
+        recordDetails={{
+          open: isDetailsOpen && !!selectedOrder,
+          content: (
+              <ProductionOrderDetailsModal
+                isOpen={isDetailsOpen}
+                order={selectedOrder}
+                onClose={() => {
+                  setIsDetailsOpen(false)
+                  setSelectedOrder(null)
+                }}
+              />
+          ),
+        }}
         categoryLabel="Manufacturing"
         title="Production Summary"
         description="Track planned versus produced quantities across production orders."
@@ -185,6 +182,65 @@ export function ProductionSummaryReport({ onBack }: ProductionSummaryReportProps
         onExport={() => void handleExport()}
         exportDisabled={
           isExporting || isLoading || !report || report.summary.productionOrders === 0
+        }
+        period={{
+          from: fromDate,
+          to: toDate,
+          onChange: (from, to) => {
+            setFromDate(from)
+            setToDate(to)
+            setPage(0)
+          },
+        }}
+        filterCount={[productId, sourceWarehouseId, finishedGoodsWarehouseId, status].filter(Boolean).length}
+        onClearFilters={() => {
+          setProductId('')
+          setSourceWarehouseId('')
+          setFinishedGoodsWarehouseId('')
+          setStatus('')
+          setPage(0)
+        }}
+        error={error}
+        isLoading={isLoading}
+        resultCount={report?.orders.totalElements}
+        breakdown={
+          report && report.byProduct.length > 0 && (
+            <section className="space-y-3 pt-2">
+              <h2 className="text-sm font-semibold text-ink">
+                Production progress by product
+              </h2>
+              <div className="space-y-4 py-1">
+                {report.byProduct.map((product) => {
+                  const pct =
+                    product.plannedQuantity > 0
+                      ? Math.min(
+                          100,
+                          Math.round((product.producedQuantity / product.plannedQuantity) * 100)
+                        )
+                      : 0
+                  return (
+                    <div key={product.productId} className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-4">
+                        <span className="text-sm font-medium text-ink">
+                          {product.productName}
+                        </span>
+                        <span className="text-sm font-semibold tabular-nums text-ink">
+                          {formatQty(product.producedQuantity)} / {formatQty(product.plannedQuantity)}{' '}
+                          {product.unitOfMeasure}
+                        </span>
+                      </div>
+                      <div className="h-2 w-full rounded-full bg-surface-2 overflow-hidden">
+                        <div
+                          className="h-full rounded-md bg-success"
+                          style={{ width: `${Math.max(pct > 0 ? 4 : 0, pct)}%` }}
+                        />
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            </section>
+          )
         }
         filters={
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -304,20 +360,18 @@ export function ProductionSummaryReport({ onBack }: ProductionSummaryReportProps
           ) : null
         }
       >
-        {error && <Alert variant="destructive">{error}</Alert>}
-
         <section className="space-y-2">
           <Table variant="list" bare>
               <THead>
                 <tr>
                   <TH>Product / Order</TH>
-                  <TH>Order Date</TH>
+                  <TH data-detail-secondary>Order Date</TH>
                   <TH className="text-right">Planned</TH>
                   <TH className="text-right">Produced</TH>
-                  <TH className="text-right">Pending</TH>
-                  <TH>UOM</TH>
-                  <TH className="text-right">Completion</TH>
-                  <TH>Planned End</TH>
+                  <TH data-detail-secondary className="text-right">Pending</TH>
+                  <TH data-detail-secondary>UOM</TH>
+                  <TH data-detail-secondary className="text-right">Completion</TH>
+                  <TH data-detail-secondary>Planned End</TH>
                   <TH>Status</TH>
                 </tr>
               </THead>
@@ -339,6 +393,7 @@ export function ProductionSummaryReport({ onBack }: ProductionSummaryReportProps
                     <TR
                       key={row.id}
                       clickable
+                      selected={selectedOrder?.id === row.id}
                       onClick={() => void openOrder(row)}
                     >
                       <TD>
@@ -350,7 +405,7 @@ export function ProductionSummaryReport({ onBack }: ProductionSummaryReportProps
                           </RefCode>
                         </div>
                       </TD>
-                      <TD className="text-xs text-ink-subtle whitespace-nowrap">
+                      <TD data-detail-secondary className="text-xs text-ink-subtle whitespace-nowrap">
                         {formatDate(row.orderDate)}
                       </TD>
                       <TD className="text-right tabular-nums text-xs tabular-nums">
@@ -359,14 +414,14 @@ export function ProductionSummaryReport({ onBack }: ProductionSummaryReportProps
                       <TD className="text-right tabular-nums text-xs tabular-nums">
                         {formatQty(row.producedQuantity)}
                       </TD>
-                      <TD className="text-right tabular-nums text-xs tabular-nums">
+                      <TD data-detail-secondary className="text-right tabular-nums text-xs tabular-nums">
                         {formatQty(row.pendingQuantity)}
                       </TD>
-                      <TD className="text-xs text-ink-subtle">{row.unitOfMeasure}</TD>
-                      <TD className="text-right tabular-nums text-xs tabular-nums">
+                      <TD data-detail-secondary className="text-xs text-ink-subtle">{row.unitOfMeasure}</TD>
+                      <TD data-detail-secondary className="text-right tabular-nums text-xs tabular-nums">
                         {formatPercent(row.completionPercent)}
                       </TD>
-                      <TD className="text-xs text-ink-subtle whitespace-nowrap">
+                      <TD data-detail-secondary className="text-xs text-ink-subtle whitespace-nowrap">
                         {formatDate(row.plannedCompletionDate)}
                       </TD>
                       <TD>{statusBadge(row.status)}</TD>
@@ -378,53 +433,8 @@ export function ProductionSummaryReport({ onBack }: ProductionSummaryReportProps
           
         </section>
 
-        {report && report.byProduct.length > 0 && (
-          <section className="space-y-3 pt-2">
-            <h2 className="text-sm font-semibold text-ink">
-              Production progress by product
-            </h2>
-            <div className="space-y-4 py-1">
-              {report.byProduct.map((product) => {
-                const pct =
-                  product.plannedQuantity > 0
-                    ? Math.min(
-                        100,
-                        Math.round((product.producedQuantity / product.plannedQuantity) * 100)
-                      )
-                    : 0
-                return (
-                  <div key={product.productId} className="space-y-1.5">
-                    <div className="flex items-center justify-between gap-4">
-                      <span className="text-sm font-medium text-ink">
-                        {product.productName}
-                      </span>
-                      <span className="text-sm font-semibold tabular-nums text-ink">
-                        {formatQty(product.producedQuantity)} / {formatQty(product.plannedQuantity)}{' '}
-                        {product.unitOfMeasure}
-                      </span>
-                    </div>
-                    <div className="h-2 w-full rounded-full bg-surface-2 overflow-hidden">
-                      <div
-                        className="h-full rounded-md bg-success"
-                        style={{ width: `${Math.max(pct > 0 ? 4 : 0, pct)}%` }}
-                      />
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          </section>
-        )}
       </ReportPageLayout>
 
-      <ProductionOrderDetailsModal
-        isOpen={isDetailsOpen}
-        order={selectedOrder}
-        onClose={() => {
-          setIsDetailsOpen(false)
-          setSelectedOrder(null)
-        }}
-      />
     </>
   )
 }

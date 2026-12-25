@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { ReportPageLayout, ReportSummaryCards } from './ReportPageLayout'
+import { useReportQuery } from './useReportQuery'
 import { SearchInput } from '../../components/ui/Input'
 import { Select } from '../../components/ui/Select'
 import { Button } from '../../components/ui/Button'
-import { Alert } from '../../components/ui/Alert'
 import { Table, THead, TBody, TR, TH, TD, RefLink } from '../../components/ui/Table'
 import { cn } from '../../lib/cn'
 import { masterDataService } from '../../services/masterDataService'
@@ -13,7 +13,6 @@ import type { ItemType, Warehouse } from '../../types/masterData'
 import type { StockOverviewItem } from '../../types/inventory'
 import type {
   StockSummaryFilterParams,
-  StockSummaryReport as StockSummaryReportData,
   StockSummaryStatusFilter,
 } from '../../types/reports'
 
@@ -46,10 +45,7 @@ export function StockSummaryReport({ onBack }: StockSummaryReportProps) {
 
   const [warehouses, setWarehouses] = useState<Warehouse[]>([])
   const [itemTypes, setItemTypes] = useState<ItemType[]>([])
-  const [report, setReport] = useState<StockSummaryReportData | null>(null)
-  const [isLoading, setIsLoading] = useState(true)
   const [isExporting, setIsExporting] = useState(false)
-  const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     Promise.all([
@@ -66,35 +62,22 @@ export function StockSummaryReport({ onBack }: StockSummaryReportProps) {
       })
   }, [])
 
-  const filterParams: StockSummaryFilterParams = {
+  const filterParams = useMemo<StockSummaryFilterParams>(() => ({
     search: search.trim() || undefined,
     warehouseId: warehouseId === '' ? undefined : warehouseId,
     itemTypeId: itemTypeId === '' ? undefined : itemTypeId,
     stockStatus: stockStatus || undefined,
-  }
+  }), [search, warehouseId, itemTypeId, stockStatus])
 
-  const load = useCallback(() => {
-    setIsLoading(true)
-    setError(null)
-    reportsService
-      .getStockSummary({
-        ...filterParams,
-        page,
-        size: pageSize,
-      })
-      .then(setReport)
-      .catch((err: unknown) => {
-        setError(err instanceof Error ? err.message : 'Failed to load stock summary.')
-        setReport(null)
-      })
-      .finally(() => setIsLoading(false))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [search, warehouseId, itemTypeId, stockStatus, page, pageSize])
-
-  useEffect(() => {
-    const timer = setTimeout(load, 250)
-    return () => clearTimeout(timer)
-  }, [load])
+  const query = useCallback(
+    () => reportsService.getStockSummary({
+      ...filterParams,
+      page,
+      size: pageSize,
+    }),
+    [filterParams, page, pageSize],
+  )
+  const { report, isLoading, error, setError } = useReportQuery(query, 'Failed to load stock summary.', 250)
 
   const openLedger = (row: StockOverviewItem) => {
     sessionStorage.setItem(
@@ -132,17 +115,31 @@ export function StockSummaryReport({ onBack }: StockSummaryReportProps) {
       onBack={onBack}
       onExport={() => void handleExport()}
       exportDisabled={isExporting || isLoading || !report || report.rows.totalElements === 0}
-      filters={
-        <div className="space-y-3">
-          <SearchInput
+      filterCount={[search.trim(), warehouseId, itemTypeId, stockStatus].filter(Boolean).length}
+      onClearFilters={() => {
+        setSearch('')
+        setWarehouseId('')
+        setItemTypeId('')
+        setStockStatus('')
+        setPage(0)
+      }}
+      error={error}
+      isLoading={isLoading}
+      resultCount={report?.rows.totalElements}
+      quickFilters={
+        <SearchInput
             value={search}
             onChange={(v) => {
               setSearch(v)
               setPage(0)
             }}
             placeholder="Search item code or name..."
-            className="max-w-xl"
-          />
+            className="w-full sm:w-56"
+        />
+      }
+      filters={
+        <div className="space-y-3">
+
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <Select
               label="Warehouse"
@@ -235,19 +232,17 @@ export function StockSummaryReport({ onBack }: StockSummaryReportProps) {
         ) : null
       }
     >
-      {error && <Alert variant="destructive">{error}</Alert>}
-
-      <Table variant="list" bare>
+      <Table variant="list" bare tableClassName="table-fixed md:table-auto">
           <THead>
             <tr>
-              <TH>Item</TH>
-              <TH>Type</TH>
-              <TH>Warehouse</TH>
-              <TH>UOM</TH>
-              <TH>On Hand</TH>
-              <TH>Pending QC</TH>
-              <TH>Rejected</TH>
-              <TH>Available</TH>
+              <TH className="max-md:w-[38%] max-md:px-2">Item</TH>
+              <TH className="hidden md:table-cell">Type</TH>
+              <TH className="max-md:px-2">Warehouse</TH>
+              <TH className="hidden md:table-cell">UOM</TH>
+              <TH className="hidden md:table-cell">On Hand</TH>
+              <TH className="hidden md:table-cell">Pending QC</TH>
+              <TH className="hidden md:table-cell">Rejected</TH>
+              <TH className="max-md:w-[29%] max-md:px-2 max-md:text-right">Available</TH>
             </tr>
           </THead>
           <TBody>
@@ -266,23 +261,23 @@ export function StockSummaryReport({ onBack }: StockSummaryReportProps) {
             ) : (
               report.rows.content.map((row) => (
                 <TR
-                  key={`${row.itemId}-${row.warehouseId}`}
-                  className="cursor-pointer"
+                  key={JSON.stringify([row.itemId, row.warehouseId, row.lotCode, row.expiryDate])}
+                  clickable
                   onClick={() => openLedger(row)}
                 >
-                  <TD>
-                    <div className="text-sm font-medium text-ink">{row.itemName}</div>
+                  <TD className="max-md:px-2">
+                    <div className="text-sm font-medium text-ink wrap-anywhere">{row.itemName}</div>
                     <RefLink className="text-xs">{row.itemCode}</RefLink>
                   </TD>
-                  <TD className="text-xs text-ink-subtle">{row.itemTypeName || '—'}</TD>
-                  <TD className="text-sm text-ink">{row.warehouseName}</TD>
-                  <TD className="text-xs text-ink-subtle">{row.unitOfMeasure}</TD>
-                  <TD className="tabular-nums text-xs tabular-nums">
+                  <TD className="hidden text-xs text-ink-subtle md:table-cell">{row.itemTypeName || '—'}</TD>
+                  <TD className="text-sm text-ink wrap-anywhere max-md:px-2">{row.warehouseName}</TD>
+                  <TD className="hidden text-xs text-ink-subtle md:table-cell">{row.unitOfMeasure}</TD>
+                  <TD className="hidden text-xs tabular-nums md:table-cell">
                     {formatQty(row.onHandQuantity)}
                   </TD>
                   <TD
                     className={cn(
-                      'tabular-nums text-xs tabular-nums',
+                      'hidden text-xs tabular-nums md:table-cell',
                       qtyClass(row.pendingInspectionQuantity, 'pending')
                     )}
                   >
@@ -290,7 +285,7 @@ export function StockSummaryReport({ onBack }: StockSummaryReportProps) {
                   </TD>
                   <TD
                     className={cn(
-                      'tabular-nums text-xs tabular-nums',
+                      'hidden text-xs tabular-nums md:table-cell',
                       qtyClass(row.rejectedQuantity, 'rejected')
                     )}
                   >
@@ -298,18 +293,19 @@ export function StockSummaryReport({ onBack }: StockSummaryReportProps) {
                   </TD>
                   <TD
                     className={cn(
-                      'tabular-nums text-xs tabular-nums font-medium',
+                      'text-xs font-medium tabular-nums max-md:px-2 max-md:text-right',
                       qtyClass(row.availableQuantity, 'available')
                     )}
                   >
                     {formatQty(row.availableQuantity)}
+                    <p className="mt-1 font-normal text-ink-subtle md:hidden">{formatQty(row.onHandQuantity)} on hand</p>
                   </TD>
                 </TR>
               ))
             )}
           </TBody>
         </Table>
-      
+
     </ReportPageLayout>
   )
 }

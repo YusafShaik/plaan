@@ -3,6 +3,7 @@ import { Check, Download, X } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { Badge } from '../../components/ui/Badge'
 import { Input } from '../../components/ui/Input'
+import { MandrenLogo, MandrenMark } from '../../components/ui/MandrenLogo'
 import { Alert } from '../../components/ui/Alert'
 import { Table, THead, TBody, TR, TH, TD } from '../../components/ui/Table'
 
@@ -86,7 +87,7 @@ export function ExternalPortalPage({ portalType }: { portalType: 'vendor' | 'cus
     }
   }
 
-  const orgName = vendorData?.organizationName || customerData?.organizationName || 'Plaan'
+  const orgName = vendorData?.organizationName || customerData?.organizationName
   const partyLabel = vendorData
     ? `${vendorData.supplierName} (${vendorData.supplierCode})`
     : customerData
@@ -98,10 +99,12 @@ export function ExternalPortalPage({ portalType }: { portalType: 'vendor' | 'cus
   return (
     <div className="min-h-screen bg-canvas text-ink">
       <header className="border-b border-hairline bg-surface-0 px-6 py-4">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-4">
-          <div>
-            <h1 className="text-[16px] font-medium text-ink">{orgName}</h1>
-            <p className="text-[13px] text-ink-subtle">{partyLabel}</p>
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="flex items-center gap-2.5 text-[16px] font-medium text-ink">
+              {orgName ? <><MandrenMark className="h-4" /><span className="truncate">{orgName}</span></> : <MandrenLogo />}
+            </h1>
+            <p className="mt-1 text-[13px] text-ink-subtle">{partyLabel}</p>
           </div>
           <Badge variant="neutral" size="sm">
             {portalType === 'vendor' ? 'Vendor Portal' : 'Customer Portal'}

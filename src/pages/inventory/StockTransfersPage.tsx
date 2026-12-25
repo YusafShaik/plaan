@@ -13,6 +13,7 @@ import { SummaryStrip } from '../../components/ui/SummaryStrip'
 import { PanelError, PanelLoading } from '../../components/ui/Panel'
 import {
   Table,
+  TableDetailLayout,
   THead,
   TBody,
   TR,
@@ -206,143 +207,174 @@ export function StockTransfersPage({
                 },
               ]}
             />
-            <Table variant="list" bare>
-              <THead>
-                <tr>
-                  <TH className="w-[15%]">Reference</TH>
-                  <TH className="w-[23%]">From</TH>
-                  <TH className="w-[23%]">To</TH>
-                  <TH className="w-[13%]">Date</TH>
-                  <TH className="w-[11%] text-right">Items</TH>
-                  <TH className="w-[15%] text-right">Status</TH>
-                  <TH className="w-[1%] text-right" aria-label="Actions" />
-                </tr>
-              </THead>
-              <TBody>
-                {transfers.length === 0 ? (
-                  <TR className="hover:bg-transparent">
-                    <TD colSpan={7} className="p-0">
-                      <TableEmptyState
-                        icon={<ArrowRight className="h-5 w-5" />}
-                        title="No stock transfers found"
-                        description={
-                          hasActiveFilters
-                            ? 'No stock transfers match your current search or status filter.'
-                            : 'Move inventory between warehouses using "+ New transfer" above. Organization stock totals stay unchanged.'
-                        }
-                        action={
-                          hasActiveFilters ? (
-                            <Button variant="secondary" size="sm" onClick={clearAllFilters}>
-                              <RotateCcw className="h-3.5 w-3.5" />
-                              Reset filters
-                            </Button>
-                          ) : undefined
-                        }
-                      />
-                    </TD>
-                  </TR>
-                ) : (
-                  transfers.map((t) => {
-                    const badge = STATUS_BADGE[t.status] ?? {
-                      variant: 'neutral',
-                      label: t.status,
-                    }
-
-                    return (
-                      <TR
-                        key={t.id}
-                        clickable
-                        onClick={() => {
-                          if (t.status === 'DRAFT') {
-                            setEditingDraft(t)
-                            setIsCreateModalOpen(true)
-                          } else {
-                            setSelectedTransfer(t)
-                            setIsDetailsModalOpen(true)
+            <TableDetailLayout
+              open={isDetailsModalOpen && !!selectedTransfer}
+              detail={
+                <StockTransferDetailsModal
+                  isOpen={isDetailsModalOpen}
+                  transfer={selectedTransfer}
+                  onClose={() => {
+                    setIsDetailsModalOpen(false)
+                    setSelectedTransfer(null)
+                  }}
+                  onPost={handlePostTransfer}
+                  onCancel={handleCancelTransfer}
+                />
+              }
+            >
+              <Table variant="list" bare tableClassName="table-fixed md:table-auto">
+                <THead>
+                  <tr>
+                    <TH className="max-md:px-2 md:w-[15%]">
+                      <span className="md:hidden">Transfer</span>
+                      <span className="hidden md:inline">Reference</span>
+                    </TH>
+                    <TH className="hidden w-[23%] md:table-cell">From</TH>
+                    <TH className="hidden w-[23%] md:table-cell">To</TH>
+                    <TH data-detail-secondary className="hidden w-[13%] md:table-cell">Date</TH>
+                    <TH data-detail-secondary className="hidden w-[11%] text-right md:table-cell">Items</TH>
+                    <TH className="w-[34%] text-right max-md:px-1 md:w-[15%]">
+                      <span className="md:hidden">Quantity and status</span>
+                      <span className="hidden md:inline">Status</span>
+                    </TH>
+                    <TH className="w-11 text-right md:w-[1%]" aria-label="Actions" />
+                  </tr>
+                </THead>
+                <TBody>
+                  {transfers.length === 0 ? (
+                    <TR className="hover:bg-transparent">
+                      <TD colSpan={7} className="p-0">
+                        <TableEmptyState
+                          icon={<ArrowRight className="h-5 w-5" />}
+                          title="No stock transfers found"
+                          description={
+                            hasActiveFilters
+                              ? 'No stock transfers match your current search or status filter.'
+                              : 'Move inventory between warehouses using "+ New transfer" above. Organization stock totals stay unchanged.'
                           }
-                        }}
-                      >
-                        <TD className="whitespace-nowrap">
-                          <span className="text-ref-link">{t.transferNumber}</span>
-                        </TD>
+                          action={
+                            hasActiveFilters ? (
+                              <Button variant="secondary" size="sm" onClick={clearAllFilters}>
+                                <RotateCcw className="h-3.5 w-3.5" />
+                                Reset filters
+                              </Button>
+                            ) : undefined
+                          }
+                        />
+                      </TD>
+                    </TR>
+                  ) : (
+                    transfers.map((t) => {
+                      const badge = STATUS_BADGE[t.status] ?? {
+                        variant: 'neutral',
+                        label: t.status,
+                      }
 
-                        <TD>
-                          <p className="truncate">
-                            <span className="font-medium text-ink">{t.fromWarehouseName}</span>
-                            <span className="ml-1.5 text-xs tabular-nums text-ink-tertiary">
-                              {t.fromWarehouseCode}
+                      return (
+                        <TR
+                          key={t.id}
+                          clickable
+                          selected={isDetailsModalOpen && selectedTransfer?.id === t.id}
+                          aria-expanded={isDetailsModalOpen && selectedTransfer?.id === t.id}
+                          onClick={() => {
+                            if (t.status === 'DRAFT') {
+                              setEditingDraft(t)
+                              setIsCreateModalOpen(true)
+                            } else {
+                              setSelectedTransfer(t)
+                              setIsDetailsModalOpen(true)
+                            }
+                          }}
+                        >
+                          <TD className="max-md:px-2 md:whitespace-nowrap">
+                            <span className="text-ref-link">{t.transferNumber}</span>
+                            <div className="mt-1 space-y-0.5 text-xs leading-snug wrap-anywhere md:hidden">
+                              <p className="text-ink-subtle">From {t.fromWarehouseName}</p>
+                              <p className="font-medium text-ink">To {t.toWarehouseName}</p>
+                            </div>
+                          </TD>
+
+                          <TD className="hidden md:table-cell">
+                            <p className="truncate">
+                              <span className="font-medium text-ink">{t.fromWarehouseName}</span>
+                              <span className="ml-1.5 text-xs tabular-nums text-ink-tertiary">
+                                {t.fromWarehouseCode}
+                              </span>
+                            </p>
+                          </TD>
+
+                          <TD className="hidden md:table-cell">
+                            <p className="truncate">
+                              <span className="font-medium text-ink">{t.toWarehouseName}</span>
+                              <span className="ml-1.5 text-xs tabular-nums text-ink-tertiary">
+                                {t.toWarehouseCode}
+                              </span>
+                            </p>
+                          </TD>
+
+                          <TD data-detail-secondary className="hidden tabular-nums text-ink-subtle font-normal whitespace-nowrap md:table-cell">
+                            {formatShortDate(t.transferDate)}
+                          </TD>
+
+                          <TD data-detail-secondary className="hidden text-right tabular-nums whitespace-nowrap md:table-cell">
+                            <span className="font-medium text-ink">{t.totalItems}</span>
+                            <span className="text-xs text-ink-subtle ml-1">
+                              ({formatQuantity(t.totalQuantity)})
                             </span>
-                          </p>
-                        </TD>
+                          </TD>
 
-                        <TD>
-                          <p className="truncate">
-                            <span className="font-medium text-ink">{t.toWarehouseName}</span>
-                            <span className="ml-1.5 text-xs tabular-nums text-ink-tertiary">
-                              {t.toWarehouseCode}
-                            </span>
-                          </p>
-                        </TD>
+                          <TD className="text-right max-md:px-1 md:whitespace-nowrap">
+                            <p className="mb-1 font-medium tabular-nums wrap-anywhere md:hidden">
+                              {formatQuantity(t.totalQuantity)} {t.totalQuantity === 1 ? 'unit' : 'units'}
+                            </p>
+                            <Badge variant={badge.variant} size="sm">{badge.label}</Badge>
+                          </TD>
 
-                        <TD className="tabular-nums text-ink-subtle font-normal whitespace-nowrap">
-                          {formatShortDate(t.transferDate)}
-                        </TD>
+                          <TD className="whitespace-nowrap text-right max-md:px-0 md:w-[1%]">
+                            <RowActions className="max-md:flex-col max-md:opacity-100!">
+                              {t.status === 'DRAFT' && (
+                                <>
+                                  <RowActionButton
+                                    label="Post transfer"
+                                    icon={<PackageCheck />}
+                                    tone="primary"
+                                    onClick={() => handlePostTransfer(t.id)}
+                                  />
+                                  <RowActionButton
+                                    label="Edit draft"
+                                    icon={<Pencil />}
+                                    onClick={() => {
+                                      setEditingDraft(t)
+                                      setIsCreateModalOpen(true)
+                                    }}
+                                  />
+                                </>
+                              )}
+                            </RowActions>
+                          </TD>
+                        </TR>
+                      )
+                    })
+                  )}
+                </TBody>
+              </Table>
 
-                        <TD className="text-right tabular-nums whitespace-nowrap">
-                          <span className="font-medium text-ink">{t.totalItems}</span>
-                          <span className="text-xs text-ink-subtle ml-1">
-                            ({formatQuantity(t.totalQuantity)})
-                          </span>
-                        </TD>
-
-                        <TD className="whitespace-nowrap text-right">
-                          <Badge variant={badge.variant} size="sm">{badge.label}</Badge>
-                        </TD>
-
-                        <TD className="w-[1%] whitespace-nowrap text-right">
-                          <RowActions>
-                            {t.status === 'DRAFT' && (
-                              <>
-                                <RowActionButton
-                                  label="Post transfer"
-                                  icon={<PackageCheck />}
-                                  tone="primary"
-                                  onClick={() => handlePostTransfer(t.id)}
-                                />
-                                <RowActionButton
-                                  label="Edit draft"
-                                  icon={<Pencil />}
-                                  onClick={() => {
-                                    setEditingDraft(t)
-                                    setIsCreateModalOpen(true)
-                                  }}
-                                />
-                              </>
-                            )}
-                          </RowActions>
-                        </TD>
-                      </TR>
-                    )
-                  })
-                )}
-              </TBody>
-            </Table>
-
-            {pageData && (
-              <TablePagination
-                page={currentPage}
-                totalPages={pageData.totalPages}
-                totalElements={pageData.totalElements}
-                count={transfers.length}
-                itemLabel="transfers"
-                pageSize={pageSize}
-                onPageSizeChange={(sz) => {
-                  setPageSize(sz)
-                  setCurrentPage(0)
-                }}
-                onPageChange={loadTransfers}
-              />
-            )}
+              {pageData && (
+                <TablePagination
+                  page={currentPage}
+                  totalPages={pageData.totalPages}
+                  totalElements={pageData.totalElements}
+                  count={transfers.length}
+                  itemLabel="transfers"
+                  pageSize={pageSize}
+                  onPageSizeChange={(sz) => {
+                    setPageSize(sz)
+                    setCurrentPage(0)
+                  }}
+                  onPageChange={loadTransfers}
+                />
+              )}
+            </TableDetailLayout>
           </div>
         )}
       </div>
@@ -360,16 +392,6 @@ export function StockTransfersPage({
         }}
       />
 
-      <StockTransferDetailsModal
-        isOpen={isDetailsModalOpen}
-        transfer={selectedTransfer}
-        onClose={() => {
-          setIsDetailsModalOpen(false)
-          setSelectedTransfer(null)
-        }}
-        onPost={handlePostTransfer}
-        onCancel={handleCancelTransfer}
-      />
     </div>
   )
 }

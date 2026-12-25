@@ -1,8 +1,8 @@
 import { useState, useEffect, type FormEvent } from 'react'
 import { Alert } from '../../components/ui/Alert'
 import { Button } from '../../components/ui/Button'
-import { Input } from '../../components/ui/Input'
-import { Modal, ModalHeader } from '../../components/ui/Modal'
+import { Input, Textarea } from '../../components/ui/Input'
+import { FormDisclosure, Modal, ModalFooter, ModalHeader } from '../../components/ui/Modal'
 import { Select } from '../../components/ui/Select'
 import { masterDataService } from '../../services/masterDataService'
 import type { CreateSupplierPayload, Supplier } from '../../types/masterData'
@@ -21,6 +21,7 @@ export function CreateSupplierModal({
   supplierToEdit = null,
 }: CreateSupplierModalProps) {
   const isEdit = supplierToEdit !== null
+  const [showBusinessDetails, setShowBusinessDetails] = useState(false)
   const [supplierCode, setSupplierCode] = useState('SUP-...')
   const [name, setName] = useState('')
   const [contactPerson, setContactPerson] = useState('')
@@ -38,6 +39,7 @@ export function CreateSupplierModal({
     Promise.resolve().then(() => {
       if (!isMounted) return
       setError(null)
+      setShowBusinessDetails(false)
       setSupplierCode(supplierToEdit?.supplierCode ?? 'SUP-...')
       setName(supplierToEdit?.name ?? '')
       setContactPerson(supplierToEdit?.contactPerson ?? '')
@@ -98,66 +100,57 @@ export function CreateSupplierModal({
   }
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} className="!max-w-[580px] p-6 sm:p-7">
-      <div className="space-y-4">
-        <ModalHeader
-          title={isEdit ? 'Edit supplier' : 'Add supplier'}
-          subtitle={
-            isEdit
-              ? 'Update contact, tax, and status details for this supplier.'
-              : 'Register a vendor or procurement supplier in your directory.'
-          }
-          onClose={onClose}
-          disabled={isLoading}
-        />
-
+    <Modal isOpen={isOpen} onClose={onClose} focused busy={isLoading}>
+      <div className="space-y-5">
+        <ModalHeader title={isEdit ? 'Edit supplier' : 'Add supplier'} />
         {error && <Alert variant="destructive">{error}</Alert>}
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-[1fr_168px] gap-3.5">
-            <Input
-              label="Supplier name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              disabled={isLoading}
-              autoFocus
-            />
+        <form onSubmit={handleSubmit} className="space-y-5 sm:space-y-6">
+          <Input
+            label="Supplier name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            disabled={isLoading}
+            required
+          />
 
-            <Input
-              label="Supplier code"
-              value={supplierCode}
-              onChange={(e) => setSupplierCode(e.target.value.toUpperCase())}
-              disabled={isLoading || isEdit}
-              className="[&_input]:tabular-nums"
-              rightElement={
-                isEdit ? undefined : <span className="text-[11.5px] text-ink-tertiary">Auto</span>
-              }
-            />
-          </div>
+          <Input
+            label="Email (optional)"
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            disabled={isLoading}
+          />
 
-          <div className="border-t border-hairline/70 pt-4 space-y-3.5">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <Input
+            label="Phone number (optional)"
+            type="tel"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+            disabled={isLoading}
+          />
+
+          <FormDisclosure
+            label="Business and tax details"
+            summary={supplierCode}
+            open={showBusinessDetails}
+            onToggle={() => setShowBusinessDetails((open) => !open)}
+          >
+            <div className="grid gap-3.5 sm:grid-cols-2">
+              <Input
+                label="Supplier code"
+                value={supplierCode}
+                onChange={(e) => setSupplierCode(e.target.value.toUpperCase())}
+                disabled={isLoading || isEdit}
+                className="[&_input]:tabular-nums"
+                rightElement={
+                  isEdit ? undefined : <span className="text-[11.5px] text-ink-tertiary">Auto</span>
+                }
+              />
               <Input
                 label="Contact person"
                 value={contactPerson}
                 onChange={(e) => setContactPerson(e.target.value)}
-                disabled={isLoading}
-              />
-              <Input
-                label="Phone number"
-                type="tel"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                disabled={isLoading}
-              />
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-              <Input
-                label="Email address"
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
                 disabled={isLoading}
               />
               <Input
@@ -166,15 +159,6 @@ export function CreateSupplierModal({
                 onChange={(e) => setTaxId(e.target.value.toUpperCase())}
                 disabled={isLoading}
                 className="[&_input]:tabular-nums"
-              />
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-[1fr_148px] gap-3.5">
-              <Input
-                label="Business address"
-                value={address}
-                onChange={(e) => setAddress(e.target.value)}
-                disabled={isLoading}
               />
               <Select
                 label="Status"
@@ -187,16 +171,21 @@ export function CreateSupplierModal({
                 ]}
               />
             </div>
-          </div>
+            <Textarea
+              label="Business address"
+              rows={2}
+              value={address}
+              onChange={(e) => setAddress(e.target.value)}
+              disabled={isLoading}
+            />
+          </FormDisclosure>
 
-          <div className="flex items-center justify-end gap-2 pt-2">
-            <Button type="button" variant="secondary" onClick={onClose} disabled={isLoading}>
-              Cancel
+          <ModalFooter>
+            <Button type="button" variant="secondary" onClick={onClose} disabled={isLoading}>Go back</Button>
+            <Button type="submit" variant="primary" disabled={!name.trim()} isLoading={isLoading}>
+              {isEdit ? 'Save changes' : 'Create supplier'}
             </Button>
-            <Button type="submit" variant="primary" isLoading={isLoading}>
-              {isEdit ? 'Save changes' : 'Save supplier'}
-            </Button>
-          </div>
+          </ModalFooter>
         </form>
       </div>
     </Modal>

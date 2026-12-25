@@ -5,14 +5,14 @@ import {
   Download,
   Send,
   Ban,
-  FileText,
   PackageCheck,
   Pencil,
   Copy,
   Truck,
   XCircle,
 } from 'lucide-react'
-import { Drawer, DrawerCloseButton } from '../../components/ui/Drawer'
+import { Drawer, DrawerIconButton } from '../../components/ui/Drawer'
+import { RecordFacts, RecordHero } from '../../components/ui/RecordDetails'
 import { DocumentAttachmentsPanel } from '../../components/ui/DocumentAttachmentsPanel'
 import { Button } from '../../components/ui/Button'
 import { Badge, type BadgeVariant } from '../../components/ui/Badge'
@@ -23,6 +23,7 @@ import { procurementService } from '../../services/procurementService'
 import { orgConfigService } from '../../services/orgConfigService'
 import { confirmAction, toast } from '../../lib/feedback'
 import { formatMoney, formatQuantity, formatShortDate } from '../../lib/format'
+import { navigatePlaan } from '../../lib/navigate'
 import { cn } from '../../lib/cn'
 import type { ApprovalRequest, ApprovalStep, ApproverPerson, OrgUser } from '../../types/config'
 import type { PurchaseOrder, PurchaseOrderStatus, StockMovement } from '../../types/procurement'
@@ -247,7 +248,7 @@ export function PurchaseOrderDetailsModal({
   } | null>(null)
   const [movementsState, setMovementsState] = useState<{
     orderId: number
-    items: StockMovement[]
+    items: StockMovement[] | null
   } | null>(null)
 
   useEffect(() => {
@@ -277,7 +278,7 @@ export function PurchaseOrderDetailsModal({
         if (!cancelled) setMovementsState({ orderId: targetId, items: res })
       })
       .catch(() => {
-        if (!cancelled) setMovementsState({ orderId: targetId, items: [] })
+        if (!cancelled) setMovementsState({ orderId: targetId, items: null })
       })
     if (
       passedApprovalRequest === undefined &&
@@ -309,11 +310,19 @@ export function PurchaseOrderDetailsModal({
       : fetchedApproval?.orderId === order.id
         ? fetchedApproval.request
         : null
-  const movements = movementsState?.orderId === order.id ? movementsState.items : []
+  const movements = movementsState?.orderId === order.id ? movementsState.items : undefined
+  const receiptsById = new Map<number, StockMovement[]>()
+  for (const movement of movements ?? []) {
+    const receiptItems = receiptsById.get(movement.goodsReceiptId)
+    if (receiptItems) receiptItems.push(movement)
+    else receiptsById.set(movement.goodsReceiptId, [movement])
+  }
   const currency = order.currency || organization?.baseCurrency || 'INR'
   const badge = resolvePoBadge(order)
   const isPendingApproval = order.status === 'DRAFT' && order.approvalState === 'PENDING_APPROVAL'
-  const canReceive = order.status === 'ISSUED' || order.status === 'PARTIALLY_RECEIVED'
+  const hasPendingGrn = Boolean(order.pendingGrnId && order.pendingGrnNumber)
+  const canReceive =
+    (order.status === 'ISSUED' || order.status === 'PARTIALLY_RECEIVED') && !hasPendingGrn
 
   const handleStatus = async (status: PurchaseOrderStatus) => {
     if (!onStatusChange) return
@@ -350,78 +359,32 @@ export function PurchaseOrderDetailsModal({
   }
 
   return (
-    <Drawer isOpen={isOpen} onClose={onClose} width="md">
-      <div className="space-y-6">
-        {/* Top bar */}
-        <div className="flex items-center justify-between gap-3">
-          <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium uppercase tracking-[0.04em] text-ink-tertiary">
-            <FileText className="h-3.5 w-3.5" strokeWidth={1.6} />
-            Purchase order
-          </span>
-          <div className="flex items-center gap-1">
-            {order.status === 'DRAFT' && onEditDraft && (
-              <button
-                type="button"
-                onClick={() => {
-                  onClose()
-                  onEditDraft(order)
-                }}
-                disabled={isProcessing}
-                title="Edit draft"
-                aria-label="Edit draft"
-                className="flex h-7 w-7 items-center justify-center rounded-full text-ink-tertiary hover:bg-surface-2 hover:text-ink transition-colors cursor-pointer"
-              >
-                <Pencil className="h-3.5 w-3.5 stroke-[1.6]" />
-              </button>
-            )}
-            {onDuplicate && (
-              <button
-                type="button"
-                onClick={() => {
-                  onClose()
-                  onDuplicate(order)
-                }}
-                disabled={isProcessing}
-                title="Duplicate PO"
-                aria-label="Duplicate PO"
-                className="flex h-7 w-7 items-center justify-center rounded-full text-ink-tertiary hover:bg-surface-2 hover:text-ink transition-colors cursor-pointer"
-              >
-                <Copy className="h-3.5 w-3.5 stroke-[1.6]" />
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={handleDownloadPdf}
-              disabled={isProcessing}
-              title="Download PDF"
-              aria-label="Download PDF"
-              className="flex h-7 w-7 items-center justify-center rounded-full text-ink-tertiary hover:bg-surface-2 hover:text-ink transition-colors cursor-pointer"
-            >
-              <Download className="h-3.5 w-3.5 stroke-[1.6]" />
-            </button>
-            <DrawerCloseButton onClick={onClose} />
-          </div>
-        </div>
-
-        {/* Hero block */}
+    <Drawer
+      isOpen={isOpen}
+      onClose={onClose}
+      width="md"
+      recordKey={order.id}
+      title={`Purchase order · ${order.poNumber}`}
+      headerActions={
+        <DrawerIconButton onClick={handleDownloadPdf} disabled={isProcessing} title="Download PDF" aria-label="Download PDF">
+          <Download aria-hidden className="size-4" />
+        </DrawerIconButton>
+      }
+    >
+      <div className="space-y-4">
         <div className="space-y-3">
-          <div className="space-y-1.5">
-            <Badge variant={badge.variant}>{badge.label}</Badge>
-            <div className="flex items-baseline justify-between gap-3">
-              <h2 className="tabular-nums text-[26px] leading-[1.2] font-normal tracking-[-0.025em] text-ink">
-                {formatMoney(order.totalAmount, currency)}
-              </h2>
-              <span className="tabular-nums text-[13px] text-ink-tertiary">
-                {order.poNumber}
-              </span>
-            </div>
-            <p className="text-[13.5px] text-ink-subtle">
-              {order.supplierName}
-              {order.supplierCode ? ` · ${order.supplierCode}` : ''}
-            </p>
-          </div>
+          <RecordHero
+            title={order.supplierName}
+            secondary={order.supplierCode}
+            status={<Badge variant={badge.variant}>{badge.label}</Badge>}
+            amount={{ label: 'Order total', value: formatMoney(order.totalAmount, currency) }}
+          />
+          <RecordFacts emphasized items={[
+            { label: 'Expected delivery', value: order.expectedDeliveryDate ? formatShortDate(order.expectedDeliveryDate) : 'Not set' },
+            { label: 'Receiving warehouse', value: order.warehouseName },
+          ]} />
 
-          <div className="flex flex-wrap items-center gap-2 pt-0.5">
+          <div className="flex flex-wrap items-center gap-2 pt-0.5 empty:hidden">
             {order.status === 'DRAFT' && !isPendingApproval && (
               <Button
                 variant="primary"
@@ -446,6 +409,26 @@ export function PurchaseOrderDetailsModal({
               >
                 <PackageCheck className="h-3.5 w-3.5" />
                 Receive goods
+              </Button>
+            )}
+
+            {hasPendingGrn && (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  const grnId = order.pendingGrnId!
+                  onClose()
+                  navigatePlaan({
+                    tab: 'procurement',
+                    section: 'grn',
+                    openId: grnId,
+                  })
+                }}
+                disabled={isProcessing}
+              >
+                <Clock className="h-3.5 w-3.5" />
+                View {order.pendingGrnNumber}
               </Button>
             )}
 
@@ -479,15 +462,6 @@ export function PurchaseOrderDetailsModal({
               </Button>
             )}
 
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={handleDownloadPdf}
-              disabled={isProcessing}
-            >
-              <Download className="h-3.5 w-3.5 text-ink-subtle" />
-              PDF
-            </Button>
 
             {order.status !== 'CANCELLED' && order.status !== 'COMPLETED' && (
               <Button
@@ -502,6 +476,16 @@ export function PurchaseOrderDetailsModal({
               </Button>
             )}
           </div>
+
+          {hasPendingGrn && (
+            <div className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning-soft/50 px-3 py-2 text-[12.5px] text-ink">
+              <Clock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning" />
+              <span>
+                Goods receipt <strong className="font-medium">{order.pendingGrnNumber}</strong> is
+                pending approval. Approve or cancel it before creating another receipt.
+              </span>
+            </div>
+          )}
         </div>
 
         {/* Approval status & approvers block when pending or rejected */}
@@ -519,59 +503,28 @@ export function PurchaseOrderDetailsModal({
             {
               id: 'receipts',
               label: 'Linked receipts',
-              count: movements.length > 0 ? movements.length : undefined,
+              count: movements ? receiptsById.size : undefined,
             },
           ]}
         />
 
         {activeTab === 'details' ? (
           <div className="space-y-6">
-            <dl className="grid grid-cols-2 gap-x-6 gap-y-4 text-[13px]">
-              <div>
-                <dt className="text-[12px] text-ink-tertiary">PO number</dt>
-                <dd className="mt-1 tabular-nums text-ink">{order.poNumber}</dd>
-              </div>
-              <div>
-                <dt className="text-[12px] text-ink-tertiary">Status</dt>
-                <dd className="mt-1">
-                  <Badge variant={badge.variant} size="sm">{badge.label}</Badge>
-                </dd>
-              </div>
-              <div>
-                <dt className="text-[12px] text-ink-tertiary">Supplier</dt>
-                <dd className="mt-1 text-ink truncate">{order.supplierName}</dd>
-              </div>
-              <div>
-                <dt className="text-[12px] text-ink-tertiary">Receiving warehouse</dt>
-                <dd className="mt-1 text-ink truncate">{order.warehouseName}</dd>
-              </div>
-              <div>
-                <dt className="text-[12px] text-ink-tertiary">Order date</dt>
-                <dd className="mt-1 tabular-nums text-ink">
-                  {formatShortDate(order.orderDate)}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-[12px] text-ink-tertiary">Expected delivery</dt>
-                <dd className="mt-1 tabular-nums text-ink">
-                  {order.expectedDeliveryDate
-                    ? formatShortDate(order.expectedDeliveryDate)
-                    : '—'}
-                </dd>
-              </div>
-            </dl>
+            <RecordFacts items={[
+              { label: 'Order date', value: formatShortDate(order.orderDate) },
+              { label: 'Line items', value: order.itemsCount },
+            ]} />
 
             <section className="space-y-2">
               <h3 className="text-[12px] text-ink-tertiary">
-                Order items ({order.itemsCount})
+                Order items
               </h3>
-              <Table variant="list" bare tableClassName="table-fixed">
+              <Table variant="list" bare aria-label="Order items" tableClassName="table-fixed [&_:is(th,td)]:px-1.5 [&_:is(th,td)]:[overflow-wrap:anywhere]">
                 <THead>
                   <tr>
-                    <TH className="w-[44%]">Item</TH>
-                    <TH className="w-[14%] text-right">Qty</TH>
-                    <TH className="w-[20%] text-right">Rate</TH>
-                    <TH className="w-[22%] text-right">Amount</TH>
+                    <TH className="w-1/2">Item</TH>
+                    <TH className="w-1/5 text-right">Qty</TH>
+                    <TH className="w-[30%] text-right">Amount</TH>
                   </tr>
                 </THead>
                 <TBody>
@@ -579,7 +532,7 @@ export function PurchaseOrderDetailsModal({
                     order.items.map((item) => (
                       <TR key={item.id}>
                         <TD className="py-2.5">
-                          <p className="text-[13px] text-ink truncate">{item.itemName}</p>
+                          <p className="text-[13px] font-medium text-ink [overflow-wrap:anywhere]">{item.itemName}</p>
                           <p className="text-[11.5px] text-ink-tertiary">
                             {item.itemCode} · {item.unitOfMeasure}
                           </p>
@@ -587,17 +540,15 @@ export function PurchaseOrderDetailsModal({
                         <TD className="py-2.5 text-right text-[13px] tabular-nums text-ink-subtle">
                           {formatQuantity(item.quantity)}
                         </TD>
-                        <TD className="py-2.5 text-right text-[13px] tabular-nums text-ink-subtle">
-                          {formatMoney(item.unitPrice, currency)}
-                        </TD>
                         <TD className="py-2.5 text-right text-[13px] tabular-nums text-ink">
                           {formatMoney(item.lineAmount, currency)}
+                          <p className="text-xs text-ink-subtle">{formatMoney(item.unitPrice, currency)} each</p>
                         </TD>
                       </TR>
                     ))
                   ) : (
                     <TR className="hover:bg-transparent">
-                      <TD colSpan={4} className="py-5 text-center text-[13px] text-ink-tertiary">
+                      <TD colSpan={3} className="py-5 text-center text-[13px] text-ink-tertiary">
                         {order.itemsCount} line items recorded
                       </TD>
                     </TR>
@@ -627,37 +578,46 @@ export function PurchaseOrderDetailsModal({
           </div>
         ) : (
           <div className="space-y-3">
-            {movements.length === 0 ? (
+            {movements === undefined ? (
+              <p role="status" className="py-6 text-sm text-ink-subtle">Loading linked receipts…</p>
+            ) : movements === null ? (
+              <p role="alert" className="py-6 text-sm text-destructive">Couldn’t load linked receipts.</p>
+            ) : receiptsById.size === 0 ? (
               <p className="py-6 text-[13px] text-ink-tertiary">
                 No goods receipts linked to this purchase order yet.
               </p>
             ) : (
-              <div className="divide-y divide-hairline/70 border-y border-hairline/70">
-                {movements.map((m) => (
-                  <div
-                    key={m.id}
-                    className="flex items-center justify-between gap-3 py-3 text-[13px]"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-surface-2 text-ink-subtle">
-                        <Truck className="h-3.5 w-3.5" strokeWidth={1.6} />
-                      </span>
-                      <div className="min-w-0">
-                        <p className="tabular-nums text-ink truncate">{m.grnNumber}</p>
-                        <p className="text-[12px] text-ink-tertiary truncate">{m.itemName}</p>
+              <ul className="space-y-3">
+                {Array.from(receiptsById, ([receiptId, items]) => {
+                  const first = items[0]
+                  return (
+                    <li key={receiptId} className="rounded-lg border border-hairline px-3.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline py-2.5">
+                        <button
+                          type="button"
+                          className="inline-flex cursor-pointer items-center gap-2 rounded text-sm font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary"
+                          onClick={() => {
+                            onClose()
+                            navigatePlaan({ tab: 'procurement', section: 'grn', openId: receiptId })
+                          }}
+                        >
+                          <Truck aria-hidden className="size-4" />
+                          {first.grnNumber}
+                        </button>
+                        <span className="text-xs tabular-nums text-ink-subtle">{formatShortDate(first.movementDate || first.createdAt)}</span>
                       </div>
-                    </div>
-                    <div className="text-right shrink-0 tabular-nums">
-                      <p className="text-success">
-                        +{formatQuantity(m.quantity)} {m.unitOfMeasure}
-                      </p>
-                      <p className="text-[12px] text-ink-tertiary">
-                        {formatShortDate(m.movementDate || m.createdAt)}
-                      </p>
-                    </div>
-                  </div>
-                ))}
-              </div>
+                      <ul className="divide-y divide-hairline/60">
+                        {items.map((movement) => (
+                          <li key={movement.id} className="flex items-start justify-between gap-3 py-2.5 text-sm">
+                            <span className="min-w-0 [overflow-wrap:anywhere]">{movement.itemName}</span>
+                            <span className="shrink-0 tabular-nums text-success">+{formatQuantity(movement.quantity)} {movement.unitOfMeasure}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </li>
+                  )
+                })}
+              </ul>
             )}
           </div>
         )}

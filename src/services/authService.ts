@@ -63,8 +63,11 @@ export const authService = {
     })
   },
 
-  disableMfa: async (): Promise<void> => {
-    return apiClient<void>('/auth/mfa/disable', { method: 'POST' })
+  disableMfa: async (payload?: { currentPassword?: string; totpCode?: string }): Promise<void> => {
+    return apiClient<void>('/auth/mfa/disable', {
+      method: 'POST',
+      body: JSON.stringify(payload ?? {}),
+    })
   },
 
   getCurrentUser: async (): Promise<User> => {

@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ReportPageLayout, ReportSummaryCards } from './ReportPageLayout'
+import { useReportQuery } from './useReportQuery'
 import { DateField } from '../../components/ui/DateField'
 import { Select } from '../../components/ui/Select'
 import { Badge } from '../../components/ui/Badge'
-import { Alert } from '../../components/ui/Alert'
 import { Table, THead, TBody, TR, TH, TD, RefLink, RefCode, TablePagination } from '../../components/ui/Table'
 import { IncomingInspectionForm } from '../quality/IncomingInspectionForm'
 import { FinishedGoodsInspectionForm } from '../quality/FinishedGoodsInspectionForm'
@@ -13,7 +13,6 @@ import { reportsService } from '../../services/reportsService'
 import type { Item, Warehouse } from '../../types/masterData'
 import type {
   InspectionSummaryItemPerformance,
-  InspectionSummaryReport as InspectionSummaryReportData,
   InspectionSummaryRow,
   InspectionSummaryStatusFilter,
   InspectionSummaryTypeFilter,
@@ -79,10 +78,7 @@ export function InspectionSummaryReport({ onBack }: InspectionSummaryReportProps
 
   const [items, setItems] = useState<Item[]>([])
   const [warehouses, setWarehouses] = useState<Warehouse[]>([])
-  const [report, setReport] = useState<InspectionSummaryReportData | null>(null)
-  const [isLoading, setIsLoading] = useState(true)
   const [isExporting, setIsExporting] = useState(false)
-  const [error, setError] = useState<string | null>(null)
 
   const [iqcId, setIqcId] = useState<number | null>(null)
   const [isIqcOpen, setIsIqcOpen] = useState(false)
@@ -104,33 +100,21 @@ export function InspectionSummaryReport({ onBack }: InspectionSummaryReportProps
       })
   }, [])
 
-  const load = useCallback(() => {
-    setIsLoading(true)
-    setError(null)
-    reportsService
-      .getInspectionSummary({
-        fromDate: fromDate || undefined,
-        toDate: toDate || undefined,
-        inspectionType: inspectionType || undefined,
-        itemId: itemId === '' ? undefined : itemId,
-        warehouseId: warehouseId === '' ? undefined : warehouseId,
-        status: status || undefined,
-        rejectedOnly: rejectedOnly || undefined,
-        page,
-        size: pageSize,
-      })
-      .then(setReport)
-      .catch((err: unknown) => {
-        setError(err instanceof Error ? err.message : 'Failed to load inspection summary.')
-        setReport(null)
-      })
-      .finally(() => setIsLoading(false))
-  }, [fromDate, toDate, inspectionType, itemId, warehouseId, status, rejectedOnly, page, pageSize])
-
-  useEffect(() => {
-    const timer = setTimeout(load, 200)
-    return () => clearTimeout(timer)
-  }, [load])
+  const query = useCallback(
+    () => reportsService.getInspectionSummary({
+      fromDate: fromDate || undefined,
+      toDate: toDate || undefined,
+      inspectionType: inspectionType || undefined,
+      itemId: itemId === '' ? undefined : itemId,
+      warehouseId: warehouseId === '' ? undefined : warehouseId,
+      status: status || undefined,
+      rejectedOnly: rejectedOnly || undefined,
+      page,
+      size: pageSize,
+    }),
+    [fromDate, toDate, inspectionType, itemId, warehouseId, status, rejectedOnly, page, pageSize],
+  )
+  const { report, isLoading, error, setError, load } = useReportQuery(query, 'Failed to load inspection summary.')
 
   const openInspection = (row: InspectionSummaryRow) => {
     if (row.inspectionType === 'INCOMING') {
@@ -172,6 +156,49 @@ export function InspectionSummaryReport({ onBack }: InspectionSummaryReportProps
         onExport={() => void handleExport()}
         exportDisabled={
           isExporting || isLoading || !report || report.summary.totalInspections === 0
+        }
+        period={{
+          from: fromDate,
+          to: toDate,
+          onChange: (from, to) => {
+            setFromDate(from)
+            setToDate(to)
+            setPage(0)
+          },
+        }}
+        filterCount={[inspectionType, itemId, warehouseId, status, rejectedOnly].filter(Boolean).length}
+        onClearFilters={() => {
+          setInspectionType('')
+          setItemId('')
+          setWarehouseId('')
+          setStatus('')
+          setRejectedOnly(false)
+          setPage(0)
+        }}
+        error={error}
+        isLoading={isLoading}
+        resultCount={report?.inspections.totalElements}
+        breakdown={
+          report && report.byItem.length > 0 && (
+            <section className="space-y-3 pt-2">
+              <h2 className="text-sm font-semibold text-ink">Item-wise quality performance</h2>
+              <div className="space-y-4 py-1">
+                {report.byItem.map((item) => (
+                  <ItemPerformanceBar key={`${item.inspectionType}-${item.itemId}`} item={item} />
+                ))}
+                <div className="flex items-center gap-4 pt-1 text-xs text-ink-subtle">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-2 w-2 rounded-md bg-success" />
+                    Accepted
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-2 w-2 rounded-md bg-destructive" />
+                    Rejected
+                  </span>
+                </div>
+              </div>
+            </section>
+          )
         }
         filters={
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -280,8 +307,6 @@ export function InspectionSummaryReport({ onBack }: InspectionSummaryReportProps
           ) : null
         }
       >
-        {error && <Alert variant="destructive">{error}</Alert>}
-
         <section className="space-y-2">
           <Table variant="list" bare>
               <THead>
@@ -366,26 +391,6 @@ export function InspectionSummaryReport({ onBack }: InspectionSummaryReportProps
             )}
         </section>
 
-        {report && report.byItem.length > 0 && (
-          <section className="space-y-3 pt-2">
-            <h2 className="text-sm font-semibold text-ink">Item-wise quality performance</h2>
-            <div className="space-y-4 py-1">
-              {report.byItem.map((item) => (
-                <ItemPerformanceBar key={`${item.inspectionType}-${item.itemId}`} item={item} />
-              ))}
-              <div className="flex items-center gap-4 pt-1 text-xs text-ink-subtle">
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2 w-2 rounded-md bg-success" />
-                  Accepted
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2 w-2 rounded-md bg-destructive" />
-                  Rejected
-                </span>
-              </div>
-            </div>
-          </section>
-        )}
       </ReportPageLayout>
 
       <IncomingInspectionForm

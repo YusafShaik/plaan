@@ -1,6 +1,6 @@
-import { Building2, Settings, LogOut } from 'lucide-react'
+import { Building2, Inbox, Settings, LogOut } from 'lucide-react'
 import { NavItem } from './NavItem'
-import { PlaanLogo } from '../ui/PlaanLogo'
+import { MandrenLogo } from '../ui/MandrenLogo'
 import { useAuth } from '../../hooks/useAuth'
 
 export interface PlatformSidebarProps {
@@ -26,7 +26,7 @@ export function PlatformSidebar({ activeTab, onTabChange }: PlatformSidebarProps
     <aside className="flex h-screen w-[236px] shrink-0 flex-col border-r border-hairline/70 bg-surface-1 select-none">
       {/* Header — 56px matches workspace chrome */}
       <div className="flex h-14 shrink-0 items-center justify-between gap-2 px-4">
-        <PlaanLogo markClassName="h-5 w-5" textClassName="text-[17px]" className="min-w-0" />
+        <MandrenLogo compact />
 
         <span className="inline-flex items-center rounded-full bg-surface-2 px-2 py-0.5 text-[10.5px] font-medium text-ink-subtle">
           Platform
@@ -41,6 +41,13 @@ export function PlatformSidebar({ activeTab, onTabChange }: PlatformSidebarProps
           icon={Building2}
           isActive={activeTab === 'organizations'}
           onClick={() => onTabChange('organizations')}
+        />
+        <NavItem
+          id="sales"
+          label="Sales inquiries"
+          icon={Inbox}
+          isActive={activeTab === 'sales'}
+          onClick={() => onTabChange('sales')}
         />
         <NavItem
           id="settings"
@@ -61,9 +68,7 @@ export function PlatformSidebar({ activeTab, onTabChange }: PlatformSidebarProps
             <p className="truncate text-[12.5px] font-medium text-ink leading-tight">
               {user?.fullName || 'Platform Admin'}
             </p>
-            <p className="truncate text-[11.5px] text-ink-tertiary">
-              {user?.email || 'platform@plaan.io'}
-            </p>
+            {user?.email && <p className="truncate text-[11.5px] text-ink-tertiary">{user.email}</p>}
           </div>
         </div>
 
